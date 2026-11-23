@@ -427,3 +427,123 @@ func statusBadge(status string, leaveTypes map[string]string) string {
 	}
 	return "bg-gray-100 text-gray-800"
 }
+
+type mobileLoginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+func nsValue(v sql.NullString) any {
+	if v.Valid && v.String != "" {
+		return v.String
+	}
+	return nil
+}
+
+func (h *handler) mobileLogin(w http.ResponseWriter, r *http.Request) {
+	var req mobileLoginRequest
+	if herr := decodeJSON(r, &req); herr != nil {
+		herr.write(w)
+		return
+	}
+	if strings.TrimSpace(req.Email) == "" {
+		fieldFail("email", "The email field is required.").write(w)
+		return
+	}
+	if req.Password == "" {
+		fieldFail("password", "The password field is required.").write(w)
+		return
+	}
+
+	var user struct {
+		ID       int64          `gorm:"column:id"`
+		Name     string         `gorm:"column:name"`
+		Email    string         `gorm:"column:email"`
+		Phone    sql.NullString `gorm:"column:phone"`
+		Password string         `gorm:"column:password"`
+		IsActive bool           `gorm:"column:is_active"`
+	}
+	err := h.deps.DB.Table("users").
+		Select("id, name, email, phone, password, is_active").
+		Where("email = ? AND deleted_at IS NULL", req.Email).
+		Take(&user).Error
+	if err != nil || !auth.CheckPassword(user.Password, req.Password) {
+		fieldFail("email", "Email atau password tidak valid.").write(w)
+		return
+	}
+	if !user.IsActive {
+		fieldFail("email", "Akun Anda dinonaktifkan. Hubungi administrator.").write(w)
+		return
+	}
+
+	var emp struct {
+		ID           int64          `gorm:"column:id"`
+		Name         string         `gorm:"column:name"`
+		EmployeeCode string         `gorm:"column:employee_code"`
+		NIP          sql.NullString `gorm:"column:nip"`
+		NIK          sql.NullString `gorm:"column:nik"`
+		Photo        sql.NullString `gorm:"column:photo"`
+		IsActive     bool           `gorm:"column:is_active"`
+	}
+	err = h.deps.DB.Table("employees").
+		Select("id, name, employee_code, nip, nik, photo, is_active").
+		Where("user_id = ? AND deleted_at IS NULL", user.ID).
+		Take(&emp).Error
+	if err != nil {
+		fieldFail("email", "Akun ini bukan akun karyawan. Gunakan aplikasi desktop.").write(w)
+		return
+	}
+	if !emp.IsActive {
+		fieldFail("email", "Akun karyawan Anda sudah tidak aktif. Hubungi HR.").write(w)
+		return
+	}
+
+	token, err := h.deps.Auth.CreateToken(user.ID, "mobile-token", 168*time.Hour)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal membuat token.")
+		return
+	}
+	h.deps.Auth.TouchLogin(user.ID, auth.ClientIP(r))
+
+	var place struct {
+		Department sql.NullString `gorm:"column:department"`
+		Position   sql.NullString `gorm:"column:position"`
+		Status     sql.NullString `gorm:"column:status"`
+	}
+	h.deps.DB.Raw(`SELECT d.name AS department, p.name AS position, wh.employment_status AS status
+		FROM employee_work_histories wh
+		LEFT JOIN departments d ON d.id = wh.department_id
+		LEFT JOIN positions p ON p.id = wh.position_id
+		WHERE wh.employee_id = ? AND wh.deleted_at IS NULL
+		ORDER BY wh.start_date DESC LIMIT 1`, emp.ID).Scan(&place)
+
+	var joinDate sql.NullString
+	h.deps.DB.Raw(`SELECT DATE_FORMAT(MIN(start_date), '%Y-%m-%d')
+		FROM employee_work_histories WHERE employee_id = ? AND deleted_at IS NULL`, emp.ID).Scan(&joinDate)
+
+	var photoURL any
+	if emp.Photo.Valid && emp.Photo.String != "" {
+		photoURL = "http://" + r.Host + "/storage/" + strings.TrimLeft(emp.Photo.String, "/")
+	}
+
+	httpx.JSON(w, http.StatusOK, httpx.H{
+		"token": token,
+		"user": httpx.H{
+			"name":  user.Name,
+			"email": user.Email,
+			"phone": nsValue(user.Phone),
+		},
+		"employee": httpx.H{
+			"id":                emp.ID,
+			"name":              emp.Name,
+			"nip":               nsValue(emp.NIP),
+			"nik":               nsValue(emp.NIK),
+			"employee_code":     emp.EmployeeCode,
+			"department":        nsValue(place.Department),
+			"position":          nsValue(place.Position),
+			"photo_url":         photoURL,
+			"join_date":         nsValue(joinDate),
+			"employment_status": nsValue(place.Status),
+		},
+	})
+}

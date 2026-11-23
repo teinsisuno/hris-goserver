@@ -36,6 +36,8 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.With(auth.RequirePermission("manage bpjs configs")).
 				Put("/bpjs-configs/{id}", h.bpjsUpdate)
 			r.With(auth.RequirePermission("manage bpjs configs")).
+				Patch("/bpjs-configs/{id}", h.bpjsUpdate)
+			r.With(auth.RequirePermission("manage bpjs configs")).
 				Delete("/bpjs-configs/{id}", h.bpjsDestroy)
 
 			// Report configs.
@@ -91,6 +93,8 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.With(auth.RequirePermission("manage karyawan titipan")).
 				Put("/extra-employees/{id}", h.extraEmployeesUpdate)
 			r.With(auth.RequirePermission("manage karyawan titipan")).
+				Patch("/extra-employees/{id}", h.extraEmployeesUpdate)
+			r.With(auth.RequirePermission("manage karyawan titipan")).
 				Delete("/extra-employees/{id}", h.extraEmployeesDestroy)
 
 			// Employee reserves (Data Insentif).
@@ -118,6 +122,8 @@ func Mount(r chi.Router, d *core.Deps) {
 			Get("/api/organization/salary-grades/{id}", h.salaryGradesShow)
 		r.With(auth.RequirePermission("edit salary_grades")).
 			Put("/api/organization/salary-grades/{id}", h.salaryGradesUpdate)
+		r.With(auth.RequirePermission("edit salary_grades")).
+			Patch("/api/organization/salary-grades/{id}", h.salaryGradesUpdate)
 		r.With(auth.RequirePermission("delete salary_grades")).
 			Delete("/api/organization/salary-grades/{id}", h.salaryGradesDestroy)
 	})
@@ -132,6 +138,8 @@ func (h *handler) mountSalaryGrades(r chi.Router, prefix string) {
 		Get(prefix+"/{id}", h.salaryGradesShow)
 	r.With(auth.RequirePermission("edit salary_grades")).
 		Put(prefix+"/{id}", h.salaryGradesUpdate)
+	r.With(auth.RequirePermission("edit salary_grades")).
+		Patch(prefix+"/{id}", h.salaryGradesUpdate)
 	r.With(auth.RequirePermission("delete salary_grades")).
 		Delete(prefix+"/{id}", h.salaryGradesDestroy)
 }

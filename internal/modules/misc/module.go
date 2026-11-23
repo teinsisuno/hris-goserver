@@ -25,6 +25,9 @@ func Mount(r chi.Router, d *core.Deps) {
 
 	r.Get("/api", h.root)
 
+	// Mobile login (employee self-service, no permission gate).
+	r.Post("/api/mobile/login", h.mobileLogin)
+
 	// Pre-auth instance setup flow (desktop).
 	r.Post("/api/v1/instance/store", h.instanceStore)
 	r.Post("/api/v1/instance/verify", h.instanceVerify)
@@ -109,6 +112,7 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.Post("/api/admins", h.adminsStore)
 			r.Get("/api/admins/{id}", h.adminsShow)
 			r.Put("/api/admins/{id}", h.adminsUpdate)
+			r.Patch("/api/admins/{id}", h.adminsUpdate)
 			r.Delete("/api/admins/{id}", h.adminsDestroy)
 			r.Post("/api/admins/{id}/sync-roles", h.adminsSyncRoles)
 

@@ -24,6 +24,7 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.With(perm("manage payroll periods")).Post("/periods", h.periodStore)
 			r.With(perm("view payroll")).Get("/periods/{id}", h.periodShow)
 			r.With(perm("manage payroll periods")).Put("/periods/{id}", h.periodUpdate)
+			r.With(perm("manage payroll periods")).Patch("/periods/{id}", h.periodUpdate)
 			r.With(perm("manage payroll periods")).Delete("/periods/{id}", h.periodDestroy)
 
 			// Gaji karyawan — static routes before {id} wildcards
