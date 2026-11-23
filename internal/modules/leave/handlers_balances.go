@@ -1,0 +1,280 @@
+package leave
+
+import (
+	"net/http"
+	"strings"
+
+	"gorm.io/gorm"
+
+	"hris/internal/httpx"
+)
+
+func (h *handler) computeBalances(period *LeavePeriod, workBaseID *int64) []map[string]any {
+	q := h.db().Table("employees").Where("deleted_at IS NULL")
+	if workBaseID != nil {
+		q = q.Where(`EXISTS (SELECT 1 FROM employee_work_histories wh WHERE wh.employee_id = employees.id
+			AND wh.deleted_at IS NULL AND wh.work_base_id = ? AND wh.start_date <= ? AND (wh.end_date IS NULL OR wh.end_date >= ?))`,
+			*workBaseID, period.EndDate.Str(), period.StartDate.Str())
+	}
+	var employees []Employee
+	q.Order("name").Scan(&employees)
+	if len(employees) == 0 {
+		return []map[string]any{}
+	}
+
+	ids := make([]int64, 0, len(employees))
+	for _, e := range employees {
+		ids = append(ids, e.ID)
+	}
+	placements := placementsFor(h.db(), ids, period.EndDate.Str())
+
+	var orderedTypes []LeaveType
+	h.db().Table("leave_types").Where("is_active = 1 AND deleted_at IS NULL").Order("sort_order, name").Scan(&orderedTypes)
+
+	ledger := h.ledger()
+	svc := h.service()
+	rows := []map[string]any{}
+	for _, typ := range orderedTypes {
+		balances := ledger.BalancesFor(ids, typ.ID, period.ID)
+		pending := sumRequestsByEmployee(h.db(), ids, typ.ID, period.ID, "pending")
+		used := sumRequestsByEmployee(h.db(), ids, typ.ID, period.ID, "approved")
+		policy := svc.policyFor(typ.ID)
+		entitlement := 0.0
+		if policy != nil {
+			entitlement = policy.EntitlementDays
+		}
+
+		for _, emp := range employees {
+			balance := balances[emp.ID]
+			onHold := pending[emp.ID]
+			usedDays := used[emp.ID]
+			if balance == 0 && onHold == 0 && usedDays == 0 {
+				continue
+			}
+			deptName, posName := "-", "-"
+			var joinDate any
+			if p, ok := placements[emp.ID]; ok {
+				if p.DepartmentName != nil && *p.DepartmentName != "" {
+					deptName = *p.DepartmentName
+				}
+				if p.PositionName != nil && *p.PositionName != "" {
+					posName = *p.PositionName
+				}
+				if jd := joinDateFor(p); jd.Valid {
+					joinDate = jd.Str()
+				}
+			}
+			rows = append(rows, map[string]any{
+				"employee_id":     emp.ID,
+				"employee_name":   emp.Name,
+				"nip":             emp.Nip,
+				"department_name": deptName,
+				"position_name":   posName,
+				"join_date":       joinDate,
+				"leave_type_id":   typ.ID,
+				"leave_type_code": typ.Code,
+				"leave_type_name": typ.Name,
+				"entitlement":     round2(entitlement),
+				"used":            round2(usedDays),
+				"pending":         round2(onHold),
+				"balance":         round2(balance),
+				"available":       round2(balance - onHold),
+			})
+		}
+	}
+	return rows
+}
+
+func sumRequestsByEmployee(db *gorm.DB, employeeIDs []int64, typeID, periodID int64, status string) map[int64]float64 {
+	out := map[int64]float64{}
+	if len(employeeIDs) == 0 {
+		return out
+	}
+	var rows []struct {
+		EmployeeID int64   `gorm:"column:employee_id"`
+		Total      float64 `gorm:"column:total"`
+	}
+	db.Table("leave_requests").
+		Select("employee_id, SUM(days_requested) AS total").
+		Where("employee_id IN ? AND leave_type_id = ? AND leave_period_id = ? AND status = ? AND deleted_at IS NULL",
+			employeeIDs, typeID, periodID, status).
+		Group("employee_id").Scan(&rows)
+	for _, r := range rows {
+		out[r.EmployeeID] = r.Total
+	}
+	return out
+}
+
+func (h *handler) balances(w http.ResponseWriter, r *http.Request) {
+	workBaseID, hasWB, validWB := queryID(r, "work_base_id")
+	if !validWB {
+		fieldError(w, "work_base_id", "Work base tidak valid.")
+		return
+	}
+	if hasWB && !recordExists(h.db(), "work_bases", *workBaseID) {
+		fieldError(w, "work_base_id", "Work base tidak ditemukan.")
+		return
+	}
+	periodID, hasPeriod, valid := queryID(r, "leave_period_id")
+	if !valid {
+		fieldError(w, "leave_period_id", "Periode cuti tidak valid.")
+		return
+	}
+	if hasPeriod && !recordExists(h.db(), "leave_periods", *periodID) {
+		fieldError(w, "leave_period_id", "Periode cuti tidak ditemukan.")
+		return
+	}
+
+	var period *LeavePeriod
+	if hasPeriod {
+		period = h.periods().Find(*periodID)
+	} else {
+		period = h.periods().Active()
+	}
+	if period == nil {
+		httpx.JSON(w, http.StatusOK, httpx.H{"data": []map[string]any{}, "period": nil})
+		return
+	}
+	if !hasWB {
+		workBaseID = nil
+	}
+	rows := h.computeBalances(period, workBaseID)
+	httpx.JSON(w, http.StatusOK, httpx.H{"data": rows, "period": periodPayload(period)})
+}
+
+func (h *handler) employeeBalance(w http.ResponseWriter, r *http.Request) {
+	empID, hasEmp, validEmp := queryID(r, "employee_id")
+	if !validEmp || !hasEmp || !recordExists(h.db(), "employees", *empID) {
+		fieldError(w, "employee_id", "Karyawan wajib dipilih dan harus valid.")
+		return
+	}
+	typeID, hasType, validType := queryID(r, "leave_type_id")
+	if !validType || !hasType || !recordExists(h.db(), "leave_types", *typeID) {
+		fieldError(w, "leave_type_id", "Jenis cuti wajib dipilih dan harus valid.")
+		return
+	}
+	periodID, hasPeriod, valid := queryID(r, "leave_period_id")
+	if !valid {
+		fieldError(w, "leave_period_id", "Periode cuti tidak valid.")
+		return
+	}
+	if hasPeriod && !recordExists(h.db(), "leave_periods", *periodID) {
+		fieldError(w, "leave_period_id", "Periode cuti tidak ditemukan.")
+		return
+	}
+
+	var period *LeavePeriod
+	if hasPeriod {
+		period = h.periods().Find(*periodID)
+	} else {
+		period = h.periods().Active()
+	}
+	if period == nil {
+		httpx.JSON(w, http.StatusOK, httpx.H{"data": map[string]any{"balance": 0, "pending": 0, "available": 0}})
+		return
+	}
+
+	ledger := h.ledger()
+	balance := ledger.Balance(*empID, *typeID, period.ID)
+	pending := ledger.PendingDays(*empID, *typeID, period.ID, nil)
+	httpx.JSON(w, http.StatusOK, httpx.H{"data": map[string]any{
+		"employee_id":   *empID,
+		"leave_type_id": *typeID,
+		"period_id":     period.ID,
+		"balance":       round2(balance),
+		"pending":       round2(pending),
+		"available":     round2(balance - pending),
+	}})
+}
+
+func (h *handler) ledgerHistory(w http.ResponseWriter, r *http.Request) {
+	empID, hasEmp, validEmp := queryID(r, "employee_id")
+	if !validEmp || !hasEmp || !recordExists(h.db(), "employees", *empID) {
+		fieldError(w, "employee_id", "Karyawan wajib dipilih dan harus valid.")
+		return
+	}
+	typeID, hasType, validType := queryID(r, "leave_type_id")
+	if !validType {
+		fieldError(w, "leave_type_id", "Jenis cuti tidak valid.")
+		return
+	}
+	if hasType && !recordExists(h.db(), "leave_types", *typeID) {
+		fieldError(w, "leave_type_id", "Jenis cuti tidak ditemukan.")
+		return
+	}
+	periodID, hasPeriod, valid := queryID(r, "leave_period_id")
+	if !valid {
+		fieldError(w, "leave_period_id", "Periode cuti tidak valid.")
+		return
+	}
+	if hasPeriod && !recordExists(h.db(), "leave_periods", *periodID) {
+		fieldError(w, "leave_period_id", "Periode cuti tidak ditemukan.")
+		return
+	}
+
+	if !h.isHrViewer(r) {
+		viewer := h.viewerEmployeeID(r)
+		if viewer == nil || *viewer != *empID {
+			httpx.Err(w, http.StatusForbidden, "Anda hanya dapat melihat saldo cuti Anda sendiri.")
+			return
+		}
+	}
+
+	entries := h.ledger().History(*empID, typeID, periodID)
+	httpx.JSON(w, http.StatusOK, httpx.H{"data": entries})
+}
+
+func (h *handler) storeAdjustment(w http.ResponseWriter, r *http.Request) {
+	body, ok := decodeBody(w, r)
+	if !ok {
+		return
+	}
+	empID, okEmp := bodyInt64(body, "employee_id")
+	if !okEmp || !recordExists(h.db(), "employees", *empID) {
+		fieldError(w, "employee_id", "Karyawan wajib dipilih dan harus valid.")
+		return
+	}
+	typeID, okType := bodyInt64(body, "leave_type_id")
+	if !okType || !recordExists(h.db(), "leave_types", *typeID) {
+		fieldError(w, "leave_type_id", "Jenis cuti wajib dipilih dan harus valid.")
+		return
+	}
+	periodID, okPeriod := bodyInt64(body, "leave_period_id")
+	if !okPeriod || !recordExists(h.db(), "leave_periods", *periodID) {
+		fieldError(w, "leave_period_id", "Periode cuti wajib dipilih dan harus valid.")
+		return
+	}
+	amount, hasAmount := body["amount"]
+	if !hasAmount || amount == nil || floatOf(amount) == 0 {
+		fieldError(w, "amount", "Jumlah hari tidak boleh nol.")
+		return
+	}
+	description, _ := bodyString(body, "description")
+	if strings.TrimSpace(description) == "" || len(description) > 255 {
+		fieldError(w, "description", "Alasan koreksi wajib diisi (maksimal 255 karakter).")
+		return
+	}
+
+	period := h.periods().Find(*periodID)
+	if period == nil {
+		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
+		return
+	}
+	if period.isClosed() {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+			"message": "Periode ini sudah ditutup; saldonya tidak boleh diubah lagi.",
+		})
+		return
+	}
+
+	effective := today()
+	entry := h.ledger().Post(*empID, *typeID, *periodID, "adjustment", round2(floatOf(amount)),
+		adjustmentKey(*empID, *typeID, *periodID, uuid()),
+		EntryOptions{Description: &description, EffectiveDate: &effective}, h.userID(r))
+
+	var stored EmployeeLeave
+	if entry != nil {
+		h.db().Table("employee_leaves").Where("id = ?", entry.ID).Take(&stored)
+	}
+	httpx.JSON(w, http.StatusCreated, httpx.H{"message": "Koreksi saldo tercatat.", "data": stored})
+}

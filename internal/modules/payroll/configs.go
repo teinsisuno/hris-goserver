@@ -1,0 +1,173 @@
+package payroll
+
+import (
+	"database/sql"
+	"encoding/json"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"hris/internal/auth"
+	"hris/internal/httpx"
+)
+
+func configDefault(configType string) any {
+	if configType == "gaji_karyawan" {
+		return defaultPayrollConfig()
+	}
+	return []any{}
+}
+
+func (h *handler) configShow(w http.ResponseWriter, r *http.Request) {
+	configType := chi.URLParam(r, "type")
+	var row struct {
+		ID        int64          `gorm:"column:id"`
+		Config    sql.NullString `gorm:"column:config"`
+		UpdatedBy sql.NullInt64  `gorm:"column:updated_by"`
+		UpdatedAt string         `gorm:"column:updated_at"`
+	}
+	err := h.deps.DB.Table("payroll_configs").
+		Select(`id, config, updated_by,
+			COALESCE(DATE_FORMAT(updated_at,'%Y-%m-%d %H:%i:%s'),'') AS updated_at`).
+		Where("config_type = ?", configType).Limit(1).Take(&row).Error
+
+	var config any
+	var updatedByName any
+	var updatedAt any
+	if err != nil {
+		config = configDefault(configType)
+	} else {
+		if row.Config.Valid && row.Config.String != "" {
+			if json.Unmarshal([]byte(row.Config.String), &config) != nil || config == nil {
+				config = configDefault(configType)
+			}
+		} else {
+			config = configDefault(configType)
+		}
+		if row.UpdatedBy.Valid {
+			var name string
+			_ = h.deps.DB.Table("users").Select("name").Where("id = ?", row.UpdatedBy.Int64).Scan(&name).Error
+			if name != "" {
+				updatedByName = name
+			}
+		}
+		if row.UpdatedAt != "" {
+			updatedAt = row.UpdatedAt
+		}
+	}
+
+	payload := httpx.H{
+		"config_type": configType,
+		"config":      config,
+		"updated_by":  updatedByName,
+		"updated_at":  updatedAt,
+	}
+	if configType == "gaji_karyawan" {
+		var groups []struct {
+			Code string `gorm:"column:code"`
+			Name string `gorm:"column:name"`
+		}
+		h.deps.DB.Table("employee_group_masters").
+			Select("code, name").
+			Where("group_label = ? AND is_active = 1 AND deleted_at IS NULL", "MANAJEMEN GAJI").
+			Order("code").Scan(&groups)
+		options := make([]map[string]any, 0, len(groups))
+		for _, g := range groups {
+			options = append(options, map[string]any{"code": g.Code, "name": g.Name})
+		}
+		payload["group_options"] = options
+		payload["group_label"] = "MANAJEMEN GAJI"
+	}
+	httpx.JSON(w, http.StatusOK, payload)
+}
+
+func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
+	configType := chi.URLParam(r, "type")
+	body := decodeBody(r)
+	value, present := body["config"]
+	if !present {
+		invalid(w, "config", "Konfigurasi wajib diisi.")
+		return
+	}
+	switch value.(type) {
+	case map[string]any, []any:
+	default:
+		invalid(w, "config", "Konfigurasi harus berupa objek atau daftar.")
+		return
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		invalid(w, "config", "Konfigurasi tidak valid.")
+		return
+	}
+
+	var uid *int64
+	if u := auth.UserFrom(r.Context()); u != nil {
+		uid = &u.ID
+	}
+
+	var existing struct {
+		ID int64 `gorm:"column:id"`
+	}
+	findErr := h.deps.DB.Table("payroll_configs").Select("id").
+		Where("config_type = ?", configType).Limit(1).Take(&existing).Error
+	if findErr != nil {
+		row := map[string]any{
+			"uuid": uuid(), "config_type": configType, "config": string(encoded),
+			"version": 1, "scope_type": "instance",
+			"created_at": time.Now(), "updated_at": time.Now(),
+		}
+		if uid != nil {
+			row["updated_by"] = *uid
+		}
+		if err := h.deps.DB.Table("payroll_configs").Create(row).Error; err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan konfigurasi.")
+			return
+		}
+	} else {
+		updates := map[string]any{"config": string(encoded), "updated_at": time.Now()}
+		if uid != nil {
+			updates["updated_by"] = *uid
+		}
+		if err := h.deps.DB.Table("payroll_configs").Where("id = ?", existing.ID).Updates(updates).Error; err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan konfigurasi.")
+			return
+		}
+	}
+
+	var updatedByName any
+	var updatedAt any
+	var saved struct {
+		Config    sql.NullString `gorm:"column:config"`
+		UpdatedBy sql.NullInt64  `gorm:"column:updated_by"`
+		UpdatedAt string         `gorm:"column:updated_at"`
+	}
+	h.deps.DB.Table("payroll_configs").
+		Select(`config, updated_by, COALESCE(DATE_FORMAT(updated_at,'%Y-%m-%d %H:%i:%s'),'') AS updated_at`).
+		Where("config_type = ?", configType).Limit(1).Take(&saved)
+	if saved.UpdatedBy.Valid {
+		var name string
+		_ = h.deps.DB.Table("users").Select("name").Where("id = ?", saved.UpdatedBy.Int64).Scan(&name).Error
+		if name != "" {
+			updatedByName = name
+		}
+	}
+	if saved.UpdatedAt != "" {
+		updatedAt = saved.UpdatedAt
+	}
+	var cfg any
+	if saved.Config.Valid {
+		_ = json.Unmarshal([]byte(saved.Config.String), &cfg)
+	}
+	if cfg == nil {
+		cfg = configDefault(configType)
+	}
+	httpx.JSON(w, http.StatusOK, httpx.H{
+		"message":     "Konfigurasi berhasil disimpan.",
+		"config_type": configType,
+		"config":      cfg,
+		"updated_by":  updatedByName,
+		"updated_at":  updatedAt,
+	})
+}

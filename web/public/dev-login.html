@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html>
+  <head><meta charset="utf-8"><title>Dev login</title></head>
+  <body>
+    <script>
+      // Development helper: seeds the auth token from the query string and
+      // redirects, so headless browsers can open authenticated pages.
+      const params = new URLSearchParams(location.search)
+      const token = params.get('token')
+      if (token) localStorage.setItem('token', token)
+      location.replace(params.get('next') || '/admin')
+    </script>
+  </body>
+</html>

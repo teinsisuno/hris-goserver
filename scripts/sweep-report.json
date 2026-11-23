@@ -1,0 +1,2347 @@
+[
+  {
+    "path": "/api/admins",
+    "url": "http://127.0.0.1:8090/api/admins",
+    "status": 200,
+    "keys": "current_page,data,first_page_url,from,last_page,last_page_url,links,next_page_url",
+    "error": ""
+  },
+  {
+    "path": "/api/admins/:id",
+    "url": "http://127.0.0.1:8090/api/admins/1",
+    "status": 200,
+    "keys": "created_at,email,email_verified_at,employee_number,id,is_active,last_login_at,last_login_ip",
+    "error": ""
+  },
+  {
+    "path": "/api/company",
+    "url": "http://127.0.0.1:8090/api/company",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/notifications",
+    "url": "http://127.0.0.1:8090/api/notifications",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/company-profile",
+    "url": "http://127.0.0.1:8090/api/organization/company-profile",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/departments",
+    "url": "http://127.0.0.1:8090/api/organization/departments",
+    "status": 200,
+    "keys": "data,links,meta",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/departments/:id",
+    "url": "http://127.0.0.1:8090/api/organization/departments/1",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/departments/options",
+    "url": "http://127.0.0.1:8090/api/organization/departments/options",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/positions",
+    "url": "http://127.0.0.1:8090/api/organization/positions",
+    "status": 200,
+    "keys": "data,links,meta",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/positions/:id",
+    "url": "http://127.0.0.1:8090/api/organization/positions/1",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/positions/options",
+    "url": "http://127.0.0.1:8090/api/organization/positions/options",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/salary-grades",
+    "url": "http://127.0.0.1:8090/api/organization/salary-grades",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/work-bases",
+    "url": "http://127.0.0.1:8090/api/organization/work-bases",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/work-bases/:id/points",
+    "url": "http://127.0.0.1:8090/api/organization/work-bases/1/points",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/work-bases/options",
+    "url": "http://127.0.0.1:8090/api/organization/work-bases/options",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/permissions",
+    "url": "http://127.0.0.1:8090/api/permissions",
+    "status": 200,
+    "keys": "current_page,data,first_page_url,from,last_page,last_page_url,links,next_page_url",
+    "error": ""
+  },
+  {
+    "path": "/api/roles",
+    "url": "http://127.0.0.1:8090/api/roles",
+    "status": 200,
+    "keys": "current_page,data,first_page_url,from,last_page,last_page_url,links,next_page_url",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/calendars",
+    "url": "http://127.0.0.1:8090/api/schedule/calendars",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/roster",
+    "url": "http://127.0.0.1:8090/api/schedule/roster",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/roster/employees",
+    "url": "http://127.0.0.1:8090/api/schedule/roster/employees",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/shift-families",
+    "url": "http://127.0.0.1:8090/api/schedule/shift-families",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/shifts",
+    "url": "http://127.0.0.1:8090/api/schedule/shifts",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/work-pattern-assignments",
+    "url": "http://127.0.0.1:8090/api/schedule/work-pattern-assignments",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/work-pattern-groups",
+    "url": "http://127.0.0.1:8090/api/schedule/work-pattern-groups",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/work-patterns",
+    "url": "http://127.0.0.1:8090/api/schedule/work-patterns",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/user",
+    "url": "http://127.0.0.1:8090/api/user",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/audit/:id",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/audit/1",
+    "status": 200,
+    "keys": "message,status",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/audit/row",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/audit/row",
+    "status": 200,
+    "keys": "message,status",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/configs/:id",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/configs/1",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/configs/manual-sync",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/configs/manual-sync",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/configs/sync-kehadiran",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/configs/sync-kehadiran",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/consecutive",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/consecutive",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/logs/cek",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/cek",
+    "status": 200,
+    "keys": "data,date",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/logs/import/status/:id",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/import/status/1",
+    "status": 200,
+    "keys": "batch,message,status",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/logs/raw-finger/periods",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/raw-finger/periods",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/manual-sync/groups",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/groups",
+    "status": 200,
+    "keys": "labels,masters",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/prepare/employee-groups",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/employee-groups",
+    "status": 200,
+    "keys": "groups,masters",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/prepare/list",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/list",
+    "status": 200,
+    "keys": "data,meta",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/bpjs/periods",
+    "url": "http://127.0.0.1:8090/api/v1/bpjs/periods",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/dashboard",
+    "url": "http://127.0.0.1:8090/api/v1/dashboard",
+    "status": 200,
+    "keys": "birthdays,contractsExpiring,payrollChart,pendingLeaves,recentAuditLogs,stats",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/compensations",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/compensations",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/contracts",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/contracts",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/documents",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/documents",
+    "status": 200,
+    "keys": "data,meta",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/families",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/families",
+    "status": 200,
+    "keys": "data,meta",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/position-histories",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/position-histories",
+    "status": 200,
+    "keys": "data,meta",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/salary-records",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/salary-records",
+    "status": 200,
+    "keys": "columns,data,employee,entitlements,period",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/terminations",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/terminations",
+    "status": 200,
+    "keys": "data,meta",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/work-histories",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/work-histories",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/compensation/periods",
+    "url": "http://127.0.0.1:8090/api/v1/employees/compensation/periods",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/contracts",
+    "url": "http://127.0.0.1:8090/api/v1/employees/contracts",
+    "status": 200,
+    "keys": "data,links,meta",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/contracts/stats",
+    "url": "http://127.0.0.1:8090/api/v1/employees/contracts/stats",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/grouping",
+    "url": "http://127.0.0.1:8090/api/v1/employees/grouping",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/grouping/groups",
+    "url": "http://127.0.0.1:8090/api/v1/employees/grouping/groups",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/grouping/tab-settings",
+    "url": "http://127.0.0.1:8090/api/v1/employees/grouping/tab-settings",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/import/columns",
+    "url": "http://127.0.0.1:8090/api/v1/employees/import/columns",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/options",
+    "url": "http://127.0.0.1:8090/api/v1/employees/options",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/ordering",
+    "url": "http://127.0.0.1:8090/api/v1/employees/ordering",
+    "status": 200,
+    "keys": "employees,groups",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/placement",
+    "url": "http://127.0.0.1:8090/api/v1/employees/placement",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/salary-grid/periods",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/periods",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/salary-records",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records",
+    "status": 200,
+    "keys": "change_types,columns,data,meta",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/salary-records/:id",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/71",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/salary-records/catalog",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/catalog",
+    "status": 200,
+    "keys": "change_types,data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/salary-records/employees",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/employees",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/working-groups",
+    "url": "http://127.0.0.1:8090/api/v1/employees/working-groups",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/file-manager/browse",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/browse",
+    "status": 200,
+    "keys": "breadcrumbs,data,folders,meta,truncated",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/file-manager/tree",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/tree",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/karyawan-titipan",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan",
+    "status": 200,
+    "keys": "data,pagination",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/karyawan-titipan/periods",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/periods",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/karyawan-titipan/roster",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/roster",
+    "status": 200,
+    "keys": "dates,period,periods,records",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/kasbon/periods",
+    "url": "http://127.0.0.1:8090/api/v1/kasbon/periods",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/konstanta/options",
+    "url": "http://127.0.0.1:8090/api/v1/konstanta/options",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/konstanta/shift-external-codes",
+    "url": "http://127.0.0.1:8090/api/v1/konstanta/shift-external-codes",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/balances",
+    "url": "http://127.0.0.1:8090/api/v1/leave/balances",
+    "status": 200,
+    "keys": "data,period",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/module-settings",
+    "url": "http://127.0.0.1:8090/api/v1/leave/module-settings",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/periods",
+    "url": "http://127.0.0.1:8090/api/v1/leave/periods",
+    "status": 200,
+    "keys": "active_id,data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/policies",
+    "url": "http://127.0.0.1:8090/api/v1/leave/policies",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/requests",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests",
+    "status": 200,
+    "keys": "paginated,stats",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/requests/:id/documents",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/112/documents",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/types",
+    "url": "http://127.0.0.1:8090/api/v1/leave/types",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/configs/attendance_overtime_setting",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/configs/attendance_overtime_setting",
+    "status": 200,
+    "keys": "config,config_type,updated_at,updated_by",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/configs/gaji_karyawan",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/configs/gaji_karyawan",
+    "status": 200,
+    "keys": "config,config_type,group_label,group_options,updated_at,updated_by",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/periods",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/periods",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/periods/:id",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/periods/12",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/pph/config",
+    "url": "http://127.0.0.1:8090/api/v1/pph/config",
+    "status": 200,
+    "keys": "config,progressive,ptkp,ter,versions",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/pph/periods",
+    "url": "http://127.0.0.1:8090/api/v1/pph/periods",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/lembur/bulanan",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/bulanan",
+    "status": 200,
+    "keys": "data,dates,month_label",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/lembur/harian",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/harian",
+    "status": 200,
+    "keys": "data,date_label,dates",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/lembur/resume",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/resume",
+    "status": 200,
+    "keys": "data,dates,period_label",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/uang-makan/bulanan",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/bulanan",
+    "status": 200,
+    "keys": "data,dates,month_label",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/uang-makan/harian",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/harian",
+    "status": 200,
+    "keys": "data,date_label,dates",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/uang-makan/resume",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/resume",
+    "status": 200,
+    "keys": "data,dates,period_label",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/bpjs-configs",
+    "url": "http://127.0.0.1:8090/api/v1/settings/bpjs-configs",
+    "status": 200,
+    "keys": "current_page,data,first_page_url,from,last_page,last_page_url,links,next_page_url",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/bpjs-configs/:id",
+    "url": "http://127.0.0.1:8090/api/v1/settings/bpjs-configs/1",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/employee",
+    "url": "http://127.0.0.1:8090/api/v1/settings/employee",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/employee-data/group-settings",
+    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/group-settings",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/employee-data/groups",
+    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/groups",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/employee-data/pay-periods",
+    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/pay-periods",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/extra-employees",
+    "url": "http://127.0.0.1:8090/api/v1/settings/extra-employees",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/extra-employees/:id",
+    "url": "http://127.0.0.1:8090/api/v1/settings/extra-employees/1",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/general",
+    "url": "http://127.0.0.1:8090/api/v1/settings/general",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/page-settings",
+    "url": "http://127.0.0.1:8090/api/v1/settings/page-settings",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/payroll",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/payroll-configs/calculator",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/calculator",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/payroll-configs/components",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/components",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/payroll-configs/overtime",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/overtime",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/payroll-configs/thr",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/thr",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/payroll-configs/work-patterns",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/work-patterns",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/payroll-lock-password",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-lock-password",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/report-configs/:id",
+    "url": "http://127.0.0.1:8090/api/v1/settings/report-configs/1",
+    "status": 200,
+    "keys": "config,employee_groups,report_type,updated_at,updated_by",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/salary-grades",
+    "url": "http://127.0.0.1:8090/api/v1/settings/salary-grades",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/work-pattern-types",
+    "url": "http://127.0.0.1:8090/api/v1/settings/work-pattern-types",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/statistik/kehadiran",
+    "url": "http://127.0.0.1:8090/api/v1/statistik/kehadiran",
+    "status": 200,
+    "keys": "chart,cuti_breakdown,date,range,summary,top_overtime,totals",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/statistik/payroll",
+    "url": "http://127.0.0.1:8090/api/v1/statistik/payroll",
+    "status": 200,
+    "keys": "breakdown,chart,periods,range,summary",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/statistik/payroll/komposisi",
+    "url": "http://127.0.0.1:8090/api/v1/statistik/payroll/komposisi",
+    "status": 200,
+    "keys": "data,month,month_label,months,total",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/positions/options:id",
+    "url": "http://127.0.0.1:8090/api/organization/positions/options1",
+    "status": 404,
+    "keys": "message",
+    "error": "Jabatan tidak ditemukan."
+  },
+  {
+    "path": "/api/organization/salary-grades/:id",
+    "url": "http://127.0.0.1:8090/api/organization/salary-grades/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Grade gaji tidak ditemukan."
+  },
+  {
+    "path": "/api/v1/employees/import",
+    "url": "http://127.0.0.1:8090/api/v1/employees/import",
+    "status": 404,
+    "keys": "message",
+    "error": "Karyawan tidak ditemukan."
+  },
+  {
+    "path": "/api/v1/employees/salary-records/import",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/import",
+    "status": 404,
+    "keys": "message",
+    "error": "Data tidak ditemukan."
+  },
+  {
+    "path": "/api/v1/karyawan-titipan/:id",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Data tidak ditemukan."
+  },
+  {
+    "path": "/api/v1/laporan/cuti/:id",
+    "url": "http://127.0.0.1:8090/api/v1/laporan/cuti/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/leave/requests/approve-print",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/approve-print",
+    "status": 404,
+    "keys": "message",
+    "error": "Data tidak ditemukan."
+  },
+  {
+    "path": "/api/v1/leave/requests/bulk-approve",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/bulk-approve",
+    "status": 404,
+    "keys": "message",
+    "error": "Data tidak ditemukan."
+  },
+  {
+    "path": "/api/v1/leave/requests/bulk-cancel",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/bulk-cancel",
+    "status": 404,
+    "keys": "message",
+    "error": "Data tidak ditemukan."
+  },
+  {
+    "path": "/api/v1/leave/requests/bulk-reject",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/bulk-reject",
+    "status": 404,
+    "keys": "message",
+    "error": "Data tidak ditemukan."
+  },
+  {
+    "path": "/api/v1/leave/requests/import",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/import",
+    "status": 404,
+    "keys": "message",
+    "error": "Data tidak ditemukan."
+  },
+  {
+    "path": "/api/v1/reports/rekap-pph-kompensasi/:id",
+    "url": "http://127.0.0.1:8090/api/v1/reports/rekap-pph-kompensasi/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/absensi",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/absensi/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/absensi/adjustment",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/adjustment",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/absensi/employees",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/employees",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/absensi/export-by-date",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/export-by-date",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/absensi/export-selected",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/export-selected",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/import",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/import",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/lembur-staf",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/lembur-staf",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/rekap-absensi",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/rekap-absensi",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/roster",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/roster/adjustment",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster/adjustment",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/roster/holiday",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster/holiday",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/roster/update",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster/update",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/roster/update-schedule",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster/update-schedule",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/snapshoot",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/snapshoot",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/attendance/snapshoot/bulk",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/snapshoot/bulk",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/dashboard",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/dashboard",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/dashboard/statistik",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/dashboard/statistik",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/bpjs-karyawan/keanggotaan/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/bpjs-karyawan/keanggotaan/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan-group",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan-group",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan-group/bulk-update",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan-group/bulk-update",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan-group/import",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan-group/import",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan-group/preview-import",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan-group/preview-import",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan/:id/contracts",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/contracts",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan/:id/contracts/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/contracts/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan/:id/contracts/:id/mark-paid",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/contracts/1/mark-paid",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan/:id/deactivate",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/deactivate",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan/:id/families",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/families",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan/:id/salary-components",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/salary-components",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan/contracts/import",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/contracts/import",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan/contracts/stats",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/contracts/stats",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/karyawan/stats",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/stats",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/kompensasi",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/kompensasi",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/kompensasi/:id/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/kompensasi/1/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/pph/employees",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/pph/employees",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/employee-data/pph/employees/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/pph/employees/71",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/bpjs-configs",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/bpjs-configs",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/bpjs-configs/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/bpjs-configs/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/departments",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/departments",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/departments/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/departments/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/departments/options",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/departments/options",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/leave-settings/periods",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/periods",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/leave-settings/periods/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/periods/12",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/leave-settings/policies",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/policies",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/leave-settings/policies/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/policies/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/leave-settings/types",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/types",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/leave-settings/types/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/types/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/positions",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/positions",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/positions/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/positions/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/positions/options",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/positions/options",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/pph-configs",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/pph-configs",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/scan-detection",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/scan-detection",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/scan-detection/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/scan-detection/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/thr-configs",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/thr-configs",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/master/thr-configs/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/thr-configs/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/payroll/breakdown",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/breakdown",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/payroll/breakdown/calculate",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/breakdown/calculate",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/payroll/breakdown/import",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/breakdown/import",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/payroll/payslips",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/payslips",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/payroll/thr",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/thr",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/payroll/thr/:id",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/thr/1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/payroll/thr/generate",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/thr/generate",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/supervisor/reports/absensi",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/reports/absensi",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/admins/:id/sync-roles",
+    "url": "http://127.0.0.1:8090/api/admins/1/sync-roles",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/notifications/:id/mark-read",
+    "url": "http://127.0.0.1:8090/api/notifications/1/mark-read",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/notifications/mark-all-read",
+    "url": "http://127.0.0.1:8090/api/notifications/mark-all-read",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/work-bases/:id",
+    "url": "http://127.0.0.1:8090/api/organization/work-bases/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/organization/work-bases/:id/points/:id",
+    "url": "http://127.0.0.1:8090/api/organization/work-bases/1/points/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/permissions/:id",
+    "url": "http://127.0.0.1:8090/api/permissions/5",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/roles/:id",
+    "url": "http://127.0.0.1:8090/api/roles/7",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/calendars/:id",
+    "url": "http://127.0.0.1:8090/api/schedule/calendars/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/calendars/:id/holidays",
+    "url": "http://127.0.0.1:8090/api/schedule/calendars/1/holidays",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/calendars/:id/holidays/:id",
+    "url": "http://127.0.0.1:8090/api/schedule/calendars/1/holidays/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/roster/generate",
+    "url": "http://127.0.0.1:8090/api/schedule/roster/generate",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/roster/import",
+    "url": "http://127.0.0.1:8090/api/schedule/roster/import",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/roster/override",
+    "url": "http://127.0.0.1:8090/api/schedule/roster/override",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/roster/update-cuti",
+    "url": "http://127.0.0.1:8090/api/schedule/roster/update-cuti",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/shifts/:id",
+    "url": "http://127.0.0.1:8090/api/schedule/shifts/12",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/work-patterns/:id",
+    "url": "http://127.0.0.1:8090/api/schedule/work-patterns/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/work-patterns/:id/details",
+    "url": "http://127.0.0.1:8090/api/schedule/work-patterns/1/details",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/schedule/work-patterns/:id/details/group",
+    "url": "http://127.0.0.1:8090/api/schedule/work-patterns/1/details/group",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/audit",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/audit",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/consecutive/:id",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/consecutive/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/logs/import",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/import",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/manual-sync/fetch",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/fetch",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/manual-sync/push-prepare",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/push-prepare",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/manual-sync/save",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/save",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/prepare/hitung-lembur",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/hitung-lembur",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/prepare/hitung-uang-lembur",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/hitung-uang-lembur",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/prepare/lengkapi",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/lengkapi",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/prepare/lock",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/lock",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/prepare/manual-overtime",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/manual-overtime",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/prepare/sync",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/sync",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/recap/save",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/recap/save",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/bpjs/generate-iuran",
+    "url": "http://127.0.0.1:8090/api/v1/bpjs/generate-iuran",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/bpjs/keanggotaan/:id",
+    "url": "http://127.0.0.1:8090/api/v1/bpjs/keanggotaan/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/contracts/:id",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/contracts/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/documents/:id",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/documents/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/documents/:id/verify",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/documents/1/verify",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/families/:id",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/families/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/movements",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/movements",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/position-histories/:id",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/position-histories/71",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/terminations/:id",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/terminations/71",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/terminations/:id/approve",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/terminations/71/approve",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/terminations/:id/reject",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/terminations/71/reject",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/:id/work-histories/:id",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/work-histories/71",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/compensation/:id/mark-paid",
+    "url": "http://127.0.0.1:8090/api/v1/employees/compensation/71/mark-paid",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/compensation/:id/mark-unpaid",
+    "url": "http://127.0.0.1:8090/api/v1/employees/compensation/71/mark-unpaid",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/compensation/groups",
+    "url": "http://127.0.0.1:8090/api/v1/employees/compensation/groups",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/contracts/import",
+    "url": "http://127.0.0.1:8090/api/v1/employees/contracts/import",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/ordering/auto-number",
+    "url": "http://127.0.0.1:8090/api/v1/employees/ordering/auto-number",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/ordering/reorder",
+    "url": "http://127.0.0.1:8090/api/v1/employees/ordering/reorder",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/salary-grid/bulk",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/bulk",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/salary-grid/prepare",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/prepare",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/salary-grid/prepare-preview",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/prepare-preview",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/salary-grid/toggle",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/toggle",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/working-groups/employees",
+    "url": "http://127.0.0.1:8090/api/v1/employees/working-groups/employees",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/working-groups/positions",
+    "url": "http://127.0.0.1:8090/api/v1/employees/working-groups/positions",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/working-groups/rename",
+    "url": "http://127.0.0.1:8090/api/v1/employees/working-groups/rename",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/file-manager/delete",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/delete",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/file-manager/folders",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/folders",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/file-manager/move",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/move",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/file-manager/rename",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/rename",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/file-manager/upload",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/upload",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/karyawan-titipan/roster/:id",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/roster/12184",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/karyawan-titipan/roster/generate",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/roster/generate",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/karyawan-titipan/roster/regenerate",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/roster/regenerate",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/kasbon/save",
+    "url": "http://127.0.0.1:8090/api/v1/kasbon/save",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/calibrate",
+    "url": "http://127.0.0.1:8090/api/v1/leave/calibrate",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/generate-quota",
+    "url": "http://127.0.0.1:8090/api/v1/leave/generate-quota",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/ledger/adjustment",
+    "url": "http://127.0.0.1:8090/api/v1/leave/ledger/adjustment",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/normalize-period",
+    "url": "http://127.0.0.1:8090/api/v1/leave/normalize-period",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/periods/:id",
+    "url": "http://127.0.0.1:8090/api/v1/leave/periods/12",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/policies/:id",
+    "url": "http://127.0.0.1:8090/api/v1/leave/policies/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/recap-period",
+    "url": "http://127.0.0.1:8090/api/v1/leave/recap-period",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/requests/:id/approve",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/112/approve",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/requests/:id/cancel",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/112/cancel",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/requests/:id/tanggal-masuk",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/112/tanggal-masuk",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/types/:id",
+    "url": "http://127.0.0.1:8090/api/v1/leave/types/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/gaji-karyawan/:id/transfer-info",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/1/transfer-info",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/gaji-karyawan/:id/upah-lembur",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/1/upah-lembur",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/gaji-karyawan/bulk-update-cabang",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/bulk-update-cabang",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/gaji-karyawan/finalisasi",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/finalisasi",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/gaji-karyawan/lock",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/lock",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/gaji-karyawan/simpan",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/simpan",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/gaji-karyawan/sync-missing",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/sync-missing",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/gaji-karyawan/unlock",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/unlock",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/thr/:id",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/thr/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/thr/generate",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/thr/generate",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/pph/config/general",
+    "url": "http://127.0.0.1:8090/api/v1/pph/config/general",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/pph/config/progressive",
+    "url": "http://127.0.0.1:8090/api/v1/pph/config/progressive",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/pph/config/ptkp",
+    "url": "http://127.0.0.1:8090/api/v1/pph/config/ptkp",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/pph/config/publish",
+    "url": "http://127.0.0.1:8090/api/v1/pph/config/publish",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/pph/config/ter",
+    "url": "http://127.0.0.1:8090/api/v1/pph/config/ter",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/pph/roster/:id",
+    "url": "http://127.0.0.1:8090/api/v1/pph/roster/12184",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/pph/roster/generate",
+    "url": "http://127.0.0.1:8090/api/v1/pph/roster/generate",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/push-subscribe",
+    "url": "http://127.0.0.1:8090/api/v1/push-subscribe",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/cek-jadwal/:id/kode",
+    "url": "http://127.0.0.1:8090/api/v1/settings/cek-jadwal/1/kode",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/cek-jadwal/:id/work-pattern",
+    "url": "http://127.0.0.1:8090/api/v1/settings/cek-jadwal/1/work-pattern",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/employee-data/group-settings/:id",
+    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/group-settings/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/employee-data/groups/:id",
+    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/groups/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/payroll-configs/calculator/:id",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/calculator/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/payroll-configs/components/:id",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/components/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/payroll-configs/overtime/:id",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/overtime/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/payroll-configs/thr/:id",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/thr/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/settings/work-pattern-types/:id",
+    "url": "http://127.0.0.1:8090/api/v1/settings/work-pattern-types/1",
+    "status": 405,
+    "keys": "",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/audit/:id/results",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/audit/1/results",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The work base id field is required."
+  },
+  {
+    "path": "/api/v1/attendance/audit/employees",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/audit/employees",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The work base id field is required."
+  },
+  {
+    "path": "/api/v1/attendance/logs/raw-finger",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/raw-finger",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The work base id field is required."
+  },
+  {
+    "path": "/api/v1/attendance/manual-sync/data",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/data",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The period id field is required."
+  },
+  {
+    "path": "/api/v1/attendance/manual-sync/employees",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/employees",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The period id field is required."
+  },
+  {
+    "path": "/api/v1/attendance/prepare/overtime-navigation",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/overtime-navigation",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The work base id field is required."
+  },
+  {
+    "path": "/api/v1/attendance/prepare/overtime-summary",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/overtime-summary",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The work base id field is required."
+  },
+  {
+    "path": "/api/v1/bpjs/iuran",
+    "url": "http://127.0.0.1:8090/api/v1/bpjs/iuran",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Periode payroll wajib dipilih."
+  },
+  {
+    "path": "/api/v1/bpjs/keanggotaan",
+    "url": "http://127.0.0.1:8090/api/v1/bpjs/keanggotaan",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — daftar karyawan selalu diambil per buku."
+  },
+  {
+    "path": "/api/v1/employees",
+    "url": "http://127.0.0.1:8090/api/v1/employees",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The work base id field is required."
+  },
+  {
+    "path": "/api/v1/employees/compensation",
+    "url": "http://127.0.0.1:8090/api/v1/employees/compensation",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The work base id field is required."
+  },
+  {
+    "path": "/api/v1/employees/grouping/period",
+    "url": "http://127.0.0.1:8090/api/v1/employees/grouping/period",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The work base id field is required."
+  },
+  {
+    "path": "/api/v1/employees/management",
+    "url": "http://127.0.0.1:8090/api/v1/employees/management",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Pilih work base terlebih dahulu — daftar karyawan selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/employees/salary-grid",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The pay period id field is required."
+  },
+  {
+    "path": "/api/v1/employees/salary-records/entitlements",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/entitlements",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The employee id field is required."
+  },
+  {
+    "path": "/api/v1/employees/stats",
+    "url": "http://127.0.0.1:8090/api/v1/employees/stats",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The work base id field is required."
+  },
+  {
+    "path": "/api/v1/kasbon",
+    "url": "http://127.0.0.1:8090/api/v1/kasbon",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Periode payroll wajib dipilih."
+  },
+  {
+    "path": "/api/v1/laporan/kehadiran",
+    "url": "http://127.0.0.1:8090/api/v1/laporan/kehadiran",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — laporan kehadiran selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/laporan/payroll/kirim-all",
+    "url": "http://127.0.0.1:8090/api/v1/laporan/payroll/kirim-all",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — laporan payroll selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/laporan/payroll/laporan-payroll",
+    "url": "http://127.0.0.1:8090/api/v1/laporan/payroll/laporan-payroll",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — laporan payroll selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/laporan/payroll/resume",
+    "url": "http://127.0.0.1:8090/api/v1/laporan/payroll/resume",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — laporan payroll selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/leave/calendar",
+    "url": "http://127.0.0.1:8090/api/v1/leave/calendar",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Tanggal mulai wajib diisi dengan tanggal yang valid."
+  },
+  {
+    "path": "/api/v1/leave/employee-balance",
+    "url": "http://127.0.0.1:8090/api/v1/leave/employee-balance",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Karyawan wajib dipilih dan harus valid."
+  },
+  {
+    "path": "/api/v1/leave/ledger",
+    "url": "http://127.0.0.1:8090/api/v1/leave/ledger",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Karyawan wajib dipilih dan harus valid."
+  },
+  {
+    "path": "/api/v1/payroll/gaji-karyawan",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — payroll selalu diambil per buku."
+  },
+  {
+    "path": "/api/v1/payroll/payslips",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/payslips",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Periode payroll wajib dipilih."
+  },
+  {
+    "path": "/api/v1/payroll/thr",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/thr",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — data THR selalu dibaca per buku kerja."
+  },
+  {
+    "path": "/api/v1/pph/annual",
+    "url": "http://127.0.0.1:8090/api/v1/pph/annual",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Tahun wajib diisi antara 2000 dan 2100."
+  },
+  {
+    "path": "/api/v1/pph/roster",
+    "url": "http://127.0.0.1:8090/api/v1/pph/roster",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Periode payroll wajib dipilih."
+  },
+  {
+    "path": "/api/v1/reports/bpjs/bpjs",
+    "url": "http://127.0.0.1:8090/api/v1/reports/bpjs/bpjs",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — laporan BPJS selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/reports/lembur-uang-makan/detail",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur-uang-makan/detail",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — laporan lembur & uang makan selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/reports/lembur-uang-makan/options",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur-uang-makan/options",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — laporan lembur & uang makan selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/reports/lembur-uang-makan/resume",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur-uang-makan/resume",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — laporan lembur & uang makan selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/reports/rekap-gaji",
+    "url": "http://127.0.0.1:8090/api/v1/reports/rekap-gaji",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — rekap gaji selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/reports/rekap-kerja",
+    "url": "http://127.0.0.1:8090/api/v1/reports/rekap-kerja",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — rekap kerja selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/reports/rekap-pph-kompensasi",
+    "url": "http://127.0.0.1:8090/api/v1/reports/rekap-pph-kompensasi",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — rekap PPh & kompensasi selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/reports/uang-makan/rekap",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/rekap",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — rekap uang makan selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/reports/uang-makan/rekap-resume",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/rekap-resume",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "Work base wajib dipilih — rekap uang makan selalu dibaca per buku."
+  },
+  {
+    "path": "/api/v1/settings/cek-jadwal",
+    "url": "http://127.0.0.1:8090/api/v1/settings/cek-jadwal",
+    "status": 422,
+    "keys": "errors,message",
+    "error": "The period id field is required."
+  },
+  {
+    "path": "/api/v1/attendance/recap",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/recap",
+    "status": 500,
+    "keys": "",
+    "error": ""
+  }
+]

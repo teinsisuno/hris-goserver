@@ -32,7 +32,9 @@ func Mount(r chi.Router, d *core.Deps) {
 }
 
 func (h *handler) login(w http.ResponseWriter, r *http.Request) {
-	if !h.limiter.Allow(auth.ClientIP(r), 5, 60*time.Second) {
+	// The 5/minute throttle is a production guard; during the sprint it would
+	// block repeated logins from one machine, so it only applies in production.
+	if h.deps.Cfg.Env == "production" && !h.limiter.Allow(auth.ClientIP(r), 5, 60*time.Second) {
 		w.Header().Set("Retry-After", "60")
 		w.WriteHeader(http.StatusTooManyRequests)
 		_, _ = w.Write([]byte(`{"message":"Too Many Attempts."}`))

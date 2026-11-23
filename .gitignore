@@ -1,5 +1,11 @@
 hris.exe
+hris_*.exe
+*_verify.exe
 *.log
 web/node_modules/
 web/dist/
 .env
+
+shot-*.png
+*-shot.png
+.edgeprofile/

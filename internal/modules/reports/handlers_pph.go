@@ -1,0 +1,319 @@
+package reports
+
+import (
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"hris/internal/httpx"
+)
+
+func (h *handler) rekapPphKompensasi(w http.ResponseWriter, r *http.Request) {
+	f, ok := h.parseFilters(w, r, "rekap PPh & kompensasi")
+	if !ok {
+		return
+	}
+	httpx.JSON(w, http.StatusOK, h.buildRekapPph(f))
+}
+
+func (h *handler) buildRekapPph(f *filters) httpx.H {
+	p := f.Period
+	startDate := p.StartDate
+	endDate := p.EndDate
+
+	employees := h.loadEmployees(p, f.WorkBaseID)
+	ids := employeeIDs(employees)
+	payRecords := h.svc.loadPayRecords(f.PeriodID, ids)
+	bpjs := h.loadBpjs(f.PeriodID, ids)
+	overtimeSums := h.loadOvertimeSums(f.PeriodID, ids)
+	pphByEmployee := h.loadPph(f.PeriodID, ids)
+	rules := h.groupRules()
+	masters := h.groupMasters()
+
+	byGroup := map[string][]httpx.H{}
+	groupOfEmployee := map[int64]string{}
+	catalog := map[string]*groupBucket{}
+	pphData := []httpx.H{}
+	totals := httpx.H{"count": 0, "total_gaji": 0.0, "um": 0.0, "bpjs_tk": 0.0, "bpjs_ks": 0.0, "pph": 0.0}
+
+	for i := range employees {
+		emp := &employees[i]
+		code := groupItemCode(emp)
+		if !selectedFilter(f.GroupCodes, code) {
+			continue
+		}
+		rule := ruleForCode(code, rules)
+		_, hasPay := payRecords[emp.ID]
+		totalGaji := 0.0
+		if hasPay {
+			totalGaji = h.payRecordGajiKotor(f.PeriodID, emp.ID)
+		}
+
+		bp := bpjs[emp.ID]
+		bpjsTk, bpjsKs := 0.0, 0.0
+		if bp.Found {
+			bpjsTk = bp.EmployerJKK + bp.EmployerJKM
+			bpjsKs = bp.EmployerKesehatan
+		}
+
+		ov := overtimeSums[emp.ID]
+		um := 0.0
+		switch {
+		case rule == ruleJKT || rule == ruleALLIN || rule == ruleTKN:
+			um = ov.Nominal
+		case rule == ruleSPR:
+			um = ov.Insentif
+		}
+
+		nik := emp.NIK
+		if nik == "" {
+			nik = "-"
+		}
+		nikTku := "-"
+		if nik != "-" {
+			nikTku = nik + "000000"
+		}
+		gender := "-"
+		if emp.Gender == "L" || emp.Gender == "P" {
+			gender = emp.Gender
+		}
+		status := emp.PTKP
+		if status == "" {
+			status = "-"
+		}
+		var groupCode any
+		if emp.GroupCode != "" {
+			groupCode = emp.GroupCode
+		}
+
+		row := httpx.H{
+			"id":           emp.ID,
+			"name":         emp.Name,
+			"nik":          nik,
+			"nik_tku":      nikTku,
+			"gender":       gender,
+			"status_label": status,
+			"group_code":   groupCode,
+			"total_gaji":   round2(totalGaji),
+			"um":           round2(um),
+			"bpjs_tk":      round2(bpjsTk),
+			"bpjs_ks":      round2(bpjsKs),
+			"pph":          round2(pphByEmployee[emp.ID]),
+		}
+
+		pphData = append(pphData, row)
+		byGroup[code] = append(byGroup[code], row)
+		groupOfEmployee[emp.ID] = code
+
+		totals["count"] = totals["count"].(int) + 1
+		for _, key := range []string{"total_gaji", "um", "bpjs_tk", "bpjs_ks", "pph"} {
+			totals[key] = totals[key].(float64) + num(row[key])
+		}
+
+		ensureCatalog(catalog, masters, code)
+		catalog[code].Count++
+	}
+
+	buckets := orderedCatalog(catalog)
+	sections := make([]httpx.H, 0, len(buckets))
+	groups := make([]httpx.H, 0, len(buckets))
+	for i, g := range buckets {
+		groups = append(groups, httpx.H{"code": g.Code, "name": g.Name, "label": g.Label, "count": g.Count})
+		rows := byGroup[g.Code]
+		if len(rows) == 0 {
+			continue
+		}
+		sort.SliceStable(rows, func(a, b int) bool { return rows[a]["name"].(string) < rows[b]["name"].(string) })
+		sectionTotals := httpx.H{"count": len(rows), "total_gaji": 0.0, "um": 0.0, "bpjs_tk": 0.0, "bpjs_ks": 0.0, "pph": 0.0}
+		for _, row := range rows {
+			for _, key := range []string{"total_gaji", "um", "bpjs_tk", "bpjs_ks", "pph"} {
+				sectionTotals[key] = sectionTotals[key].(float64) + num(row[key])
+			}
+		}
+		sections = append(sections, httpx.H{
+			"key":    g.Code,
+			"label":  sectionLetter(i) + ". " + strings.ToUpper(g.Label),
+			"data":   rows,
+			"totals": sectionTotals,
+		})
+	}
+
+	for _, key := range []string{"total_gaji", "um", "bpjs_tk", "bpjs_ks", "pph"} {
+		totals[key] = round2(totals[key].(float64))
+	}
+
+	sort.SliceStable(pphData, func(a, b int) bool { return pphData[a]["name"].(string) < pphData[b]["name"].(string) })
+
+	kompensasi := h.loadKompensasi(p, startDate, groupOfEmployee, employees)
+	return httpx.H{
+		"period":      h.periodPayload(p),
+		"work_base":   h.workBasePayload(f.WorkBase),
+		"groups":      groups,
+		"sections":    sections,
+		"pph":         pphData,
+		"kompensasi":  kompensasi,
+		"totals":      totals,
+		"period_name": p.Name,
+		"date_start":  startDate,
+		"date_end":    endDate,
+	}
+}
+
+func (h *handler) loadPph(periodID int64, employeeIDs []int64) map[int64]float64 {
+	out := map[int64]float64{}
+	if len(employeeIDs) == 0 {
+		return out
+	}
+	type row struct {
+		EmployeeID int64   `gorm:"column:employee_id"`
+		PphAmount  float64 `gorm:"column:pph_amount"`
+	}
+	var rows []row
+	h.d.DB.Raw(`SELECT employee_id, pph_amount FROM employee_pph
+		WHERE pay_period_id = ? AND employee_id IN ?`, periodID, employeeIDs).Scan(&rows)
+	for _, r := range rows {
+		out[r.EmployeeID] = r.PphAmount
+	}
+	return out
+}
+
+func (h *handler) loadKompensasi(p *period, startDate string, groupOf map[int64]string, employees []employeeInfo) []httpx.H {
+	end, err := time.Parse("2006-01-02", p.EndDate)
+	if err != nil {
+		return []httpx.H{}
+	}
+	windowEnd := time.Date(end.Year(), end.Month()+1, 0, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
+
+	type row struct {
+		EmployeeID int64   `gorm:"column:employee_id"`
+		PaidAt     string  `gorm:"column:paid_at"`
+		Total      float64 `gorm:"column:total"`
+	}
+	var rows []row
+	h.d.DB.Raw(`SELECT c.employee_id,
+			DATE_FORMAT(k.paid_at,'%Y-%m-%d') AS paid_at,
+			COALESCE(SUM(k.amount),0) AS total
+		FROM employee_compensations k
+		JOIN employee_contracts c ON c.id = k.employee_contract_id
+		WHERE k.paid_at >= ? AND k.paid_at <= ?
+		GROUP BY c.employee_id, DATE_FORMAT(k.paid_at,'%Y-%m-%d')`, startDate, windowEnd).Scan(&rows)
+
+	infoByID := map[int64]*employeeInfo{}
+	for i := range employees {
+		infoByID[employees[i].ID] = &employees[i]
+	}
+
+	out := []httpx.H{}
+	for _, r := range rows {
+		code, member := groupOf[r.EmployeeID]
+		if !member {
+			continue // employee is not in the selected Karyawan Periode / groups
+		}
+		emp := infoByID[r.EmployeeID]
+		if emp == nil {
+			continue
+		}
+		nik := emp.NIK
+		if nik == "" {
+			nik = "-"
+		}
+		nikTku := "-"
+		if nik != "-" {
+			nikTku = nik + "000000"
+		}
+		gender := "-"
+		if emp.Gender == "L" || emp.Gender == "P" {
+			gender = emp.Gender
+		}
+		status := emp.PTKP
+		if status == "" {
+			status = "-"
+		}
+		var groupCode any
+		if code != "" && code != ungrouped {
+			groupCode = code
+		}
+		out = append(out, httpx.H{
+			"id":               int64String(emp.ID) + "-" + r.PaidAt,
+			"employee_id":      emp.ID,
+			"name":             emp.Name,
+			"nik":              nik,
+			"nik_tku":          nikTku,
+			"gender":           gender,
+			"status_label":     status,
+			"group_code":       groupCode,
+			"paid_at":          r.PaidAt,
+			"total_kompensasi": round2(r.Total),
+		})
+	}
+
+	sort.SliceStable(out, func(a, b int) bool {
+		da, _ := out[a]["paid_at"].(string)
+		db, _ := out[b]["paid_at"].(string)
+		if da != db {
+			return da < db
+		}
+		return out[a]["name"].(string) < out[b]["name"].(string)
+	})
+	return out
+}
+
+func int64String(v int64) string {
+	return strconvFormatInt(v)
+}
+
+func (h *handler) rekapPphKompensasiGroups(w http.ResponseWriter, r *http.Request) {
+	h.rekapGajiGroups(w, r)
+}
+
+func (h *handler) exportRekapPph(w http.ResponseWriter, r *http.Request) {
+	f, ok := h.parseFilters(w, r, "rekap PPh & kompensasi")
+	if !ok {
+		return
+	}
+	out := h.buildRekapPph(f)
+	rows, _ := out["pph"].([]httpx.H)
+	if len(rows) == 0 {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Tidak ada data PPh untuk diekspor pada periode & buku ini.")
+		return
+	}
+	filename := "Rekap_PPH_" + safeFile(f.Period.Name) + ".xlsx"
+	h.writeRekapPphWorkbook(w, rows, f.Period.Name, f.Period.StartDate, f.Period.EndDate, filename)
+}
+
+func (h *handler) exportRekapKompensasi(w http.ResponseWriter, r *http.Request) {
+	f, ok := h.parseFilters(w, r, "rekap PPh & kompensasi")
+	if !ok {
+		return
+	}
+	out := h.buildRekapPph(f)
+	rows, _ := out["kompensasi"].([]httpx.H)
+
+	paidDates := r.URL.Query().Get("paid_dates")
+	if paidDates != "" {
+		allowed := map[string]bool{}
+		for _, part := range strings.Split(paidDates, ",") {
+			part = strings.TrimSpace(part)
+			if part != "" {
+				allowed[part] = true
+			}
+		}
+		if len(allowed) > 0 {
+			filtered := make([]httpx.H, 0, len(rows))
+			for _, row := range rows {
+				if date, _ := row["paid_at"].(string); allowed[date] {
+					filtered = append(filtered, row)
+				}
+			}
+			rows = filtered
+		}
+	}
+
+	if len(rows) == 0 {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Tidak ada data kompensasi untuk diekspor pada periode & buku ini.")
+		return
+	}
+	filename := "Rekap_Kompensasi_" + safeFile(f.Period.Name) + ".xlsx"
+	h.writeRekapKompensasiWorkbook(w, rows, f.Period.Name, f.Period.StartDate, f.Period.EndDate, filename)
+}
