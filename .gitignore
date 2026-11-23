@@ -10,3 +10,6 @@ shot-*.png
 *-shot.png
 .edgeprofile/
 tmpx/
+go-routes.txt
+laravel-routes.json
+laravel-routes.err
