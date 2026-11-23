@@ -4,9 +4,17 @@ Backend Go pengganti Laravel untuk HRIS kusmajalengka. Frontend Vue dipertahanka
 
 ## Menjalankan
 
+Cara tercepat (Windows):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\run.ps1
+```
+
+Atau manual:
+
 ```bash
-# 1. database (sekali)
-#    salinan produksi ada di database hris_go
+# 1. database (sekali) — salinan produksi ada di database hris_go
+#    reset: bash scripts/reset-db.sh   atau   powershell -File scripts\reset-db.ps1
 
 # 2. build frontend (sekali / setelah ubah web/src)
 cd web && npm install && npm run build && cd ..
