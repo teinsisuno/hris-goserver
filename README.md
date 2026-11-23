@@ -4,7 +4,12 @@ Backend Go pengganti Laravel untuk HRIS kusmajalengka. Frontend Vue dipertahanka
 
 ## Menjalankan
 
-Cara tercepat (Windows):
+Cara tercepat di Windows — **klik dua kali**:
+
+- `start.bat` — menyalakan server (build otomatis jika perlu) dan membuka browser.
+- `stop.bat` — mematikan server yang berjalan di port 8090.
+
+Atau lewat PowerShell:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\run.ps1
