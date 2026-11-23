@@ -59,12 +59,23 @@ Go (chi) ── auth + permission (kompatibel Sanctum & spatie)
 - Batas 3 hari: lisensi tidak mengunci saat offline; melewati 3 hari → peringatan/mode baca-saja.
 - Supervisor B4: `.bin` → `att_prepares`; Excel → raw fingerprint + proses deteksi.
 
-## 6. Yang dibangun malam ini (Core web)
+## 6. Hasil sprint Core web (23 Nov 2026)
 
-- Fondasi: auth token Sanctum-compatible, permission spatie, SPA serving, helper respons.
-- Modul: organisasi/work base, pengaturan, karyawan, kontrak/gaji/Karyawan Periode, jadwal/roster, kehadiran/audit/lembur, cuti/kasbon, payroll/BPJS/PPh, laporan + ekspor, file manager/mobile/konstitusi.
-- Verifikasi: login nyata, dashboard, daftar karyawan, resume kehadiran, gaji karyawan, Karyawan Periode, rekap gaji — semua dengan data produksi.
-- Alat: sweep 404 path frontend, smoke test 15 alur.
+Semua diverifikasi pada **salinan bersih data produksi**:
+
+| Pemeriksaan | Hasil |
+|---|---|
+| Build & vet Go | lulus |
+| Smoke alur demo | **15/15** |
+| Sweep endpoint GET non-Supervisor | **152 × 200, 0 × error 500** |
+| Bentuk respons vs Laravel | **39/42 identik** (3 beda: 2 bug Laravel yang diperbaiki, 1 path uji salah) |
+| 92 halaman Admin di browser | **92/92 tampil tanpa exception** |
+| Ekspor Excel | **12/12 valid** |
+| Login form nyata | masuk dashboard, token & permission benar |
+
+Halaman yang sudah terbukti dengan angka asli: Dashboard (226 karyawan, Rp 656 Jt), Daftar Karyawan (206), Resume Kehadiran, Karyawan Periode (206/35), Gaji Karyawan, Rekap Gaji (Rp 651.309.454,4), Pengajuan Cuti (1.318), Lembur & Uang Makan (202 dari 206), PPh Tahunan (201 karyawan, Rp 725.726,15), File Manager, Settings.
+
+Alat verifikasi: `scripts/smoke.mjs`, `sweep.mjs`, `page-sweep.mjs`, `compare.mjs`, `cdp-login.mjs`, `reset-db.sh`.
 
 ## 7. Roadmap
 
