@@ -1,0 +1,143 @@
+import { defineStore } from 'pinia'
+import { ref, computed } from 'vue'
+import { api } from '../composables/useApi'
+
+// Aksi yang hanya membaca. Permission dengan aksi lain dianggap mengubah data,
+// jadi pemegangnya bukan user "baca saja" (dokumen 02 §4.5, dokumen 03 M1/M11).
+const READ_ONLY_ACTIONS = ['view', 'export', 'print', 'switch']
+
+export const useAuthStore = defineStore('auth', () => {
+  const user = ref(null)
+  const token = ref(localStorage.getItem('token') || null)
+
+  const isAuthenticated = computed(() => !!token.value)
+  const userName = computed(() => user.value?.name || '')
+
+  // Nama role hanya untuk tampilan (label di topbar). Penentu akses = permission.
+  const userRole = computed(() => {
+    const role = user.value?.roles?.[0]
+    if (role && typeof role === 'object') return role.name
+    return role || null
+  })
+
+  // Daftar permission dibaca dari /api/user. TIDAK ada daftar role→permission di
+  // frontend (dokumen 02 K4, dokumen 03 M2/M3/M11).
+  const permissions = computed(() => {
+    const list = user.value?.permissions
+    return Array.isArray(list) ? list : []
+  })
+
+  function can(permission) {
+    if (!permission) return true
+    return permissions.value.includes(permission)
+  }
+
+  function canAny(list = []) {
+    return list.some((permission) => can(permission))
+  }
+
+  // "Baca saja" = tidak punya satu pun permission yang mengubah data.
+  // Menggantikan flag baca-saja lama yang diturunkan dari nama role.
+  const isReadOnly = computed(() => !permissions.value.some((permission) => {
+    const action = String(permission).split(' ')[0]
+    return !READ_ONLY_ACTIONS.includes(action)
+  }))
+
+  const canAccessAdmin = computed(() => can('view admin dashboard'))
+  const canAccessSupervisor = computed(() => can('view supervisor dashboard'))
+
+  // Pemilih aplikasi Admin ⇄ Supervisor (dokumen 02 §4.7, K1).
+  const canSwitchApplication = computed(() => can('switch application'))
+
+  // Rumah user (dokumen 02 §4.5). Null = belum diberi akses dashboard apa pun.
+  const homeDashboard = computed(() => {
+    const home = user.value?.home_dashboard
+    if (home === 'admin' || home === 'supervisor') return home
+    if (canAccessAdmin.value) return 'admin'
+    if (canAccessSupervisor.value) return 'supervisor'
+    return null
+  })
+
+  const homePath = computed(() => {
+    if (homeDashboard.value === 'admin') return '/admin'
+    if (homeDashboard.value === 'supervisor') return '/supervisor'
+    return '/login'
+  })
+
+  function setToken(value) {
+    token.value = value
+    if (value) {
+      localStorage.setItem('token', value)
+    } else {
+      localStorage.removeItem('token')
+    }
+  }
+
+  function clearSession() {
+    setToken(null)
+    user.value = null
+  }
+
+  async function login(credentials) {
+    const data = await api('/api/login', {
+      method: 'POST',
+      body: JSON.stringify(credentials),
+    })
+    setToken(data.token)
+    user.value = data.user
+    return data
+  }
+
+  async function fetchUser() {
+    try {
+      const data = await api('/api/user')
+      user.value = data.data || data
+    } catch (error) {
+      // 401 sudah ditangani useApi (sesi dibersihkan + diarahkan ke /login).
+      if (error?.response?.status !== 401) {
+        clearSession()
+      }
+    }
+  }
+
+  async function logout() {
+    try {
+      await api('/api/logout', { method: 'POST' })
+    } catch {
+      // Token mungkin sudah mati — tetap bersihkan sesi lokal.
+    }
+    clearSession()
+  }
+
+  async function logoutAll() {
+    try {
+      await api('/api/logout-all', { method: 'POST' })
+    } catch {
+      // idem
+    }
+    clearSession()
+  }
+
+  return {
+    user,
+    token,
+    isAuthenticated,
+    userRole,
+    userName,
+    permissions,
+    can,
+    canAny,
+    isReadOnly,
+    canAccessAdmin,
+    canAccessSupervisor,
+    canSwitchApplication,
+    homeDashboard,
+    homePath,
+    login,
+    fetchUser,
+    logout,
+    logoutAll,
+    setToken,
+    clearSession,
+  }
+})

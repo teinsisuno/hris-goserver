@@ -1,0 +1,1002 @@
+@import "tailwindcss";
+
+@source '../src/**/*.vue';
+@source '../src/**/*.js';
+
+@variant dark (&:where(.dark, .dark *));
+
+@font-face {
+    font-family: "Open Sans";
+    font-style: normal;
+    font-weight: 300 800;
+    font-display: swap;
+    src: url("../font/open_sans/OpenSans-VariableFont_wdth\,wght.ttf") format("truetype");
+}
+
+@font-face {
+    font-family: "Open Sans";
+    font-style: italic;
+    font-weight: 300 800;
+    font-display: swap;
+    src: url("../font/open_sans/OpenSans-Italic-VariableFont_wdth,wght.ttf") format("truetype");
+}
+
+@font-face {
+    font-family: "Roboto";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("../font/roboto/Roboto-VariableFont_wdth,wght.ttf") format("truetype");
+}
+
+@font-face {
+    font-family: "Roboto";
+    font-style: italic;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("../font/roboto/Roboto-Italic-VariableFont_wdth,wght.ttf") format("truetype");
+}
+
+@font-face {
+    font-family: "Roboto Condensed";
+    font-style: normal;
+    font-weight: 100 900;
+    font-display: swap;
+    src: url("../font/roboto/RobotoCondensed-VariableFont_wght.ttf") format("truetype");
+}
+
+@theme {
+    --font-sans:
+        "Roboto Condensed", ui-sans-serif, system-ui, sans-serif,
+        "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol",
+        "Noto Color Emoji";
+    --color-primary: #0f766e;
+    --color-primary-hover: #0d5e59;
+}
+
+:root {
+    /* Background System */
+    --bg-main: #e9ebfd;
+    --bg-sidebar: #ffffff;
+    --bg-card: #fffee4;
+    --bg-elevated: #f1f5f9;
+    --bg-muted: #eef2f7;
+    --bg-main-rgb: 248, 250, 252;
+
+    /* Background — alias (dipakai halaman & komponen, jangan dihapus) */
+    --bg-hover: var(--bg-elevated);
+    --bg-input: var(--bg-card);
+    --bg-soft: var(--bg-elevated);
+    --bg-sub: var(--bg-elevated);
+    --bg-subtle: var(--bg-elevated);
+    --bg-scrim: rgba(15, 23, 42, 0.6);
+
+    /* Text */
+    --text-main: #011b2b;
+    --text-muted: #435f64;
+    --text-soft: #94a3b8;
+    --text-faint: #cbd5e1;
+    --text-secondary: var(--text-muted);
+    --text-warning: var(--warning);
+
+    /* Primary (Teal Enterprise) */
+    --primary: #0f5576;
+    --primary-hover: #0d405e;
+    --primary-soft: #cce2fb;
+    --primary-glow: rgba(15, 118, 110, 0.18);
+
+    /* Accent (Warm Brass) */
+    --accent: #b7791f;
+    --accent-hover: #92400e;
+    --accent-soft: #fef3c7;
+
+    /* Border & UI */
+    --border-soft: #cfdee0;
+    --border-strong: #cbd5e1;
+
+    /* Semantic Status */
+    --success: #059669;
+    --warning: #d97706;
+    --danger: #dc2626;
+    --info: #0891b2;
+
+    /* ---- DENSITY (lihat uistyle.md) ----------------------------------
+       Satu-satunya tempat mengubah ukuran kontrol & spacing aplikasi.
+       Halaman mengikuti lewat class .ui-* di @layer components di bawah. */
+    --control-h-sm: 2rem;
+    /* 32px — h-8  */
+    --control-h: 2.25rem;
+    /* 36px — h-9  (default) */
+    --control-h-hero: 3rem;
+    /* 48px — h-12 (khusus landing) */
+    --control-px-sm: 0.5rem;
+    /* 8px  — px-2 */
+    --control-px: 0.75rem;
+    /* 12px — px-3 */
+
+    --page-pad: 1rem;
+    /* p-4 */
+    --card-pad: 1rem;
+    /* p-4 */
+    --section-gap: 1rem;
+    /* space-y-4 */
+    --field-gap: 1rem;
+    /* gap-4  */
+    --toolbar-gap: 0.75rem;
+    /* gap-3  */
+    --row-py: 0.5rem;
+    /* py-2 */
+    --row-px: 0.75rem;
+    /* px-3 */
+
+    /* ---- SHELL LAYOUT (lihat uistyle.md §10) -------------------------
+       Lebar sidebar, tinggi topbar, tinggi minimum main, dan tinggi
+       maksimum area scroll tabel. Target utama laptop HR 1366 × 768. */
+    --sidebar-w: 13.75rem;
+    /* 220px — dipakai < 1536px */
+    --sidebar-w-collapsed: 4.5rem;
+    /* 72px */
+    --shell-sidebar-head-h: 3rem;
+    /* 48px — blok logo, sejajar topbar */
+    --shell-topbar-h: 3rem;
+    /* 48px */
+    --shell-offset: 5rem;
+    /* 80px — topbar 48 + footer 32 */
+    --table-max-h: calc(100dvh - 16rem);
+    /* @768px ≈ 512px */
+
+    --radius-control: 0.375rem;
+    /* rounded-md */
+    --radius-card: var(--radius-control);
+
+    /* ---- TAB HALAMAN (uistyle.md §4.10) -------------------------------
+       Pita tab 40px (h-10); tombol tab 48px (h-12) menonjol 8px di atas
+       pita; garis indikator tab aktif 2px. Varian pita penuh memakai
+       tinggi yang sama untuk pita dan tombolnya — lihat `--tab-strip-h`. */
+    --tab-h: 2.5rem;
+    /* 40px — h-10 (tinggi pita tab) */
+    --tab-btn-h: 3rem;
+    /* 48px — h-12 (tinggi tombol tab) */
+    --tab-border: 2px;
+    /* tebal border/indikator tombol tab */
+    --tab-strip-h: 2.5rem;
+    /* 40px — tinggi total pita penuh (pita + tombolnya) */
+
+    /* Knob switch/toggle — putih di light, abu terang di dark */
+    --switch-knob: #ffffff;
+}
+
+/* Profil laptop 1366 × 768: main sedikit lebih lega. Hanya padding halaman
+   yang menyusut — ukuran kontrol & card tetap. */
+@media (max-width: 1440px) {
+    :root {
+        --page-pad: 1rem;
+        /* p-3 */
+    }
+}
+
+/* Layar besar (≥1536px) boleh lebih longgar karena ruangnya ada. */
+@media (min-width: 1536px) {
+    :root {
+        --sidebar-w: 15rem;
+        /* 240px */
+        --table-max-h: calc(100dvh - 13rem);
+    }
+}
+
+.dark {
+    /* Background — deep navy premium */
+    --bg-main: #020617;
+    --bg-sidebar: #0f172a;
+    --bg-card: #121f33;
+    --bg-elevated: #16233d;
+    --bg-muted: #1a2d4a;
+    --bg-main-rgb: 2, 6, 23;
+    --bg-scrim: rgba(2, 6, 23, 0.7);
+
+    /* Text */
+    --text-main: #f1f5f9;
+    --text-muted: #94a3b8;
+    --text-soft: #64748b;
+    --text-faint: #334155;
+
+    /* Primary (teal bright) */
+    --primary: #f59e0b;
+    --primary-hover: #2dd4bf;
+    --primary-soft: rgba(20, 184, 166, 0.12);
+    --primary-glow: rgba(20, 184, 166, 0.28);
+
+    /* Accent */
+    --accent: #f59e0b;
+    --accent-hover: #fbbf24;
+    --accent-soft: rgba(245, 158, 11, 0.12);
+
+    /* Border */
+    --border-soft: #1e2e4a;
+    --border-strong: #243451;
+
+    /* Semantic Status Dark */
+    --success: #10b981;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --info: #06b6d4;
+
+    /* Knob switch/toggle */
+    --switch-knob: #e5e7eb;
+}
+
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+/* Track */
+::-webkit-scrollbar-track {
+    background: transparent;
+    border-radius: 10px;
+}
+
+/* Handle */
+::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 10px;
+}
+
+/* Handle on hover */
+::-webkit-scrollbar-thumb:hover {
+    background: var(--text-soft);
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   KOMPONEN UI — resep baku (lihat uistyle.md)
+   Semua ukuran diambil dari token density di :root, jadi mengubah
+   --control-h / --page-pad / --card-pad akan mengubah seluruh aplikasi.
+   Ditulis CSS biasa (bukan @apply) supaya aman di Tailwind v4.
+   ══════════════════════════════════════════════════════════════════════ */
+@layer components {
+
+    /* ── Tombol ─────────────────────────────────────────────────────── */
+    .ui-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        height: var(--control-h);
+        padding-inline: var(--control-px);
+        font-family: inherit;
+        font-size: 0.875rem;
+        font-weight: 500;
+        line-height: 1;
+        white-space: nowrap;
+        border: 1px solid transparent;
+        border-radius: var(--radius-control);
+        cursor: pointer;
+        transition:
+            background-color 0.2s ease,
+            border-color 0.2s ease,
+            color 0.2s ease,
+            box-shadow 0.2s ease,
+            transform 0.2s ease;
+    }
+
+    .ui-btn:focus-visible {
+        outline: none;
+        box-shadow: 0 0 0 3px var(--primary-glow);
+    }
+
+    .ui-btn:hover:not(:disabled) {
+        transform: translateY(-1px);
+    }
+
+    .ui-btn:active:not(:disabled) {
+        transform: scale(0.98);
+    }
+
+    .ui-btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+        transform: none;
+        box-shadow: none;
+    }
+
+    .ui-btn-sm {
+        height: var(--control-h-sm);
+        padding-inline: var(--control-px-sm);
+        font-size: 0.75rem;
+        gap: 0.375rem;
+    }
+
+    .ui-btn-md {
+        height: var(--control-h);
+        padding-inline: var(--control-px);
+        font-size: 0.875rem;
+    }
+
+    /* Khusus landing/marketing — JANGAN dipakai di dalam aplikasi */
+    .ui-btn-hero {
+        height: var(--control-h-hero);
+        padding-inline: 1.5rem;
+        font-size: 1rem;
+    }
+
+    .ui-btn-primary {
+        background: var(--primary);
+        color: #fff;
+    }
+
+    .ui-btn-primary:hover:not(:disabled) {
+        background: var(--primary-hover);
+        box-shadow: 0 4px 14px var(--primary-glow);
+    }
+
+    .ui-btn-secondary {
+        background: var(--bg-card);
+        color: var(--text-main);
+        border-color: var(--border-strong);
+    }
+
+    .ui-btn-secondary:hover:not(:disabled) {
+        background: var(--bg-elevated);
+    }
+
+    .ui-btn-ghost {
+        background: transparent;
+        color: var(--text-muted);
+    }
+
+    .ui-btn-ghost:hover:not(:disabled) {
+        background: var(--bg-elevated);
+        color: var(--text-main);
+        box-shadow: none;
+    }
+
+    .ui-btn-danger {
+        background: var(--danger);
+        color: #fff;
+    }
+
+    .ui-btn-success {
+        background: var(--success);
+        color: #fff;
+    }
+
+    .ui-btn-warning {
+        background: var(--warning);
+        color: #fff;
+    }
+
+    .ui-btn-danger:hover:not(:disabled),
+    .ui-btn-success:hover:not(:disabled),
+    .ui-btn-warning:hover:not(:disabled) {
+        filter: brightness(0.92);
+    }
+
+    /* ── Input, Select, Textarea ────────────────────────────────────── */
+    .ui-input,
+    .ui-select,
+    .ui-textarea {
+        width: 100%;
+        font-family: inherit;
+        font-size: 0.875rem;
+        color: var(--text-main);
+        background: var(--bg-card);
+        border: 1px solid var(--border-soft);
+        border-radius: var(--radius-control);
+        transition:
+            border-color 0.2s ease,
+            box-shadow 0.2s ease,
+            background-color 0.2s ease;
+    }
+
+    .ui-input,
+    .ui-select {
+        height: var(--control-h);
+        padding-inline: var(--control-px);
+    }
+
+    .ui-textarea {
+        min-height: 5rem;
+        padding: 0.5rem var(--control-px);
+        line-height: 1.5;
+        resize: vertical;
+    }
+
+    .ui-input::placeholder,
+    .ui-textarea::placeholder {
+        color: var(--text-soft);
+    }
+
+    .ui-input:hover:not(:disabled),
+    .ui-select:hover:not(:disabled),
+    .ui-textarea:hover:not(:disabled) {
+        border-color: var(--text-soft);
+    }
+
+    .ui-input:focus,
+    .ui-select:focus,
+    .ui-textarea:focus {
+        outline: none;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px var(--primary-glow);
+    }
+
+    .ui-input:disabled,
+    .ui-select:disabled,
+    .ui-textarea:disabled {
+        opacity: 0.5;
+        background: var(--bg-elevated);
+        cursor: not-allowed;
+    }
+
+    .ui-input-icon {
+        padding-left: 2.25rem;
+    }
+
+    /* select: chevron digambar via background, jadi TIDAK perlu elemen
+       overlay chevron lagi di markup. */
+    .ui-select {
+        appearance: none;
+        padding-right: 2.25rem;
+        cursor: pointer;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+        background-repeat: no-repeat;
+        background-position: right 0.625rem center;
+        background-size: 1rem;
+    }
+
+    .ui-input-error,
+    .ui-select-error,
+    .ui-textarea-error {
+        border-color: var(--danger);
+    }
+
+    .ui-input-error:focus,
+    .ui-select-error:focus,
+    .ui-textarea-error:focus {
+        border-color: var(--danger);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 20%, transparent);
+    }
+
+    .ui-checkbox {
+        width: 1rem;
+        height: 1rem;
+        border-radius: 0.25rem;
+        border: 1px solid var(--border-strong);
+        background: var(--bg-card);
+        accent-color: var(--primary);
+        cursor: pointer;
+    }
+
+    /* ── Switch / toggle ─────────────────────────────────────────────
+       Markup: <span class="relative inline-flex items-center">
+                 <input type="checkbox" class="sr-only peer" />
+                 <span class="ui-switch peer-checked:bg-(--primary)"></span>
+                 <span class="ui-switch-knob peer-checked:translate-x-4"></span>
+               </span> */
+    .ui-switch {
+        display: block;
+        width: 2.25rem;
+        height: 1.25rem;
+        border-radius: 999px;
+        background: var(--border-strong);
+        transition: background-color 0.2s ease;
+    }
+
+    .ui-switch-knob {
+        position: absolute;
+        left: 0.125rem;
+        width: 1rem;
+        height: 1rem;
+        border-radius: 999px;
+        background: var(--switch-knob);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+        transition: transform 0.2s ease;
+        pointer-events: none;
+    }
+
+    .peer:focus-visible~.ui-switch {
+        box-shadow: 0 0 0 3px var(--primary-glow);
+    }
+
+    /* ── Field (label + kontrol + pesan) ────────────────────────────── */
+    .ui-field {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+    }
+
+    .ui-label {
+        display: block;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: var(--text-main);
+        margin-bottom: 0.25rem;
+    }
+
+    .ui-label-required::after {
+        content: " *";
+        color: var(--danger);
+    }
+
+    .ui-help {
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        margin-top: 0.25rem;
+    }
+
+    .ui-error {
+        font-size: 0.75rem;
+        color: var(--danger);
+        margin-top: 0.25rem;
+    }
+
+    /* ── Card & panel ───────────────────────────────────────────────── */
+    .ui-card {
+        background: var(--bg-card);
+        border: 1px solid var(--border-soft);
+        border-radius: var(--radius-card);
+        padding: var(--card-pad);
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+    }
+
+    .ui-card-flush {
+        padding: 0;
+        overflow: hidden;
+    }
+
+    .ui-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--field-gap);
+        padding-bottom: 0.75rem;
+        margin-bottom: 0.75rem;
+        border-bottom: 1px solid var(--border-soft);
+    }
+
+    /* ── Halaman ────────────────────────────────────────────────────── */
+    .ui-page {
+        display: flex;
+        flex-direction: column;
+        gap: var(--section-gap);
+    }
+
+    .ui-page-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--toolbar-gap);
+    }
+
+    .ui-page-title {
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1.2;
+        color: var(--text-main);
+    }
+
+    .ui-page-sub {
+        font-size: 0.875rem;
+        color: var(--text-muted);
+        margin-top: 0.125rem;
+    }
+
+    .ui-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--toolbar-gap);
+    }
+
+    /* ── Tab halaman (di atas judul — uistyle.md §4.10) ─────────────── */
+    /* Pita: 40px, hanya garis bawah. Tombol di dalamnya 48px dan berdiri
+       di atas garis pita (tepi bawah tombol = garis pita), jadi pita
+       menyediakan 8px margin atas supaya baris 48px itu tidak bertabrakan
+       dengan elemen di atasnya. */
+    .ui-tabs {
+        display: flex;
+        align-items: flex-end;
+        height: var(--tab-h);
+        margin-top: calc(var(--tab-btn-h) - var(--tab-h));
+        border-bottom: 1px solid var(--border-soft);
+    }
+
+    /* Trek tombol: 48px; `margin-bottom: -1px` menyatukan indikator tab
+       aktif dengan garis pita. Trek yang lebih panjang dari layar digeser
+       horizontal, bukan dipotong. */
+    .ui-tabs-track {
+        display: flex;
+        flex: 1 1 auto;
+        min-width: 0;
+        align-items: flex-end;
+        gap: 0.25rem;
+        height: var(--tab-btn-h);
+        margin-bottom: -1px;
+        overflow-x: auto;
+        overflow-y: hidden;
+        scrollbar-width: none;
+    }
+
+    .ui-tabs-track::-webkit-scrollbar {
+        display: none;
+    }
+
+    .ui-tab {
+        display: inline-flex;
+        flex: none;
+        align-items: center;
+        gap: 0.375rem;
+        height: var(--tab-btn-h);
+        padding: 0 var(--control-px);
+        border-bottom: var(--tab-border) solid transparent;
+        border-radius: var(--radius-control) var(--radius-control) 0 0;
+        font-size: 0.875rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        white-space: nowrap;
+        transition:
+            color 0.15s ease,
+            background-color 0.15s ease,
+            border-color 0.15s ease;
+    }
+
+    .ui-tab:hover {
+        color: var(--text-main);
+        background: var(--bg-elevated);
+    }
+
+    .ui-tab:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: -2px;
+    }
+
+    .ui-tab-active,
+    .ui-tab-active:hover {
+        color: var(--primary);
+        border-bottom-color: var(--primary);
+        font-weight: 600;
+    }
+
+    .ui-tab:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+
+    .ui-tab:disabled:hover {
+        color: var(--text-muted);
+        background: transparent;
+    }
+
+    .ui-tab-count {
+        padding: 0 0.375rem;
+        border-radius: 999px;
+        font-size: 0.6875rem;
+        font-weight: 600;
+        line-height: 1.25rem;
+        background: var(--bg-elevated);
+        color: var(--text-muted);
+    }
+
+    .ui-tab-active .ui-tab-count {
+        background: var(--primary-soft);
+        color: var(--primary);
+    }
+
+    /* ── Pita tab penuh (varian `strip` — uistyle.md §4.10) ─────────────
+       Untuk tab yang jumlahnya banyak dan tiap tab adalah halaman sendiri
+       (mis. tab per work base di Data Karyawan). Bedanya dari pita biasa:
+       menembus padding halaman sehingga rata tepi, menempel tepat di bawah
+       topbar, dan ikut menempel saat halaman digulir. Isinya diberi padding
+       lagi supaya tab pertama tetap sejajar dengan judul di bawahnya. */
+    .ui-tabs-strip {
+        position: sticky;
+        top: var(--shell-topbar-h);
+        /* Di atas header tabel yang `sticky top-0 z-10` (datang belakangan di
+           DOM, jadi tanpa ini tabel menutupi pita), di bawah topbar `z-20`. */
+        z-index: 15;
+        height: var(--tab-strip-h);
+        /* Padding halaman dibatalkan: `margin` menarik pita ke tepi area
+           konten, `padding` mengembalikan isinya ke grid halaman. */
+        margin: calc(var(--page-pad) * -1);
+        margin-bottom: 0;
+        padding-inline: var(--page-pad);
+        /* Wajib: konten yang lewat di bawah pita tidak boleh tembus pandang. */
+        background: var(--bg-main);
+    }
+
+    /* Tombol ikut turun ke tinggi pita. Pita penuh tidak boleh punya tombol
+       yang menjulang ke atas seperti varian biasa — tingginya dipatok 40px. */
+    .ui-tabs-strip .ui-tabs-track,
+    .ui-tabs-strip .ui-tab {
+        height: var(--tab-strip-h);
+    }
+
+    /* Sudut membulat hanya masuk akal di pita biasa; di pita penuh tombolnya
+       rata supaya latar hover tidak membentuk tonjolan di garis pita. */
+    .ui-tabs-strip .ui-tab {
+        border-radius: 0;
+    }
+
+    /* Slot aksi (mis. Refresh) ikut ke tengah pita, bukan menempel dasarnya. */
+    .ui-tabs-strip .ui-tabs-actions {
+        align-self: center;
+    }
+
+    /* ── Tabel ──────────────────────────────────────────────────────── */
+    .ui-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.875rem;
+    }
+
+    .ui-table thead th {
+        padding: var(--row-py) var(--row-px);
+        text-align: left;
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--text-muted);
+        background: var(--bg-elevated);
+        white-space: nowrap;
+    }
+
+    .ui-table tbody td {
+        padding: var(--row-py) var(--row-px);
+        color: var(--text-main);
+        border-bottom: 1px solid var(--border-soft);
+        vertical-align: middle;
+    }
+
+    .ui-table tbody tr:hover {
+        background: color-mix(in srgb, var(--bg-elevated) 50%, transparent);
+    }
+
+    .ui-table-num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* tombol ikon di dalam baris tabel */
+    .ui-row-action {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 1.75rem;
+        height: 1.75rem;
+        border-radius: var(--radius-control);
+        color: var(--text-muted);
+        transition:
+            background-color 0.15s ease,
+            color 0.15s ease;
+    }
+
+    .ui-row-action:hover {
+        background: var(--bg-elevated);
+        color: var(--text-main);
+    }
+
+    .ui-row-action:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+    }
+
+    .ui-row-action:disabled:hover {
+        background: transparent;
+        color: var(--text-muted);
+    }
+
+    .ui-row-action-primary:hover {
+        background: color-mix(in srgb, var(--primary) 10%, transparent);
+        color: var(--primary);
+    }
+
+    .ui-row-action-danger:hover {
+        background: color-mix(in srgb, var(--danger) 10%, transparent);
+        color: var(--danger);
+    }
+
+    /* ── Badge ──────────────────────────────────────────────────────── */
+    .ui-badge {
+        display: inline-flex;
+        align-items: center;
+        height: 1.375rem;
+        padding-inline: 0.5rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 500;
+        line-height: 1;
+        white-space: nowrap;
+    }
+
+    .ui-badge-primary {
+        background: color-mix(in srgb, var(--primary) 12%, transparent);
+        color: var(--primary);
+    }
+
+    .ui-badge-success {
+        background: color-mix(in srgb, var(--success) 12%, transparent);
+        color: var(--success);
+    }
+
+    .ui-badge-warning {
+        background: color-mix(in srgb, var(--warning) 12%, transparent);
+        color: var(--warning);
+    }
+
+    .ui-badge-danger {
+        background: color-mix(in srgb, var(--danger) 12%, transparent);
+        color: var(--danger);
+    }
+
+    .ui-badge-neutral {
+        background: var(--bg-elevated);
+        color: var(--text-muted);
+    }
+
+    /* ── Loading & kosong ───────────────────────────────────────────── */
+    .ui-spinner {
+        width: 2rem;
+        height: 2rem;
+        border: 3px solid color-mix(in srgb, var(--primary) 30%, transparent);
+        border-top-color: var(--primary);
+        border-radius: 999px;
+        animation: ui-spin 0.7s linear infinite;
+    }
+
+    @keyframes ui-spin {
+        to {
+            transform: rotate(360deg);
+        }
+    }
+
+    .ui-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        padding: 2.5rem 1rem;
+        text-align: center;
+        font-size: 0.875rem;
+        color: var(--text-muted);
+    }
+
+    .ui-empty i {
+        font-size: 2.5rem;
+        color: var(--text-soft);
+    }
+
+    /* ── Stepper (form multi-langkah) ─────────────────────────────────── */
+    .ui-steps {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .ui-step {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+    }
+
+    .ui-step:not(:last-child) {
+        flex: 1;
+    }
+
+    .ui-step-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        min-width: 0;
+        padding: 0.25rem;
+        border-radius: var(--radius-control);
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+    }
+
+    .ui-step-btn:hover:not(:disabled) {
+        background: var(--bg-elevated);
+    }
+
+    .ui-step-btn:disabled {
+        cursor: default;
+    }
+
+    .ui-step-dot {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        width: 1.75rem;
+        height: 1.75rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        background: var(--bg-elevated);
+        color: var(--text-muted);
+    }
+
+    .ui-step-dot-active {
+        background: var(--primary);
+        color: #fff;
+    }
+
+    .ui-step-dot-done {
+        background: var(--success);
+        color: #fff;
+    }
+
+    .ui-step-label {
+        font-size: 0.875rem;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .ui-step-label-active {
+        color: var(--primary);
+        font-weight: 500;
+    }
+
+    .ui-step-label-done {
+        color: var(--text-main);
+    }
+
+    .ui-step-line {
+        flex: 1;
+        height: 1px;
+        margin-inline: var(--toolbar-gap);
+        background: var(--border-soft);
+    }
+
+    .ui-step-line-done {
+        background: var(--success);
+    }
+
+    /* ── Shell aplikasi (AdminLayout / SupervisorLayout) ───────────────
+       Semua ukuran dari token §10 uistyle.md — jangan tulis ulang
+       (mis. w-55 / ml-55) di layout atau halaman. */
+    .app-sidebar {
+        width: var(--sidebar-w);
+    }
+
+    .app-sidebar-collapsed {
+        width: var(--sidebar-w-collapsed);
+    }
+
+    .app-sidebar-head {
+        height: var(--shell-sidebar-head-h);
+    }
+
+    .app-topbar {
+        height: var(--shell-topbar-h);
+    }
+
+    /* Nav mengisi sisa tinggi sidebar dan scroll di dalamnya sendiri,
+       supaya blok logo tetap diam saat menu panjang. */
+    .app-nav {
+        height: calc(100dvh - var(--shell-sidebar-head-h));
+        overscroll-behavior: contain;
+    }
+
+    .app-content {
+        margin-left: var(--sidebar-w);
+    }
+
+    .app-content-collapsed {
+        margin-left: var(--sidebar-w-collapsed);
+    }
+
+    /* Padding halaman + tinggi minimum area main. Padding halaman HANYA di
+       sini (uistyle.md §6): halaman tidak boleh menambah p-4/p-6 lagi. */
+    .app-main {
+        padding: var(--page-pad);
+        min-height: calc(100dvh - var(--shell-offset));
+    }
+}

@@ -1,0 +1,64 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"hris/internal/auth"
+	"hris/internal/config"
+	"hris/internal/core"
+	"hris/internal/db"
+	"hris/internal/router"
+)
+
+func main() {
+	cfg := config.Load()
+
+	if loc, err := time.LoadLocation(cfg.Timezone); err == nil {
+		time.Local = loc
+	}
+
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		log.Fatalf("database: %v", err)
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		log.Fatalf("database pool: %v", err)
+	}
+	if err := sqlDB.Ping(); err != nil {
+		log.Fatalf("database ping: %v", err)
+	}
+
+	deps := &core.Deps{DB: gdb, Cfg: cfg, Auth: auth.NewManager(gdb)}
+
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           router.New(deps),
+		ReadHeaderTimeout: 15 * time.Second,
+		ReadTimeout:       10 * time.Minute,
+		WriteTimeout:      10 * time.Minute,
+		IdleTimeout:       2 * time.Minute,
+	}
+
+	go func() {
+		log.Printf("HRIS Go listening on http://127.0.0.1:%s (db=%s)", cfg.Port, cfg.Env)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("server: %v", err)
+		}
+	}()
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	<-stop
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(ctx)
+}
