@@ -33,9 +33,24 @@ const idFor = (p) => {
   return 1
 }
 
+const defaults = new URLSearchParams({
+  work_base_id: String(ids.work_base),
+  period_id: String(ids.period),
+  pay_period_id: String(ids.period),
+  year: '2026',
+  month: '11',
+  start_date: '2026-10-25',
+  end_date: '2026-11-24',
+  employee_id: String(ids.employee),
+  per_page: '15',
+  page: '1',
+})
+
 function fill(p) {
+  if (p.includes('options:id')) return null
   const id = idFor(p)
-  const replaced = p.replace(/:id/g, String(id))
+  let replaced = p.replace(/:id/g, String(id))
+  replaced += (replaced.includes('?') ? '&' : '?') + defaults.toString()
   return replaced
 }
 
@@ -59,7 +74,9 @@ const { token } = await login.json()
 const results = []
 for (const { path } of paths) {
   if (skip(path)) continue
-  const url = base + fill(path)
+  const filled = fill(path)
+  if (!filled) continue
+  const url = base + filled
   let status = 0
   let keys = ''
   let error = ''

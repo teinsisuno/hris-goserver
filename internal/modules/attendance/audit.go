@@ -192,8 +192,8 @@ type auditFacts struct {
 }
 
 type timelineEntry struct {
-	Date       string
-	Pattern    string
+	Date        string
+	Pattern     string
 	WorkPattern *wpattern
 }
 
@@ -263,6 +263,9 @@ func (h *handler) loadAuditFacts(employeeIDs []int64, start, end string) *auditF
 	}
 
 	for _, d := range h.leaveDaysInRange(employeeIDs, start, end) {
+		if d.Portion <= 0 {
+			continue
+		}
 		facts.leaveDayMap[strconv.FormatInt(d.EmployeeID, 10)+"|"+d.Date] = d
 	}
 
@@ -414,20 +417,20 @@ func (h *handler) buildAuditContext(p prepareRow, facts *auditFacts) map[string]
 	}
 
 	return map[string]any{
-		"pattern":                   pattern,
-		"is_holiday":                facts.holidayDates[p.Date],
-		"is_sunday":                 isSundayStr(p.Date) || (roster != nil && roster.IsSun),
-		"roster_day_off":            rosterDayOff,
-		"has_in":                    p.CheckIn.Valid,
-		"has_out":                   p.CheckOut.Valid,
-		"duration_minutes":          auditDurationMinutes(timeOrNil(p.CheckIn), timeOrNil(p.CheckOut)),
-		"is_consecutive":            facts.consecutiveDates[key],
-		"leave_code":                leaveCode,
-		"half_day_leave":            halfDayLeave,
-		"work_minutes":              workMinutes,
-		"tolerance_minutes":         facts.tolerance,
-		"max_overtime_minutes":      facts.maxOvertime,
-		"excluded_from_over_hour":   facts.excludedEmployees[p.EmployeeID],
+		"pattern":                 pattern,
+		"is_holiday":              facts.holidayDates[p.Date],
+		"is_sunday":               isSundayStr(p.Date) || (roster != nil && roster.IsSun),
+		"roster_day_off":          rosterDayOff,
+		"has_in":                  p.CheckIn.Valid,
+		"has_out":                 p.CheckOut.Valid,
+		"duration_minutes":        auditDurationMinutes(timeOrNil(p.CheckIn), timeOrNil(p.CheckOut)),
+		"is_consecutive":          facts.consecutiveDates[key],
+		"leave_code":              leaveCode,
+		"half_day_leave":          halfDayLeave,
+		"work_minutes":            workMinutes,
+		"tolerance_minutes":       facts.tolerance,
+		"max_overtime_minutes":    facts.maxOvertime,
+		"excluded_from_over_hour": facts.excludedEmployees[p.EmployeeID],
 	}
 }
 

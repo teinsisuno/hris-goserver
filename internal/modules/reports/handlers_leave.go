@@ -29,7 +29,7 @@ func (h *handler) resolveLeavePeriod(r *http.Request) *leavePeriod {
 	if id > 0 {
 		err = h.d.DB.Raw(query+" AND id = ?", id).Take(&lp).Error
 	} else {
-		err = h.d.DB.Raw(query+" AND status = 'active' ORDER BY start_date DESC, id DESC LIMIT 1").Take(&lp).Error
+		err = h.d.DB.Raw(query + " AND status = 'active' ORDER BY start_date DESC, id DESC LIMIT 1").Take(&lp).Error
 	}
 	if err != nil {
 		return nil
@@ -54,6 +54,7 @@ func (h *handler) emptyLeavePeriodResponse() httpx.H {
 type placement struct {
 	DepartmentID int64
 	Department   string
+	WorkBaseID   int64
 	WorkBase     string
 }
 
@@ -62,10 +63,12 @@ func (h *handler) placementsOn(date string) map[int64]placement {
 		EmployeeID int64   `gorm:"column:employee_id"`
 		DeptID     *int64  `gorm:"column:department_id"`
 		Department *string `gorm:"column:department"`
+		WBID       *int64  `gorm:"column:work_base_id"`
 		WorkBase   *string `gorm:"column:work_base"`
 	}
 	var rows []row
-	h.d.DB.Raw(`SELECT wh.employee_id, wh.department_id, d.name AS department, wb.name AS work_base
+	h.d.DB.Raw(`SELECT wh.employee_id, wh.department_id, d.name AS department,
+			wh.work_base_id, wb.name AS work_base
 		FROM employee_work_histories wh
 		LEFT JOIN departments d ON d.id = wh.department_id
 		LEFT JOIN work_bases wb ON wb.id = wh.work_base_id
@@ -81,23 +84,26 @@ func (h *handler) placementsOn(date string) map[int64]placement {
 		if r.DeptID != nil {
 			pl.DepartmentID = *r.DeptID
 		}
+		if r.WBID != nil {
+			pl.WorkBaseID = *r.WBID
+		}
 		out[r.EmployeeID] = pl
 	}
 	return out
 }
 
 type leaveRequestRow struct {
-	ID           int64
-	EmployeeID   int64
-	EmployeeName string
-	NIP          string
-	LeaveTypeID  int64
-	TypeName     string
-	Status       string
-	StartDate    string
-	EndDate      string
+	ID            int64
+	EmployeeID    int64
+	EmployeeName  string
+	NIP           string
+	LeaveTypeID   int64
+	TypeName      string
+	Status        string
+	StartDate     string
+	EndDate       string
 	DaysRequested float64
-	DaysCalendar float64
+	DaysCalendar  float64
 }
 
 func (h *handler) loadLeaveRequests(lp *leavePeriod, r *http.Request, includeStatus bool) []leaveRequestRow {
@@ -192,7 +198,7 @@ func (h *handler) buildLeaveRekap(lp *leavePeriod, r *http.Request) ([]httpx.H, 
 			if pl.WorkBase == "" {
 				key, label = "0", "Belum ditempatkan"
 			} else {
-				key, label = pl.WorkBase, pl.WorkBase
+				key, label = strconv.FormatInt(pl.WorkBaseID, 10), pl.WorkBase
 			}
 		case "leave_type":
 			key, label = strconv.FormatInt(req.LeaveTypeID, 10), req.TypeName
@@ -205,7 +211,7 @@ func (h *handler) buildLeaveRekap(lp *leavePeriod, r *http.Request) ([]httpx.H, 
 			if pl.Department == "" {
 				key, label = "0", "Tanpa bagian"
 			} else {
-				key, label = pl.Department, pl.Department
+				key, label = strconv.FormatInt(pl.DepartmentID, 10), pl.Department
 			}
 		}
 		b := groups[key]
@@ -245,18 +251,18 @@ func (h *handler) buildLeaveRekap(lp *leavePeriod, r *http.Request) ([]httpx.H, 
 			byType[k] = v
 		}
 		rows = append(rows, httpx.H{
-			"key":           b.Key,
-			"label":         b.Label,
+			"key":            b.Key,
+			"label":          b.Label,
 			"total_requests": b.Total,
-			"approved":      b.Approved,
-			"pending":       b.Pending,
-			"rejected":      b.Rejected,
-			"cancelled":     b.Cancelled,
-			"days_charged":  round2(b.DaysCharged),
-			"days_calendar": round2(b.DaysCalendar),
-			"employees":     len(b.Employees),
-			"by_type":       byType,
-			"average_days":  avg,
+			"approved":       b.Approved,
+			"pending":        b.Pending,
+			"rejected":       b.Rejected,
+			"cancelled":      b.Cancelled,
+			"days_charged":   round2(b.DaysCharged),
+			"days_calendar":  round2(b.DaysCalendar),
+			"employees":      len(b.Employees),
+			"by_type":        byType,
+			"average_days":   avg,
 		})
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
@@ -339,8 +345,8 @@ func (h *handler) buildLeaveSaldo(lp *leavePeriod, r *http.Request) ([]httpx.H, 
 	}
 
 	type empRow struct {
-		ID   int64  `gorm:"column:id"`
-		Name string `gorm:"column:name"`
+		ID   int64   `gorm:"column:id"`
+		Name string  `gorm:"column:name"`
 		NIP  *string `gorm:"column:nip"`
 	}
 	var emps []empRow
@@ -371,6 +377,39 @@ func (h *handler) buildLeaveSaldo(lp *leavePeriod, r *http.Request) ([]httpx.H, 
 
 	deptFilter, _ := strconv.ParseInt(r.URL.Query().Get("department_id"), 10, 64)
 
+	// Bulk aggregates: one query per metric instead of employee × type.
+	type balanceRow struct {
+		EmployeeID int64   `gorm:"column:employee_id"`
+		LeaveType  int64   `gorm:"column:leave_type_id"`
+		Total      float64 `gorm:"column:total"`
+	}
+	balanceMap := map[int64]map[int64]float64{}
+	var balances []balanceRow
+	h.d.DB.Raw(`SELECT employee_id, leave_type_id, COALESCE(SUM(amount),0) AS total
+		FROM employee_leaves WHERE deleted_at IS NULL AND leave_period_id = ?
+		GROUP BY employee_id, leave_type_id`, lp.ID).Scan(&balances)
+	for _, b := range balances {
+		if balanceMap[b.EmployeeID] == nil {
+			balanceMap[b.EmployeeID] = map[int64]float64{}
+		}
+		balanceMap[b.EmployeeID][b.LeaveType] = b.Total
+	}
+
+	requestMap := map[string]map[int64]map[int64]float64{}
+	for _, status := range []string{"pending", "approved"} {
+		requestMap[status] = map[int64]map[int64]float64{}
+		var reqs []balanceRow
+		h.d.DB.Raw(`SELECT employee_id, leave_type_id, COALESCE(SUM(days_requested),0) AS total
+			FROM leave_requests WHERE deleted_at IS NULL AND leave_period_id = ? AND status = ?
+			GROUP BY employee_id, leave_type_id`, lp.ID, status).Scan(&reqs)
+		for _, rr := range reqs {
+			if requestMap[status][rr.EmployeeID] == nil {
+				requestMap[status][rr.EmployeeID] = map[int64]float64{}
+			}
+			requestMap[status][rr.EmployeeID][rr.LeaveType] = rr.Total
+		}
+	}
+
 	rows := []httpx.H{}
 	totalUsed, totalBalance := 0.0, 0.0
 	zeroBalance := 0
@@ -383,18 +422,9 @@ func (h *handler) buildLeaveSaldo(lp *leavePeriod, r *http.Request) ([]httpx.H, 
 		empBalance, empUsed := 0.0, 0.0
 
 		for _, t := range types {
-			var balance, pending, used float64
-			h.d.DB.Raw(`SELECT COALESCE(SUM(amount),0) FROM employee_leaves
-				WHERE deleted_at IS NULL AND employee_id = ? AND leave_type_id = ? AND leave_period_id = ?`,
-				emp.ID, t.ID, lp.ID).Scan(&balance)
-			h.d.DB.Raw(`SELECT COALESCE(SUM(days_requested),0) FROM leave_requests
-				WHERE deleted_at IS NULL AND employee_id = ? AND leave_type_id = ?
-				  AND leave_period_id = ? AND status = 'pending'`,
-				emp.ID, t.ID, lp.ID).Scan(&pending)
-			h.d.DB.Raw(`SELECT COALESCE(SUM(days_requested),0) FROM leave_requests
-				WHERE deleted_at IS NULL AND employee_id = ? AND leave_type_id = ?
-				  AND leave_period_id = ? AND status = 'approved'`,
-				emp.ID, t.ID, lp.ID).Scan(&used)
+			balance := balanceMap[emp.ID][t.ID]
+			pending := requestMap["pending"][emp.ID][t.ID]
+			used := requestMap["approved"][emp.ID][t.ID]
 
 			if balance == 0 && pending == 0 && used == 0 {
 				continue
@@ -418,14 +448,14 @@ func (h *handler) buildLeaveSaldo(lp *leavePeriod, r *http.Request) ([]httpx.H, 
 		}
 		nip := deref(emp.NIP)
 		rows = append(rows, httpx.H{
-			"employee_id":    emp.ID,
-			"employee_name":  emp.Name,
-			"nip":            nip,
+			"employee_id":     emp.ID,
+			"employee_name":   emp.Name,
+			"nip":             nip,
 			"department_name": firstNonEmpty(pl.Department, "-"),
-			"work_base_name": firstNonEmpty(pl.WorkBase, "-"),
-			"total_used":     round2(empUsed),
-			"total_balance":  round2(empBalance),
-			"types":          perType,
+			"work_base_name":  firstNonEmpty(pl.WorkBase, "-"),
+			"total_used":      round2(empUsed),
+			"total_balance":   round2(empBalance),
+			"types":           perType,
 		})
 		totalUsed += empUsed
 		totalBalance += empBalance

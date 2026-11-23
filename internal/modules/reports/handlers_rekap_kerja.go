@@ -178,10 +178,10 @@ func (h *handler) buildRekapKerja(f *filters) httpx.H {
 	}
 
 	return httpx.H{
-		"period":    h.periodPayload(f.Period),
-		"work_base": h.workBasePayload(f.WorkBase),
-		"groups":    groups,
-		"sections":  sections,
+		"period":              h.periodPayload(f.Period),
+		"work_base":           h.workBasePayload(f.WorkBase),
+		"groups":              groups,
+		"sections":            sections,
 		"uang_makan_sections": umSections,
 		"totals": httpx.H{
 			"jml":     grand.Jml,

@@ -89,10 +89,10 @@ func (h *handler) buildRekapGaji(f *filters) httpx.H {
 			continue
 		}
 		rule := ruleForCode(code, rules)
-		_, hasPay := payRecords[emp.ID]
+		pr, hasPay := payRecords[emp.ID]
 		gaji := 0.0
 		if hasPay {
-			gaji = h.payRecordGajiKotor(f.PeriodID, emp.ID)
+			gaji = pr.GajiKotor
 		} else {
 			withoutPay++
 		}
@@ -192,14 +192,6 @@ func (h *handler) buildRekapGaji(f *filters) httpx.H {
 			"without_pay_record": withoutPay,
 		},
 	}
-}
-
-func (h *handler) payRecordGajiKotor(periodID, employeeID int64) float64 {
-	var v float64
-	h.d.DB.Raw(`SELECT COALESCE(gaji_kotor,0) FROM pay_records
-		WHERE deleted_at IS NULL AND pay_period_id = ? AND employee_id = ? LIMIT 1`,
-		periodID, employeeID).Scan(&v)
-	return v
 }
 
 type overtimeSum struct {

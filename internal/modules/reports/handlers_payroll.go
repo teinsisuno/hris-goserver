@@ -291,7 +291,7 @@ func (h *handler) buildLaporanPayroll(f *filters, segment string) httpx.H {
 	_ = sections
 
 	return httpx.H{
-		"data": data,
+		"data":   data,
 		"period": h.payrollPeriodPayload(f.Period, segment),
 	}
 }
@@ -372,22 +372,22 @@ func (h *handler) buildPayrollResume(f *filters, wantedSection, segment string) 
 	wantedSection = strings.ToUpper(strings.TrimSpace(wantedSection))
 
 	type agg struct {
-		Position  string
-		L, P      int
-		Gaji      float64
-		Lembur    float64
-		Revisi    float64
-		TJMK      float64
-		Tunjangan float64
+		Position   string
+		L, P       int
+		Gaji       float64
+		Lembur     float64
+		Revisi     float64
+		TJMK       float64
+		Tunjangan  float64
 		PremiHadir float64
-		Pblt      float64
-		Total     float64
-		BpjsTk    float64
-		BpjsKs    float64
-		BpjsPen   float64
-		Cashbon   float64
-		Pph       float64
-		Terima    float64
+		Pblt       float64
+		Total      float64
+		BpjsTk     float64
+		BpjsKs     float64
+		BpjsPen    float64
+		Cashbon    float64
+		Pph        float64
+		Terima     float64
 	}
 	aggs := map[string]*agg{}
 	for _, row := range rows {
@@ -524,39 +524,39 @@ func (h *handler) buildKirimAudit(f *filters, segment string) ([]httpx.H, string
 		segment = "A"
 	}
 	type row struct {
-		ID                int64    `gorm:"column:id"`
-		EmployeeID        int64    `gorm:"column:employee_id"`
-		Segment           *string  `gorm:"column:segment"`
-		Section           *string  `gorm:"column:section"`
-		EmployeeCode      *string  `gorm:"column:employee_code"`
-		EmployeeName      *string  `gorm:"column:employee_name"`
-		Gender            *string  `gorm:"column:gender"`
-		DepartmentName    *string  `gorm:"column:department_name"`
-		PositionName      *string  `gorm:"column:position_name"`
-		JoinDate          *string  `gorm:"column:join_date"`
-		BankName          *string  `gorm:"column:bank_name"`
-		BankAccountNumber *string  `gorm:"column:bank_account_number"`
-		BankAccountName   *string  `gorm:"column:bank_account_name"`
-		GajiPokok         float64  `gorm:"column:gaji_pokok"`
-		Premi             float64  `gorm:"column:premi"`
-		TJMK              float64  `gorm:"column:tj_masa_kerja"`
-		Tunjangan         float64  `gorm:"column:tunjangan"`
-		HariKerja         int      `gorm:"column:hari_kerja"`
-		LM                float64  `gorm:"column:lm"`
-		LMCount           float64  `gorm:"column:lm_count"`
-		LemburCount       float64  `gorm:"column:lembur_count"`
-		Gaji              float64  `gorm:"column:gaji"`
-		UpahLembur        float64  `gorm:"column:upah_lembur"`
-		Revisi            float64  `gorm:"column:revisi"`
-		PremiHadir        float64  `gorm:"column:premi_hadir"`
-		GajiKotor         float64  `gorm:"column:gaji_kotor"`
-		BpjsTk            float64  `gorm:"column:bpjs_tk"`
-		BpjsKs            float64  `gorm:"column:bpjs_ks"`
-		BpjsPen           float64  `gorm:"column:bpjs_pen"`
-		Cashbon           float64  `gorm:"column:cashbon"`
-		Pph               float64  `gorm:"column:pph"`
-		GajiBersih        float64  `gorm:"column:gaji_bersih"`
-		GroupCodes        *string  `gorm:"column:group_codes"`
+		ID                int64   `gorm:"column:id"`
+		EmployeeID        int64   `gorm:"column:employee_id"`
+		Segment           *string `gorm:"column:segment"`
+		Section           *string `gorm:"column:section"`
+		EmployeeCode      *string `gorm:"column:employee_code"`
+		EmployeeName      *string `gorm:"column:employee_name"`
+		Gender            *string `gorm:"column:gender"`
+		DepartmentName    *string `gorm:"column:department_name"`
+		PositionName      *string `gorm:"column:position_name"`
+		JoinDate          *string `gorm:"column:join_date"`
+		BankName          *string `gorm:"column:bank_name"`
+		BankAccountNumber *string `gorm:"column:bank_account_number"`
+		BankAccountName   *string `gorm:"column:bank_account_name"`
+		GajiPokok         float64 `gorm:"column:gaji_pokok"`
+		Premi             float64 `gorm:"column:premi"`
+		TJMK              float64 `gorm:"column:tj_masa_kerja"`
+		Tunjangan         float64 `gorm:"column:tunjangan"`
+		HariKerja         int     `gorm:"column:hari_kerja"`
+		LM                float64 `gorm:"column:lm"`
+		LMCount           float64 `gorm:"column:lm_count"`
+		LemburCount       float64 `gorm:"column:lembur_count"`
+		Gaji              float64 `gorm:"column:gaji"`
+		UpahLembur        float64 `gorm:"column:upah_lembur"`
+		Revisi            float64 `gorm:"column:revisi"`
+		PremiHadir        float64 `gorm:"column:premi_hadir"`
+		GajiKotor         float64 `gorm:"column:gaji_kotor"`
+		BpjsTk            float64 `gorm:"column:bpjs_tk"`
+		BpjsKs            float64 `gorm:"column:bpjs_ks"`
+		BpjsPen           float64 `gorm:"column:bpjs_pen"`
+		Cashbon           float64 `gorm:"column:cashbon"`
+		Pph               float64 `gorm:"column:pph"`
+		GajiBersih        float64 `gorm:"column:gaji_bersih"`
+		GroupCodes        *string `gorm:"column:group_codes"`
 	}
 
 	query := `SELECT sb.id, sb.employee_id, sb.segment, sb.section,

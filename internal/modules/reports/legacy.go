@@ -1,9 +1,11 @@
 package reports
 
 import (
+	"fmt"
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"hris/internal/httpx"
 )
@@ -66,10 +68,13 @@ func legacyDates(start, end string) []string {
 
 func legacyDateLabel(start, end string) string {
 	s, e := parseDate(start), parseDate(end)
-	if s.Equal(e) {
-		return s.Format("02 Jan 2006")
+	short := func(t time.Time) string {
+		return fmt.Sprintf("%02d %s %d", t.Day(), monthShortID(int(t.Month())), t.Year())
 	}
-	return s.Format("02 Jan") + " - " + e.Format("02 Jan 2006")
+	if s.Equal(e) {
+		return short(s)
+	}
+	return fmt.Sprintf("%02d %s - %s", s.Day(), monthShortID(int(s.Month())), short(e))
 }
 
 func (h *handler) periodContaining(date string) *period {
@@ -150,7 +155,7 @@ func (h *handler) buildLegacyLemburDaily(in legacyInput, withDateLabel bool) htt
 	if p != nil {
 		payRecords = h.svc.loadPayRecords(p.ID, ids)
 	}
-	salaries := h.svc.loadSalaryFallback(ids, in.StartDate)
+	salaries := h.svc.loadSalaryFallback(ids, in.EndDate)
 
 	prepares := map[int64]map[string]prepareRow{}
 	if len(ids) > 0 && len(dates) > 0 {
@@ -347,7 +352,7 @@ func (h *handler) buildLegacyResume(in legacyInput) httpx.H {
 	if p != nil {
 		payRecords = h.svc.loadPayRecords(p.ID, ids)
 	}
-	salaries := h.svc.loadSalaryFallback(ids, in.StartDate)
+	salaries := h.svc.loadSalaryFallback(ids, in.EndDate)
 
 	prepares := map[int64]map[string]prepareRow{}
 	if len(ids) > 0 && len(dates) > 0 {

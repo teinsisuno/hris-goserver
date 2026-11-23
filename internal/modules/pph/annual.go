@@ -134,11 +134,13 @@ func (h *handler) annualIndex(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var detailEmployee any
-	monthlyDetail := map[string]any{}
+	var monthlyDetail any = []any{}
 	var decemberBreakdown any
 	if employeeID > 0 {
 		if recs, present := grouped[employeeID]; present && len(recs) > 0 {
-			detailEmployee, monthlyDetail, decemberBreakdown = h.employeeDetail(recs)
+			var monthly map[string]any
+			detailEmployee, monthly, decemberBreakdown = h.employeeDetail(recs)
+			monthlyDetail = monthly
 		}
 	}
 

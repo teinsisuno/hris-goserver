@@ -207,7 +207,7 @@ func (h *handler) manualSyncData(w http.ResponseWriter, r *http.Request) {
 		WHERE `+rosterWhere+` ORDER BY r.date, r.employee_id, r.id`, rosterArgs...).Scan(&rosters)
 	if len(rosters) == 0 {
 		httpx.JSON(w, http.StatusOK, httpx.H{
-			"data": []any{},
+			"data":       []any{},
 			"pagination": httpx.H{"current_page": 1, "per_page": perPage, "total": 0, "last_page": 0},
 			"message":    "Tidak ada data roster untuk rentang ini.",
 		})
@@ -589,7 +589,7 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 					m["machine_name"] = nullableString(fresh.MachineName)
 				}
 				if !showNextDay {
-					if dt := toString(m["scan_datetime"]); dt != "" && dt[:10] != rec.Date {
+					if dt := toString(m["scan_datetime"]); len(dt) >= 10 && dt[:10] != rec.Date {
 						continue
 					}
 				}
@@ -624,12 +624,12 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 		var manualIn, manualOut any
 		if v, ok := tsr["manual_in"]; ok {
 			manualIn = v
-		} else if ciStr != "" && ciLogID == nil {
+		} else if len(ciStr) >= 16 && ciLogID == nil {
 			manualIn = ciStr[11:16]
 		}
 		if v, ok := tsr["manual_out"]; ok {
 			manualOut = v
-		} else if coStr != "" && coLogID == nil {
+		} else if len(coStr) >= 16 && coLogID == nil {
 			manualOut = coStr[11:16]
 		}
 
@@ -1020,7 +1020,7 @@ func (h *handler) fetchManualSync(periodStart, periodEnd, startDate, endDate str
 			autoDetect = map[string]any{
 				"check_in_log_id": findLogID(logCandidates, detectIn), "check_in_time": nullableTimeValue(detectIn),
 				"check_out_log_id": findLogID(logCandidates, detectOut), "check_out_time": nullableTimeValue(detectOut),
-				"method":           strOr(roster.WorkPatternType.String, "FIXED"),
+				"method": strOr(roster.WorkPatternType.String, "FIXED"),
 			}
 		}
 
@@ -1313,9 +1313,9 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	type shiftInfo struct {
-		ID     int64          `gorm:"column:id"`
-		Start  sql.NullString `gorm:"column:start_time"`
-		End    sql.NullString `gorm:"column:end_time"`
+		ID    int64          `gorm:"column:id"`
+		Start sql.NullString `gorm:"column:start_time"`
+		End   sql.NullString `gorm:"column:end_time"`
 	}
 	shifts := map[int64]shiftInfo{}
 	if len(shiftIDs) > 0 {

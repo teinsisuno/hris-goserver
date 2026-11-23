@@ -152,6 +152,7 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 	groups := groupCodesFor(h.deps.DB, memberIDs)
 	kasbon := kasbonForPeriod(h.deps.DB, p.ID)
 	bpjsRows := bpjsForPeriod(h.deps.DB, p.ID)
+	salaryCache := map[int64]map[int64]map[string]float64{}
 
 	for _, empID := range memberIDs {
 		groupCode := groups[empID]
@@ -195,7 +196,12 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 			if target == nil {
 				target = p
 			}
-			values := SalaryValues(h.deps.DB, empID, target.ID)
+			batch, cached := salaryCache[target.ID]
+			if !cached {
+				batch = SalaryValuesBatch(h.deps.DB, memberIDs, target.ID)
+				salaryCache[target.ID] = batch
+			}
+			values := batch[empID]
 			gajiPokok := values["GAJI_POKOK"]
 			premi := values["PREMI"]
 			tjMasaKerja := values["TUNJANGAN_MASA_KERJA"]
@@ -233,7 +239,7 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 				bpjsTk, bpjsKs, bpjsPen = b.EmployeeJHT, b.EmployeeKesehatan, b.EmployeeJP
 			}
 
-			gajiKotor := gaji + tunjangan + upahLembur + premiHadir + revisi + tjMasaKerja
+			gajiKotor := round2(gaji + tunjangan + upahLembur + premiHadir + revisi + tjMasaKerja)
 			pph := 0.0
 			cashbon := kasbon[empID]
 			beforeRounding := gajiKotor - (bpjsTk + bpjsKs + bpjsPen + pph + cashbon)
@@ -284,7 +290,7 @@ func joinYearLabel(date string) string {
 	return t.Format("02-Jan-2006")
 }
 
-func (h *handler) mapOnTheFlyRow(row payRow, info *EmployeeInfo) map[string]any {
+func (h *handler) mapOnTheFlyRow(row payRow, info *EmployeeInfo, groupCode string) map[string]any {
 	if info == nil {
 		info = &EmployeeInfo{ID: row.EmpID}
 	}
@@ -296,8 +302,8 @@ func (h *handler) mapOnTheFlyRow(row payRow, info *EmployeeInfo) map[string]any 
 		code = "-"
 	}
 	groups := []string{}
-	if gc := h.employeeGroupCode(row.EmpID); gc != "" {
-		groups = append(groups, gc)
+	if groupCode != "" {
+		groups = append(groups, groupCode)
 	}
 	return map[string]any{
 		"id":                  -(row.EmpID*10 + int64(row.SEG) + 1),
@@ -415,11 +421,12 @@ func (h *handler) gajiOnTheFly(w http.ResponseWriter, p *PeriodData, segment *st
 	rows := h.computeOnTheFly(p, segment, workBaseID)
 	memberIDs := payrollMemberIDs(h.deps.DB, p.ID, workBaseID)
 	infos := loadEmployees(h.deps.DB, memberIDs)
+	groupMap := groupCodesFor(h.deps.DB, memberIDs)
 	data := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
-		data = append(data, h.mapOnTheFlyRow(row, infos[row.EmpID]))
+		data = append(data, h.mapOnTheFlyRow(row, infos[row.EmpID], groupMap[row.EmpID]))
 	}
-	data = h.appendExtraEmployees(data, segment, workBaseID)
+	data = h.appendExtraEmployees(data, p.ID, segment, workBaseID)
 
 	count, groups := excludedSummary(h.deps.DB, p.ID, workBaseID)
 	httpx.JSON(w, http.StatusOK, httpx.H{
@@ -479,11 +486,13 @@ func (h *handler) gajiOnRecord(w http.ResponseWriter, p *PeriodData, segment *st
 		q.Order("(e.no_urut IS NULL), e.no_urut ASC, e.nip ASC, pr.id ASC").Scan(&records)
 	}
 
+	infos := loadEmployees(h.deps.DB, memberIDs)
+	groupMap := groupCodesFor(h.deps.DB, memberIDs)
 	data := make([]map[string]any, 0, len(records))
 	for _, rec := range records {
-		data = append(data, h.mapOnRecordRow(rec))
+		data = append(data, h.mapOnRecordRow(rec, infos[rec.EmployeeID], groupMap[rec.EmployeeID]))
 	}
-	data = h.appendExtraEmployees(data, segment, workBaseID)
+	data = h.appendExtraEmployees(data, p.ID, segment, workBaseID)
 
 	count, groups := excludedSummary(h.deps.DB, p.ID, workBaseID)
 	httpx.JSON(w, http.StatusOK, httpx.H{
@@ -495,15 +504,13 @@ func (h *handler) gajiOnRecord(w http.ResponseWriter, p *PeriodData, segment *st
 	})
 }
 
-func (h *handler) mapOnRecordRow(rec payRecordRow) map[string]any {
-	infos := loadEmployees(h.deps.DB, []int64{rec.EmployeeID})
-	info := infos[rec.EmployeeID]
+func (h *handler) mapOnRecordRow(rec payRecordRow, info *EmployeeInfo, groupCode string) map[string]any {
 	if info == nil {
 		info = &EmployeeInfo{ID: rec.EmployeeID}
 	}
 	groups := []string{}
-	if gc := h.employeeGroupCode(rec.EmployeeID); gc != "" {
-		groups = append(groups, gc)
+	if groupCode != "" {
+		groups = append(groups, groupCode)
 	}
 	return map[string]any{
 		"id":                  rec.ID,
@@ -580,9 +587,14 @@ func (h *handler) recordStatus(p *PeriodData, segment *string, workBaseID int64)
 
 // ─── Extra employees ──────────────────────────────────────────────────────
 
-func (h *handler) appendExtraEmployees(data []map[string]any, segment *string, workBaseID int64) []map[string]any {
+func (h *handler) appendExtraEmployees(data []map[string]any, periodID int64, segment *string, workBaseID int64) []map[string]any {
 	cfgIncluded := includedGroupCodes(h.deps.DB)
 	if !containsString(cfgIncluded, "ALL IN") {
+		return data
+	}
+	// Extra employees carry no period/work-base columns, so they are only shown
+	// for the primary book and for periods that actually have payroll members.
+	if len(payrollMemberIDs(h.deps.DB, periodID, workBaseID)) == 0 {
 		return data
 	}
 	// Extra employees carry no work-base column, so they belong to the primary
@@ -606,12 +618,20 @@ func (h *handler) appendExtraEmployees(data []map[string]any, segment *string, w
 		Account      string `gorm:"column:account"`
 		Gender       string `gorm:"column:gender"`
 		KomponenGaji string `gorm:"column:komponen_gaji"`
+		CreatedDate  string `gorm:"column:created_date"`
 	}
 	h.deps.DB.Table("extra_employees").
 		Select(`id, nama, COALESCE(kode,'') AS kode, COALESCE(account,'') AS account,
-			COALESCE(gender,'') AS gender, COALESCE(komponen_gaji,'{}') AS komponen_gaji`).
+			COALESCE(gender,'') AS gender, COALESCE(komponen_gaji,'{}') AS komponen_gaji,
+			COALESCE(DATE_FORMAT(created_at,'%Y-%m-%d'),'') AS created_date`).
 		Order("id").Scan(&rows)
+	period, _ := LoadPeriod(h.deps.DB, periodID)
 	for _, row := range rows {
+		// Never project an extra employee into a payroll period that ended before
+		// the person was recorded — their "period" starts at creation.
+		if period != nil && period.EndDate != "" && row.CreatedDate != "" && row.CreatedDate > period.EndDate {
+			continue
+		}
 		var g map[string]any
 		_ = json.Unmarshal([]byte(row.KomponenGaji), &g)
 		if g == nil {
@@ -887,6 +907,7 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 		empIDs = append(empIDs, rec.EmployeeID)
 	}
 	groups = groupCodesFor(h.deps.DB, empIDs)
+	salaryCache := map[int64]map[int64]map[string]float64{}
 
 	month1End := endOfMonth(p.StartDate)
 	month2Start := startOfMonth(p.EndDate)
@@ -957,7 +978,12 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 			if target == nil {
 				target = p
 			}
-			values := SalaryValues(h.deps.DB, rec.EmployeeID, target.ID)
+			batch, cached := salaryCache[target.ID]
+			if !cached {
+				batch = SalaryValuesBatch(h.deps.DB, empIDs, target.ID)
+				salaryCache[target.ID] = batch
+			}
+			values := batch[rec.EmployeeID]
 			gajiPokok := values["GAJI_POKOK"]
 			premi := values["PREMI"]
 			tjMasaKerja := values["TUNJANGAN_MASA_KERJA"]
@@ -995,7 +1021,7 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 				b := bpjsRows[rec.EmployeeID]
 				bpjsTk, bpjsKs, bpjsPen = b.EmployeeJHT, b.EmployeeKesehatan, b.EmployeeJP
 			}
-			gajiKotor := gaji + tunjangan + upahLembur + premiHadir + revisi + tjMasaKerja
+			gajiKotor := round2(gaji + tunjangan + upahLembur + premiHadir + revisi + tjMasaKerja)
 			pph := 0.0
 			cashbon := kasbon[rec.EmployeeID]
 			potKehadiran := round2(float64(deductDay) * (gajiPokok / float64(fixedDays)))
@@ -1476,9 +1502,17 @@ func (h *handler) gajiBulkUpdateCabang(w http.ResponseWriter, r *http.Request) {
 	}
 	var employeeIDs []int64
 	readQuery.Pluck("employee_id", &employeeIDs)
+	seen := map[int64]bool{}
+	uniqueIDs := employeeIDs[:0]
+	for _, id := range employeeIDs {
+		if !seen[id] {
+			seen[id] = true
+			uniqueIDs = append(uniqueIDs, id)
+		}
+	}
 	uid := h.userID(r)
 	updated := 0
-	for _, empID := range employeeIDs {
+	for _, empID := range uniqueIDs {
 		h.setEmployeeBankCabang(empID, bankCabang, uid)
 		updated++
 	}

@@ -53,7 +53,7 @@ func titleStyle(f *excelize.File) int {
 // ─── GET /attendance/recap/export ───────────────────────────────────
 
 func (h *handler) recapExport(w http.ResponseWriter, r *http.Request) {
-	periodID, workBaseID, ok, _ := h.validateRecapRequest(r)
+	periodID, workBaseID, ok := h.validateRecapRequest(w, r)
 	if !ok {
 		return
 	}
@@ -73,6 +73,7 @@ func (h *handler) recapExport(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	sheet := "Sheet1"
 	_ = f.SetSheetName(sheet, "Resume Kehadiran")
+	sheet = "Resume Kehadiran"
 	title := "RESUME KEHADIRAN — " + strings.ToUpper(h.periodName(periodID)+" ("+pb.Start+" s/d "+pb.End+")")
 	setRow(f, sheet, 1, []any{title})
 	f.MergeCell(sheet, "A1", "O1")
@@ -193,6 +194,7 @@ func (h *handler) prepareOvertimeSummaryExport(w http.ResponseWriter, r *http.Re
 	defer f.Close()
 	sheet := "Sheet1"
 	_ = f.SetSheetName(sheet, "Rekap Lembur")
+	sheet = "Rekap Lembur"
 	setRow(f, sheet, 1, []any{"REKAPITULASI LEMBUR — " + strings.ToUpper(periodLabel)})
 	f.MergeCell(sheet, "A1", "J1")
 	f.SetCellStyle(sheet, "A1", "A1", titleStyle(f))
@@ -259,6 +261,7 @@ func (h *handler) prepareOvertimeDetailExport(w http.ResponseWriter, r *http.Req
 	defer f.Close()
 	sheet := "Sheet1"
 	_ = f.SetSheetName(sheet, "Detail Lembur")
+	sheet = "Detail Lembur"
 	setRow(f, sheet, 1, []any{"DETAIL LEMBUR — " + strings.ToUpper(emp.Name)})
 	setRow(f, sheet, 2, []any{"PERIODE: " + strings.ToUpper(periodLabel)})
 	f.MergeCell(sheet, "A1", "H1")
@@ -364,6 +367,7 @@ func (h *handler) prepareRosterExport(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	sheet := "Sheet1"
 	_ = f.SetSheetName(sheet, "Roster")
+	sheet = "Roster"
 	setRow(f, sheet, 1, []any{"ROSTER ABSENSI & LEMBUR"})
 	setRow(f, sheet, 2, []any{"PERIODE: " + strings.ToUpper(periodLabel)})
 	headerRow := []any{"Nama Karyawan", "NIP"}
@@ -491,6 +495,7 @@ func (h *handler) consecutiveExport(w http.ResponseWriter, r *http.Request) {
 	defer f.Close()
 	sheet := "Sheet1"
 	_ = f.SetSheetName(sheet, "Consecutive Day")
+	sheet = "Consecutive Day"
 	setRow(f, sheet, 1, []any{"REKAP CONSECUTIVE DAY"})
 	f.MergeCell(sheet, "A1", "H1")
 	f.SetCellStyle(sheet, "A1", "A1", titleStyle(f))

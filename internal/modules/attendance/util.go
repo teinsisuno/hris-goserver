@@ -789,7 +789,7 @@ func (h *handler) leaveDaysInRange(employeeIDs []int64, start, end string) []lea
 func (h *handler) leaveCodeSet() map[string]bool {
 	out := map[string]bool{}
 	var codes []string
-	h.deps.DB.Raw(`SELECT LOWER(code) FROM leave_types WHERE deleted_at IS NULL`).Scan(&codes)
+	h.deps.DB.Raw(`SELECT LOWER(code) FROM leave_types`).Scan(&codes)
 	for _, c := range codes {
 		out[c] = true
 	}
@@ -844,4 +844,3 @@ func (h *handler) periodExists(id int64) bool {
 	h.deps.DB.Raw(`SELECT COUNT(*) FROM pay_periods WHERE id = ? AND deleted_at IS NULL`, id).Scan(&n)
 	return n > 0
 }
-

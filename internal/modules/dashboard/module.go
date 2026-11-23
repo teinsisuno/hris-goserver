@@ -176,7 +176,8 @@ func (h *handler) contractsExpiring(today string, now time.Time) []httpx.H {
 		}
 		daysLeft := 0
 		if d, err := time.Parse("2006-01-02", r.EndDateRaw); err == nil {
-			daysLeft = int(math.Round(d.Sub(now).Hours() / 24))
+			today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+			daysLeft = int(math.Round(d.Sub(today).Hours() / 24))
 		}
 		out = append(out, httpx.H{
 			"id":            r.ID,
@@ -279,10 +280,10 @@ func (h *handler) payrollChart(today string) []httpx.H {
 	}
 
 	type sum struct {
-		PayPeriodID  int64   `gorm:"column:pay_period_id"`
-		Jml          int     `gorm:"column:jml"`
-		TotalKotor   float64 `gorm:"column:total_kotor"`
-		TotalBersih  float64 `gorm:"column:total_bersih"`
+		PayPeriodID int64   `gorm:"column:pay_period_id"`
+		Jml         int     `gorm:"column:jml"`
+		TotalKotor  float64 `gorm:"column:total_kotor"`
+		TotalBersih float64 `gorm:"column:total_bersih"`
 	}
 	sums := map[int64]sum{}
 	if len(ids) > 0 {
@@ -374,12 +375,14 @@ func (h *handler) totalPayroll(today string, now time.Time) (int64, string) {
 		return 0, "on_record"
 	}
 
-	var saved int64
+	var saved float64
 	h.d.DB.Raw(`SELECT COALESCE(SUM(gaji_kotor),0) FROM pay_records
 		WHERE deleted_at IS NULL AND pay_period_id = ?`, p.ID).Scan(&saved)
 
-	if p.EndDate < today || saved > 0 {
-		return saved, "on_record"
+	// Mirrors the old controller: a running period is an on-the-fly estimate;
+	// only a period whose end_date has passed reads pay_records.
+	if p.EndDate < today {
+		return int64(math.Round(saved)), "on_record"
 	}
 
 	return h.estimatePayroll(p.ID, p.StartDate, today, p.Year, p.Month), "on_the_fly"
@@ -433,10 +436,10 @@ func (h *handler) estimatePayroll(periodID int64, start, today string, year, mon
 	}
 
 	type att struct {
-		EmployeeID   int64  `gorm:"column:employee_id"`
-		HariKerja    int    `gorm:"column:hari_kerja"`
-		LMCount      int    `gorm:"column:lm_count"`
-		OvertimeCnt  int    `gorm:"column:overtime_count"`
+		EmployeeID  int64 `gorm:"column:employee_id"`
+		HariKerja   int   `gorm:"column:hari_kerja"`
+		LMCount     int   `gorm:"column:lm_count"`
+		OvertimeCnt int   `gorm:"column:overtime_count"`
 	}
 	var attRows []att
 	h.d.DB.Raw(`SELECT p.employee_id,

@@ -32,23 +32,23 @@ type recapRow struct {
 
 func (r recapRow) toJSON(started bool) map[string]any {
 	return map[string]any{
-		"id":         r.ID,
-		"employee":   r.Employee,
-		"hari_kerja": r.HariKerja,
-		"hk_base":    r.HKBase,
-		"deduct_day": r.DeductDay,
-		"deduct_absen": r.DeductAbs,
-		"deduct_izin":  r.DeductIzn,
-		"cuti":       math.Round(r.Cuti*100) / 100,
-		"izin":       math.Round(r.Izin*100) / 100,
-		"sakit":      math.Round(r.Sakit*100) / 100,
-		"absen":      r.Absen,
-		"late_minutes": r.Late,
-		"lm":         r.LM,
-		"lm_count":   r.LMCount,
-		"lembur":     r.Lembur,
-		"lembur_count": r.LemburCnt,
-		"status":     "on_the_fly",
+		"id":             r.ID,
+		"employee":       r.Employee,
+		"hari_kerja":     r.HariKerja,
+		"hk_base":        r.HKBase,
+		"deduct_day":     r.DeductDay,
+		"deduct_absen":   r.DeductAbs,
+		"deduct_izin":    r.DeductIzn,
+		"cuti":           math.Round(r.Cuti*100) / 100,
+		"izin":           math.Round(r.Izin*100) / 100,
+		"sakit":          math.Round(r.Sakit*100) / 100,
+		"absen":          r.Absen,
+		"late_minutes":   r.Late,
+		"lm":             r.LM,
+		"lm_count":       r.LMCount,
+		"lembur":         r.Lembur,
+		"lembur_count":   r.LemburCnt,
+		"status":         "on_the_fly",
 		"period_started": started,
 	}
 }
@@ -128,11 +128,13 @@ func (h *handler) recapRows(periodID int64, periodStart, periodEnd string, workB
 		DepartmentID   sql.NullInt64  `gorm:"column:department_id"`
 		DepartmentName sql.NullString `gorm:"column:department_name"`
 		StartDate      sql.NullString `gorm:"column:start_date"`
+		EndDate        sql.NullString `gorm:"column:end_date"`
 		ActualEnd      sql.NullString `gorm:"column:actual_end"`
 	}
 	var histories []history
 	h.deps.DB.Raw(`SELECT wh.employee_id, wh.department_id, d.name AS department_name,
 		DATE_FORMAT(wh.start_date,'%Y-%m-%d') AS start_date,
+		DATE_FORMAT(wh.end_date,'%Y-%m-%d') AS end_date,
 		DATE_FORMAT(wh.actual_end,'%Y-%m-%d') AS actual_end
 		FROM employee_work_histories wh
 		LEFT JOIN departments d ON d.id = wh.department_id
@@ -152,6 +154,12 @@ func (h *handler) recapRows(periodID int64, periodStart, periodEnd string, workB
 			if row.StartDate.Valid {
 				st, _ := parseDate(row.StartDate.String)
 				if st.After(periodEndT) {
+					continue
+				}
+			}
+			if row.EndDate.Valid {
+				en, _ := parseDate(row.EndDate.String)
+				if en.Before(periodStartT) {
 					continue
 				}
 			}
@@ -401,10 +409,14 @@ func (h *handler) unpaidLeaveCodes() map[string]bool {
 
 // ─── Handlers ───────────────────────────────────────────────────────
 
-func (h *handler) validateRecapRequest(r *http.Request) (periodID, workBaseID int64, ok bool, w http.ResponseWriter) {
+func (h *handler) validateRecapRequest(w http.ResponseWriter, r *http.Request) (periodID, workBaseID int64, ok bool) {
 	q := r.URL.Query()
 	periodID, _ = strconv.ParseInt(q.Get("period_id"), 10, 64)
 	workBaseID, _ = strconv.ParseInt(q.Get("work_base_id"), 10, 64)
+	return h.validateRecapValues(w, periodID, workBaseID)
+}
+
+func (h *handler) validateRecapValues(w http.ResponseWriter, periodID, workBaseID int64) (int64, int64, bool) {
 	errors := map[string][]string{}
 	if periodID == 0 {
 		errors["period_id"] = []string{"Silakan pilih periode payroll."}
@@ -416,13 +428,13 @@ func (h *handler) validateRecapRequest(r *http.Request) (periodID, workBaseID in
 	}
 	if len(errors) > 0 {
 		httpx.Validation(w, errors)
-		return 0, 0, false, w
+		return 0, 0, false
 	}
-	return periodID, workBaseID, true, nil
+	return periodID, workBaseID, true
 }
 
 func (h *handler) recapList(w http.ResponseWriter, r *http.Request) {
-	periodID, workBaseID, ok, _ := h.validateRecapRequest(r)
+	periodID, workBaseID, ok := h.validateRecapRequest(w, r)
 	if !ok {
 		return
 	}
@@ -476,7 +488,13 @@ func (h *handler) recapList(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) recapSave(w http.ResponseWriter, r *http.Request) {
-	periodID, workBaseID, ok, _ := h.validateRecapRequest(r)
+	var body map[string]any
+	if err := decodeJSON(r, &body); err != nil {
+		body = map[string]any{}
+	}
+	periodID := int64(toInt(body["period_id"]))
+	workBaseID := int64(toInt(body["work_base_id"]))
+	periodID, workBaseID, ok := h.validateRecapValues(w, periodID, workBaseID)
 	if !ok {
 		return
 	}

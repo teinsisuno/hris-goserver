@@ -237,6 +237,7 @@ func defaultReportConfig(reportType string) any {
 			},
 		}
 	default:
-		return map[string]any{}
+		// Laravel's getDefaultConfig() returns [] for unknown report types.
+		return []any{}
 	}
 }

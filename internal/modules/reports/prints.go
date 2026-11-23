@@ -64,14 +64,6 @@ func legacyDailyHTML(result httpx.H, title string) string {
 		headers = append(headers, dayNameID(t)+" "+t.Format("02/01"),
 			"Kode", "H/A", "Upah/Hari", "L/M", "Lbr", "Nominal")
 	}
-	// collapse the date header so the table stays readable
-	compact := []string{"No", "Nama", "Jabatan", "L/P", "Tj. MK", "Tunjangan", "Upah Lbr/Jam"}
-	for _, d := range dates {
-		t := parseDate(d)
-		compact = append(compact, dayNameID(t)+" "+t.Format("02/01"),
-			"Kode", "H/A", "Upah/Hari", "L/M", "Lbr", "Nominal")
-	}
-	_ = headers
 
 	rows := make([][]string, 0, len(data))
 	for i, emp := range data {
@@ -92,7 +84,7 @@ func legacyDailyHTML(result httpx.H, title string) string {
 		}
 		rows = append(rows, row)
 	}
-	return printDocument(title, htmlTable(compact, rows))
+	return printDocument(title, htmlTable(headers, rows))
 }
 
 func legacyResumeHTML(result httpx.H, title string) string {

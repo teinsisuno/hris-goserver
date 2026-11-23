@@ -154,7 +154,7 @@ func (h *handler) buildLegacyUangMakan(in legacyInput, daily bool) httpx.H {
 		payRecords = h.svc.loadPayRecords(p.ID, ids)
 		overtimes = h.svc.loadOvertime(p.ID, ids, in.StartDate, in.EndDate)
 	}
-	salaries := h.svc.loadSalaryFallback(ids, in.StartDate)
+	salaries := h.svc.loadSalaryFallback(ids, in.EndDate)
 	prepares := h.legacyPrepares(ids, dates)
 	rosters := h.legacyRosters(ids, dates)
 
@@ -248,7 +248,7 @@ func (h *handler) buildLegacyUangMakan(in legacyInput, daily bool) httpx.H {
 			"group_name":          groupName,
 		}
 		if !daily {
-			row["employment_status"] = ""
+			row["employment_status"] = emp.EmploymentStatus
 			row["group_codes"] = groupCodesOf(emp)
 		}
 		data = append(data, row)

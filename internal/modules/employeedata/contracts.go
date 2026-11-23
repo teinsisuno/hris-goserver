@@ -456,8 +456,13 @@ func (h *handler) contractStore(w http.ResponseWriter, r *http.Request) {
 	}
 	var id int64
 	h.db().Table("employee_contracts").Select("id").Where("uuid = ?", newUUID).Scan(&id)
+	created := h.contractByID(id)
+	if created == nil {
+		httpx.Err(w, http.StatusInternalServerError, "Kontrak gagal dibaca kembali.")
+		return
+	}
 	cs := h.loadConstants("contract_type", "contract_status")
-	httpx.JSON(w, http.StatusCreated, h.contractPayload(*h.contractByID(id), cs))
+	httpx.JSON(w, http.StatusCreated, h.contractPayload(*created, cs))
 }
 
 func (h *handler) contractUpdate(w http.ResponseWriter, r *http.Request) {

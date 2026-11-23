@@ -497,7 +497,11 @@ func (h *handler) processPreparedRow(
 		timePtrString(current.ScheduleIn) != timeStrValue(scheduleIn) ||
 		timePtrString(current.ScheduleOut) != timeStrValue(scheduleOut)
 	periodChanged := timePtrString(current.PeriodeStart) != periodStart || timePtrString(current.PeriodeEnd) != periodEnd
-	notesChanged := sqlNullableString(notes) != nullStr(current.Notes)
+	currentNotes := ""
+	if current != nil {
+		currentNotes = current.Notes.String
+	}
+	notesChanged := notes != currentNotes
 
 	if !changed && !periodChanged && !notesChanged {
 		return "unchanged", nil

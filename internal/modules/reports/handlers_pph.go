@@ -44,10 +44,10 @@ func (h *handler) buildRekapPph(f *filters) httpx.H {
 			continue
 		}
 		rule := ruleForCode(code, rules)
-		_, hasPay := payRecords[emp.ID]
+		pr, hasPay := payRecords[emp.ID]
 		totalGaji := 0.0
 		if hasPay {
-			totalGaji = h.payRecordGajiKotor(f.PeriodID, emp.ID)
+			totalGaji = pr.GajiKotor
 		}
 
 		bp := bpjs[emp.ID]

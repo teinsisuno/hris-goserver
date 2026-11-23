@@ -11,12 +11,12 @@ import (
 )
 
 type sheetStyles struct {
-	title   int
-	sub     int
-	header  int
-	money   int
-	total   int
-	center  int
+	title  int
+	sub    int
+	header int
+	money  int
+	total  int
+	center int
 }
 
 func newWorkbook() (*excelize.File, *sheetStyles) {
@@ -118,7 +118,7 @@ func writeRow(f *excelize.File, s *sheetStyles, sheet string, row int, values []
 	for i, v := range values {
 		cell := fmt.Sprintf("%s%d", colName(i+1), row)
 		_ = f.SetCellValue(sheet, cell, v)
-		if moneyCols != nil && moneyCols[i] {
+		if moneyCols != nil && moneyCols[i+1] {
 			_ = f.SetCellStyle(sheet, cell, cell, s.money)
 		}
 	}
@@ -249,7 +249,7 @@ func (h *handler) writeDetailWorkbook(w http.ResponseWriter, sections []httpx.H,
 			widths = append(widths, 5, 5, 12, 6, 6, 12)
 		}
 		writeWidths(f, sheet, widths)
-		freezeAt(f,sheet, fmt.Sprintf("B%d", dataStart))
+		freezeAt(f, sheet, fmt.Sprintf("B%d", dataStart))
 	}
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
@@ -317,7 +317,7 @@ func (h *handler) writeResumeWorkbook(w http.ResponseWriter, sections []httpx.H,
 		}
 		widths = append(widths, 14, 14, 15)
 		writeWidths(f, sheet, widths)
-		freezeAt(f,sheet, fmt.Sprintf("C%d", dataStart))
+		freezeAt(f, sheet, fmt.Sprintf("C%d", dataStart))
 	}
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
@@ -348,7 +348,7 @@ func (h *handler) writeRekapGajiWorkbook(w http.ResponseWriter, rows []httpx.H, 
 		addTotalRow(f, s, "Rekap Gaji", dataStart+len(rows)+1, dataStart, dataStart+len(rows)-1, 5, []int{6, 7, 8, 9, 10})
 	}
 	writeWidths(f, "Rekap Gaji", []float64{5, 26, 18, 10, 6, 16, 16, 20, 16, 14})
-	freezeAt(f,"Rekap Gaji", fmt.Sprintf("B%d", dataStart))
+	freezeAt(f, "Rekap Gaji", fmt.Sprintf("B%d", dataStart))
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
 }
@@ -383,7 +383,7 @@ func (h *handler) writeRekapKerjaWorkbook(w http.ResponseWriter, sections, umSec
 		addTotalRow(f, s, "Gaji & Lembur", dataStart+n, dataStart, dataStart+n-1, 3, []int{4, 5, 6, 7, 8, 9})
 	}
 	writeWidths(f, "Gaji & Lembur", []float64{5, 30, 6, 15, 15, 16, 14, 14, 14})
-	freezeAt(f,"Gaji & Lembur", fmt.Sprintf("B%d", dataStart))
+	freezeAt(f, "Gaji & Lembur", fmt.Sprintf("B%d", dataStart))
 
 	// Only create the uang-makan sheet when it has rows (old export wrote an
 	// empty sheet — that was the "empty sheet" bug).
@@ -414,7 +414,7 @@ func (h *handler) writeRekapKerjaWorkbook(w http.ResponseWriter, sections, umSec
 			addTotalRow(f, s, "Uang Makan", dataStart+n, dataStart, dataStart+n-1, 3, []int{4, 5, 6, 7, 8})
 		}
 		writeWidths(f, "Uang Makan", []float64{5, 30, 6, 15, 15, 15, 15, 16})
-		freezeAt(f,"Uang Makan", fmt.Sprintf("B%d", dataStart))
+		freezeAt(f, "Uang Makan", fmt.Sprintf("B%d", dataStart))
 	}
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
@@ -439,7 +439,7 @@ func (h *handler) writeRekapPphWorkbook(w http.ResponseWriter, rows []httpx.H, p
 		addTotalRow(f, s, "Rekap PPh", dataStart+len(rows), dataStart, dataStart+len(rows)-1, 6, []int{7, 8, 9, 10, 11})
 	}
 	writeWidths(f, "Rekap PPh", []float64{5, 28, 16, 20, 5, 8, 15, 14, 14, 14, 14})
-	freezeAt(f,"Rekap PPh", fmt.Sprintf("B%d", dataStart))
+	freezeAt(f, "Rekap PPh", fmt.Sprintf("B%d", dataStart))
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
 }
@@ -461,7 +461,7 @@ func (h *handler) writeRekapKompensasiWorkbook(w http.ResponseWriter, rows []htt
 		addTotalRow(f, s, "Kompensasi", dataStart+len(rows), dataStart, dataStart+len(rows)-1, 7, []int{8})
 	}
 	writeWidths(f, "Kompensasi", []float64{5, 28, 16, 20, 5, 8, 14, 18})
-	freezeAt(f,"Kompensasi", fmt.Sprintf("B%d", dataStart))
+	freezeAt(f, "Kompensasi", fmt.Sprintf("B%d", dataStart))
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
 }
@@ -536,7 +536,7 @@ func (h *handler) writeKehadiranWorkbook(w http.ResponseWriter, sections []httpx
 		}
 		widths = append(widths, 10, 12, 12)
 		writeWidths(f, sheet, widths)
-		freezeAt(f,sheet, fmt.Sprintf("D%d", dataStart))
+		freezeAt(f, sheet, fmt.Sprintf("D%d", dataStart))
 	}
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
@@ -576,7 +576,7 @@ func (h *handler) writeBpjsWorkbook(w http.ResponseWriter, rows []httpx.H, perio
 	}
 	widths := []float64{5, 12, 26, 20, 8, 8, 14, 12, 12, 14, 14, 14, 12, 12, 12, 12, 12, 12, 12, 12, 14, 14, 15}
 	writeWidths(f, "Laporan BPJS", widths)
-	freezeAt(f,"Laporan BPJS", fmt.Sprintf("D%d", dataStart))
+	freezeAt(f, "Laporan BPJS", fmt.Sprintf("D%d", dataStart))
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
 }
@@ -636,7 +636,7 @@ func (h *handler) writePayrollDetailWorkbook(w http.ResponseWriter, rows []httpx
 		}
 		widths := []float64{5, 12, 26, 22, 5, 12, 14, 16, 22, 14, 12, 12, 12, 8, 8, 8, 14, 14, 12, 12, 12, 14, 12, 12, 12, 12, 12, 15}
 		writeWidths(f, sheet, widths)
-		freezeAt(f,sheet, fmt.Sprintf("D%d", dataStart))
+		freezeAt(f, sheet, fmt.Sprintf("D%d", dataStart))
 		created++
 	}
 	if created == 0 {
@@ -678,7 +678,7 @@ func (h *handler) writePayrollResumeWorkbook(w http.ResponseWriter, rowsA, rowsB
 				[]int{6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19})
 		}
 		writeWidths(f, sheet, []float64{5, 28, 5, 5, 6, 14, 14, 12, 12, 12, 12, 12, 15, 12, 12, 12, 12, 12, 15})
-		freezeAt(f,sheet, fmt.Sprintf("C%d", dataStart))
+		freezeAt(f, sheet, fmt.Sprintf("C%d", dataStart))
 	}
 	write("Resume A", "A. KARYAWAN ALL IN", rowsA)
 	write("Resume B", "B. KARYAWAN BULANAN PRINT", rowsB)
@@ -705,7 +705,7 @@ func (h *handler) writeTransferWorkbook(w http.ResponseWriter, data []httpx.H, f
 		addTotalRow(f, s, "Transfer", dataStart+len(data), dataStart, dataStart+len(data)-1, 5, []int{6})
 	}
 	writeWidths(f, "Transfer", []float64{5, 28, 18, 20, 24, 16})
-	freezeAt(f,"Transfer", fmt.Sprintf("B%d", dataStart))
+	freezeAt(f, "Transfer", fmt.Sprintf("B%d", dataStart))
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
 }
@@ -735,7 +735,7 @@ func (h *handler) writeKirimAllWorkbook(w http.ResponseWriter, sections []payrol
 			addTotalRow(f, s, sheet, dataStart+len(data), dataStart, dataStart+len(data)-1, 5, []int{6})
 		}
 		writeWidths(f, sheet, []float64{5, 28, 18, 20, 24, 16})
-		freezeAt(f,sheet, fmt.Sprintf("B%d", dataStart))
+		freezeAt(f, sheet, fmt.Sprintf("B%d", dataStart))
 	}
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
@@ -768,7 +768,7 @@ func (h *handler) writeUangMakanRekapWorkbook(w http.ResponseWriter, data []http
 			[]int{10, 11, 12, 13, 14, 15, 16})
 	}
 	writeWidths(f, "Rekap Uang Makan", []float64{5, 28, 22, 22, 6, 6, 6, 6, 6, 14, 14, 14, 14, 12, 12, 16})
-	freezeAt(f,"Rekap Uang Makan", fmt.Sprintf("B%d", dataStart))
+	freezeAt(f, "Rekap Uang Makan", fmt.Sprintf("B%d", dataStart))
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
 }
@@ -791,7 +791,7 @@ func (h *handler) writeUangMakanRekapResumeWorkbook(w http.ResponseWriter, data 
 			[]int{3, 4, 5, 6, 7, 8, 9})
 	}
 	writeWidths(f, "Resume Uang Makan", []float64{5, 30, 15, 15, 15, 15, 12, 12, 16})
-	freezeAt(f,"Resume Uang Makan", fmt.Sprintf("B%d", dataStart))
+	freezeAt(f, "Resume Uang Makan", fmt.Sprintf("B%d", dataStart))
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
 }
@@ -811,7 +811,7 @@ func (h *handler) writeSimpleWorkbook(w http.ResponseWriter, title string, heade
 		widths[i] = 16
 	}
 	writeWidths(f, sheetName, widths)
-	freezeAt(f,sheetName, fmt.Sprintf("A%d", dataStart))
+	freezeAt(f, sheetName, fmt.Sprintf("A%d", dataStart))
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
 }
@@ -862,7 +862,7 @@ func (h *handler) writeLegacyDailyWorkbook(w http.ResponseWriter, result httpx.H
 		widths = append(widths, 5, 5, 12, 6, 6, 12)
 	}
 	writeWidths(f, "Laporan", widths)
-	freezeAt(f,"Laporan", fmt.Sprintf("B%d", dataStart))
+	freezeAt(f, "Laporan", fmt.Sprintf("B%d", dataStart))
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
 }
@@ -924,7 +924,7 @@ func (h *handler) writeLegacyResumeWorkbook(w http.ResponseWriter, result httpx.
 	}
 	widths = append(widths, 14, 14, 15)
 	writeWidths(f, "Resume", widths)
-	freezeAt(f,"Resume", fmt.Sprintf("C%d", dataStart))
+	freezeAt(f, "Resume", fmt.Sprintf("C%d", dataStart))
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
 }

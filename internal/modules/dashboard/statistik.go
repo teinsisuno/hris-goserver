@@ -199,10 +199,10 @@ func (h *handler) kehadiranSemester(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.JSON(w, http.StatusOK, httpx.H{
-		"range":          "semester",
-		"start":          startStr,
-		"end":            endStr,
-		"label":          monthShortID(int(start.Month())) + " " + strconv.Itoa(start.Year()) + " – " +
+		"range": "semester",
+		"start": startStr,
+		"end":   endStr,
+		"label": monthShortID(int(start.Month())) + " " + strconv.Itoa(start.Year()) + " – " +
 			monthShortID(int(end.Month())) + " " + strconv.Itoa(end.Year()) + " (6 bln)",
 		"summary":        summary,
 		"monthly_trend":  trend,
@@ -320,10 +320,10 @@ func (h *handler) statistikPayroll(w http.ResponseWriter, r *http.Request) {
 
 	if len(periods) == 0 {
 		httpx.JSON(w, http.StatusOK, httpx.H{
-			"range":   rangeType,
-			"periods": []httpx.H{},
-			"summary": httpx.H{"total_kotor": 0, "total_bersih": 0, "avg_kotor": 0, "avg_bersih": 0, "count": 0},
-			"chart":   []httpx.H{},
+			"range":     rangeType,
+			"periods":   []httpx.H{},
+			"summary":   httpx.H{"total_kotor": 0, "total_bersih": 0, "avg_kotor": 0, "avg_bersih": 0, "count": 0},
+			"chart":     []httpx.H{},
 			"breakdown": []httpx.H{},
 		})
 		return

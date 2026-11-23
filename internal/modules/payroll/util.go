@@ -937,3 +937,148 @@ func bpjsForPeriod(db *gorm.DB, periodID int64) map[int64]bpjsEmployee {
 	}
 	return out
 }
+
+// SalaryValuesBatch resolves salary components for many employees at once.
+// It follows exactly the same rules as SalaryValues()/Employee::componentValue,
+// but issues a fixed number of queries instead of four per employee.
+func SalaryValuesBatch(db *gorm.DB, employeeIDs []int64, periodID int64) map[int64]map[string]float64 {
+	out := map[int64]map[string]float64{}
+	for _, id := range employeeIDs {
+		out[id] = map[string]float64{}
+	}
+	if len(employeeIDs) == 0 {
+		return out
+	}
+	period, ok := LoadPeriod(db, periodID)
+	if !ok {
+		return out
+	}
+
+	var comps []struct {
+		EmployeeID  int64  `gorm:"column:employee_id"`
+		Code        string `gorm:"column:code"`
+		Template    string `gorm:"column:template"`
+		Konfigurasi string `gorm:"column:konfigurasi"`
+	}
+	db.Table("employee_salary_components esc").
+		Select("esc.employee_id, sc.code, sc.template, COALESCE(sc.konfigurasi,'') AS konfigurasi").
+		Joins("JOIN salary_components sc ON sc.id = esc.salary_component_id AND sc.deleted_at IS NULL").
+		Where("esc.employee_id IN ? AND esc.pay_period_id = ?", employeeIDs, periodID).
+		Scan(&comps)
+	if len(comps) == 0 {
+		return out
+	}
+
+	records := map[int64]map[string]float64{}
+	var recRows []struct {
+		EmployeeID         int64   `gorm:"column:employee_id"`
+		GajiPokok          float64 `gorm:"column:gaji_pokok"`
+		Tunjangan          float64 `gorm:"column:tunjangan"`
+		TunjanganMasaKerja float64 `gorm:"column:tunjangan_masa_kerja"`
+		TunjanganLain      float64 `gorm:"column:tunjangan_lain"`
+		Premi              float64 `gorm:"column:premi"`
+		Insentif           float64 `gorm:"column:insentif"`
+		Extra1             float64 `gorm:"column:extra_1"`
+		Extra2             float64 `gorm:"column:extra_2"`
+	}
+	if period.StartDate != "" {
+		db.Table("employee_salaries").
+			Select(`employee_id, gaji_pokok, tunjangan, tunjangan_masa_kerja, tunjangan_lain,
+				premi, insentif, extra_1, extra_2`).
+			Where("deleted_at IS NULL AND employee_id IN ? AND DATE(effective_date) <= ?", employeeIDs, period.StartDate).
+			Order("employee_id, effective_date DESC, id DESC").Scan(&recRows)
+	}
+	for _, r := range recRows {
+		if _, seen := records[r.EmployeeID]; seen {
+			continue
+		}
+		records[r.EmployeeID] = map[string]float64{
+			"gaji_pokok": r.GajiPokok, "tunjangan": r.Tunjangan,
+			"tunjangan_masa_kerja": r.TunjanganMasaKerja, "tunjangan_lain": r.TunjanganLain,
+			"premi": r.Premi, "insentif": r.Insentif, "extra_1": r.Extra1, "extra_2": r.Extra2,
+		}
+	}
+
+	tenure := map[int64]int{}
+	var tenRows []struct {
+		EmployeeID int64  `gorm:"column:employee_id"`
+		StartDate  string `gorm:"column:start_date"`
+		IsCurrent  int    `gorm:"column:is_current"`
+	}
+	db.Table("employee_work_histories").
+		Select(`employee_id, DATE_FORMAT(COALESCE(tenure_start_date, start_date),'%Y-%m-%d') AS start_date,
+			CASE WHEN end_date IS NULL THEN 1 ELSE 0 END AS is_current`).
+		Where("deleted_at IS NULL AND employee_id IN ?", employeeIDs).
+		Order("employee_id, is_current DESC, start_date DESC, id DESC").Scan(&tenRows)
+	until := period.EndDate
+	if until == "" {
+		until = today()
+	}
+	for _, r := range tenRows {
+		if _, seen := tenure[r.EmployeeID]; seen {
+			continue
+		}
+		if years, ok := yearsBetween(r.StartDate, until); ok {
+			tenure[r.EmployeeID] = years
+		} else {
+			tenure[r.EmployeeID] = -1
+		}
+	}
+
+	for _, c := range comps {
+		code := strings.ToUpper(strings.TrimSpace(c.Code))
+		if code == "" {
+			continue
+		}
+		var konf map[string]any
+		if c.Konfigurasi != "" {
+			_ = json.Unmarshal([]byte(c.Konfigurasi), &konf)
+		}
+		if konf == nil {
+			konf = map[string]any{}
+		}
+		switch c.Template {
+		case "konektor":
+			col, _ := asString(konf["kolom"])
+			if salaryValueColumns[col] {
+				out[c.EmployeeID][code] = records[c.EmployeeID][col]
+			}
+		case "nominal":
+			v, _ := asFloat(konf["nominal"])
+			out[c.EmployeeID][code] = v
+		case "hitungan":
+			child, _ := asString(konf["child"])
+			years, has := tenure[c.EmployeeID]
+			if child == "masa_kerja_bertingkat" && has && years >= 0 {
+				best, bestMin := 0.0, -1
+				for _, item := range asList(konf["tingkat"]) {
+					m := asMap(item)
+					minYears, ok1 := asInt(m["min_tahun"])
+					nominal, ok2 := asFloat(m["nominal"])
+					if !ok1 || !ok2 || minYears > years || minYears <= bestMin {
+						continue
+					}
+					bestMin, best = minYears, nominal
+				}
+				out[c.EmployeeID][code] = best
+			}
+		}
+	}
+	return out
+}
+
+func yearsBetween(start, end string) (int, bool) {
+	s, ok1 := parseDate(start)
+	e, ok2 := parseDate(end)
+	if !ok1 || !ok2 || s.After(e) {
+		return 0, false
+	}
+	years := e.Year() - s.Year()
+	if e.Month() < s.Month() || (e.Month() == s.Month() && e.Day() < s.Day()) {
+		years--
+	}
+	if years < 0 {
+		years = 0
+	}
+	return years, true
+}

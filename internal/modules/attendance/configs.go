@@ -11,10 +11,10 @@ import (
 
 func (h *handler) configIndex(w http.ResponseWriter, _ *http.Request) {
 	var rows []struct {
-		ID        int64          `gorm:"column:id"`
-		Page      string         `gorm:"column:page"`
-		Config    []byte         `gorm:"column:config"`
-		UpdatedAt sql.NullTime   `gorm:"column:updated_at"`
+		ID        int64        `gorm:"column:id"`
+		Page      string       `gorm:"column:page"`
+		Config    []byte       `gorm:"column:config"`
+		UpdatedAt sql.NullTime `gorm:"column:updated_at"`
 	}
 	h.deps.DB.Raw(`SELECT id, page, config, updated_at FROM attendance_configs ORDER BY page`).Scan(&rows)
 	data := make([]map[string]any, 0, len(rows))

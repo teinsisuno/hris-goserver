@@ -146,12 +146,12 @@ func (p *overtimePolicy) exceptions() (jakarta, allIn []int64) {
 // ─── Calculator config ──────────────────────────────────────────────
 
 type calculatorConfig struct {
-	NormalMinutes    int
-	SaturdayMinutes  int
-	LMRestDeduction  int
-	RoundingInterval int
+	NormalMinutes     int
+	SaturdayMinutes   int
+	LMRestDeduction   int
+	RoundingInterval  int
 	RoundingThreshold int
-	HourlyDivisor    int
+	HourlyDivisor     int
 }
 
 func (h *handler) calculatorConfig(wpID *int64) calculatorConfig {
@@ -172,7 +172,7 @@ func (h *handler) calculatorConfig(wpID *int64) calculatorConfig {
 		h.deps.DB.Raw(q+` AND work_pattern_id = ? ORDER BY id LIMIT 1`, *wpID).Scan(&rows)
 	}
 	if len(rows) == 0 {
-		h.deps.DB.Raw(q+` AND work_pattern_id IS NULL ORDER BY id LIMIT 1`).Scan(&rows)
+		h.deps.DB.Raw(q + ` AND work_pattern_id IS NULL ORDER BY id LIMIT 1`).Scan(&rows)
 	}
 	if len(rows) > 0 {
 		r := rows[0]
@@ -189,17 +189,17 @@ func (h *handler) calculatorConfig(wpID *int64) calculatorConfig {
 // ─── Duration rules ─────────────────────────────────────────────────
 
 type durationContext struct {
-	CheckIn          *time.Time
-	CheckOut         *time.Time
-	ScheduleIn       *time.Time
-	ScheduleOut      *time.Time
-	WorkDayMinutes   int
-	LateTolerance    int
-	HasIMT           bool
-	HasIPA           bool
-	RoundingInterval int
+	CheckIn           *time.Time
+	CheckOut          *time.Time
+	ScheduleIn        *time.Time
+	ScheduleOut       *time.Time
+	WorkDayMinutes    int
+	LateTolerance     int
+	HasIMT            bool
+	HasIPA            bool
+	RoundingInterval  int
 	RoundingThreshold int
-	FixedMinutes     int
+	FixedMinutes      int
 }
 
 type durationResult struct{ LateMinutes, DurationMinutes int }
@@ -466,9 +466,9 @@ func (e *overtimeEngine) calculate(p prepareRow, shift *rosterRow, isHoliday, is
 			CheckIn: &checkIn, CheckOut: &checkOut, ScheduleIn: scheduleIn, ScheduleOut: scheduleOut,
 			WorkDayMinutes: e.workDayMinutes(wpID, pt, isSaturday), LateTolerance: tolerance,
 			HasIMT: hasIMT, HasIPA: hasIPA,
-			RoundingInterval: roundingValue(e.setting, cfg, "rounding_interval", 30),
+			RoundingInterval:  roundingValue(e.setting, cfg, "rounding_interval", 30),
 			RoundingThreshold: roundingValue(e.setting, cfg, "rounding_threshold", 5),
-			FixedMinutes: fixedMinutes,
+			FixedMinutes:      fixedMinutes,
 		}
 		res := applyDurationRule(ruleKey, dctx)
 		lateMinutes, rawOvertime = res.LateMinutes, res.DurationMinutes
@@ -743,11 +743,11 @@ func (h *handler) bulkHitungLembur(startDate, endDate string, workBaseID int64) 
 // ─── POST /attendance/prepare/hitung-uang-lembur (stage 2) ──────────
 
 type overtimeHelperResult struct {
-	Lembur        float64
-	LemburHitung  float64
-	UMCode        string
-	Nominal       float64
-	Komponen      map[string]any
+	Lembur       float64
+	LemburHitung float64
+	UMCode       string
+	Nominal      float64
+	Komponen     map[string]any
 }
 
 type earningContext struct {
@@ -768,8 +768,10 @@ type earningContext struct {
 	ExceptionsAllIn []int64
 }
 
-func (c earningContext) overtimeHours() float64 { return math.Round(float64(c.OvertimeMinutes)/60*100) / 100 }
-func (c earningContext) lmHours() float64       { return math.Round(float64(c.LMMinutes)/60*100) / 100 }
+func (c earningContext) overtimeHours() float64 {
+	return math.Round(float64(c.OvertimeMinutes)/60*100) / 100
+}
+func (c earningContext) lmHours() float64 { return math.Round(float64(c.LMMinutes)/60*100) / 100 }
 func (c earningContext) isSundayOrHoliday() bool {
 	return c.Date.Weekday() == time.Sunday || c.IsHoliday
 }
@@ -962,11 +964,11 @@ func (h *handler) prepareHitungUangLembur(w http.ResponseWriter, r *http.Request
 		httpx.Validation(w, map[string][]string{"period_id": {"The selected period id is invalid."}})
 		return
 	}
-	result := h.generateEmployeeOvertime(periodID, pb.Start, pb.End, wb)
+	result := h.generateEmployeeOvertime(periodID, pb.Start, pb.End, wb, currentUserID(r))
 	httpx.JSON(w, http.StatusOK, result)
 }
 
-func (h *handler) generateEmployeeOvertime(periodID int64, periodStart, periodEnd string, workBaseID int64) map[string]any {
+func (h *handler) generateEmployeeOvertime(periodID int64, periodStart, periodEnd string, workBaseID int64, uid int64) map[string]any {
 	startT, _ := parseDate(periodStart)
 	endT, _ := parseDate(periodEnd)
 	todayT, _ := parseDate(today())
@@ -1046,7 +1048,6 @@ func (h *handler) generateEmployeeOvertime(periodID int64, periodStart, periodEn
 		byRule[key] = 0
 	}
 
-	uid := int64(0)
 	now := time.Now()
 	for _, emp := range names {
 		code := groupCodes[emp.ID]
@@ -1127,8 +1128,8 @@ func (h *handler) generateEmployeeOvertime(periodID int64, periodStart, periodEn
 				"pay_periode_id": periodID, "date": date,
 				"lembur": row.Lembur, "lembur_hitung": row.LemburHitung,
 				"um_code": nullableText(row.UMCode), "nominal": row.Nominal,
-				"insentif": existingInsentif[empKey],
-				"komponen": jsonObjectBytes(komponen),
+				"insentif":   existingInsentif[empKey],
+				"komponen":   jsonObjectBytes(komponen),
 				"created_by": nullableID(uid), "updated_by": nullableID(uid),
 				"created_at": now, "updated_at": now,
 			})
@@ -1216,9 +1217,9 @@ func (h *handler) groupCodesForLabel(employeeIDs []int64, label string) map[int6
 
 func (h *handler) salaryParts(employeeID int64, periodEnd string) (float64, float64, float64) {
 	var row struct {
-		GajiPokok       float64 `gorm:"column:gaji_pokok"`
-		TjMasaKerja     float64 `gorm:"column:tunjangan_masa_kerja"`
-		Tunjangan       float64 `gorm:"column:tunjangan"`
+		GajiPokok   float64 `gorm:"column:gaji_pokok"`
+		TjMasaKerja float64 `gorm:"column:tunjangan_masa_kerja"`
+		Tunjangan   float64 `gorm:"column:tunjangan"`
 	}
 	err := h.deps.DB.Raw(`SELECT gaji_pokok, tunjangan_masa_kerja, tunjangan
 		FROM employee_salaries WHERE employee_id = ? AND deleted_at IS NULL
@@ -1373,11 +1374,11 @@ func (h *handler) prepareOvertimeSummary(w http.ResponseWriter, r *http.Request)
 		}
 		data = append(data, map[string]any{
 			"id": e.ID, "employee_code": e.EmployeeCode, "employee_name": e.Name,
-			"department": dept,
+			"department":  dept,
 			"total_hadir": a.hadir, "lm": a.lm, "total_lm": a.lmCount,
 			"lembur_hb": a.overtime, "total_lhb": a.overtimeCount,
-			"total_lembur":      a.lmCount + a.overtimeCount,
-			"uang_makan_total":   math.Round(uangMakanTotals[e.ID]*100) / 100,
+			"total_lembur":         a.lmCount + a.overtimeCount,
+			"uang_makan_total":     math.Round(uangMakanTotals[e.ID]*100) / 100,
 			"lembur_nominal_total": math.Round(lemburNominalTotals[e.ID]*100) / 100,
 		})
 	}
@@ -1396,8 +1397,8 @@ func (h *handler) prepareOvertimeSummary(w http.ResponseWriter, r *http.Request)
 		"meta": httpx.H{
 			"current_page": page, "last_page": lastPage, "total": total,
 			"from": from, "to": to,
-			"links":             httpx.H{"prev": nil, "next": nil},
-			"has_stage1_data":   hasStage1,
+			"links":           httpx.H{"prev": nil, "next": nil},
+			"has_stage1_data": hasStage1,
 		},
 	})
 }

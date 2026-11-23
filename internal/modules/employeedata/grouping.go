@@ -514,6 +514,10 @@ func (h *handler) groupingStoreGroup(w http.ResponseWriter, r *http.Request) {
 	var id int64
 	h.db().Table("employee_group_masters").Select("id").Where("uuid = ?", newUUID).Scan(&id)
 	g := h.findGroup(id)
+	if g == nil {
+		httpx.Err(w, http.StatusInternalServerError, "Master group gagal dibaca kembali.")
+		return
+	}
 	httpx.JSON(w, http.StatusCreated, httpx.H{"message": "Master group ditambahkan.", "data": g.payload()})
 }
 

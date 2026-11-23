@@ -189,7 +189,10 @@ func (h *handler) logsCek(w http.ResponseWriter, r *http.Request) {
 			existing, exists := rosters[r.EmployeeID]
 			if !exists {
 				rosters[r.EmployeeID] = r
-			} else if pickRoster([]rosterRow{existing, r}) == &r {
+				continue
+			}
+			if (r.ShiftID.Valid && !existing.ShiftID.Valid) ||
+				(r.ShiftID.Valid == existing.ShiftID.Valid && r.ID < existing.ID) {
 				rosters[r.EmployeeID] = r
 			}
 		}
@@ -434,7 +437,7 @@ func (h *handler) rawFinger(w http.ResponseWriter, r *http.Request) {
 			date := log.ScanDatetime.Format(dateLayout)
 			scans[date] = append(scans[date], map[string]any{
 				"id": log.ID, "time": log.ScanDatetime.Format("15:04"),
-				"datetime": log.ScanDatetime.Format("2006-01-02 15:04:05"),
+				"datetime":     log.ScanDatetime.Format("2006-01-02 15:04:05"),
 				"machine_name": nullableString(log.MachineName), "verify_type": nullableString(log.VerifyType),
 				"scan_type": nullableString(log.ScanType), "is_processed": log.IsProcessed,
 			})

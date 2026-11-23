@@ -190,8 +190,6 @@ func (h *handler) salaryRecIndex(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	_, changeValues := h.salaryChangeTypes()
-	_ = changeValues
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"data":         rows,
 		"columns":      h.salaryColumns(),
@@ -401,6 +399,10 @@ func (h *handler) salaryRecStore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rec := h.recordByID(id)
+	if rec == nil {
+		httpx.Err(w, http.StatusInternalServerError, "Record gaji gagal dibaca kembali.")
+		return
+	}
 	emp := h.employeeByID(empID)
 	cs := h.loadConstants("salary_change_type")
 	var wb any
@@ -993,10 +995,16 @@ func (h *handler) salaryGridToggle(w http.ResponseWriter, r *http.Request) {
 			h.db().Exec(`INSERT INTO employee_salary_components
 				(uuid, employee_id, salary_component_id, pay_period_id, created_at, updated_at)
 				VALUES (?, ?, ?, ?, ?, ?)`, uuid4(), empID, compID, pid, nowTS(), nowTS())
-			httpx.JSON(w, http.StatusOK, httpx.H{"message": "Komponen dinyalakan.", "data": httpx.H{"id": nil}})
+			var newID int64
+			h.db().Table("employee_salary_components").Select("id").
+				Where("employee_id = ? AND salary_component_id = ? AND pay_period_id = ?", empID, compID, pid).Scan(&newID)
+			httpx.JSON(w, http.StatusOK, httpx.H{"message": "Komponen dinyalakan.", "data": httpx.H{"id": newID}})
 			return
 		}
-		httpx.JSON(w, http.StatusOK, httpx.H{"message": "Komponen sudah menyala.", "data": httpx.H{"id": nil}})
+		var existingID int64
+		h.db().Table("employee_salary_components").Select("id").
+			Where("employee_id = ? AND salary_component_id = ? AND pay_period_id = ?", empID, compID, pid).Scan(&existingID)
+		httpx.JSON(w, http.StatusOK, httpx.H{"message": "Komponen sudah menyala.", "data": httpx.H{"id": existingID}})
 		return
 	}
 

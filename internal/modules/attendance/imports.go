@@ -3,6 +3,7 @@ package attendance
 import (
 	"bufio"
 	"database/sql"
+	"encoding/csv"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -177,21 +178,38 @@ func (h *handler) processImportFile(path, fileName, batch, mode, format string) 
 		})
 	}
 
-	f, err := excelize.OpenFile(path)
-	if err != nil {
-		fail("Gagal membaca berkas: " + err.Error())
-		return
-	}
-	defer f.Close()
-	sheets := f.GetSheetList()
-	if len(sheets) == 0 {
-		fail("File Excel tidak memiliki data")
-		return
-	}
-	rows, err := f.GetRows(sheets[0])
-	if err != nil {
-		fail("Gagal membaca sheet: " + err.Error())
-		return
+	var rows [][]string
+	if strings.EqualFold(filepath.Ext(path), ".csv") {
+		cf, err := os.Open(path)
+		if err != nil {
+			fail("Gagal membaca berkas: " + err.Error())
+			return
+		}
+		reader := csv.NewReader(cf)
+		reader.FieldsPerRecord = -1
+		rows, err = reader.ReadAll()
+		cf.Close()
+		if err != nil {
+			fail("Gagal membaca CSV: " + err.Error())
+			return
+		}
+	} else {
+		f, err := excelize.OpenFile(path)
+		if err != nil {
+			fail("Gagal membaca berkas: " + err.Error())
+			return
+		}
+		defer f.Close()
+		sheets := f.GetSheetList()
+		if len(sheets) == 0 {
+			fail("File Excel tidak memiliki data")
+			return
+		}
+		rows, err = f.GetRows(sheets[0])
+		if err != nil {
+			fail("Gagal membaca sheet: " + err.Error())
+			return
+		}
 	}
 	if len(rows) == 0 {
 		fail("File Excel tidak memiliki data")
@@ -220,7 +238,7 @@ func (h *handler) processImportFile(path, fileName, batch, mode, format string) 
 		records, errors, warnings = parsePivotedImport(rows, batch, fileName, colMap, headerRow)
 	}
 
-	inserted, replaced := h.insertImportRecords(records, mode == "replace")
+	inserted, replaced := h.insertImportRecords(records, mode == "replace", batch, fileName)
 
 	result := map[string]any{
 		"status": "completed", "success": true, "inserted": inserted, "replaced": replaced,
@@ -280,7 +298,7 @@ func detectImportFormat(rows [][]string) string {
 	}
 	for _, candidate := range candidates {
 		h := strings.ToLower(strings.Join(candidate, "|"))
-		if strings.Contains(h, "no. id") && strings.Contains(h, "waktu") &&
+		if hasNoIDHeader(h) && strings.Contains(h, "waktu") &&
 			strings.Contains(h, "tanggal") && strings.Contains(h, "nama") {
 			return "finger_daily"
 		}
@@ -527,7 +545,7 @@ func parseFingerDailyImport(rows [][]string, batch, fileName string, m map[strin
 		}
 		for i := 0; i < limit; i++ {
 			h := strings.ToLower(strings.Join(rows[i], "|"))
-			if strings.Contains(h, "no. id") && strings.Contains(h, "waktu") &&
+			if hasNoIDHeader(h) && strings.Contains(h, "waktu") &&
 				strings.Contains(h, "tanggal") && strings.Contains(h, "nama") {
 				start = i + 1
 				break
@@ -599,7 +617,7 @@ func parseFingerDailyImport(rows [][]string, batch, fileName string, m map[strin
 
 // ─── Insert with dedupe / replace ──────────────────────────────────
 
-func (h *handler) insertImportRecords(records []importRecord, replace bool) (int, int) {
+func (h *handler) insertImportRecords(records []importRecord, replace bool, batch, fileName string) (int, int) {
 	if len(records) == 0 {
 		return 0, 0
 	}
@@ -663,11 +681,12 @@ func (h *handler) insertImportRecords(records []importRecord, replace bool) (int
 		for _, rec := range batchInsert {
 			res := h.deps.DB.Exec(`INSERT INTO att_raw_logs
 				(uuid, pin, employee_code, employee_name, scan_datetime, scan_type, machine_sn,
-				 machine_name, verify_type, is_processed, raw_data, created_at, updated_at)
-				VALUES (?,?,?,?,?,?,?,?,?,0,?,NOW(),NOW())`,
+				 machine_name, verify_type, is_processed, import_batch, source_file, raw_data, created_at, updated_at)
+				VALUES (?,?,?,?,?,?,?,?,?,0,?,?,?,NOW(),NOW())`,
 				randomUUID(), rec.Pin, rec.EmployeeCode, nullableText(rec.EmployeeName),
 				rec.ScanDatetime.Format("2006-01-02 15:04:05"), nullableText(rec.ScanType),
-				nullableText(rec.MachineSN), nullableText(rec.MachineName), rec.VerifyType, rec.RawData)
+				nullableText(rec.MachineSN), nullableText(rec.MachineName), rec.VerifyType,
+				nullableText(batch), nullableText(fileName), rec.RawData)
 			if res.Error == nil {
 				inserted++
 			}
@@ -948,4 +967,13 @@ func isEmptyScanToken(v string) bool {
 		}
 	}
 	return allZero
+}
+
+func hasNoIDHeader(header string) bool {
+	for _, variant := range []string{"no. id", "no id", "no.id", "no.  id"} {
+		if strings.Contains(header, variant) {
+			return true
+		}
+	}
+	return false
 }

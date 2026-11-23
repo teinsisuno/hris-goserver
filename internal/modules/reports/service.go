@@ -64,13 +64,13 @@ func (s *service) loadOvertime(periodID int64, employeeIDs []int64, start, end s
 		return out
 	}
 	type row struct {
-		EmployeeID int64    `gorm:"column:employee_id"`
-		Date       string   `gorm:"column:date"`
-		Lembur     float64  `gorm:"column:lembur"`
-		UMCode     *string  `gorm:"column:um_code"`
-		Nominal    float64  `gorm:"column:nominal"`
-		Insentif   float64  `gorm:"column:insentif"`
-		Status     *string  `gorm:"column:status"`
+		EmployeeID int64   `gorm:"column:employee_id"`
+		Date       string  `gorm:"column:date"`
+		Lembur     float64 `gorm:"column:lembur"`
+		UMCode     *string `gorm:"column:um_code"`
+		Nominal    float64 `gorm:"column:nominal"`
+		Insentif   float64 `gorm:"column:insentif"`
+		Status     *string `gorm:"column:status"`
 	}
 	var rows []row
 	s.h.d.DB.Raw(`SELECT employee_id,
@@ -265,6 +265,10 @@ func (s *service) rows(p *period, workBaseID int64, selectedCodes []string, only
 		buckets = append(buckets, *b)
 	}
 	sort.SliceStable(buckets, func(i, j int) bool { return buckets[i].Order < buckets[j].Order })
+
+	summary["total_overtime"] = round2(summary["total_overtime"].(float64))
+	summary["total_uang_makan"] = round2(summary["total_uang_makan"].(float64))
+	summary["total_terima"] = round2(summary["total_terima"].(float64))
 
 	return reportRows{
 		Dates:        dates,

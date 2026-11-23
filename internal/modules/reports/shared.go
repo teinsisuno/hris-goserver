@@ -74,12 +74,12 @@ func (h *handler) loadWorkBase(id int64) (*workBase, error) {
 }
 
 type filters struct {
-	WorkBaseID  int64
-	PeriodID    int64
-	GroupCodes  []string
+	WorkBaseID   int64
+	PeriodID     int64
+	GroupCodes   []string
 	OnlyWithData bool
-	Period      *period
-	WorkBase    *workBase
+	Period       *period
+	WorkBase     *workBase
 }
 
 // parseFilters enforces the documented S15 gate: work_base_id + period_id are
@@ -271,9 +271,9 @@ type groupMaster struct {
 
 func (h *handler) groupMasters() map[string]groupMaster {
 	type row struct {
-		Code  string `gorm:"column:code"`
-		Name  string `gorm:"column:name"`
-		ID    int64  `gorm:"column:id"`
+		Code string `gorm:"column:code"`
+		Name string `gorm:"column:name"`
+		ID   int64  `gorm:"column:id"`
 	}
 	var rows []row
 	h.d.DB.Raw(`SELECT id, code, name FROM employee_group_masters
@@ -378,26 +378,27 @@ func typeForRule(rule string) string {
 // ───────────────────────── employees ─────────────────────────
 
 type employeeInfo struct {
-	ID           int64
-	Name         string
-	NIP          string
-	EmployeeCode string
-	NIK          string
-	Gender       string
-	PTKP         string
-	BankAccount  string
-	BankName     string
-	BankAccountName string
-	BankCabang   string
-	KPJtk        string
-	KPJks        string
-	GroupCode    string // "" when ungrouped
-	GroupName    string
-	Position     string
-	Department   string
-	TenureStart  string
-	WHStart      string
-	NoUrut       *int
+	ID               int64
+	Name             string
+	NIP              string
+	EmployeeCode     string
+	NIK              string
+	Gender           string
+	PTKP             string
+	BankAccount      string
+	BankName         string
+	BankAccountName  string
+	BankCabang       string
+	KPJtk            string
+	KPJks            string
+	GroupCode        string // "" when ungrouped
+	GroupName        string
+	Position         string
+	Department       string
+	TenureStart      string
+	WHStart          string
+	EmploymentStatus string
+	NoUrut           *int
 }
 
 func (h *handler) loadEmployees(p *period, workBaseID int64) []employeeInfo {
@@ -504,12 +505,14 @@ func (h *handler) loadEmployeeDetails(ids []int64, whStart, whEnd string) []empl
 		Department *string `gorm:"column:department"`
 		Tenure     *string `gorm:"column:tenure_start"`
 		Start      *string `gorm:"column:start_date"`
+		Employment *string `gorm:"column:employment_status"`
 	}
 	var whs []whRow
 	h.d.DB.Raw(`SELECT wh.employee_id,
 			p.name AS position, d.name AS department,
 			DATE_FORMAT(wh.tenure_start_date,'%Y-%m-%d') AS tenure_start,
-			DATE_FORMAT(wh.start_date,'%Y-%m-%d') AS start_date
+			DATE_FORMAT(wh.start_date,'%Y-%m-%d') AS start_date,
+			wh.employment_status
 		FROM employee_work_histories wh
 		LEFT JOIN positions p ON p.id = wh.position_id
 		LEFT JOIN departments d ON d.id = wh.department_id
@@ -517,15 +520,18 @@ func (h *handler) loadEmployeeDetails(ids []int64, whStart, whEnd string) []empl
 		  AND wh.start_date <= ?
 		  AND (wh.end_date IS NULL OR wh.end_date >= ?)
 		ORDER BY wh.start_date DESC, wh.id DESC`, ids, whEnd, whStart).Scan(&whs)
+	seenWH := map[int64]bool{}
 	for _, wh := range whs {
 		info := byID[wh.EmployeeID]
-		if info == nil || info.Position != "" || info.Department != "" {
+		if info == nil || seenWH[wh.EmployeeID] {
 			continue
 		}
+		seenWH[wh.EmployeeID] = true
 		info.Position = deref(wh.Position)
 		info.Department = deref(wh.Department)
 		info.TenureStart = deref(wh.Tenure)
 		info.WHStart = deref(wh.Start)
+		info.EmploymentStatus = deref(wh.Employment)
 	}
 
 	return out
@@ -590,6 +596,18 @@ func contains(list []string, v string) bool {
 
 func parseInt64(s string) (int64, error) {
 	return strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+}
+
+// diffMonths mirrors Carbon's diffInMonths: whole months between two dates.
+func diffMonths(from, to time.Time) int {
+	months := (to.Year()-from.Year())*12 + int(to.Month()) - int(from.Month())
+	if to.Day() < from.Day() {
+		months--
+	}
+	if months < 0 {
+		return 0
+	}
+	return months
 }
 
 func strconvFormatInt(v int64) string {

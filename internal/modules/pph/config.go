@@ -3,6 +3,7 @@ package pph
 import (
 	"database/sql"
 	"net/http"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -135,11 +136,15 @@ func parseRates(body map[string]any, withIncome bool) ([]rateInput, bool) {
 			}
 			ri.MinIncome = minIncome
 			if v, present := m["max_income"]; present && v != nil {
-				maxIncome, ok := asFloat(v)
-				if !ok || maxIncome < 0 {
-					return nil, false
+				if text, isText := v.(string); isText && strings.TrimSpace(text) == "" {
+					// empty input = no upper bound
+				} else {
+					maxIncome, ok := asFloat(v)
+					if !ok || maxIncome < 0 {
+						return nil, false
+					}
+					ri.MaxIncome = sql.NullFloat64{Float64: maxIncome, Valid: true}
 				}
-				ri.MaxIncome = sql.NullFloat64{Float64: maxIncome, Valid: true}
 			}
 			rate, ok := asFloat(m["rate"])
 			if !ok || rate < 0 || rate > 100 {

@@ -57,11 +57,7 @@ func (h *handler) buildBpjs(f *filters) httpx.H {
 			if t, err := time.Parse("2006-01-02", joinDate); err == nil {
 				joinYear = t.Format("2006")
 				if end, err := time.Parse("2006-01-02", p.EndDate); err == nil {
-					months := int(end.Sub(t).Hours() / 24 / 30)
-					if months < 0 {
-						months = 0
-					}
-					masaKerja = months
+					masaKerja = diffMonths(t, end)
 				}
 			}
 		}
@@ -93,31 +89,31 @@ func (h *handler) buildBpjs(f *filters) httpx.H {
 		}
 
 		row := httpx.H{
-			"employee_id":         emp.ID,
-			"name":                emp.Name,
-			"nip":                 nip,
-			"employee_code":       emp.EmployeeCode,
-			"group_code":          groupCode,
-			"join_year":           joinYear,
-			"masa_kerja":          masaKerja,
-			"gaji_pokok":          round2(gajiPokok),
-			"tj_masa_kerja":       round2(bp.TJMK),
-			"tunjangan":           round2(bp.Tunjangan),
-			"bpjs_base_salary":    round2(bp.BaseSalary),
-			"kpj_tk":              kpjTk,
-			"kpj_ks":              kpjKs,
-			"employer_jht":        round2(employerJht),
-			"employer_jkk":        round2(employerJkk),
-			"employer_jkm":        round2(employerJkm),
-			"employer_jp":         round2(employerJp),
-			"employer_kesehatan":  round2(employerKes),
-			"employee_jht":        round2(employeeJht),
-			"employee_jp":         round2(employeeJp),
-			"employee_kesehatan":  round2(employeeKes),
-			"total_bpjs_tk":       round2(totalTk),
-			"total_bpjs_kes":      round2(totalKes),
-			"grand_total":         round2(totalTk + totalKes),
-			"computed":            bp.Found && bp.BaseSalary > 0,
+			"employee_id":        emp.ID,
+			"name":               emp.Name,
+			"nip":                nip,
+			"employee_code":      emp.EmployeeCode,
+			"group_code":         groupCode,
+			"join_year":          joinYear,
+			"masa_kerja":         masaKerja,
+			"gaji_pokok":         round2(gajiPokok),
+			"tj_masa_kerja":      round2(bp.TJMK),
+			"tunjangan":          round2(bp.Tunjangan),
+			"bpjs_base_salary":   round2(bp.BaseSalary),
+			"kpj_tk":             kpjTk,
+			"kpj_ks":             kpjKs,
+			"employer_jht":       round2(employerJht),
+			"employer_jkk":       round2(employerJkk),
+			"employer_jkm":       round2(employerJkm),
+			"employer_jp":        round2(employerJp),
+			"employer_kesehatan": round2(employerKes),
+			"employee_jht":       round2(employeeJht),
+			"employee_jp":        round2(employeeJp),
+			"employee_kesehatan": round2(employeeKes),
+			"total_bpjs_tk":      round2(totalTk),
+			"total_bpjs_kes":     round2(totalKes),
+			"grand_total":        round2(totalTk + totalKes),
+			"computed":           bp.Found && bp.BaseSalary > 0,
 		}
 		byGroup[code] = append(byGroup[code], row)
 		ensureCatalog(catalog, masters, code)
@@ -161,7 +157,48 @@ func (h *handler) buildBpjs(f *filters) httpx.H {
 		"groups":    groups,
 		"sections":  sections,
 		"summary":   summary,
-		"config":    nil,
+		"config":    h.bpjsConfigPayload(p.EndDate),
+	}
+}
+
+func (h *handler) bpjsConfigPayload(periodEnd string) any {
+	type row struct {
+		ID                int64   `gorm:"column:id"`
+		EffectiveDate     *string `gorm:"column:effective_date"`
+		JhtEmployer       float64 `gorm:"column:jht_employer"`
+		JhtEmployee       float64 `gorm:"column:jht_employee"`
+		Jkk               float64 `gorm:"column:jkk"`
+		Jkm               float64 `gorm:"column:jkm"`
+		JpEmployer        float64 `gorm:"column:jp_employer"`
+		JpEmployee        float64 `gorm:"column:jp_employee"`
+		KesehatanEmployer float64 `gorm:"column:kesehatan_employer"`
+		KesehatanEmployee float64 `gorm:"column:kesehatan_employee"`
+		MaxWageCap        float64 `gorm:"column:max_wage_cap"`
+		Description       *string `gorm:"column:description"`
+	}
+	var cfg row
+	err := h.d.DB.Raw(`SELECT id, DATE_FORMAT(effective_date,'%Y-%m-%d') AS effective_date,
+			jht_employer, jht_employee, jkk, jkm, jp_employer, jp_employee,
+			kesehatan_employer, kesehatan_employee, max_wage_cap, description
+		FROM bpjs_configs
+		WHERE deleted_at IS NULL AND is_active = 1 AND effective_date <= ?
+		ORDER BY effective_date DESC, id DESC LIMIT 1`, periodEnd).Take(&cfg).Error
+	if err != nil {
+		return nil
+	}
+	return httpx.H{
+		"id":                 cfg.ID,
+		"effective_date":     cfg.EffectiveDate,
+		"jht_employer":       cfg.JhtEmployer,
+		"jht_employee":       cfg.JhtEmployee,
+		"jkk":                cfg.Jkk,
+		"jkm":                cfg.Jkm,
+		"jp_employer":        cfg.JpEmployer,
+		"jp_employee":        cfg.JpEmployee,
+		"kesehatan_employer": cfg.KesehatanEmployer,
+		"kesehatan_employee": cfg.KesehatanEmployee,
+		"max_wage_cap":       cfg.MaxWageCap,
+		"description":        cfg.Description,
 	}
 }
 

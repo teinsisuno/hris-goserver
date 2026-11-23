@@ -1,2347 +1,2340 @@
 [
   {
     "path": "/api/admins",
-    "url": "http://127.0.0.1:8090/api/admins",
+    "url": "http://127.0.0.1:8090/api/admins?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "current_page,data,first_page_url,from,last_page,last_page_url,links,next_page_url",
     "error": ""
   },
   {
     "path": "/api/admins/:id",
-    "url": "http://127.0.0.1:8090/api/admins/1",
+    "url": "http://127.0.0.1:8090/api/admins/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "created_at,email,email_verified_at,employee_number,id,is_active,last_login_at,last_login_ip",
     "error": ""
   },
   {
     "path": "/api/company",
-    "url": "http://127.0.0.1:8090/api/company",
+    "url": "http://127.0.0.1:8090/api/company?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/notifications",
-    "url": "http://127.0.0.1:8090/api/notifications",
+    "url": "http://127.0.0.1:8090/api/notifications?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/organization/company-profile",
-    "url": "http://127.0.0.1:8090/api/organization/company-profile",
+    "url": "http://127.0.0.1:8090/api/organization/company-profile?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/organization/departments",
-    "url": "http://127.0.0.1:8090/api/organization/departments",
+    "url": "http://127.0.0.1:8090/api/organization/departments?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,links,meta",
     "error": ""
   },
   {
     "path": "/api/organization/departments/:id",
-    "url": "http://127.0.0.1:8090/api/organization/departments/1",
+    "url": "http://127.0.0.1:8090/api/organization/departments/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/organization/departments/options",
-    "url": "http://127.0.0.1:8090/api/organization/departments/options",
+    "url": "http://127.0.0.1:8090/api/organization/departments/options?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/organization/positions",
-    "url": "http://127.0.0.1:8090/api/organization/positions",
+    "url": "http://127.0.0.1:8090/api/organization/positions?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,links,meta",
     "error": ""
   },
   {
     "path": "/api/organization/positions/:id",
-    "url": "http://127.0.0.1:8090/api/organization/positions/1",
+    "url": "http://127.0.0.1:8090/api/organization/positions/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/organization/positions/options",
-    "url": "http://127.0.0.1:8090/api/organization/positions/options",
+    "url": "http://127.0.0.1:8090/api/organization/positions/options?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/organization/salary-grades",
-    "url": "http://127.0.0.1:8090/api/organization/salary-grades",
+    "url": "http://127.0.0.1:8090/api/organization/salary-grades?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/organization/work-bases",
-    "url": "http://127.0.0.1:8090/api/organization/work-bases",
+    "url": "http://127.0.0.1:8090/api/organization/work-bases?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/organization/work-bases/:id/points",
-    "url": "http://127.0.0.1:8090/api/organization/work-bases/1/points",
+    "url": "http://127.0.0.1:8090/api/organization/work-bases/1/points?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/organization/work-bases/options",
-    "url": "http://127.0.0.1:8090/api/organization/work-bases/options",
+    "url": "http://127.0.0.1:8090/api/organization/work-bases/options?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/permissions",
-    "url": "http://127.0.0.1:8090/api/permissions",
+    "url": "http://127.0.0.1:8090/api/permissions?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "current_page,data,first_page_url,from,last_page,last_page_url,links,next_page_url",
     "error": ""
   },
   {
     "path": "/api/roles",
-    "url": "http://127.0.0.1:8090/api/roles",
+    "url": "http://127.0.0.1:8090/api/roles?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "current_page,data,first_page_url,from,last_page,last_page_url,links,next_page_url",
     "error": ""
   },
   {
     "path": "/api/schedule/calendars",
-    "url": "http://127.0.0.1:8090/api/schedule/calendars",
+    "url": "http://127.0.0.1:8090/api/schedule/calendars?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/schedule/roster",
-    "url": "http://127.0.0.1:8090/api/schedule/roster",
+    "url": "http://127.0.0.1:8090/api/schedule/roster?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/schedule/roster/employees",
-    "url": "http://127.0.0.1:8090/api/schedule/roster/employees",
+    "url": "http://127.0.0.1:8090/api/schedule/roster/employees?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/schedule/shift-families",
-    "url": "http://127.0.0.1:8090/api/schedule/shift-families",
+    "url": "http://127.0.0.1:8090/api/schedule/shift-families?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/schedule/shifts",
-    "url": "http://127.0.0.1:8090/api/schedule/shifts",
+    "url": "http://127.0.0.1:8090/api/schedule/shifts?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/schedule/work-pattern-assignments",
-    "url": "http://127.0.0.1:8090/api/schedule/work-pattern-assignments",
+    "url": "http://127.0.0.1:8090/api/schedule/work-pattern-assignments?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/schedule/work-pattern-groups",
-    "url": "http://127.0.0.1:8090/api/schedule/work-pattern-groups",
+    "url": "http://127.0.0.1:8090/api/schedule/work-pattern-groups?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/schedule/work-patterns",
-    "url": "http://127.0.0.1:8090/api/schedule/work-patterns",
+    "url": "http://127.0.0.1:8090/api/schedule/work-patterns?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/user",
-    "url": "http://127.0.0.1:8090/api/user",
+    "url": "http://127.0.0.1:8090/api/user?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/audit/:id",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/audit/1",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/audit/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "message,status",
     "error": ""
   },
   {
+    "path": "/api/v1/attendance/audit/:id/results",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/audit/1/results?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,stats",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/audit/employees",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/audit/employees?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
     "path": "/api/v1/attendance/audit/row",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/audit/row",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/audit/row?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "message,status",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/configs/:id",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/configs/1",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/configs/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/configs/manual-sync",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/configs/manual-sync",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/configs/manual-sync?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/configs/sync-kehadiran",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/configs/sync-kehadiran",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/configs/sync-kehadiran?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/consecutive",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/consecutive",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/consecutive?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/logs/cek",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/cek",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/cek?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,date",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/logs/import/status/:id",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/import/status/1",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/import/status/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "batch,message,status",
     "error": ""
   },
   {
+    "path": "/api/v1/attendance/logs/raw-finger",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/raw-finger?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,dates,meta,period",
+    "error": ""
+  },
+  {
     "path": "/api/v1/attendance/logs/raw-finger/periods",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/raw-finger/periods",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/raw-finger/periods?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/manual-sync/data",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/data?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,fetch_stats,message,pagination",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/manual-sync/employees",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/employees?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/manual-sync/groups",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/groups",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/groups?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "labels,masters",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/prepare/employee-groups",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/employee-groups",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/employee-groups?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "groups,masters",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/prepare/list",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/list",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/list?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,meta",
     "error": ""
   },
   {
+    "path": "/api/v1/attendance/prepare/overtime-navigation",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/overtime-navigation?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "next_id,prev_id",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/prepare/overtime-summary",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/overtime-summary?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,meta",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/attendance/recap",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/recap?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "current_page,data,fixed_days,last_page,per_page,total",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/bpjs/iuran",
+    "url": "http://127.0.0.1:8090/api/v1/bpjs/iuran?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "config,data,meta,period,summary,work_base",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/bpjs/keanggotaan",
+    "url": "http://127.0.0.1:8090/api/v1/bpjs/keanggotaan?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,meta,period,summary,work_base",
+    "error": ""
+  },
+  {
     "path": "/api/v1/bpjs/periods",
-    "url": "http://127.0.0.1:8090/api/v1/bpjs/periods",
+    "url": "http://127.0.0.1:8090/api/v1/bpjs/periods?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/dashboard",
-    "url": "http://127.0.0.1:8090/api/v1/dashboard",
+    "url": "http://127.0.0.1:8090/api/v1/dashboard?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "birthdays,contractsExpiring,payrollChart,pendingLeaves,recentAuditLogs,stats",
     "error": ""
   },
   {
+    "path": "/api/v1/employees",
+    "url": "http://127.0.0.1:8090/api/v1/employees?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,links,meta",
+    "error": ""
+  },
+  {
     "path": "/api/v1/employees/:id",
-    "url": "http://127.0.0.1:8090/api/v1/employees/71",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/compensations",
-    "url": "http://127.0.0.1:8090/api/v1/employees/71/compensations",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/compensations?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/contracts",
-    "url": "http://127.0.0.1:8090/api/v1/employees/1/contracts",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/contracts?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/documents",
-    "url": "http://127.0.0.1:8090/api/v1/employees/1/documents",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/documents?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,meta",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/families",
-    "url": "http://127.0.0.1:8090/api/v1/employees/1/families",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/families?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,meta",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/position-histories",
-    "url": "http://127.0.0.1:8090/api/v1/employees/71/position-histories",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/position-histories?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,meta",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/salary-records",
-    "url": "http://127.0.0.1:8090/api/v1/employees/71/salary-records",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/salary-records?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "columns,data,employee,entitlements,period",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/terminations",
-    "url": "http://127.0.0.1:8090/api/v1/employees/71/terminations",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/terminations?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,meta",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/work-histories",
-    "url": "http://127.0.0.1:8090/api/v1/employees/71/work-histories",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/work-histories?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/compensation",
+    "url": "http://127.0.0.1:8090/api/v1/employees/compensation?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/compensation/periods",
-    "url": "http://127.0.0.1:8090/api/v1/employees/compensation/periods",
+    "url": "http://127.0.0.1:8090/api/v1/employees/compensation/periods?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/contracts",
-    "url": "http://127.0.0.1:8090/api/v1/employees/contracts",
+    "url": "http://127.0.0.1:8090/api/v1/employees/contracts?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,links,meta",
     "error": ""
   },
   {
     "path": "/api/v1/employees/contracts/stats",
-    "url": "http://127.0.0.1:8090/api/v1/employees/contracts/stats",
+    "url": "http://127.0.0.1:8090/api/v1/employees/contracts/stats?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/grouping",
-    "url": "http://127.0.0.1:8090/api/v1/employees/grouping",
+    "url": "http://127.0.0.1:8090/api/v1/employees/grouping?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/grouping/groups",
-    "url": "http://127.0.0.1:8090/api/v1/employees/grouping/groups",
+    "url": "http://127.0.0.1:8090/api/v1/employees/grouping/groups?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/grouping/period",
+    "url": "http://127.0.0.1:8090/api/v1/employees/grouping/period?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/grouping/tab-settings",
-    "url": "http://127.0.0.1:8090/api/v1/employees/grouping/tab-settings",
+    "url": "http://127.0.0.1:8090/api/v1/employees/grouping/tab-settings?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/import/columns",
-    "url": "http://127.0.0.1:8090/api/v1/employees/import/columns",
+    "url": "http://127.0.0.1:8090/api/v1/employees/import/columns?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
+    "path": "/api/v1/employees/management",
+    "url": "http://127.0.0.1:8090/api/v1/employees/management?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,links,meta",
+    "error": ""
+  },
+  {
     "path": "/api/v1/employees/options",
-    "url": "http://127.0.0.1:8090/api/v1/employees/options",
+    "url": "http://127.0.0.1:8090/api/v1/employees/options?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/ordering",
-    "url": "http://127.0.0.1:8090/api/v1/employees/ordering",
+    "url": "http://127.0.0.1:8090/api/v1/employees/ordering?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "employees,groups",
     "error": ""
   },
   {
     "path": "/api/v1/employees/placement",
-    "url": "http://127.0.0.1:8090/api/v1/employees/placement",
+    "url": "http://127.0.0.1:8090/api/v1/employees/placement?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
+    "path": "/api/v1/employees/salary-grid",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "columns,data,entitled_counts,meta,period,terisi",
+    "error": ""
+  },
+  {
     "path": "/api/v1/employees/salary-grid/periods",
-    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/periods",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/periods?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/salary-records",
-    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "change_types,columns,data,meta",
     "error": ""
   },
   {
     "path": "/api/v1/employees/salary-records/:id",
-    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/71",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/71?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/salary-records/catalog",
-    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/catalog",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/catalog?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "change_types,data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/salary-records/employees",
-    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/employees",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/employees?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/employees/stats",
+    "url": "http://127.0.0.1:8090/api/v1/employees/stats?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/employees/working-groups",
-    "url": "http://127.0.0.1:8090/api/v1/employees/working-groups",
+    "url": "http://127.0.0.1:8090/api/v1/employees/working-groups?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/file-manager/browse",
-    "url": "http://127.0.0.1:8090/api/v1/file-manager/browse",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/browse?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "breadcrumbs,data,folders,meta,truncated",
     "error": ""
   },
   {
     "path": "/api/v1/file-manager/tree",
-    "url": "http://127.0.0.1:8090/api/v1/file-manager/tree",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/tree?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/karyawan-titipan",
-    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,pagination",
     "error": ""
   },
   {
     "path": "/api/v1/karyawan-titipan/periods",
-    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/periods",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/periods?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/karyawan-titipan/roster",
-    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/roster",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/roster?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "dates,period,periods,records",
     "error": ""
   },
   {
+    "path": "/api/v1/kasbon",
+    "url": "http://127.0.0.1:8090/api/v1/kasbon?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,meta,period,summary,work_base",
+    "error": ""
+  },
+  {
     "path": "/api/v1/kasbon/periods",
-    "url": "http://127.0.0.1:8090/api/v1/kasbon/periods",
+    "url": "http://127.0.0.1:8090/api/v1/kasbon/periods?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/konstanta/options",
-    "url": "http://127.0.0.1:8090/api/v1/konstanta/options",
+    "url": "http://127.0.0.1:8090/api/v1/konstanta/options?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/konstanta/shift-external-codes",
-    "url": "http://127.0.0.1:8090/api/v1/konstanta/shift-external-codes",
+    "url": "http://127.0.0.1:8090/api/v1/konstanta/shift-external-codes?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
-    "path": "/api/v1/leave/balances",
-    "url": "http://127.0.0.1:8090/api/v1/leave/balances",
+    "path": "/api/v1/laporan/kehadiran",
+    "url": "http://127.0.0.1:8090/api/v1/laporan/kehadiran?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,success",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/laporan/payroll/kirim-all",
+    "url": "http://127.0.0.1:8090/api/v1/laporan/payroll/kirim-all?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,period",
     "error": ""
   },
   {
+    "path": "/api/v1/laporan/payroll/laporan-payroll",
+    "url": "http://127.0.0.1:8090/api/v1/laporan/payroll/laporan-payroll?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,period",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/laporan/payroll/resume",
+    "url": "http://127.0.0.1:8090/api/v1/laporan/payroll/resume?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,period_name,section",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/balances",
+    "url": "http://127.0.0.1:8090/api/v1/leave/balances?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,period",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/leave/ledger",
+    "url": "http://127.0.0.1:8090/api/v1/leave/ledger?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data",
+    "error": ""
+  },
+  {
     "path": "/api/v1/leave/module-settings",
-    "url": "http://127.0.0.1:8090/api/v1/leave/module-settings",
+    "url": "http://127.0.0.1:8090/api/v1/leave/module-settings?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/leave/periods",
-    "url": "http://127.0.0.1:8090/api/v1/leave/periods",
+    "url": "http://127.0.0.1:8090/api/v1/leave/periods?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "active_id,data",
     "error": ""
   },
   {
     "path": "/api/v1/leave/policies",
-    "url": "http://127.0.0.1:8090/api/v1/leave/policies",
+    "url": "http://127.0.0.1:8090/api/v1/leave/policies?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/leave/requests",
-    "url": "http://127.0.0.1:8090/api/v1/leave/requests",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "paginated,stats",
     "error": ""
   },
   {
     "path": "/api/v1/leave/requests/:id/documents",
-    "url": "http://127.0.0.1:8090/api/v1/leave/requests/112/documents",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/112/documents?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/leave/types",
-    "url": "http://127.0.0.1:8090/api/v1/leave/types",
+    "url": "http://127.0.0.1:8090/api/v1/leave/types?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/configs/attendance_overtime_setting",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/configs/attendance_overtime_setting",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/configs/attendance_overtime_setting?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "config,config_type,updated_at,updated_by",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/configs/gaji_karyawan",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/configs/gaji_karyawan",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/configs/gaji_karyawan?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "config,config_type,group_label,group_options,updated_at,updated_by",
     "error": ""
   },
   {
+    "path": "/api/v1/payroll/gaji-karyawan",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,excluded,mode,period,record_status",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/payroll/payslips",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/payslips?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "branch,company,data,fixed_work_day,period,stats",
+    "error": ""
+  },
+  {
     "path": "/api/v1/payroll/periods",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/periods",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/periods?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/periods/:id",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/periods/12",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/periods/11?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
+    "path": "/api/v1/payroll/thr",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/thr?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "branch,company,data,stats,success,work_base",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/pph/annual",
+    "url": "http://127.0.0.1:8090/api/v1/pph/annual?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "availableYears,december_breakdown,detailEmployee,filters,monthNames,monthlyDetail,rows,stats",
+    "error": ""
+  },
+  {
     "path": "/api/v1/pph/config",
-    "url": "http://127.0.0.1:8090/api/v1/pph/config",
+    "url": "http://127.0.0.1:8090/api/v1/pph/config?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "config,progressive,ptkp,ter,versions",
     "error": ""
   },
   {
     "path": "/api/v1/pph/periods",
-    "url": "http://127.0.0.1:8090/api/v1/pph/periods",
+    "url": "http://127.0.0.1:8090/api/v1/pph/periods?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
+    "path": "/api/v1/pph/roster",
+    "url": "http://127.0.0.1:8090/api/v1/pph/roster?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "config,data,period,stats,warnings,work_base",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/bpjs/bpjs",
+    "url": "http://127.0.0.1:8090/api/v1/reports/bpjs/bpjs?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "config,groups,period,sections,summary,work_base",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/lembur-uang-makan/detail",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur-uang-makan/detail?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "dates,grand_totals,groups,has_rows,month_label,period,sections,summary",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/lembur-uang-makan/options",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur-uang-makan/options?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "dates,groups,period,rules,summary",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/lembur-uang-makan/resume",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur-uang-makan/resume?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "dates,grand_totals,period,period_label,sections,summary,work_base",
+    "error": ""
+  },
+  {
     "path": "/api/v1/reports/lembur/bulanan",
-    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/bulanan",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/bulanan?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,dates,month_label",
     "error": ""
   },
   {
     "path": "/api/v1/reports/lembur/harian",
-    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/harian",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/harian?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,date_label,dates",
     "error": ""
   },
   {
     "path": "/api/v1/reports/lembur/resume",
-    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/resume",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/resume?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,dates,period_label",
     "error": ""
   },
   {
+    "path": "/api/v1/reports/rekap-gaji",
+    "url": "http://127.0.0.1:8090/api/v1/reports/rekap-gaji?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,groups,period,sections,summary,totals,work_base",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/rekap-kerja",
+    "url": "http://127.0.0.1:8090/api/v1/reports/rekap-kerja?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "groups,period,sections,totals,uang_makan_sections,uang_makan_totals,work_base",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/rekap-pph-kompensasi",
+    "url": "http://127.0.0.1:8090/api/v1/reports/rekap-pph-kompensasi?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "date_end,date_start,groups,kompensasi,period,period_name,pph,sections",
+    "error": ""
+  },
+  {
     "path": "/api/v1/reports/uang-makan/bulanan",
-    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/bulanan",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/bulanan?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,dates,month_label",
     "error": ""
   },
   {
     "path": "/api/v1/reports/uang-makan/harian",
-    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/harian",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/harian?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,date_label,dates",
     "error": ""
   },
   {
+    "path": "/api/v1/reports/uang-makan/rekap",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/rekap?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,dates,groups,month_label,period,sections,totals,work_base",
+    "error": ""
+  },
+  {
+    "path": "/api/v1/reports/uang-makan/rekap-resume",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/rekap-resume?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,groups,month_label,sections,totals,work_base",
+    "error": ""
+  },
+  {
     "path": "/api/v1/reports/uang-makan/resume",
-    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/resume",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/resume?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,dates,period_label",
     "error": ""
   },
   {
     "path": "/api/v1/settings/bpjs-configs",
-    "url": "http://127.0.0.1:8090/api/v1/settings/bpjs-configs",
+    "url": "http://127.0.0.1:8090/api/v1/settings/bpjs-configs?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "current_page,data,first_page_url,from,last_page,last_page_url,links,next_page_url",
     "error": ""
   },
   {
     "path": "/api/v1/settings/bpjs-configs/:id",
-    "url": "http://127.0.0.1:8090/api/v1/settings/bpjs-configs/1",
+    "url": "http://127.0.0.1:8090/api/v1/settings/bpjs-configs/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
+    "path": "/api/v1/settings/cek-jadwal",
+    "url": "http://127.0.0.1:8090/api/v1/settings/cek-jadwal?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 200,
+    "keys": "data,meta",
+    "error": ""
+  },
+  {
     "path": "/api/v1/settings/employee",
-    "url": "http://127.0.0.1:8090/api/v1/settings/employee",
+    "url": "http://127.0.0.1:8090/api/v1/settings/employee?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/employee-data/group-settings",
-    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/group-settings",
+    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/group-settings?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/employee-data/groups",
-    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/groups",
+    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/groups?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/employee-data/pay-periods",
-    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/pay-periods",
+    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/pay-periods?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/extra-employees",
-    "url": "http://127.0.0.1:8090/api/v1/settings/extra-employees",
+    "url": "http://127.0.0.1:8090/api/v1/settings/extra-employees?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/extra-employees/:id",
-    "url": "http://127.0.0.1:8090/api/v1/settings/extra-employees/1",
+    "url": "http://127.0.0.1:8090/api/v1/settings/extra-employees/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/general",
-    "url": "http://127.0.0.1:8090/api/v1/settings/general",
+    "url": "http://127.0.0.1:8090/api/v1/settings/general?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/page-settings",
-    "url": "http://127.0.0.1:8090/api/v1/settings/page-settings",
+    "url": "http://127.0.0.1:8090/api/v1/settings/page-settings?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/payroll",
-    "url": "http://127.0.0.1:8090/api/v1/settings/payroll",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/payroll-configs/calculator",
-    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/calculator",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/calculator?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/payroll-configs/components",
-    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/components",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/components?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/payroll-configs/overtime",
-    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/overtime",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/overtime?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/payroll-configs/thr",
-    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/thr",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/thr?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/payroll-configs/work-patterns",
-    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/work-patterns",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/work-patterns?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/payroll-lock-password",
-    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-lock-password",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-lock-password?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/report-configs/:id",
-    "url": "http://127.0.0.1:8090/api/v1/settings/report-configs/1",
+    "url": "http://127.0.0.1:8090/api/v1/settings/report-configs/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "config,employee_groups,report_type,updated_at,updated_by",
     "error": ""
   },
   {
     "path": "/api/v1/settings/salary-grades",
-    "url": "http://127.0.0.1:8090/api/v1/settings/salary-grades",
+    "url": "http://127.0.0.1:8090/api/v1/settings/salary-grades?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/settings/work-pattern-types",
-    "url": "http://127.0.0.1:8090/api/v1/settings/work-pattern-types",
+    "url": "http://127.0.0.1:8090/api/v1/settings/work-pattern-types?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data",
     "error": ""
   },
   {
     "path": "/api/v1/statistik/kehadiran",
-    "url": "http://127.0.0.1:8090/api/v1/statistik/kehadiran",
+    "url": "http://127.0.0.1:8090/api/v1/statistik/kehadiran?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "chart,cuti_breakdown,date,range,summary,top_overtime,totals",
     "error": ""
   },
   {
     "path": "/api/v1/statistik/payroll",
-    "url": "http://127.0.0.1:8090/api/v1/statistik/payroll",
+    "url": "http://127.0.0.1:8090/api/v1/statistik/payroll?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "breakdown,chart,periods,range,summary",
     "error": ""
   },
   {
     "path": "/api/v1/statistik/payroll/komposisi",
-    "url": "http://127.0.0.1:8090/api/v1/statistik/payroll/komposisi",
+    "url": "http://127.0.0.1:8090/api/v1/statistik/payroll/komposisi?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,month,month_label,months,total",
     "error": ""
   },
   {
-    "path": "/api/organization/positions/options:id",
-    "url": "http://127.0.0.1:8090/api/organization/positions/options1",
-    "status": 404,
-    "keys": "message",
-    "error": "Jabatan tidak ditemukan."
-  },
-  {
     "path": "/api/organization/salary-grades/:id",
-    "url": "http://127.0.0.1:8090/api/organization/salary-grades/1",
+    "url": "http://127.0.0.1:8090/api/organization/salary-grades/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Grade gaji tidak ditemukan."
   },
   {
     "path": "/api/v1/employees/import",
-    "url": "http://127.0.0.1:8090/api/v1/employees/import",
+    "url": "http://127.0.0.1:8090/api/v1/employees/import?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Karyawan tidak ditemukan."
   },
   {
     "path": "/api/v1/employees/salary-records/import",
-    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/import",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/import?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Data tidak ditemukan."
   },
   {
     "path": "/api/v1/karyawan-titipan/:id",
-    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/1",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Data tidak ditemukan."
   },
   {
     "path": "/api/v1/laporan/cuti/:id",
-    "url": "http://127.0.0.1:8090/api/v1/laporan/cuti/1",
+    "url": "http://127.0.0.1:8090/api/v1/laporan/cuti/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/leave/requests/approve-print",
-    "url": "http://127.0.0.1:8090/api/v1/leave/requests/approve-print",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/approve-print?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Data tidak ditemukan."
   },
   {
     "path": "/api/v1/leave/requests/bulk-approve",
-    "url": "http://127.0.0.1:8090/api/v1/leave/requests/bulk-approve",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/bulk-approve?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Data tidak ditemukan."
   },
   {
     "path": "/api/v1/leave/requests/bulk-cancel",
-    "url": "http://127.0.0.1:8090/api/v1/leave/requests/bulk-cancel",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/bulk-cancel?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Data tidak ditemukan."
   },
   {
     "path": "/api/v1/leave/requests/bulk-reject",
-    "url": "http://127.0.0.1:8090/api/v1/leave/requests/bulk-reject",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/bulk-reject?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Data tidak ditemukan."
   },
   {
     "path": "/api/v1/leave/requests/import",
-    "url": "http://127.0.0.1:8090/api/v1/leave/requests/import",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/import?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Data tidak ditemukan."
   },
   {
     "path": "/api/v1/reports/rekap-pph-kompensasi/:id",
-    "url": "http://127.0.0.1:8090/api/v1/reports/rekap-pph-kompensasi/1",
+    "url": "http://127.0.0.1:8090/api/v1/reports/rekap-pph-kompensasi/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/absensi",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/absensi/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/absensi/adjustment",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/adjustment",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/adjustment?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/absensi/employees",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/employees",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/employees?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/absensi/export-by-date",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/export-by-date",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/export-by-date?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/absensi/export-selected",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/export-selected",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/absensi/export-selected?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/import",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/import",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/import?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/lembur-staf",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/lembur-staf",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/lembur-staf?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/rekap-absensi",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/rekap-absensi",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/rekap-absensi?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/roster",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/roster/adjustment",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster/adjustment",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster/adjustment?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/roster/holiday",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster/holiday",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster/holiday?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/roster/update",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster/update",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster/update?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/roster/update-schedule",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster/update-schedule",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/roster/update-schedule?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/snapshoot",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/snapshoot",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/snapshoot?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/attendance/snapshoot/bulk",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/snapshoot/bulk",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/attendance/snapshoot/bulk?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/dashboard",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/dashboard",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/dashboard?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/dashboard/statistik",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/dashboard/statistik",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/dashboard/statistik?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/bpjs-karyawan/keanggotaan/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/bpjs-karyawan/keanggotaan/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/bpjs-karyawan/keanggotaan/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan-group",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan-group",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan-group?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan-group/bulk-update",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan-group/bulk-update",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan-group/bulk-update?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan-group/import",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan-group/import",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan-group/import?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan-group/preview-import",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan-group/preview-import",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan-group/preview-import?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan/:id/contracts",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/contracts",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/contracts?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan/:id/contracts/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/contracts/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/contracts/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan/:id/contracts/:id/mark-paid",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/contracts/1/mark-paid",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/contracts/1/mark-paid?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan/:id/deactivate",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/deactivate",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/deactivate?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan/:id/families",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/families",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/families?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan/:id/salary-components",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/salary-components",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/1/salary-components?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan/contracts/import",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/contracts/import",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/contracts/import?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan/contracts/stats",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/contracts/stats",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/contracts/stats?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/karyawan/stats",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/stats",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/karyawan/stats?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/kompensasi",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/kompensasi",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/kompensasi?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/kompensasi/:id/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/kompensasi/1/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/kompensasi/1/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/pph/employees",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/pph/employees",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/pph/employees?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/employee-data/pph/employees/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/pph/employees/71",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/employee-data/pph/employees/71?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/bpjs-configs",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/bpjs-configs",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/bpjs-configs?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/bpjs-configs/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/bpjs-configs/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/bpjs-configs/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/departments",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/departments",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/departments?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/departments/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/departments/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/departments/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/departments/options",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/departments/options",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/departments/options?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/leave-settings/periods",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/periods",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/periods?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/leave-settings/periods/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/periods/12",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/periods/11?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/leave-settings/policies",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/policies",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/policies?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/leave-settings/policies/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/policies/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/policies/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/leave-settings/types",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/types",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/types?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/leave-settings/types/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/types/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/leave-settings/types/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/positions",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/positions",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/positions?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/positions/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/positions/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/positions/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/positions/options",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/positions/options",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/positions/options?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/pph-configs",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/pph-configs",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/pph-configs?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/scan-detection",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/scan-detection",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/scan-detection?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/scan-detection/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/scan-detection/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/scan-detection/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/thr-configs",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/thr-configs",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/thr-configs?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/master/thr-configs/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/thr-configs/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/master/thr-configs/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/payroll/breakdown",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/breakdown",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/breakdown?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/payroll/breakdown/calculate",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/breakdown/calculate",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/breakdown/calculate?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/payroll/breakdown/import",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/breakdown/import",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/breakdown/import?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/payroll/payslips",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/payslips",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/payslips?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/payroll/thr",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/thr",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/thr?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/payroll/thr/:id",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/thr/1",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/thr/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/payroll/thr/generate",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/thr/generate",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/payroll/thr/generate?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/v1/supervisor/reports/absensi",
-    "url": "http://127.0.0.1:8090/api/v1/supervisor/reports/absensi",
+    "url": "http://127.0.0.1:8090/api/v1/supervisor/reports/absensi?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"
   },
   {
     "path": "/api/admins/:id/sync-roles",
-    "url": "http://127.0.0.1:8090/api/admins/1/sync-roles",
+    "url": "http://127.0.0.1:8090/api/admins/1/sync-roles?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/notifications/:id/mark-read",
-    "url": "http://127.0.0.1:8090/api/notifications/1/mark-read",
+    "url": "http://127.0.0.1:8090/api/notifications/1/mark-read?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/notifications/mark-all-read",
-    "url": "http://127.0.0.1:8090/api/notifications/mark-all-read",
+    "url": "http://127.0.0.1:8090/api/notifications/mark-all-read?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/organization/work-bases/:id",
-    "url": "http://127.0.0.1:8090/api/organization/work-bases/1",
+    "url": "http://127.0.0.1:8090/api/organization/work-bases/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/organization/work-bases/:id/points/:id",
-    "url": "http://127.0.0.1:8090/api/organization/work-bases/1/points/1",
+    "url": "http://127.0.0.1:8090/api/organization/work-bases/1/points/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/permissions/:id",
-    "url": "http://127.0.0.1:8090/api/permissions/5",
+    "url": "http://127.0.0.1:8090/api/permissions/5?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/roles/:id",
-    "url": "http://127.0.0.1:8090/api/roles/7",
+    "url": "http://127.0.0.1:8090/api/roles/7?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/schedule/calendars/:id",
-    "url": "http://127.0.0.1:8090/api/schedule/calendars/1",
+    "url": "http://127.0.0.1:8090/api/schedule/calendars/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/schedule/calendars/:id/holidays",
-    "url": "http://127.0.0.1:8090/api/schedule/calendars/1/holidays",
+    "url": "http://127.0.0.1:8090/api/schedule/calendars/1/holidays?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/schedule/calendars/:id/holidays/:id",
-    "url": "http://127.0.0.1:8090/api/schedule/calendars/1/holidays/1",
+    "url": "http://127.0.0.1:8090/api/schedule/calendars/1/holidays/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/schedule/roster/generate",
-    "url": "http://127.0.0.1:8090/api/schedule/roster/generate",
+    "url": "http://127.0.0.1:8090/api/schedule/roster/generate?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/schedule/roster/import",
-    "url": "http://127.0.0.1:8090/api/schedule/roster/import",
+    "url": "http://127.0.0.1:8090/api/schedule/roster/import?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/schedule/roster/override",
-    "url": "http://127.0.0.1:8090/api/schedule/roster/override",
+    "url": "http://127.0.0.1:8090/api/schedule/roster/override?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/schedule/roster/update-cuti",
-    "url": "http://127.0.0.1:8090/api/schedule/roster/update-cuti",
+    "url": "http://127.0.0.1:8090/api/schedule/roster/update-cuti?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/schedule/shifts/:id",
-    "url": "http://127.0.0.1:8090/api/schedule/shifts/12",
+    "url": "http://127.0.0.1:8090/api/schedule/shifts/12?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/schedule/work-patterns/:id",
-    "url": "http://127.0.0.1:8090/api/schedule/work-patterns/1",
+    "url": "http://127.0.0.1:8090/api/schedule/work-patterns/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/schedule/work-patterns/:id/details",
-    "url": "http://127.0.0.1:8090/api/schedule/work-patterns/1/details",
+    "url": "http://127.0.0.1:8090/api/schedule/work-patterns/1/details?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/schedule/work-patterns/:id/details/group",
-    "url": "http://127.0.0.1:8090/api/schedule/work-patterns/1/details/group",
+    "url": "http://127.0.0.1:8090/api/schedule/work-patterns/1/details/group?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/audit",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/audit",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/audit?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/consecutive/:id",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/consecutive/1",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/consecutive/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/logs/import",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/import",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/import?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/manual-sync/fetch",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/fetch",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/fetch?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/manual-sync/push-prepare",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/push-prepare",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/push-prepare?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/manual-sync/save",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/save",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/save?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/prepare/hitung-lembur",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/hitung-lembur",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/hitung-lembur?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/prepare/hitung-uang-lembur",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/hitung-uang-lembur",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/hitung-uang-lembur?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/prepare/lengkapi",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/lengkapi",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/lengkapi?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/prepare/lock",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/lock",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/lock?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/prepare/manual-overtime",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/manual-overtime",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/manual-overtime?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/prepare/sync",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/sync",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/sync?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/attendance/recap/save",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/recap/save",
+    "url": "http://127.0.0.1:8090/api/v1/attendance/recap/save?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/bpjs/generate-iuran",
-    "url": "http://127.0.0.1:8090/api/v1/bpjs/generate-iuran",
+    "url": "http://127.0.0.1:8090/api/v1/bpjs/generate-iuran?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/bpjs/keanggotaan/:id",
-    "url": "http://127.0.0.1:8090/api/v1/bpjs/keanggotaan/1",
+    "url": "http://127.0.0.1:8090/api/v1/bpjs/keanggotaan/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/contracts/:id",
-    "url": "http://127.0.0.1:8090/api/v1/employees/1/contracts/1",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/contracts/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/documents/:id",
-    "url": "http://127.0.0.1:8090/api/v1/employees/1/documents/1",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/documents/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/documents/:id/verify",
-    "url": "http://127.0.0.1:8090/api/v1/employees/1/documents/1/verify",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/documents/1/verify?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/families/:id",
-    "url": "http://127.0.0.1:8090/api/v1/employees/1/families/1",
+    "url": "http://127.0.0.1:8090/api/v1/employees/1/families/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/movements",
-    "url": "http://127.0.0.1:8090/api/v1/employees/71/movements",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/movements?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/position-histories/:id",
-    "url": "http://127.0.0.1:8090/api/v1/employees/71/position-histories/71",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/position-histories/71?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/terminations/:id",
-    "url": "http://127.0.0.1:8090/api/v1/employees/71/terminations/71",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/terminations/71?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/terminations/:id/approve",
-    "url": "http://127.0.0.1:8090/api/v1/employees/71/terminations/71/approve",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/terminations/71/approve?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/terminations/:id/reject",
-    "url": "http://127.0.0.1:8090/api/v1/employees/71/terminations/71/reject",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/terminations/71/reject?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/:id/work-histories/:id",
-    "url": "http://127.0.0.1:8090/api/v1/employees/71/work-histories/71",
+    "url": "http://127.0.0.1:8090/api/v1/employees/71/work-histories/71?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/compensation/:id/mark-paid",
-    "url": "http://127.0.0.1:8090/api/v1/employees/compensation/71/mark-paid",
+    "url": "http://127.0.0.1:8090/api/v1/employees/compensation/71/mark-paid?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/compensation/:id/mark-unpaid",
-    "url": "http://127.0.0.1:8090/api/v1/employees/compensation/71/mark-unpaid",
+    "url": "http://127.0.0.1:8090/api/v1/employees/compensation/71/mark-unpaid?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/compensation/groups",
-    "url": "http://127.0.0.1:8090/api/v1/employees/compensation/groups",
+    "url": "http://127.0.0.1:8090/api/v1/employees/compensation/groups?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/contracts/import",
-    "url": "http://127.0.0.1:8090/api/v1/employees/contracts/import",
+    "url": "http://127.0.0.1:8090/api/v1/employees/contracts/import?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/ordering/auto-number",
-    "url": "http://127.0.0.1:8090/api/v1/employees/ordering/auto-number",
+    "url": "http://127.0.0.1:8090/api/v1/employees/ordering/auto-number?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/ordering/reorder",
-    "url": "http://127.0.0.1:8090/api/v1/employees/ordering/reorder",
+    "url": "http://127.0.0.1:8090/api/v1/employees/ordering/reorder?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/salary-grid/bulk",
-    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/bulk",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/bulk?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/salary-grid/prepare",
-    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/prepare",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/prepare?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/salary-grid/prepare-preview",
-    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/prepare-preview",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/prepare-preview?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/salary-grid/toggle",
-    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/toggle",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid/toggle?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/working-groups/employees",
-    "url": "http://127.0.0.1:8090/api/v1/employees/working-groups/employees",
+    "url": "http://127.0.0.1:8090/api/v1/employees/working-groups/employees?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/working-groups/positions",
-    "url": "http://127.0.0.1:8090/api/v1/employees/working-groups/positions",
+    "url": "http://127.0.0.1:8090/api/v1/employees/working-groups/positions?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/employees/working-groups/rename",
-    "url": "http://127.0.0.1:8090/api/v1/employees/working-groups/rename",
+    "url": "http://127.0.0.1:8090/api/v1/employees/working-groups/rename?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/file-manager/delete",
-    "url": "http://127.0.0.1:8090/api/v1/file-manager/delete",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/delete?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/file-manager/folders",
-    "url": "http://127.0.0.1:8090/api/v1/file-manager/folders",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/folders?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/file-manager/move",
-    "url": "http://127.0.0.1:8090/api/v1/file-manager/move",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/move?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/file-manager/rename",
-    "url": "http://127.0.0.1:8090/api/v1/file-manager/rename",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/rename?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/file-manager/upload",
-    "url": "http://127.0.0.1:8090/api/v1/file-manager/upload",
+    "url": "http://127.0.0.1:8090/api/v1/file-manager/upload?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/karyawan-titipan/roster/:id",
-    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/roster/12184",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/roster/12184?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/karyawan-titipan/roster/generate",
-    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/roster/generate",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/roster/generate?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/karyawan-titipan/roster/regenerate",
-    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/roster/regenerate",
+    "url": "http://127.0.0.1:8090/api/v1/karyawan-titipan/roster/regenerate?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/kasbon/save",
-    "url": "http://127.0.0.1:8090/api/v1/kasbon/save",
+    "url": "http://127.0.0.1:8090/api/v1/kasbon/save?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/leave/calibrate",
-    "url": "http://127.0.0.1:8090/api/v1/leave/calibrate",
+    "url": "http://127.0.0.1:8090/api/v1/leave/calibrate?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/leave/generate-quota",
-    "url": "http://127.0.0.1:8090/api/v1/leave/generate-quota",
+    "url": "http://127.0.0.1:8090/api/v1/leave/generate-quota?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/leave/ledger/adjustment",
-    "url": "http://127.0.0.1:8090/api/v1/leave/ledger/adjustment",
+    "url": "http://127.0.0.1:8090/api/v1/leave/ledger/adjustment?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/leave/normalize-period",
-    "url": "http://127.0.0.1:8090/api/v1/leave/normalize-period",
+    "url": "http://127.0.0.1:8090/api/v1/leave/normalize-period?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/leave/periods/:id",
-    "url": "http://127.0.0.1:8090/api/v1/leave/periods/12",
+    "url": "http://127.0.0.1:8090/api/v1/leave/periods/11?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/leave/policies/:id",
-    "url": "http://127.0.0.1:8090/api/v1/leave/policies/1",
+    "url": "http://127.0.0.1:8090/api/v1/leave/policies/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/leave/recap-period",
-    "url": "http://127.0.0.1:8090/api/v1/leave/recap-period",
+    "url": "http://127.0.0.1:8090/api/v1/leave/recap-period?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/leave/requests/:id/approve",
-    "url": "http://127.0.0.1:8090/api/v1/leave/requests/112/approve",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/112/approve?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/leave/requests/:id/cancel",
-    "url": "http://127.0.0.1:8090/api/v1/leave/requests/112/cancel",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/112/cancel?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/leave/requests/:id/tanggal-masuk",
-    "url": "http://127.0.0.1:8090/api/v1/leave/requests/112/tanggal-masuk",
+    "url": "http://127.0.0.1:8090/api/v1/leave/requests/112/tanggal-masuk?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/leave/types/:id",
-    "url": "http://127.0.0.1:8090/api/v1/leave/types/1",
+    "url": "http://127.0.0.1:8090/api/v1/leave/types/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/gaji-karyawan/:id/transfer-info",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/1/transfer-info",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/1/transfer-info?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/gaji-karyawan/:id/upah-lembur",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/1/upah-lembur",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/1/upah-lembur?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/gaji-karyawan/bulk-update-cabang",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/bulk-update-cabang",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/bulk-update-cabang?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/gaji-karyawan/finalisasi",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/finalisasi",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/finalisasi?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/gaji-karyawan/lock",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/lock",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/lock?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/gaji-karyawan/simpan",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/simpan",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/simpan?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/gaji-karyawan/sync-missing",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/sync-missing",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/sync-missing?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/gaji-karyawan/unlock",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/unlock",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan/unlock?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/thr/:id",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/thr/1",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/thr/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/payroll/thr/generate",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/thr/generate",
+    "url": "http://127.0.0.1:8090/api/v1/payroll/thr/generate?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/pph/config/general",
-    "url": "http://127.0.0.1:8090/api/v1/pph/config/general",
+    "url": "http://127.0.0.1:8090/api/v1/pph/config/general?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/pph/config/progressive",
-    "url": "http://127.0.0.1:8090/api/v1/pph/config/progressive",
+    "url": "http://127.0.0.1:8090/api/v1/pph/config/progressive?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/pph/config/ptkp",
-    "url": "http://127.0.0.1:8090/api/v1/pph/config/ptkp",
+    "url": "http://127.0.0.1:8090/api/v1/pph/config/ptkp?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/pph/config/publish",
-    "url": "http://127.0.0.1:8090/api/v1/pph/config/publish",
+    "url": "http://127.0.0.1:8090/api/v1/pph/config/publish?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/pph/config/ter",
-    "url": "http://127.0.0.1:8090/api/v1/pph/config/ter",
+    "url": "http://127.0.0.1:8090/api/v1/pph/config/ter?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/pph/roster/:id",
-    "url": "http://127.0.0.1:8090/api/v1/pph/roster/12184",
+    "url": "http://127.0.0.1:8090/api/v1/pph/roster/12184?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/pph/roster/generate",
-    "url": "http://127.0.0.1:8090/api/v1/pph/roster/generate",
+    "url": "http://127.0.0.1:8090/api/v1/pph/roster/generate?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/push-subscribe",
-    "url": "http://127.0.0.1:8090/api/v1/push-subscribe",
+    "url": "http://127.0.0.1:8090/api/v1/push-subscribe?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/settings/cek-jadwal/:id/kode",
-    "url": "http://127.0.0.1:8090/api/v1/settings/cek-jadwal/1/kode",
+    "url": "http://127.0.0.1:8090/api/v1/settings/cek-jadwal/1/kode?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/settings/cek-jadwal/:id/work-pattern",
-    "url": "http://127.0.0.1:8090/api/v1/settings/cek-jadwal/1/work-pattern",
+    "url": "http://127.0.0.1:8090/api/v1/settings/cek-jadwal/1/work-pattern?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/settings/employee-data/group-settings/:id",
-    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/group-settings/1",
+    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/group-settings/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/settings/employee-data/groups/:id",
-    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/groups/1",
+    "url": "http://127.0.0.1:8090/api/v1/settings/employee-data/groups/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/settings/payroll-configs/calculator/:id",
-    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/calculator/1",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/calculator/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/settings/payroll-configs/components/:id",
-    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/components/1",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/components/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/settings/payroll-configs/overtime/:id",
-    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/overtime/1",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/overtime/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/settings/payroll-configs/thr/:id",
-    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/thr/1",
+    "url": "http://127.0.0.1:8090/api/v1/settings/payroll-configs/thr/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
     "path": "/api/v1/settings/work-pattern-types/:id",
-    "url": "http://127.0.0.1:8090/api/v1/settings/work-pattern-types/1",
+    "url": "http://127.0.0.1:8090/api/v1/settings/work-pattern-types/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 405,
     "keys": "",
     "error": ""
   },
   {
-    "path": "/api/v1/attendance/audit/:id/results",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/audit/1/results",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The work base id field is required."
-  },
-  {
-    "path": "/api/v1/attendance/audit/employees",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/audit/employees",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The work base id field is required."
-  },
-  {
-    "path": "/api/v1/attendance/logs/raw-finger",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/logs/raw-finger",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The work base id field is required."
-  },
-  {
-    "path": "/api/v1/attendance/manual-sync/data",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/data",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The period id field is required."
-  },
-  {
-    "path": "/api/v1/attendance/manual-sync/employees",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/manual-sync/employees",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The period id field is required."
-  },
-  {
-    "path": "/api/v1/attendance/prepare/overtime-navigation",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/overtime-navigation",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The work base id field is required."
-  },
-  {
-    "path": "/api/v1/attendance/prepare/overtime-summary",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/prepare/overtime-summary",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The work base id field is required."
-  },
-  {
-    "path": "/api/v1/bpjs/iuran",
-    "url": "http://127.0.0.1:8090/api/v1/bpjs/iuran",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Periode payroll wajib dipilih."
-  },
-  {
-    "path": "/api/v1/bpjs/keanggotaan",
-    "url": "http://127.0.0.1:8090/api/v1/bpjs/keanggotaan",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — daftar karyawan selalu diambil per buku."
-  },
-  {
-    "path": "/api/v1/employees",
-    "url": "http://127.0.0.1:8090/api/v1/employees",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The work base id field is required."
-  },
-  {
-    "path": "/api/v1/employees/compensation",
-    "url": "http://127.0.0.1:8090/api/v1/employees/compensation",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The work base id field is required."
-  },
-  {
-    "path": "/api/v1/employees/grouping/period",
-    "url": "http://127.0.0.1:8090/api/v1/employees/grouping/period",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The work base id field is required."
-  },
-  {
-    "path": "/api/v1/employees/management",
-    "url": "http://127.0.0.1:8090/api/v1/employees/management",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Pilih work base terlebih dahulu — daftar karyawan selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/employees/salary-grid",
-    "url": "http://127.0.0.1:8090/api/v1/employees/salary-grid",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The pay period id field is required."
-  },
-  {
     "path": "/api/v1/employees/salary-records/entitlements",
-    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/entitlements",
+    "url": "http://127.0.0.1:8090/api/v1/employees/salary-records/entitlements?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 422,
     "keys": "errors,message",
-    "error": "The employee id field is required."
-  },
-  {
-    "path": "/api/v1/employees/stats",
-    "url": "http://127.0.0.1:8090/api/v1/employees/stats",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The work base id field is required."
-  },
-  {
-    "path": "/api/v1/kasbon",
-    "url": "http://127.0.0.1:8090/api/v1/kasbon",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Periode payroll wajib dipilih."
-  },
-  {
-    "path": "/api/v1/laporan/kehadiran",
-    "url": "http://127.0.0.1:8090/api/v1/laporan/kehadiran",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — laporan kehadiran selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/laporan/payroll/kirim-all",
-    "url": "http://127.0.0.1:8090/api/v1/laporan/payroll/kirim-all",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — laporan payroll selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/laporan/payroll/laporan-payroll",
-    "url": "http://127.0.0.1:8090/api/v1/laporan/payroll/laporan-payroll",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — laporan payroll selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/laporan/payroll/resume",
-    "url": "http://127.0.0.1:8090/api/v1/laporan/payroll/resume",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — laporan payroll selalu dibaca per buku."
+    "error": "The effective date field is required."
   },
   {
     "path": "/api/v1/leave/calendar",
-    "url": "http://127.0.0.1:8090/api/v1/leave/calendar",
+    "url": "http://127.0.0.1:8090/api/v1/leave/calendar?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 422,
     "keys": "errors,message",
     "error": "Tanggal mulai wajib diisi dengan tanggal yang valid."
   },
   {
     "path": "/api/v1/leave/employee-balance",
-    "url": "http://127.0.0.1:8090/api/v1/leave/employee-balance",
+    "url": "http://127.0.0.1:8090/api/v1/leave/employee-balance?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 422,
     "keys": "errors,message",
-    "error": "Karyawan wajib dipilih dan harus valid."
-  },
-  {
-    "path": "/api/v1/leave/ledger",
-    "url": "http://127.0.0.1:8090/api/v1/leave/ledger",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Karyawan wajib dipilih dan harus valid."
-  },
-  {
-    "path": "/api/v1/payroll/gaji-karyawan",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/gaji-karyawan",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — payroll selalu diambil per buku."
-  },
-  {
-    "path": "/api/v1/payroll/payslips",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/payslips",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Periode payroll wajib dipilih."
-  },
-  {
-    "path": "/api/v1/payroll/thr",
-    "url": "http://127.0.0.1:8090/api/v1/payroll/thr",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — data THR selalu dibaca per buku kerja."
-  },
-  {
-    "path": "/api/v1/pph/annual",
-    "url": "http://127.0.0.1:8090/api/v1/pph/annual",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Tahun wajib diisi antara 2000 dan 2100."
-  },
-  {
-    "path": "/api/v1/pph/roster",
-    "url": "http://127.0.0.1:8090/api/v1/pph/roster",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Periode payroll wajib dipilih."
-  },
-  {
-    "path": "/api/v1/reports/bpjs/bpjs",
-    "url": "http://127.0.0.1:8090/api/v1/reports/bpjs/bpjs",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — laporan BPJS selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/reports/lembur-uang-makan/detail",
-    "url": "http://127.0.0.1:8090/api/v1/reports/lembur-uang-makan/detail",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — laporan lembur & uang makan selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/reports/lembur-uang-makan/options",
-    "url": "http://127.0.0.1:8090/api/v1/reports/lembur-uang-makan/options",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — laporan lembur & uang makan selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/reports/lembur-uang-makan/resume",
-    "url": "http://127.0.0.1:8090/api/v1/reports/lembur-uang-makan/resume",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — laporan lembur & uang makan selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/reports/rekap-gaji",
-    "url": "http://127.0.0.1:8090/api/v1/reports/rekap-gaji",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — rekap gaji selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/reports/rekap-kerja",
-    "url": "http://127.0.0.1:8090/api/v1/reports/rekap-kerja",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — rekap kerja selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/reports/rekap-pph-kompensasi",
-    "url": "http://127.0.0.1:8090/api/v1/reports/rekap-pph-kompensasi",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — rekap PPh & kompensasi selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/reports/uang-makan/rekap",
-    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/rekap",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — rekap uang makan selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/reports/uang-makan/rekap-resume",
-    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/rekap-resume",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "Work base wajib dipilih — rekap uang makan selalu dibaca per buku."
-  },
-  {
-    "path": "/api/v1/settings/cek-jadwal",
-    "url": "http://127.0.0.1:8090/api/v1/settings/cek-jadwal",
-    "status": 422,
-    "keys": "errors,message",
-    "error": "The period id field is required."
-  },
-  {
-    "path": "/api/v1/attendance/recap",
-    "url": "http://127.0.0.1:8090/api/v1/attendance/recap",
-    "status": 500,
-    "keys": "",
-    "error": ""
+    "error": "Jenis cuti wajib dipilih dan harus valid."
   }
 ]
