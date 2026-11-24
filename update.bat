@@ -37,7 +37,7 @@ echo Mengambil update dari origin/master...
 git pull --rebase --autostash
 if errorlevel 1 (
     echo.
-    echo GAGAL: update tidak bisa diterapkan otomatis (konflik atau koneksi).
+    echo GAGAL: update tidak bisa diterapkan otomatis - konflik atau koneksi.
     echo Jika konflik: selesaikan lalu "git rebase --continue", atau
     echo "git rebase --abort" untuk membatalkan. Cek "git status".
     pause
@@ -50,7 +50,7 @@ for /f "delims=" %%h in ('git rev-parse HEAD') do set "NEWHEAD=%%h"
 if "!OLDHEAD!"=="!NEWHEAD!" (
     echo Tidak ada perubahan baru dari repo.
 ) else (
-    echo Update: !OLDHEAD:~0,7! -^> !NEWHEAD:~0,7!
+    echo Update: !OLDHEAD:~0,7! menjadi !NEWHEAD:~0,7!
 
     rem ---- 3. Build frontend hanya bila web/ berubah ----
     git diff --quiet !OLDHEAD! !NEWHEAD! -- web/
