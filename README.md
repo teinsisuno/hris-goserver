@@ -8,8 +8,25 @@ Cara tercepat di Windows — **klik dua kali**:
 
 - `start.bat` — menyalakan server (build otomatis jika perlu) dan membuka browser.
 - `stop.bat` — mematikan server yang berjalan di port 8090.
+- `update.bat` — tarik update dari repo, build ulang, lalu nyalakan server lagi.
 - `start-tunnel.bat` — menyalakan connector Cloudflare Tunnel untuk `hrismajalengka.megakomsel.com` (lihat `docs/tunnel.md`).
 - `stop-tunnel.bat` — menghentikan connector tunnel tersebut.
+
+Server juga dijalankan otomatis saat Windows dinyalakan/restart oleh Scheduled Task
+`HRIS Go Server` (action: `scripts/start-boot.bat`, trigger: At startup). Wrapper itu
+menunggu MySQL di port 3306 siap lalu memanggil `start.bat` tanpa membuka browser dan
+tanpa `go build`. Log boot: `%WINDIR%\Temp\hris-boot.log`.
+
+## Update dari repo
+
+Klik dua kali `update.bat`. Urutannya: hentikan server → `git pull --rebase --autostash` →
+`npm install && npm run build` bila `web/` berubah → `go build -o hris.exe ./cmd/hris`
+→ jalankan server lagi. File `.env` tidak disentuh.
+
+Jika update bentrok dengan perubahan lokal, selesaikan konfliknya lalu
+`git rebase --continue` (atau `git rebase --abort` untuk membatalkan). Jika update
+membawa file `.sql`, terapkan manual ke database `hris_go` karena aplikasi tidak
+punya migrasi otomatis.
 
 Atau lewat PowerShell:
 
