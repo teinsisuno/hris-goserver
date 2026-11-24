@@ -8,6 +8,8 @@ Cara tercepat di Windows — **klik dua kali**:
 
 - `start.bat` — menyalakan server (build otomatis jika perlu) dan membuka browser.
 - `stop.bat` — mematikan server yang berjalan di port 8090.
+- `start-tunnel.bat` — menyalakan connector Cloudflare Tunnel untuk `hrismajalengka.megakomsel.com` (lihat `docs/tunnel.md`).
+- `stop-tunnel.bat` — menghentikan connector tunnel tersebut.
 
 Atau lewat PowerShell:
 
