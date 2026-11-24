@@ -3,7 +3,7 @@
 ## Sebelum presentasi
 
 ```bash
-cd /d/hrisdesktop
+cd /d/hris-goserver
 
 # 1. data bersih dari salinan produksi (menghapus sisa data uji)
 bash scripts/reset-db.sh

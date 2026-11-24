@@ -1,10 +1,10 @@
 # Agent Brief — Core Web Sprint
 
-Baca dokumen ini sebelum menulis kode. Kamu mengerjakan SATU modul di `D:\hrisdesktop`.
+Baca dokumen ini sebelum menulis kode. Kamu mengerjakan SATU modul di `D:\hris-goserver`.
 
 ## Konteks
 
-Backend Laravel lama ada di `C:\laragon\www\kusmajalengka2.megakomsel.com` (sumber kebenaran perilaku). Frontend Vue di `D:\hrisdesktop\web\src` TIDAK diubah. Database `hris_go` adalah salinan data produksi dan sudah berisi data nyata.
+Backend Laravel lama ada di `C:\laragon\www\kusmajalengka2.megakomsel.com` (sumber kebenaran perilaku). Frontend Vue di `D:\hris-goserver\web\src` TIDAK diubah. Database `hris_go` adalah salinan data produksi dan sudah berisi data nyata.
 
 ## Struktur
 
@@ -41,7 +41,7 @@ Backend Laravel lama ada di `C:\laragon\www\kusmajalengka2.megakomsel.com` (sumb
 2. Implementasikan endpoint dengan query langsung ke `d.DB` (GORM `Raw`/`Table`). Gunakan `map[string]any` untuk bentuk dinamis.
 3. Terapkan permission dan `work_base_id` yang sama seperti Laravel.
 4. Urutkan pekerjaan berdasarkan nilai demo: endpoint GET yang dipakai halaman utama dulu, lalu CRUD, lalu ekspor/impor.
-5. Build: `cd /d/hrisdesktop && go build ./...` harus lulus setelah setiap tahap.
+5. Build: `cd /d/hris-goserver && go build ./...` harus lulus setelah setiap tahap.
 6. Uji dengan server unik: `APP_PORT=81XX ./hris.exe` (build dulu `go build -o hris.exe ./cmd/hris`). Login:
    `curl -s -X POST localhost:81XX/api/login -H "Content-Type: application/json" -d '{"email":"superadmin@uranop.com","password":"PassTersulit2026"}'`
    lalu panggil endpoint dengan `-H "Authorization: Bearer <token>"`.
