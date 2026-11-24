@@ -2,12 +2,11 @@ package misc
 
 import (
 	"net/http"
-	"os"
-	"path/filepath"
 
 	"github.com/go-chi/chi/v5"
 
 	"hris/internal/auth"
+	"hris/internal/config"
 	"hris/internal/core"
 	"hris/internal/httpx"
 )
@@ -21,7 +20,7 @@ type handler struct {
 
 func Mount(r chi.Router, d *core.Deps) {
 	h := &handler{deps: d, verify: auth.NewLoginLimiter()}
-	h.guard, h.initErr = newFMGuard(fileManagerRoot())
+	h.guard, h.initErr = newFMGuard(config.FileManagerDir())
 
 	r.Get("/api", h.root)
 
@@ -129,17 +128,6 @@ func Mount(r chi.Router, d *core.Deps) {
 	})
 }
 
-func fileManagerRoot() string {
-	if v := os.Getenv("FILE_MANAGER_DIR"); v != "" {
-		return filepath.Clean(v)
-	}
-	wd, err := os.Getwd()
-	if err != nil {
-		wd = "."
-	}
-	return filepath.Join(wd, "storage", "file-manager")
-}
-
 func (h *handler) fm() (*fmGuard, error) {
 	if h.guard != nil {
 		return h.guard, nil
@@ -147,7 +135,7 @@ func (h *handler) fm() (*fmGuard, error) {
 	if h.initErr != nil {
 		return nil, h.initErr
 	}
-	g, err := newFMGuard(fileManagerRoot())
+	g, err := newFMGuard(config.FileManagerDir())
 	if err != nil {
 		h.initErr = err
 		return nil, err

@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"hris/internal/auth"
+	"hris/internal/config"
 	"hris/internal/httpx"
 )
 
@@ -564,13 +565,6 @@ func (h *handler) groupingPeriodCarryForward(w http.ResponseWriter, r *http.Requ
 
 // ── files & update from spreadsheet ────────────────────────────────────────
 
-func fileManagerRoot(storageDir string) string {
-	if storageDir != "" {
-		return filepath.Join(filepath.Dir(filepath.Clean(storageDir)), "file-manager")
-	}
-	return filepath.Join("storage", "app", "file-manager")
-}
-
 func normalizeRelPath(p string) (string, bool) {
 	p = strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
 	if p == "" || strings.ContainsRune(p, 0) || strings.HasPrefix(p, "/") ||
@@ -602,7 +596,7 @@ func isSpreadsheet(name string) bool {
 }
 
 func (h *handler) groupingPeriodFiles(w http.ResponseWriter, r *http.Request) {
-	root := fileManagerRoot(h.deps.Cfg.StorageDir)
+	root := config.FileManagerDir()
 	needle := strings.ToLower(strings.TrimSpace(httpx.Query(r, "search")))
 
 	files := []httpx.H{}
@@ -683,7 +677,7 @@ func (h *handler) resolveImport(p *payPeriod, workBaseID int64, path string) (*r
 	if !ok {
 		return nil, "Path berkas tidak sah."
 	}
-	root := fileManagerRoot(h.deps.Cfg.StorageDir)
+	root := config.FileManagerDir()
 	abs := filepath.Join(root, filepath.FromSlash(rel))
 	if info, err := os.Stat(abs); err != nil || info.IsDir() {
 		return nil, "Berkas tidak ditemukan di File Manager. Mungkin sudah dipindah atau dihapus."

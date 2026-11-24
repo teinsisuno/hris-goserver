@@ -3,8 +3,27 @@ package config
 import (
 	"bufio"
 	"os"
+	"path/filepath"
 	"strings"
 )
+
+// FileManagerDir is the single source of truth for the File Manager root.
+//
+// The File Manager itself and every feature that reads its files (e.g. "Update
+// dari file" on the salary period board) must resolve the folder through this
+// function. Deriving it independently from StorageDir pointed the period import
+// at a different folder, so uploads and deletes in File Manager had no effect
+// there while stale copies elsewhere kept being read.
+func FileManagerDir() string {
+	if v := os.Getenv("FILE_MANAGER_DIR"); v != "" {
+		return filepath.Clean(v)
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		wd = "."
+	}
+	return filepath.Join(wd, "storage", "file-manager")
+}
 
 type Config struct {
 	Port       string
