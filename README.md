@@ -7,7 +7,7 @@ Backend Go pengganti Laravel untuk HRIS kusmajalengka. Frontend Vue dipertahanka
 Cara tercepat di Windows — **klik dua kali**:
 
 - `start.bat` — menyalakan server (build otomatis jika perlu) dan membuka browser.
-- `stop.bat` — mematikan server yang berjalan di port 8090.
+- `stop.bat` — mematikan server yang berjalan di port dari `APP_PORT` di `.env` (default 8090).
 - `update.bat` — tarik update dari repo, build ulang, lalu nyalakan server lagi.
 - `start-tunnel.bat` — menyalakan connector Cloudflare Tunnel untuk `hrismajalengka.megakomsel.com` (lihat `docs/tunnel.md`).
 - `stop-tunnel.bat` — menghentikan connector tunnel tersebut.
@@ -15,7 +15,10 @@ Cara tercepat di Windows — **klik dua kali**:
 Server juga dijalankan otomatis saat Windows dinyalakan/restart oleh Scheduled Task
 `HRIS Go Server` (action: `scripts/start-boot.bat`, trigger: At startup). Wrapper itu
 menunggu MySQL di port 3306 siap lalu memanggil `start.bat` tanpa membuka browser dan
-tanpa `go build`. Log boot: `%WINDIR%\Temp\hris-boot.log`.
+tanpa `go build`. Log boot: `%WINDIR%\Temp\hris-boot-<port>.log`.
+
+Setiap clone membaca `.env`-nya sendiri (port dan database); lihat
+`docs/multi-instance.md` untuk menjalankan beberapa instance di satu PC.
 
 ## Update dari repo
 

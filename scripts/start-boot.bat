@@ -6,12 +6,21 @@ rem  - Menunggu MySQL (port 3306) siap sebelum menjalankan server.
 rem  - HRIS_NO_BROWSER: tidak membuka browser (saat boot belum ada sesi login).
 rem  - HRIS_SKIP_BUILD: pakai hris.exe yang ada; build sebagai SYSTEM tidak
 rem    punya GOMODCACHE milik user sehingga rawan gagal.
-rem  Log: %WINDIR%\Temp\hris-boot.log
+rem  Log: %WINDIR%\Temp\hris-boot-<port>.log
 rem ============================================================
 
 set "HRIS_NO_BROWSER=1"
 set "HRIS_SKIP_BUILD=1"
-set "LOGFILE=%WINDIR%\Temp\hris-boot.log"
+
+rem ---- Baca APP_PORT dari .env (default 8090) ----
+pushd "%~dp0.."
+set "APP_PORT=8090"
+if not exist ".env" goto :portready
+for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b /c:"APP_PORT=" ".env"`) do set "APP_PORT=%%B"
+set "APP_PORT=%APP_PORT: =%"
+:portready
+set "LOGFILE=%WINDIR%\Temp\hris-boot-%APP_PORT%.log"
+popd
 
 echo [%DATE% %TIME%] start-boot: menunggu MySQL di port 3306...>>"%LOGFILE%"
 

@@ -2,14 +2,21 @@
 setlocal
 cd /d "%~dp0"
 
+rem ---- Baca APP_PORT dari .env (default 8090) ----
+set "APP_PORT=8090"
+if not exist ".env" goto :portready
+for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b /c:"APP_PORT=" ".env"`) do set "APP_PORT=%%B"
+set "APP_PORT=%APP_PORT: =%"
+:portready
+
 echo ============================================
 echo   HRIS Go - Start
 echo ============================================
 
-netstat -ano | findstr ":8090" | findstr "LISTENING" >nul
+netstat -ano | findstr ":%APP_PORT%" | findstr "LISTENING" >nul
 if not errorlevel 1 (
-    echo Server sudah berjalan di http://127.0.0.1:8090
-    if not defined HRIS_NO_BROWSER start "" http://127.0.0.1:8090
+    echo Server sudah berjalan di http://127.0.0.1:%APP_PORT%
+    if not defined HRIS_NO_BROWSER start "" http://127.0.0.1:%APP_PORT%
     goto :eof
 )
 
@@ -45,14 +52,14 @@ if not exist "hris.exe" (
 
 echo Menjalankan server di jendela terpisah...
 if defined HRIS_NO_BROWSER (
-    start "HRIS Go Server" /D "%CD%" cmd /c "%CD%\hris.exe"
+    start "HRIS Go Server %APP_PORT%" /D "%CD%" cmd /c "%CD%\hris.exe"
 ) else (
-    start "HRIS Go Server" /D "%CD%" cmd /k "%CD%\hris.exe"
+    start "HRIS Go Server %APP_PORT%" /D "%CD%" cmd /k "%CD%\hris.exe"
     timeout /t 2 /nobreak >nul
-    start "" http://127.0.0.1:8090
+    start "" http://127.0.0.1:%APP_PORT%
 )
 echo.
-echo Server berjalan: http://127.0.0.1:8090
+echo Server berjalan: http://127.0.0.1:%APP_PORT%
 echo Hentikan dengan menjalankan stop.bat
 echo.
 endlocal

@@ -2,6 +2,13 @@
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
+rem ---- Baca APP_PORT dari .env (default 8090) ----
+set "APP_PORT=8090"
+if not exist ".env" goto :portready
+for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b /c:"APP_PORT=" ".env"`) do set "APP_PORT=%%B"
+set "APP_PORT=%APP_PORT: =%"
+:portready
+
 echo ============================================
 echo   HRIS Go - Update dari repo
 echo ============================================
@@ -9,7 +16,7 @@ echo ============================================
 rem ---- 1. Hentikan server (hris.exe terkunci saat go build) ----
 set "FOUND=0"
 set "LASTPID="
-for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":8090" ^| findstr "LISTENING"') do (
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":!APP_PORT!" ^| findstr "LISTENING"') do (
     if not "%%a"=="!LASTPID!" (
         echo Menghentikan server - PID %%a ...
         taskkill /PID %%a /F >nul 2>nul
@@ -20,11 +27,11 @@ for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":8090" ^| findstr "LISTENING
 if "!FOUND!"=="0" echo Server tidak sedang berjalan.
 
 for /l %%i in (1,1,15) do (
-    netstat -ano | findstr ":8090" | findstr "LISTENING" >nul
+    netstat -ano | findstr ":!APP_PORT!" | findstr "LISTENING" >nul
     if errorlevel 1 goto :stopped
     ping -n 2 127.0.0.1 >nul
 )
-echo ERROR: port 8090 masih dipakai. Hentikan server dulu lalu ulangi.
+echo ERROR: port !APP_PORT! masih dipakai. Hentikan server dulu lalu ulangi.
 pause
 exit /b 1
 
@@ -80,7 +87,7 @@ if "!OLDHEAD!"=="!NEWHEAD!" (
     if defined SQLCHANGES (
         echo.
         echo PERINGATAN: update ini membawa file SQL:!SQLCHANGES!
-        echo Terapkan manual ke database hris_go bila memang perlu.
+        echo Terapkan manual ke database aplikasi ini (lihat DATABASE_DSN di .env).
         echo.
     )
 )
@@ -100,6 +107,6 @@ set "HRIS_SKIP_BUILD=1"
 call "%~dp0start.bat"
 
 echo.
-echo Update selesai. Server berjalan di http://127.0.0.1:8090
+echo Update selesai. Server berjalan di http://127.0.0.1:!APP_PORT!
 pause
 endlocal
