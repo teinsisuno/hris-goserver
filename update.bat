@@ -88,7 +88,7 @@ if "!OLDHEAD!"=="!NEWHEAD!" (
     if defined SQLCHANGES (
         echo.
         echo PERINGATAN: update ini membawa file SQL:!SQLCHANGES!
-        echo Terapkan manual ke database aplikasi ini (lihat DATABASE_DSN di .env).
+        echo Terapkan manual ke database aplikasi ini - lihat DATABASE_DSN di .env.
         echo.
     )
 )

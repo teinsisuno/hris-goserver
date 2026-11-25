@@ -40,5 +40,5 @@ goto waitmysql
 :mysqlready
 echo [%DATE% %TIME%] start-boot: MySQL siap, menjalankan start.bat.>>"%LOGFILE%"
 call "%~dp0..\start.bat" >>"%LOGFILE%" 2>&1
-echo [%DATE% %TIME%] start-boot: selesai (start.bat exit %ERRORLEVEL%).>>"%LOGFILE%"
+echo [%DATE% %TIME%] start-boot: selesai - start.bat exit %ERRORLEVEL%.>>"%LOGFILE%"
 endlocal

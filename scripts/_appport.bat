@@ -50,6 +50,6 @@ endlocal & set "APP_PORT=%VAL%"
 exit /b 0
 
 :bad
-echo ERROR: APP_PORT tidak valid di .env: "!VAL!" (harus angka 1-65535) 1>&2
+echo ERROR: APP_PORT tidak valid di .env: "!VAL!" - harus angka 1-65535 1>&2
 endlocal & set "APP_PORT="
 exit /b 1
