@@ -94,12 +94,15 @@ func auditEvaluate(ctx map[string]any) (string, string) {
 }
 
 func auditReviewForDuration(ctx map[string]any) string {
-	pattern := toString(ctx["pattern"])
-	if auditIsShift(pattern) {
-		return "lengkap"
-	}
 	dur, ok := ctx["duration_minutes"].(*int)
 	if !ok || dur == nil {
+		return "lengkap"
+	}
+	if maxWork := toInt(ctx["max_work_minutes"]); maxWork > 0 &&
+		*dur > maxWork && !toBool(ctx["excluded_from_over_hour"]) {
+		return "over_hour"
+	}
+	if auditIsShift(toString(ctx["pattern"])) {
 		return "lengkap"
 	}
 	wm, ok := ctx["work_minutes"].(*int)
@@ -107,12 +110,8 @@ func auditReviewForDuration(ctx map[string]any) string {
 		return "lengkap"
 	}
 	tolerance := toInt(ctx["tolerance_minutes"])
-	maxOvertime := toInt(ctx["max_overtime_minutes"])
 	if *dur < *wm-tolerance {
 		return "under_hour"
-	}
-	if *dur > *wm+maxOvertime && !toBool(ctx["excluded_from_over_hour"]) {
-		return "over_hour"
 	}
 	return "lengkap"
 }
