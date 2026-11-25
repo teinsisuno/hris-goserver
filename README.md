@@ -28,8 +28,8 @@ Klik dua kali `update.bat`. Urutannya: hentikan server → `git pull --rebase --
 
 Jika update bentrok dengan perubahan lokal, selesaikan konfliknya lalu
 `git rebase --continue` (atau `git rebase --abort` untuk membatalkan). Jika update
-membawa file `.sql`, terapkan manual ke database `hris_go` karena aplikasi tidak
-punya migrasi otomatis.
+membawa file `.sql`, terapkan manual ke database aplikasi ini (lihat
+`DATABASE_DSN` di `.env`) karena aplikasi tidak punya migrasi otomatis.
 
 Atau lewat PowerShell:
 
@@ -40,7 +40,7 @@ powershell -ExecutionPolicy Bypass -File scripts\run.ps1
 Atau manual:
 
 ```bash
-# 1. database (sekali) — salinan produksi ada di database hris_go
+# 1. database (sekali; Majalengka — salinan produksi ada di database hris_go)
 #    reset: bash scripts/reset-db.sh   atau   powershell -File scripts\reset-db.ps1
 
 # 2. build frontend (sekali / setelah ubah web/src)
@@ -48,7 +48,7 @@ cd web && npm install && npm run build && cd ..
 
 # 3. build & jalankan server
 go build -o hris.exe ./cmd/hris
-./hris.exe            # http://127.0.0.1:8090
+./hris.exe            # http://127.0.0.1:<APP_PORT> (default 8090)
 ```
 
 Login: `superadmin@uranop.com` / `PassTersulit2026`.

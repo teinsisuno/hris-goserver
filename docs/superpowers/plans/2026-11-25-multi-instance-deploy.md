@@ -1,6 +1,6 @@
 # Multi-Instance Deploy (Boyolali & Karangjati) Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Run two new HRIS instances (Boyolali on 8091, Karangjati on 8092) from the same origin repo as Majalengka, each with its own `.env`, database, build, and auto-start Scheduled Task.
 
@@ -21,6 +21,7 @@
 - No Cloudflare Tunnel or DNS changes.
 - Task run-as: Administrator with `LogonType S4U` (copied from the existing task XML — no password needed).
 - Commit messages end with: `Co-Authored-By: Claude Code <noreply@anthropic.com>`.
+- Kredensial superadmin di dokumen ini ditulis sebagai `<superadmin-password>`; gunakan nilai yang berlaku di instalasi.
 - Work happens in `D:\aplikasi-hris\<instance>`; PowerShell is primary, Bash tool available for POSIX scripts.
 
 ## Review Focus
@@ -49,7 +50,7 @@
 **Interfaces:**
 - Produces: every batch script resolves `APP_PORT` from `<instance>\.env` with default `8090`; `scripts/start-boot.bat` writes `%WINDIR%\Temp\hris-boot-<port>.log`.
 
-- [ ] **Step 1: Add the parse block to `start.bat`**
+- [x] **Step 1: Add the parse block to `start.bat`**
 
 Insert after `cd /d "%~dp0"` (before the banner):
 
@@ -69,7 +70,7 @@ Then replace every hard-coded `8090` in `start.bat` with `%APP_PORT%`:
 
 Expected end state: `findstr /n "8090" start.bat` shows only the default assignment line and comments.
 
-- [ ] **Step 2: Add the same parse block to `stop.bat` and `update.bat`**
+- [x] **Step 2: Add the same parse block to `stop.bat` and `update.bat`**
 
 Insert the identical block after `cd /d "%~dp0"` in both files. Both already use `setlocal enabledelayedexpansion`, so the trim line and following code work unchanged.
 
@@ -78,7 +79,7 @@ Replace hard-coded ports with `!APP_PORT!`:
 - `update.bat`: both `findstr ":8090"`, the "port 8090 masih dipakai" message, and the final "Server berjalan di http://127.0.0.1:8090" message.
 - In `update.bat` also change the SQL warning from "Terapkan manual ke database hris_go" to "Terapkan manual ke database aplikasi ini (lihat DATABASE_DSN di .env)".
 
-- [ ] **Step 3: Make `scripts/start-boot.bat` log per instance**
+- [x] **Step 3: Make `scripts/start-boot.bat` log per instance**
 
 Replace the fixed `LOGFILE` line with:
 
@@ -95,20 +96,20 @@ popd
 
 Update the header comment (`Log: %WINDIR%\Temp\hris-boot-<port>.log`). Keep the MySQL wait loop and the final `call "%~dp0..\start.bat"` unchanged.
 
-- [ ] **Step 4: Update `README.md`**
+- [x] **Step 4: Update `README.md`**
 
 - "mematikan server yang berjalan di port 8090" → "…di port dari `APP_PORT` di `.env` (default 8090)".
 - Boot log path `%WINDIR%\Temp\hris-boot.log` → `%WINDIR%\Temp\hris-boot-<port>.log`.
 - Add one line: each clone reads its own `.env`; see `docs/multi-instance.md`.
 
-- [ ] **Step 5: Create `docs/multi-instance.md`**
+- [x] **Step 5: Create `docs/multi-instance.md`**
 
 Runbook with:
 - Instance table (folder, port, DB, task name) from `docs/superpowers/specs/2026-11-25-multi-instance-deploy-design.md`.
 - "Menambah instance baru": clone origin → copy `.env` and set `APP_PORT`/`DATABASE_DSN` → create DB + import schema (`mysqldump --no-data --routines --triggers hris_go`) + auth baseline (`users roles permissions model_has_roles role_has_permissions model_has_permissions`) → `npm run build` + `go build -o hris.exe ./cmd/hris` → import task XML copy with new name/path → `start.bat`.
 - Note: no tunnel; logs at `%WINDIR%\Temp\hris-boot-<port>.log`.
 
-- [ ] **Step 6: Verify Majalengka behavior is unchanged**
+- [x] **Step 6: Verify Majalengka behavior is unchanged**
 
 Run from `D:\aplikasi-hris\hris-majalengka`:
 
@@ -124,7 +125,7 @@ Expected: `Server sudah berjalan di http://127.0.0.1:8090` (the running server i
 
 Expected: same PID as before the edit (record it first).
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add start.bat stop.bat update.bat scripts/start-boot.bat README.md docs/multi-instance.md docs/superpowers/specs/2026-11-25-multi-instance-deploy-design.md
@@ -140,13 +141,13 @@ git commit -m "feat: multi-instance port config from .env; docs: deployment runb
 **Interfaces:**
 - Produces: `origin/master` contains the port-aware scripts, so the clones in Task 3 receive them.
 
-- [ ] **Step 1: Push**
+- [x] **Step 1: Push**
 
 ```bash
 git push origin master
 ```
 
-- [ ] **Step 2: Verify remote head matches local**
+- [x] **Step 2: Verify remote head matches local**
 
 ```bash
 git ls-remote --heads origin master
@@ -167,7 +168,7 @@ Expected: the remote hash equals local HEAD.
 - Consumes: Task 2's pushed scripts, Task 1's `APP_PORT` parsing.
 - Produces: two clean clones on `master` whose `.env` sets `APP_PORT` 8091/8092 and the matching `DATABASE_DSN`.
 
-- [ ] **Step 1: Clone into the existing empty folders**
+- [x] **Step 1: Clone into the existing empty folders**
 
 ```powershell
 git clone https://github.com/teinsisuno/hris-goserver.git D:\aplikasi-hris\hris-boyolali
@@ -176,7 +177,7 @@ git clone https://github.com/teinsisuno/hris-goserver.git D:\aplikasi-hris\hris-
 
 Expected: clones succeed into the empty directories; `git -C <dir> rev-parse --short HEAD` equals the Task 2 commit.
 
-- [ ] **Step 2: Write each `.env`**
+- [x] **Step 2: Write each `.env`**
 
 `hris-boyolali\.env`:
 ```
@@ -188,7 +189,7 @@ DATABASE_DSN=root:<password-root-mysql>@tcp(127.0.0.1:3306)/hris-byl?charset=utf
 
 `hris-karangjati\.env`: same with `APP_PORT=8092` and `/hris-krj?`.
 
-- [ ] **Step 3: Verify the parse resolves the right port**
+- [x] **Step 3: Verify the parse resolves the right port**
 
 ```powershell
 cmd /v:on /c 'cd /d D:\aplikasi-hris\hris-boyolali && set "APP_PORT=8090" && for /f "usebackq tokens=1,* delims==" %A in (`findstr /b /c:"APP_PORT=" ".env"`) do @set "APP_PORT=%B" && set "APP_PORT=!APP_PORT: =!" && echo PORT=!APP_PORT!'
@@ -203,7 +204,7 @@ Expected: `PORT=8091`. Repeat with `hris-karangjati` → `PORT=8092`. (Delayed e
 **Interfaces:**
 - Produces: `hris-byl` and `hris-krj` each have the 102-table schema plus populated auth tables (`users` 7, `roles` 7, `permissions` 194, `model_has_roles` 7, `role_has_permissions` 576).
 
-- [ ] **Step 1: Create `hris-byl` (reuse empty `hris-krj`)**
+- [x] **Step 1: Create `hris-byl` (reuse empty `hris-krj`)**
 
 ```powershell
 $mysql = "D:\xampp\mysql\bin\mysql.exe"
@@ -213,7 +214,7 @@ $mysql = "D:\xampp\mysql\bin\mysql.exe"
 
 Expected: no error; `hris-krj` lists zero tables.
 
-- [ ] **Step 2: Dump the schema from `hris_go` to a file**
+- [x] **Step 2: Dump the schema from `hris_go` to a file**
 
 ```powershell
 $dump = "D:\xampp\mysql\bin\mysqldump.exe"
@@ -222,7 +223,7 @@ $dump = "D:\xampp\mysql\bin\mysqldump.exe"
 
 Expected: exit 0 and `$env:TEMP\hris_schema.sql` exists (a few hundred KB). `--result-file` avoids PowerShell re-encoding.
 
-- [ ] **Step 3: Import the schema into both databases**
+- [x] **Step 3: Import the schema into both databases**
 
 ```powershell
 cmd /c '"D:\xampp\mysql\bin\mysql.exe" -u root -p"<password-root-mysql>" hris-byl < "%TEMP%\hris_schema.sql"'
@@ -231,7 +232,7 @@ cmd /c '"D:\xampp\mysql\bin\mysql.exe" -u root -p"<password-root-mysql>" hris-kr
 
 Expected: exit 0 each.
 
-- [ ] **Step 4: Dump and import the auth baseline with data**
+- [x] **Step 4: Dump and import the auth baseline with data**
 
 ```powershell
 & $dump -u root -p"<password-root-mysql>" --single-transaction --result-file="$env:TEMP\hris_auth.sql" hris_go users roles permissions model_has_roles role_has_permissions model_has_permissions
@@ -241,7 +242,7 @@ cmd /c '"D:\xampp\mysql\bin\mysql.exe" -u root -p"<password-root-mysql>" hris-kr
 
 Expected: exit 0 each. (Dump includes `SET FOREIGN_KEY_CHECKS=0`, so order is safe.)
 
-- [ ] **Step 5: Verify counts in both databases**
+- [x] **Step 5: Verify counts in both databases**
 
 ```powershell
 foreach ($db in @("hris-byl","hris-krj")) {
@@ -260,7 +261,7 @@ Expected per DB: `tables=102, users=7, roles=7, perms=194`.
 - Consumes: clones from Task 3.
 - Produces: `<instance>\web\dist\index.html` and `<instance>\hris.exe` in both.
 
-- [ ] **Step 1: Copy `node_modules` from Majalengka**
+- [x] **Step 1: Copy `node_modules` from Majalengka**
 
 ```powershell
 foreach ($d in @("hris-boyolali","hris-karangjati")) {
@@ -271,7 +272,7 @@ foreach ($d in @("hris-boyolali","hris-karangjati")) {
 
 Expected: exit codes 0–7 (robocopy success codes; 8+ is failure).
 
-- [ ] **Step 2: Build the frontend in each clone**
+- [x] **Step 2: Build the frontend in each clone**
 
 ```powershell
 foreach ($d in @("hris-boyolali","hris-karangjati")) {
@@ -288,7 +289,7 @@ foreach ($d in @("hris-boyolali","hris-karangjati")) {
 
 Expected: `vite build` completes; `<instance>\web\dist\index.html` exists.
 
-- [ ] **Step 3: Build `hris.exe` in each clone**
+- [x] **Step 3: Build `hris.exe` in each clone**
 
 ```powershell
 foreach ($d in @("hris-boyolali","hris-karangjati")) {
@@ -309,7 +310,7 @@ Expected: both `hris.exe` files exist (~28 MB).
 - Consumes: Task 5's `hris.exe`, Task 1's `scripts/start-boot.bat` in each clone.
 - Produces: tasks `HRIS Go Server (Boyolali)` and `HRIS Go Server (Karangjati)`, At startup, run as Administrator (S4U), action pointing at each clone.
 
-- [ ] **Step 1: Create both tasks by cloning the existing XML**
+- [x] **Step 1: Create both tasks by cloning the existing XML**
 
 ```powershell
 function New-HrisTask([string]$name, [string]$dir) {
@@ -329,7 +330,7 @@ New-HrisTask "HRIS Go Server (Karangjati)" "D:\aplikasi-hris\hris-karangjati"
 
 Expected: `SUCCESS: The scheduled task "..." has successfully been created.` for both.
 
-- [ ] **Step 2: Verify task definitions**
+- [x] **Step 2: Verify task definitions**
 
 ```powershell
 foreach ($t in @("HRIS Go Server (Boyolali)","HRIS Go Server (Karangjati)")) {
@@ -347,7 +348,7 @@ Expected: `Task To Run` = the clone's `scripts\start-boot.bat`; `Run As User` = 
 - Consumes: Tasks 3–6.
 - Produces: both instances serving on 8091/8092 with working login, while 8090 stays healthy.
 
-- [ ] **Step 1: Record the Majalengka PID, then start both tasks**
+- [x] **Step 1: Record the Majalengka PID, then start both tasks**
 
 ```powershell
 $pid8090 = (Get-NetTCPConnection -LocalPort 8090 -State Listen).OwningProcess
@@ -357,7 +358,7 @@ schtasks /run /tn "HRIS Go Server (Karangjati)"
 
 Fallback if a task fails to start a listener: from each clone run `cmd /c "set HRIS_NO_BROWSER=1&& set HRIS_SKIP_BUILD=1&& start.bat"`.
 
-- [ ] **Step 2: Wait for both ports and check health**
+- [x] **Step 2: Wait for both ports and check health**
 
 ```powershell
 foreach ($p in 8091,8092) {
@@ -372,11 +373,11 @@ foreach ($p in 8091,8092) {
 
 Expected: `PORT 8091 OK`, `PORT 8092 OK`.
 
-- [ ] **Step 3: Verify login on both instances**
+- [x] **Step 3: Verify login on both instances**
 
 ```powershell
 foreach ($p in 8091,8092) {
-  $body = '{"email":"superadmin@uranop.com","password":"PassTersulit2026"}'
+  $body = '{"email":"superadmin@uranop.com","password":"<superadmin-password>"}'
   $res = Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:$p/api/login" -ContentType "application/json" -Body $body
   if (-not $res.token) { throw "login failed on $p" }
   "LOGIN $p OK"
@@ -385,7 +386,7 @@ foreach ($p in 8091,8092) {
 
 Expected: `LOGIN 8091 OK`, `LOGIN 8092 OK`.
 
-- [ ] **Step 4: Confirm each server is bound to its own database**
+- [x] **Step 4: Confirm each server is bound to its own database**
 
 ```powershell
 & "D:\xampp\mysql\bin\mysql.exe" -u root -p"<password-root-mysql>" -e "SELECT db, COUNT(*) conns FROM information_schema.processlist WHERE db IN ('hris-byl','hris-krj','hris_go') GROUP BY db;"
@@ -393,7 +394,7 @@ Expected: `LOGIN 8091 OK`, `LOGIN 8092 OK`.
 
 Expected: rows for `hris-byl` (8091) and `hris-krj` (8092) appear (plus `hris_go` for Majalengka). If a row shows `NULL`, hit `/api/health` again and re-query.
 
-- [ ] **Step 5: Confirm Majalengka is untouched and all three listen**
+- [x] **Step 5: Confirm Majalengka is untouched and all three listen**
 
 ```powershell
 (Get-NetTCPConnection -LocalPort 8090 -State Listen).OwningProcess   # must equal $pid8090
@@ -403,6 +404,26 @@ Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in 8090,8091,8
 
 Expected: 8090 PID unchanged and health 200; all three ports listening.
 
-- [ ] **Step 6: Report results**
+- [x] **Step 6: Report results**
 
 No commit. Report to the user: URLs (`http://127.0.0.1:8091`, `:8092`), login credentials, DB names, task names, log paths (`%WINDIR%\Temp\hris-boot-8091.log` / `-8092.log`), and the remaining manual step (fill company/branch/work-base/employee master data in each site's UI).
+
+---
+
+## Catatan eksekusi (pasca-review)
+
+Review independen menemukan dua cacat pada parse `APP_PORT` yang semula
+diduplikasi di empat script:
+
+1. Nilai `APP_PORT` kosong membuat filter port menjadi `":"` sehingga
+   `stop.bat`/`update.bat` bisa menghentikan semua proses listening.
+2. Format `.env` yang diterima server Go (`APP_PORT = 8091`, kutip) tidak
+   dikenali script, sehingga instance bisa menargetkan port 8090.
+
+Perbaikannya: satu helper `scripts\_appport.bat` dengan aturan yang sama
+dengan `internal/config/config.go` (trim spasi, buang kutip, dukung nilai
+kosong -> 8090) dan validasi angka 1–65535 (fail closed). Keempat script
+memanggil helper itu; filter port memakai `findstr /c:`. Tes fixture ada di
+`scripts/test-appport.ps1`. Dokumentasi ikut diperbaiki: README netral
+instance, guard database di runbook, dan kredensial superadmin menjadi
+placeholder.
