@@ -12,13 +12,14 @@ rem ============================================================
 set "HRIS_NO_BROWSER=1"
 set "HRIS_SKIP_BUILD=1"
 
-rem ---- Baca APP_PORT dari .env (default 8090) ----
+rem ---- APP_PORT dari .env (lihat scripts\_appport.bat) ----
 pushd "%~dp0.."
-set "APP_PORT=8090"
-if not exist ".env" goto :portready
-for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b /c:"APP_PORT=" ".env"`) do set "APP_PORT=%%B"
-set "APP_PORT=%APP_PORT: =%"
-:portready
+call "%~dp0_appport.bat"
+if errorlevel 1 (
+    echo [%DATE% %TIME%] start-boot: APP_PORT tidak valid, batal.>>"%WINDIR%\Temp\hris-boot-error.log"
+    popd
+    exit /b 1
+)
 set "LOGFILE=%WINDIR%\Temp\hris-boot-%APP_PORT%.log"
 popd
 

@@ -1,7 +1,7 @@
 # Desain: Deploy Multi-Instance (Boyolali & Karangjati)
 
 Tanggal: 2026-11-25
-Status: menunggu persetujuan
+Status: disetujui & dieksekusi 2026-11-25
 
 ## Tujuan
 

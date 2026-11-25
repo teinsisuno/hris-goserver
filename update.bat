@@ -2,12 +2,13 @@
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
-rem ---- Baca APP_PORT dari .env (default 8090) ----
-set "APP_PORT=8090"
-if not exist ".env" goto :portready
-for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b /c:"APP_PORT=" ".env"`) do set "APP_PORT=%%B"
-set "APP_PORT=%APP_PORT: =%"
-:portready
+rem ---- APP_PORT dari .env (lihat scripts\_appport.bat) ----
+call "%~dp0scripts\_appport.bat"
+if errorlevel 1 (
+    echo GAGAL: APP_PORT tidak valid di .env.
+    pause
+    exit /b 1
+)
 
 echo ============================================
 echo   HRIS Go - Update dari repo
@@ -16,7 +17,7 @@ echo ============================================
 rem ---- 1. Hentikan server (hris.exe terkunci saat go build) ----
 set "FOUND=0"
 set "LASTPID="
-for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":!APP_PORT!" ^| findstr "LISTENING"') do (
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr /c:":!APP_PORT!" ^| findstr "LISTENING"') do (
     if not "%%a"=="!LASTPID!" (
         echo Menghentikan server - PID %%a ...
         taskkill /PID %%a /F >nul 2>nul
@@ -27,7 +28,7 @@ for /f "tokens=5" %%a in ('netstat -ano ^| findstr ":!APP_PORT!" ^| findstr "LIS
 if "!FOUND!"=="0" echo Server tidak sedang berjalan.
 
 for /l %%i in (1,1,15) do (
-    netstat -ano | findstr ":!APP_PORT!" | findstr "LISTENING" >nul
+    netstat -ano | findstr /c:":!APP_PORT!" | findstr "LISTENING" >nul
     if errorlevel 1 goto :stopped
     ping -n 2 127.0.0.1 >nul
 )

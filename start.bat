@@ -2,18 +2,19 @@
 setlocal
 cd /d "%~dp0"
 
-rem ---- Baca APP_PORT dari .env (default 8090) ----
-set "APP_PORT=8090"
-if not exist ".env" goto :portready
-for /f "usebackq tokens=1,* delims==" %%A in (`findstr /b /c:"APP_PORT=" ".env"`) do set "APP_PORT=%%B"
-set "APP_PORT=%APP_PORT: =%"
-:portready
+rem ---- APP_PORT dari .env (lihat scripts\_appport.bat) ----
+call "%~dp0scripts\_appport.bat"
+if errorlevel 1 (
+    echo GAGAL: APP_PORT tidak valid di .env.
+    pause
+    exit /b 1
+)
 
 echo ============================================
 echo   HRIS Go - Start
 echo ============================================
 
-netstat -ano | findstr ":%APP_PORT%" | findstr "LISTENING" >nul
+netstat -ano | findstr /c:":%APP_PORT%" | findstr "LISTENING" >nul
 if not errorlevel 1 (
     echo Server sudah berjalan di http://127.0.0.1:%APP_PORT%
     if not defined HRIS_NO_BROWSER start "" http://127.0.0.1:%APP_PORT%
