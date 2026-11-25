@@ -50,7 +50,7 @@ const newTabName = ref('')
 // Audit Kehadiran: toleransi & batas lembur (menit), label sumber grup, dan
 // kode grup yang dikecualikan dari pemeriksaan Over Hour.
 const auditTolerance = ref(0)
-const auditMaxOvertime = ref(0)
+const auditMaxWorkHours = ref(0)
 const auditGroupLabel = ref('PERHITUNGAN')
 const auditExcludedCodes = ref([])
 // Key config lain yang tidak dikelola form ini — dikembalikan utuh saat
@@ -61,7 +61,7 @@ const MANAGED_KEYS = [
   'display_group_label',
   'display_tabs',
   'audit_tolerance_minutes',
-  'audit_max_overtime_minutes',
+  'audit_max_work_hours',
   'audit_group_label',
   'audit_excluded_group_codes',
 ]
@@ -70,6 +70,12 @@ const MANAGED_KEYS = [
 function toMinutes(value, fallback = 0) {
   const n = Number(value)
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : fallback
+}
+
+// Jam boleh desimal (mis. 7.5); nilai tidak valid/negatif menjadi 0.
+function toHours(value, fallback = 0) {
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : fallback
 }
 
 async function fetchConfig() {
@@ -94,7 +100,7 @@ async function fetchConfig() {
 
     // Audit Kehadiran: config lama tanpa kunci ini memakai bawaan.
     auditTolerance.value = toMinutes(cfg.audit_tolerance_minutes, 0)
-    auditMaxOvertime.value = toMinutes(cfg.audit_max_overtime_minutes, 0)
+    auditMaxWorkHours.value = toHours(cfg.audit_max_work_hours, 0)
     auditGroupLabel.value = typeof cfg.audit_group_label === 'string' && cfg.audit_group_label.trim()
       ? cfg.audit_group_label.trim()
       : 'PERHITUNGAN'
@@ -140,7 +146,7 @@ async function saveConfig() {
         codes: [...new Set(t.codes || [])],
       })),
       audit_tolerance_minutes: toMinutes(auditTolerance.value, 0),
-      audit_max_overtime_minutes: toMinutes(auditMaxOvertime.value, 0),
+      audit_max_work_hours: toHours(auditMaxWorkHours.value, 0),
       audit_group_label: auditGroupLabel.value || 'PERHITUNGAN',
       audit_excluded_group_codes: [...new Set(auditExcludedCodes.value.map(String).filter(Boolean))],
     }
@@ -361,7 +367,8 @@ watch(
             Setelan ini berlaku untuk <span class="font-medium text-(--text-main)">semua work base</span>
             dan memengaruhi dua pemeriksaan saat audit kehadiran dijalankan:
             <span class="font-medium text-(--text-main)">Under Hour</span> (durasi kurang dari jam kerja)
-            dan <span class="font-medium text-(--text-main)">Over Hour</span> (durasi lebih dari jam kerja).
+            dan <span class="font-medium text-(--text-main)">Over Hour</span> (durasi melebihi batas
+            total waktu kerja).
             Status kehadiran lain tidak diubah.
           </p>
 
@@ -378,13 +385,12 @@ watch(
             </div>
 
             <div class="ui-field">
-              <label class="ui-label" for="sk-audit-max-overtime">Maksimal lembur (menit)</label>
-              <input id="sk-audit-max-overtime" v-model.number="auditMaxOvertime" type="number"
-                min="0" step="1" inputmode="numeric" class="ui-input" :disabled="!canEdit" />
+              <label class="ui-label" for="sk-audit-max-work-hours">Batas total waktu kerja (jam)</label>
+              <input id="sk-audit-max-work-hours" v-model.number="auditMaxWorkHours" type="number"
+                min="0" step="0.5" inputmode="decimal" class="ui-input" :disabled="!canEdit" />
               <p class="ui-help">
-                Kelonggaran <span class="font-medium text-(--text-main)">di atas</span> jam kerja sebelum
-                dinilai Over Hour. Durasi lebih dari jam kerja ditambah batas ini ditandai Over Hour.
-                Isi 0 berarti tanpa kelonggaran lembur — setiap menit di atas jam kerja langsung ditandai Over Hour.
+                Over Hour jika selisih check-in dan check-out melebihi batas ini.
+                Isi 0 berarti pemeriksaan Over Hour dimatikan. Pengecualian grup di bawah tetap berlaku.
               </p>
             </div>
           </div>
