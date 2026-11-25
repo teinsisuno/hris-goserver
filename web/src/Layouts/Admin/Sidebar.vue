@@ -96,7 +96,7 @@ const allMenus = [
       { title: 'Import Kehadiran', icon: 'bx bx-upload', route: '/admin/attendance/import', permission: 'import attendances' },
       { title: 'Manual Sync', icon: 'bx bx-transfer', route: '/admin/attendance/manual-sync', permission: 'sync attendances' },
       { title: 'Sync Kehadiran', icon: 'bx bx-sync', route: '/admin/attendance/sync', permission: 'sync attendances' },
-      { title: 'Hitung Lembur', icon: 'bx bx-calculator', route: '/admin/attendance/overtime-calculation', permission: 'calculate overtime' },
+      { title: 'Hitung Lembur dan UM', icon: 'bx bx-calculator', route: '/admin/attendance/hitung-lembur-dan-um', permission: 'calculate overtime' },
       { title: 'Resume Kehadiran', icon: 'bx bx-file', route: '/admin/attendance/recap', permission: 'view attendances' },
       { title: 'Consecutive Day', icon: 'bx bx-calendar-star', route: '/admin/attendance/consecutive', permission: 'manage consecutive days' },
       { title: 'Raw Finger', icon: 'bx bx-fingerprint', route: '/admin/attendance/raw-finger', permission: 'view attendance logs' },

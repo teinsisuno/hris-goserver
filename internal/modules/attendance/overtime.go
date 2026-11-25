@@ -1281,6 +1281,11 @@ func (h *handler) prepareOvertimeSummary(w http.ResponseWriter, r *http.Request)
 		s := "%" + search + "%"
 		args = append(args, s, s, s, s)
 	}
+	label, groupCodes := overtimeGroupParams(r)
+	if clause, groupArgs := overtimeGroupFilter("e.id", label, groupCodes); clause != "" {
+		where = append(where, clause)
+		args = append(args, groupArgs...)
+	}
 	base := "FROM employees e WHERE " + strings.Join(where, " AND ")
 
 	var total int64

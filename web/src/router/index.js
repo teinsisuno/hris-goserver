@@ -37,6 +37,8 @@ const ManualSync = () => import('../Pages/Admin/Attendance/ManualSync.vue')
 const OvertimeIndex = () => import('../Pages/Admin/Attendance/Overtime/Index.vue')
 const OvertimeCalculationIndex = () => import('../Pages/Admin/Attendance/OvertimeCalculation/Index.vue')
 const OvertimeCalculationDetail = () => import('../Pages/Admin/Attendance/OvertimeCalculation/Detail.vue')
+const HitungLemburDanUmIndex = () => import('../Pages/Admin/Attendance/HitungLemburDanUm/Index.vue')
+const HitungLemburDanUmDetail = () => import('../Pages/Admin/Attendance/HitungLemburDanUm/Detail.vue')
 const ConsecutiveIndex = () => import('../Pages/Admin/Attendance/Consecutive/Index.vue')
 const LeaveSettings = () => import('../Pages/Admin/Leave/Settings.vue')
 // New separate leave pages
@@ -202,6 +204,8 @@ const routes = [
       { path: 'attendance/overtime', name: 'attendance.overtime', component: OvertimeIndex, meta: { title: 'Lembur' } },
       { path: 'attendance/overtime-calculation', name: 'attendance.overtime-calculation', component: OvertimeCalculationIndex, meta: { title: 'Perhitungan Lembur' } },
       { path: 'attendance/overtime-calculation/:id', name: 'attendance.overtime-calculation.detail', component: OvertimeCalculationDetail, meta: { title: 'Detail Perhitungan Lembur' } },
+      { path: 'attendance/hitung-lembur-dan-um', name: 'attendance.hitung-lembur-dan-um', component: HitungLemburDanUmIndex, meta: { title: 'Hitung Lembur dan UM' } },
+      { path: 'attendance/hitung-lembur-dan-um/:id', name: 'attendance.hitung-lembur-dan-um.detail', component: HitungLemburDanUmDetail, meta: { title: 'Detail Hitung Lembur dan UM' } },
       { path: 'attendance/consecutive', name: 'attendance.consecutive', component: ConsecutiveIndex, meta: { title: 'Consecutive Day' } },
       { path: 'leave/settings', name: 'leave.settings', component: LeaveSettings, meta: { title: 'Pengaturan Cuti' } },
       // New separate leave pages
@@ -392,6 +396,8 @@ const ROUTE_PERMISSIONS = {
   'attendance.overtime': { permission: 'manage overtime' },
   'attendance.overtime-calculation': { permission: 'calculate overtime' },
   'attendance.overtime-calculation.detail': { permission: 'calculate overtime' },
+  'attendance.hitung-lembur-dan-um': { permission: 'calculate overtime' },
+  'attendance.hitung-lembur-dan-um.detail': { permission: 'calculate overtime' },
   'attendance.consecutive': { permission: 'manage consecutive days' },
   'leave.settings': { permission: 'manage leave settings' },
   'leave.generate': { permission: 'generate leave quota' },

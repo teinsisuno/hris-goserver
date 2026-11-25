@@ -151,6 +151,11 @@ func (h *handler) prepareOvertimeSummaryExport(w http.ResponseWriter, r *http.Re
 		s := "%" + search + "%"
 		args = append(args, s, s, s, s)
 	}
+	label, groupCodes := overtimeGroupParams(r)
+	if clause, groupArgs := overtimeGroupFilter("e.id", label, groupCodes); clause != "" {
+		where = append(where, clause)
+		args = append(args, groupArgs...)
+	}
 	var employees []employeeRow
 	h.deps.DB.Raw(`SELECT e.id, e.name, e.nip, e.employee_code, e.no_urut FROM employees e
 		WHERE `+strings.Join(where, " AND ")+` ORDER BY e.employee_code`, args...).Scan(&employees)
@@ -342,6 +347,11 @@ func (h *handler) prepareRosterExport(w http.ResponseWriter, r *http.Request) {
 		where = append(where, "(e.name LIKE ? OR e.employee_code LIKE ? OR e.nip LIKE ? OR e.nik LIKE ?)")
 		s := "%" + search + "%"
 		args = append(args, s, s, s, s)
+	}
+	label, groupCodes := overtimeGroupParams(r)
+	if clause, groupArgs := overtimeGroupFilter("e.id", label, groupCodes); clause != "" {
+		where = append(where, clause)
+		args = append(args, groupArgs...)
 	}
 	var employees []employeeRow
 	h.deps.DB.Raw(`SELECT e.id, e.name, e.nip, e.employee_code, e.no_urut FROM employees e

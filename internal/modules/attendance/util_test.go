@@ -1,0 +1,55 @@
+package attendance
+
+import "testing"
+
+func TestDefaultsForHitungLemburPages(t *testing.T) {
+	cases := map[string][]string{
+		"hitung-lembur-general":      {"late_tolerance_minutes", "max_overtime_minutes", "incentive_group_label", "incentive_by_label"},
+		"hitung-lembur-group":        {"source_group_label", "by_label"},
+		"hitung-lembur-um-ov":        {"source_group_label", "by_label"},
+		"hitung-lembur-kalkulasi-ov": {"rules"},
+		"hitung-lembur-rate-um":      {"rates", "bucket_members"},
+	}
+
+	for page, keys := range cases {
+		cfg := defaultsFor(page)
+		for _, key := range keys {
+			if _, ok := cfg[key]; !ok {
+				t.Errorf("%s: missing key %q", page, key)
+			}
+		}
+	}
+}
+
+func TestDefaultsForRateUmLegacyRates(t *testing.T) {
+	cfg := defaultsFor("hitung-lembur-rate-um")
+
+	rates, ok := cfg["rates"].(map[string]any)
+	if !ok {
+		t.Fatalf("rates is %T, want map[string]any", cfg["rates"])
+	}
+	allin, ok := rates["ALLIN"].(map[string]any)
+	if !ok {
+		t.Fatalf("rates.ALLIN is %T, want map[string]any", rates["ALLIN"])
+	}
+	if got := allin["weekday"]; got != 15000 {
+		t.Errorf("ALLIN.weekday = %v, want 15000", got)
+	}
+	if got := allin["minggu_full"]; got != 200000 {
+		t.Errorf("ALLIN.minggu_full = %v, want 200000", got)
+	}
+
+	bucket, ok := cfg["bucket_members"].(map[string]any)
+	if !ok {
+		t.Fatalf("bucket_members is %T, want map[string]any", cfg["bucket_members"])
+	}
+	if _, ok := bucket["KASHIFT"]; !ok {
+		t.Error("bucket_members.KASHIFT missing")
+	}
+}
+
+func TestDefaultsForUnknownPage(t *testing.T) {
+	if got := len(defaultsFor("nope")); got != 0 {
+		t.Errorf("len(defaultsFor(nope)) = %d, want 0", got)
+	}
+}

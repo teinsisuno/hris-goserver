@@ -339,12 +339,14 @@ func mergeSettings(defaults map[string]any, stored map[string]any) map[string]an
 
 func (h *handler) pageConfig(page string) map[string]any {
 	defaults := defaultsFor(page)
-	var raw []byte
-	err := h.deps.DB.Raw(`SELECT config FROM attendance_configs WHERE page = ? ORDER BY id LIMIT 1`, page).Scan(&raw).Error
-	if err != nil || len(raw) == 0 {
+	var row struct {
+		Config []byte `gorm:"column:config"`
+	}
+	err := h.deps.DB.Raw(`SELECT config FROM attendance_configs WHERE page = ? ORDER BY id LIMIT 1`, page).Scan(&row).Error
+	if err != nil || len(row.Config) == 0 {
 		return defaults
 	}
-	return mergeSettings(defaults, jsonBytesToMap(raw))
+	return mergeSettings(defaults, jsonBytesToMap(row.Config))
 }
 
 func defaultsFor(page string) map[string]any {
@@ -396,6 +398,28 @@ func defaultsFor(page string) map[string]any {
 		return map[string]any{"auto_generate_on_approve": false}
 	case "consecutive":
 		return map[string]any{"max_days_threshold": 7, "auto_approve": false}
+	case "hitung-lembur-general":
+		return map[string]any{
+			"late_tolerance_minutes": 0,
+			"max_overtime_minutes":   map[string]any{"workday": 0, "saturday": 0, "sunday_holiday": 0},
+			"incentive_group_label":  "MANAJEMEN GAJI",
+			"incentive_by_label":     map[string]any{},
+		}
+	case "hitung-lembur-group":
+		return map[string]any{"source_group_label": "MANAJEMEN GAJI", "by_label": map[string]any{}}
+	case "hitung-lembur-um-ov":
+		return map[string]any{"source_group_label": "PERHITUNGAN", "by_label": map[string]any{}}
+	case "hitung-lembur-kalkulasi-ov":
+		return map[string]any{"rules": map[string]any{}}
+	case "hitung-lembur-rate-um":
+		return map[string]any{
+			"rates": map[string]any{
+				"KABAG":   map[string]any{"weekday": 15000, "sabtu_dua": 55000, "sabtu_full": 110000, "minggu_half": 110000, "minggu_full": 220000},
+				"KASHIFT": map[string]any{"weekday": 15000, "sabtu_dua": 52522, "sabtu_full": 105000, "minggu_half": 105000, "minggu_full": 210000},
+				"ALLIN":   map[string]any{"weekday": 15000, "sabtu_dua": 50000, "sabtu_full": 100000, "minggu_half": 100000, "minggu_full": 200000},
+			},
+			"bucket_members": map[string]any{"KABAG": []any{}, "KASHIFT": []any{}},
+		}
 	}
 	return map[string]any{}
 }

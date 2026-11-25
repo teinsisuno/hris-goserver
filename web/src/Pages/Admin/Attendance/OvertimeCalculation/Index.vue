@@ -1,3 +1,5 @@
+<!-- DEPRECATED — digantikan HitungLemburDanUm. Dipertahankan sampai fase engine;
+     jangan tambah fitur di sini. -->
 <template>
   <div class="ui-page">
     <!-- Tab work base: buku kerja yang sedang dipegang, hidup di URL (`?tab=CODE`). -->

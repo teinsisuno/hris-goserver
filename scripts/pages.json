@@ -2,6 +2,7 @@
   "/admin/attendance/audit",
   "/admin/attendance/cek-log",
   "/admin/attendance/consecutive",
+  "/admin/attendance/hitung-lembur-dan-um",
   "/admin/attendance/import",
   "/admin/attendance/manual-sync",
   "/admin/attendance/overtime",

@@ -1,3 +1,5 @@
+<!-- DEPRECATED — digantikan HitungLemburDanUm. Dipertahankan sampai fase engine;
+     jangan tambah fitur di sini. -->
 <template>
   <div class="p-4 sm:p-6 lg:p-8">
     <!-- Header -->
