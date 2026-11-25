@@ -1,0 +1,626 @@
+package attendance
+
+import (
+	"strconv"
+	"strings"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+// hitungLemburBeforeCommit is a test seam. In production it is nil. When set,
+// it runs inside the job transaction after all row updates and before commit;
+// a returned error rolls the transaction back and marks the job failed.
+var hitungLemburBeforeCommit func() error
+
+// prepareUpdate is one att_prepares row's computed overtime values.
+type prepareUpdate struct {
+	ID            int64
+	LateMinutes   int
+	LM            int
+	LMCount       int
+	Overtime      int
+	OvertimeCount int
+}
+
+// countHitungLemburPrepares counts the rows runHitungLemburJob will load. It
+// uses exactly the same filters so the job's initial total matches its rows.
+func (h *handler) countHitungLemburPrepares(employeeIDs []int64, startDate, endDate string) int {
+	if len(employeeIDs) == 0 {
+		return 0
+	}
+	var n int64
+	h.deps.DB.Raw(`SELECT COUNT(*) FROM att_prepares
+		WHERE date >= ? AND date <= ? AND is_locked = 0 AND deleted_at IS NULL
+		  AND check_in IS NOT NULL AND check_out IS NOT NULL
+		  AND employee_id IN ?`, startDate, endDate, employeeIDs).Scan(&n)
+	return int(n)
+}
+
+// hitungLemburDayKind classifies a calendar day following spec §15.1: holiday
+// first, then Sunday, then Saturday, otherwise a normal workday.
+func hitungLemburDayKind(date string, roster *rosterRow, holidays map[string]bool) timeDayKind {
+	if holidays[date] || (roster != nil && roster.IsHoliday) {
+		return dayHoliday
+	}
+	if isSundayStr(date) || (roster != nil && roster.IsSun) {
+		return daySunday
+	}
+	if isSaturdayStr(date) || (roster != nil && roster.IsSat) {
+		return daySaturday
+	}
+	return dayWorkday
+}
+
+// hitungLemburMinutes returns the work-day and half-day minutes for a pattern.
+// A pattern's own hours win; otherwise the calculator config is used.
+func hitungLemburMinutes(engine *overtimeEngine, wpID *int64) (workDay, halfDay int) {
+	cfg := engine.config(wpID)
+	workDay, halfDay = cfg.NormalMinutes, cfg.SaturdayMinutes
+	if wp := engine.workPattern(wpID); wp != nil {
+		if wp.WorkDayHours.Valid {
+			workDay = int(wp.WorkDayHours.Int64) * 60
+		}
+		if wp.HalfDayHours.Valid {
+			halfDay = int(wp.HalfDayHours.Int64) * 60
+		}
+	}
+	return workDay, halfDay
+}
+
+// hitungLemburMaxMinutes reads the General maks_lembur cap for a day kind.
+// Zero means no cap.
+func hitungLemburMaxMinutes(maxByDay map[string]any, day timeDayKind) int {
+	key := "workday"
+	switch day {
+	case daySaturday:
+		key = "saturday"
+	case daySunday, dayHoliday:
+		key = "sunday_holiday"
+	}
+	return toInt(maxByDay[key])
+}
+
+// hitungLemburScheduleIn parses roster.workStart() onto the row date.
+func hitungLemburScheduleIn(roster *rosterRow, date string) *time.Time {
+	if roster == nil {
+		return nil
+	}
+	start := roster.workStart()
+	if start == nil {
+		return nil
+	}
+	t, err := time.ParseInLocation("2006-01-02 15:04:05", date+" "+*start, time.Local)
+	if err != nil {
+		return nil
+	}
+	return &t
+}
+
+// runHitungLemburJob computes every prepare row in memory and writes the result
+// in one transaction. It is started in a goroutine by prepareHitungLembur and
+// invoked synchronously by the DB tests.
+func (h *handler) runHitungLemburJob(jobID, startDate, endDate string, workBaseID int64) {
+	var tx *gorm.DB
+	defer func() {
+		if rec := recover(); rec != nil {
+			if tx != nil {
+				tx.Rollback()
+			}
+			h.finishJob(jobID, "failed", sprintf("Hitung lembur gagal: %v", rec))
+		}
+	}()
+
+	ids, err := h.employeeIDsInWorkBasePeriodStrict(workBaseID, startDate, endDate)
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+	var prepares []prepareRow
+	if len(ids) > 0 {
+		if err := h.deps.DB.Raw(`SELECT `+prepareSelectColumns()+` FROM att_prepares
+			WHERE date >= ? AND date <= ? AND is_locked = 0 AND deleted_at IS NULL
+			  AND check_in IS NOT NULL AND check_out IS NOT NULL
+			  AND employee_id IN ? ORDER BY employee_id, date`, startDate, endDate, ids).Scan(&prepares).Error; err != nil {
+			h.finishJob(jobID, "failed", err.Error())
+			return
+		}
+	}
+
+	total := len(prepares)
+	h.updateJob(jobID, 0, total, "Menghitung lembur...")
+
+	rosters, err := h.rostersInRangeStrict(ids, startDate, endDate)
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+	rosterMap := map[string][]rosterRow{}
+	for _, r := range rosters {
+		key := strconv.FormatInt(r.EmployeeID, 10) + "|" + r.Date
+		rosterMap[key] = append(rosterMap[key], r)
+	}
+	holidays, err := h.holidaySetStrict(startDate, endDate)
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+	rc, err := h.loadRuleConfigStrict()
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+	general, err := h.pageConfigStrict("hitung-lembur-general")
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+	groupCodes, err := h.groupCodesForLabelStrict(ids, rc.UmOvLabel)
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+	leaveCodes := h.leaveCodeSet()
+	engine := h.newOvertimeEngine()
+
+	generalTolerance := toInt(general["late_tolerance_minutes"])
+	maxByDay := configMap(general["max_overtime_minutes"])
+	familyCache := map[string]string{}
+
+	updates := make([]prepareUpdate, 0, total)
+	skipped := 0
+	for i, p := range prepares {
+		if (i+1)%25 == 0 {
+			h.updateJob(jobID, i+1, total, "Menghitung lembur...")
+		}
+
+		isOff := p.Status == "libur" || p.Status == "off"
+		if !isOff && (leaveCodes[strings.ToLower(p.Status)] ||
+			p.Status == "cuti" || p.Status == "izin" || p.Status == "sakit") {
+			skipped++
+			continue
+		}
+		if !p.CheckIn.Valid || !p.CheckOut.Valid {
+			skipped++
+			continue
+		}
+		key := strconv.FormatInt(p.EmployeeID, 10) + "|" + p.Date
+		roster := pickRoster(rosterMap[key])
+		if roster == nil {
+			skipped++
+			continue
+		}
+		scheduleIn := hitungLemburScheduleIn(roster, p.Date)
+		if scheduleIn == nil {
+			skipped++
+			continue
+		}
+
+		day := hitungLemburDayKind(p.Date, roster, holidays)
+		var wpID *int64
+		if roster.WorkPatternID.Valid {
+			v := roster.WorkPatternID.Int64
+			wpID = &v
+		}
+		patternCode := ""
+		if wp := engine.workPattern(wpID); wp != nil && wp.Code.Valid {
+			patternCode = wp.Code.String
+		}
+		external := roster.external()
+		family, ok := familyCache[external]
+		if !ok {
+			family = h.shiftFamily(external)
+			familyCache[external] = family
+		}
+		rule := pickRule(rc.Rules, patternCode, family)
+
+		workDayMinutes, halfDayMinutes := hitungLemburMinutes(engine, wpID)
+		tolerance := generalTolerance
+		if tolerance <= 0 {
+			tolerance = roster.Tolerance
+		}
+
+		res := computeDayTime(timeInput{
+			CheckIn:        &p.CheckIn.Time,
+			CheckOut:       &p.CheckOut.Time,
+			ScheduleIn:     scheduleIn,
+			WorkDayMinutes: workDayMinutes,
+			HalfDayMinutes: halfDayMinutes,
+			LateTolerance:  tolerance,
+			MaxMinutes:     hitungLemburMaxMinutes(maxByDay, day),
+			Rule:           rule,
+			Day:            day,
+		})
+
+		update := prepareUpdate{ID: p.ID}
+		row, exists := rc.UmOv[groupCodes[p.EmployeeID]]
+		if dayAllowed(row, exists, day) {
+			update.LateMinutes = res.LateMinutes
+			update.LM = res.LM
+			update.Overtime = res.Overtime
+			if res.Overtime > 0 {
+				update.OvertimeCount = engine.workdayMultiplier(res.Overtime, wpID, day == daySaturday)
+			}
+			if res.LM > 0 {
+				update.LMCount = sundayMultiplier(res.LM)
+			}
+		}
+		updates = append(updates, update)
+	}
+
+	h.updateJob(jobID, total, total, "Menyimpan hasil...")
+
+	tx = h.deps.DB.Begin()
+	if tx.Error != nil {
+		h.finishJob(jobID, "failed", tx.Error.Error())
+		return
+	}
+	for _, u := range updates {
+		if err := tx.Exec(`UPDATE att_prepares
+			SET late_minutes = ?, lm = ?, lm_count = ?, overtime = ?, overtime_count = ?
+			WHERE id = ?`,
+			u.LateMinutes, u.LM, u.LMCount, u.Overtime, u.OvertimeCount, u.ID).Error; err != nil {
+			tx.Rollback()
+			h.finishJob(jobID, "failed", err.Error())
+			return
+		}
+	}
+	if hitungLemburBeforeCommit != nil {
+		if err := hitungLemburBeforeCommit(); err != nil {
+			tx.Rollback()
+			h.finishJob(jobID, "failed", err.Error())
+			return
+		}
+	}
+	if err := tx.Commit().Error; err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+
+	h.finishJob(jobID, "done",
+		sprintf("Hitung lembur selesai. %d record dihitung, %d diskip.", len(updates), skipped))
+}
+
+// hitungUangBeforeCommit is a test seam. In production it is nil. When set, it
+// runs inside the money job transaction after every insert and before commit; a
+// returned error rolls the transaction back and marks the job failed.
+var hitungUangBeforeCommit func() error
+
+// hitungUangAfterRead is a test seam. In production it is nil. When set, it
+// runs after every read and before the money job opens its transaction or
+// deletes any row; a returned error aborts the job and preserves the period.
+var hitungUangAfterRead func() error
+
+// hitungUangRow is one employee_overtime row destined for the money job.
+type hitungUangRow struct {
+	EmployeeID   int64
+	Date         string
+	Lembur       float64
+	LemburHitung float64
+	UMCode       string
+	Nominal      float64
+	Insentif     float64
+	Komponen     map[string]any
+}
+
+// hitungUangSalary is the employee_salaries slice the money job needs.
+type hitungUangSalary struct {
+	GajiPokok   float64
+	Tunjangan   float64
+	TJMasaKerja float64
+	Insentif    float64
+}
+
+// toFloatMap converts a config map's numeric values to float64.
+func toFloatMap(in map[string]any) map[string]float64 {
+	out := make(map[string]float64, len(in))
+	for k, v := range in {
+		out[k] = toFloat(v)
+	}
+	return out
+}
+
+// loadHitungUangSalaries reads, in one query, each employee's salary row in
+// effect at periodEnd (the latest effective_date at or before it).
+func (h *handler) loadHitungUangSalaries(employeeIDs []int64, periodEnd string) (map[int64]hitungUangSalary, error) {
+	out := map[int64]hitungUangSalary{}
+	if len(employeeIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		EmployeeID  int64   `gorm:"column:employee_id"`
+		GajiPokok   float64 `gorm:"column:gaji_pokok"`
+		Tunjangan   float64 `gorm:"column:tunjangan"`
+		TJMasaKerja float64 `gorm:"column:tunjangan_masa_kerja"`
+		Insentif    float64 `gorm:"column:insentif"`
+	}
+	if err := h.deps.DB.Raw(`SELECT s.employee_id, s.gaji_pokok, s.tunjangan,
+			s.tunjangan_masa_kerja, s.insentif
+		FROM employee_salaries s
+		WHERE s.employee_id IN ? AND s.deleted_at IS NULL AND s.effective_date <= ?
+		  AND s.id = (
+			SELECT s2.id FROM employee_salaries s2
+			WHERE s2.employee_id = s.employee_id AND s2.deleted_at IS NULL
+			  AND s2.effective_date <= ?
+			ORDER BY s2.effective_date DESC, s2.id DESC LIMIT 1
+		  )`, employeeIDs, periodEnd, periodEnd).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.EmployeeID] = hitungUangSalary{
+			GajiPokok:   row.GajiPokok,
+			Tunjangan:   row.Tunjangan,
+			TJMasaKerja: row.TJMasaKerja,
+			Insentif:    row.Insentif,
+		}
+	}
+	return out, nil
+}
+
+// runHitungUangJob computes every employee_overtime row in memory and replaces
+// the period's rows in one transaction. It is started in a goroutine by
+// prepareHitungUangLembur and invoked synchronously by the DB tests.
+// periodStart..effectiveEnd is the daily prepare/roster range; periodEnd is the
+// real period close used for the salary cutoff and the insentif row.
+func (h *handler) runHitungUangJob(jobID string, periodID, workBaseID, uid int64, periodStart, effectiveEnd, periodEnd string) {
+	var tx *gorm.DB
+	defer func() {
+		if rec := recover(); rec != nil {
+			if tx != nil {
+				tx.Rollback()
+			}
+			h.finishJob(jobID, "failed", sprintf("Hitung uang makan & lembur gagal: %v", rec))
+		}
+	}()
+
+	memberIDs, err := h.employeeIDsInPeriodMembershipStrict(periodID, workBaseID)
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+	total := len(memberIDs)
+	h.updateJob(jobID, 0, total, "Menghitung uang makan & lembur...")
+
+	rc, err := h.loadRuleConfigStrict()
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+	groupCodes, err := h.groupCodesForLabelStrict(memberIDs, rc.UmOvLabel)
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+
+	rateCfg, err := h.pageConfigStrict("hitung-lembur-rate-um")
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+	rawRates := configMap(rateCfg["rates"])
+	ratesByBucket := map[string]map[string]float64{}
+	for _, bucket := range []string{"KABAG", "KASHIFT", "ALLIN"} {
+		ratesByBucket[bucket] = toFloatMap(configMap(rawRates[bucket]))
+	}
+	technicianRates := toFloatMap(configMap(rateCfg["technician_rates"]))
+	bucketMembers := configMap(rateCfg["bucket_members"])
+	kabagIDs := toIntSlice(bucketMembers["KABAG"])
+	kashiftIDs := toIntSlice(bucketMembers["KASHIFT"])
+	bucketFor := func(employeeID int64) string {
+		if containsID(kabagIDs, employeeID) {
+			return "KABAG"
+		}
+		if containsID(kashiftIDs, employeeID) {
+			return "KASHIFT"
+		}
+		return "ALLIN"
+	}
+
+	general, err := h.pageConfigStrict("hitung-lembur-general")
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+	incentiveLabel := toString(general["incentive_group_label"])
+	incentiveCodes, err := h.groupCodesForLabelStrict(memberIDs, incentiveLabel)
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+	manualCodes := map[string]bool{}
+	for _, code := range toStringSlice(configMap(general["incentive_by_label"])[incentiveLabel]) {
+		if code = strings.TrimSpace(code); code != "" {
+			manualCodes[code] = true
+		}
+	}
+
+	salaries, err := h.loadHitungUangSalaries(memberIDs, periodEnd)
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+
+	preparesByEmployee := map[int64][]prepareRow{}
+	if len(memberIDs) > 0 {
+		var prepares []prepareRow
+		if err := h.deps.DB.Raw(`SELECT `+prepareSelectColumns()+` FROM att_prepares
+			WHERE employee_id IN ? AND date >= ? AND date <= ? AND deleted_at IS NULL
+			ORDER BY employee_id, date`, memberIDs, periodStart, effectiveEnd).Scan(&prepares).Error; err != nil {
+			h.finishJob(jobID, "failed", err.Error())
+			return
+		}
+		for _, p := range prepares {
+			preparesByEmployee[p.EmployeeID] = append(preparesByEmployee[p.EmployeeID], p)
+		}
+	}
+
+	rosters, err := h.rostersInRangeStrict(memberIDs, periodStart, effectiveEnd)
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+	rosterMap := map[string][]rosterRow{}
+	for _, r := range rosters {
+		key := strconv.FormatInt(r.EmployeeID, 10) + "|" + r.Date
+		rosterMap[key] = append(rosterMap[key], r)
+	}
+	holidays, err := h.holidaySetStrict(periodStart, effectiveEnd)
+	if err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+
+	rows := []*hitungUangRow{}
+	byKey := map[string]*hitungUangRow{}
+	templateFor := func(employeeID int64) string {
+		if row, ok := rc.UmOv[groupCodes[employeeID]]; ok {
+			return row.Template
+		}
+		return moneyTemplateTidakDihitung
+	}
+
+	for i, employeeID := range memberIDs {
+		template := templateFor(employeeID)
+		bucket := bucketFor(employeeID)
+		rates := ratesByBucket[bucket]
+		sal := salaries[employeeID]
+
+		for _, p := range preparesByEmployee[employeeID] {
+			key := strconv.FormatInt(employeeID, 10) + "|" + p.Date
+			if _, exists := byKey[key]; exists {
+				continue // one row per employee/date: the unique key forbids duplicates
+			}
+			roster := pickRoster(rosterMap[key])
+			day := hitungLemburDayKind(p.Date, roster, holidays)
+			rawMinutes := p.Overtime
+			switch day {
+			case daySunday, dayHoliday:
+				rawMinutes = p.LM
+			}
+			// rule_shift stores Sunday work in the overtime column. When lm is
+			// empty, the workday meal entitlement and raw hours are used instead.
+			if day == daySunday && p.LM == 0 && p.Overtime > 0 {
+				day = dayWorkday
+				rawMinutes = p.Overtime
+			}
+
+			res := computeDayMoney(moneyInput{
+				Template:        template,
+				OvertimeMinutes: p.Overtime,
+				LMMinutes:       p.LM,
+				OvertimeCount:   p.OvertimeCount,
+				LMCount:         p.LMCount,
+				GajiPokok:       sal.GajiPokok,
+				Tunjangan:       sal.Tunjangan,
+				TJMasakerja:     sal.TJMasaKerja,
+				Rates:           rates,
+				TechnicianRates: technicianRates,
+				Day:             day,
+			})
+
+			row := &hitungUangRow{
+				EmployeeID:   employeeID,
+				Date:         p.Date,
+				Lembur:       float64(rawMinutes) / 60,
+				LemburHitung: res.LemburHours,
+				UMCode:       res.UMCode,
+				Nominal:      res.Nominal,
+				Komponen: map[string]any{
+					"status":     p.Status,
+					"group_code": nullableText(groupCodes[employeeID]),
+					"template":   template,
+					"bucket":     bucket,
+				},
+			}
+			rows = append(rows, row)
+			byKey[key] = row
+		}
+
+		if (i+1)%10 == 0 || i+1 == total {
+			h.updateJob(jobID, i+1, total, "Menghitung uang makan & lembur...")
+		}
+	}
+
+	// Insentif: every non-manual employee gets exactly one row dated periodEnd.
+	for _, employeeID := range memberIDs {
+		if manualCodes[incentiveCodes[employeeID]] {
+			continue
+		}
+		key := strconv.FormatInt(employeeID, 10) + "|" + periodEnd
+		if row, ok := byKey[key]; ok {
+			row.Insentif = salaries[employeeID].Insentif
+			continue
+		}
+		row := &hitungUangRow{
+			EmployeeID: employeeID,
+			Date:       periodEnd,
+			Insentif:   salaries[employeeID].Insentif,
+			Komponen: map[string]any{
+				// A neutral status keeps report day-status logic from treating
+				// this standalone insentif row as an absent/izin day.
+				"status":     "-",
+				"kind":       "insentif",
+				"group_code": nullableText(groupCodes[employeeID]),
+				"template":   templateFor(employeeID),
+				"bucket":     bucketFor(employeeID),
+			},
+		}
+		rows = append(rows, row)
+		byKey[key] = row
+	}
+
+	h.updateJob(jobID, total, total, "Menyimpan hasil...")
+
+	// All reads are done. Any failure from here on must happen before the
+	// transaction (and its DELETE) so the period is never replaced with zeroes.
+	if hitungUangAfterRead != nil {
+		if err := hitungUangAfterRead(); err != nil {
+			h.finishJob(jobID, "failed", err.Error())
+			return
+		}
+	}
+
+	tx = h.deps.DB.Begin()
+	if tx.Error != nil {
+		h.finishJob(jobID, "failed", tx.Error.Error())
+		return
+	}
+	if len(memberIDs) > 0 {
+		if err := tx.Exec(`DELETE FROM employee_overtime
+			WHERE pay_periode_id = ? AND employee_id IN ?`, periodID, memberIDs).Error; err != nil {
+			tx.Rollback()
+			h.finishJob(jobID, "failed", err.Error())
+			return
+		}
+	}
+	now := time.Now()
+	for _, row := range rows {
+		err := tx.Exec(`INSERT INTO employee_overtime
+			(uuid, autolog_id, employee_id, pay_periode_id, date, lembur, lembur_hitung,
+			 um_code, nominal, insentif, komponen, created_by, updated_by, created_at, updated_at)
+			VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			randomUUID(), row.EmployeeID, periodID, row.Date, row.Lembur, row.LemburHitung,
+			nullableText(row.UMCode), row.Nominal, row.Insentif, jsonObjectBytes(row.Komponen),
+			nullableID(uid), nullableID(uid), now, now).Error
+		if err != nil {
+			tx.Rollback()
+			h.finishJob(jobID, "failed", err.Error())
+			return
+		}
+	}
+	if hitungUangBeforeCommit != nil {
+		if err := hitungUangBeforeCommit(); err != nil {
+			tx.Rollback()
+			h.finishJob(jobID, "failed", err.Error())
+			return
+		}
+	}
+	if err := tx.Commit().Error; err != nil {
+		h.finishJob(jobID, "failed", err.Error())
+		return
+	}
+
+	h.finishJob(jobID, "done", sprintf(
+		"Hitung uang makan & lembur %s selesai untuk %d karyawan (%d baris).",
+		h.periodName(periodID), len(memberIDs), len(rows)))
+}

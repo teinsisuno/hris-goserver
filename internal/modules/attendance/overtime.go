@@ -1,9 +1,9 @@
 package attendance
 
 import (
+	"errors"
 	"math"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -14,8 +14,6 @@ import (
 // ─── Overtime policy (page_settings) ─────────────────────────────────
 
 const overtimePolicyPageKey = "admin.attendance.overtime-calculation"
-
-const defaultBucket = "ALLIN"
 
 func overtimePolicyDefaults() map[string]any {
 	return map[string]any{
@@ -58,24 +56,6 @@ func (h *handler) loadOvertimePolicy() *overtimePolicy {
 	return &overtimePolicy{raw: mergeSettings(overtimePolicyDefaults(), jsonBytesToMap(raw))}
 }
 
-func (p *overtimePolicy) groupLabel() string {
-	return strOr(toString(p.raw["group_label"]), "PERHITUNGAN")
-}
-
-func (p *overtimePolicy) helperKeyFor(groupCode *string) string {
-	def := strOr(toString(p.raw["default_helper"]), "none")
-	if groupCode == nil || *groupCode == "" {
-		return def
-	}
-	pointers, _ := p.raw["group_pointers"].(map[string]any)
-	if v, ok := pointers[*groupCode]; ok {
-		if s, ok := v.(string); ok && s != "" {
-			return s
-		}
-	}
-	return def
-}
-
 func (p *overtimePolicy) durationRuleFor(patternType, family string) string {
 	pt := strings.ToUpper(patternType)
 	if pt == "SHIFT" || pt == "LONGSHIFT" {
@@ -102,45 +82,6 @@ func (p *overtimePolicy) fixedMinutes(patternType, dayKey string) int {
 	rules, _ := p.raw["duration_rules"].(map[string]any)
 	patternRules, _ := rules[patternType].(map[string]any)
 	return toInt(patternRules[dayKey])
-}
-
-func (p *overtimePolicy) bucketFor(employeeID int64) string {
-	buckets, _ := p.raw["meal_buckets"].(map[string]any)
-	for _, bucket := range []string{"KABAG", "KASHIFT"} {
-		for _, id := range toIntSlice(buckets[bucket]) {
-			if id == employeeID {
-				return bucket
-			}
-		}
-	}
-	return defaultBucket
-}
-
-func (p *overtimePolicy) positionRules() map[string]map[string]float64 {
-	out := map[string]map[string]float64{}
-	raw, _ := p.raw["position_rules"].(map[string]any)
-	for bucket, rules := range raw {
-		m, _ := rules.(map[string]any)
-		out[bucket] = map[string]float64{}
-		for k, v := range m {
-			out[bucket][k] = toFloat(v)
-		}
-	}
-	return out
-}
-
-func (p *overtimePolicy) technicianRules() map[string]float64 {
-	out := map[string]float64{}
-	raw, _ := p.raw["technician_rules"].(map[string]any)
-	for k, v := range raw {
-		out[k] = toFloat(v)
-	}
-	return out
-}
-
-func (p *overtimePolicy) exceptions() (jakarta, allIn []int64) {
-	return toIntSlice(p.raw["emp_tanpa_sabtu_minggu_holiday"]),
-		toIntSlice(p.raw["emp_tanpa_allin_sabtu_minggu_holiday"])
 }
 
 // ─── Calculator config ──────────────────────────────────────────────
@@ -540,6 +481,30 @@ func (e *overtimeEngine) overtimeMultiplier(minutes int, wpID *int64) int {
 	return int(math.Round(60*1.5 + float64(minutes-60)*2))
 }
 
+// sundayMultiplier returns the Sunday/lembur-minggu multiplier for lmMinutes:
+// max(0, (lmMinutes-60)*2).
+func sundayMultiplier(lmMinutes int) int {
+	if lmMinutes <= 60 {
+		return 0
+	}
+	return (lmMinutes - 60) * 2
+}
+
+// workdayMultiplier resolves the weekday overtime multiplier: first from
+// overtime_rules, falling back to 1.5x for the first 60 minutes and 2x after.
+func (e *overtimeEngine) workdayMultiplier(minutes int, wpID *int64, isSaturday bool) int {
+	if minutes <= 0 {
+		return 0
+	}
+	if v := e.multiplyFromRule(minutes, false, 0, wpID, isSaturday); v != nil {
+		return *v
+	}
+	if minutes <= 60 {
+		return int(math.Round(float64(minutes) * 1.5))
+	}
+	return int(math.Round(60*1.5 + float64(minutes-60)*2))
+}
+
 func (e *overtimeEngine) multiplyFromRule(minutes int, isHoliday bool, maxHours int, wpID *int64, isSaturday bool) *int {
 	type rule struct {
 		ID int64 `gorm:"column:id"`
@@ -649,296 +614,46 @@ func (h *handler) prepareHitungLembur(w http.ResponseWriter, r *http.Request) {
 	startDate := toString(body["start_date"])
 	endDate := toString(body["end_date"])
 	wb := int64(toInt(body["work_base_id"]))
-	errors := map[string][]string{}
+	validationErrors := map[string][]string{}
 	if startDate == "" {
-		errors["start_date"] = []string{"The start date field is required."}
+		validationErrors["start_date"] = []string{"The start date field is required."}
 	}
 	if endDate == "" || endDate < startDate {
-		errors["end_date"] = []string{"The end date field must be a date after or equal to start date."}
+		validationErrors["end_date"] = []string{"The end date field must be a date after or equal to start date."}
 	}
 	if wb == 0 {
-		errors["work_base_id"] = []string{"The work base id field is required."}
+		validationErrors["work_base_id"] = []string{"The work base id field is required."}
 	}
-	if len(errors) > 0 {
-		httpx.Validation(w, errors)
+	if len(validationErrors) > 0 {
+		httpx.Validation(w, validationErrors)
 		return
 	}
 
-	updated, skipped := h.bulkHitungLembur(startDate, endDate, wb)
-	msg := sprintf("Hitung lembur selesai. %d record dihitung", updated)
-	if skipped > 0 {
-		msg += sprintf(", %d diskip (cuti/izin/sakit).", skipped)
-	} else {
-		msg += "."
+	ids := h.employeeIDsInWorkBasePeriod(wb, startDate, endDate)
+	total := h.countHitungLemburPrepares(ids, startDate, endDate)
+	jobID, err := h.startJob(jobTypeHitungLembur, wb, 0, startDate, endDate, total)
+	if errors.Is(err, errDuplicateJob) {
+		httpx.JSON(w, http.StatusConflict, httpx.H{
+			"success": false,
+			"message": "Job hitung lembur untuk rentang ini masih berjalan. Coba lagi.",
+		})
+		return
 	}
-	httpx.JSON(w, http.StatusOK, httpx.H{
-		"success": true, "message": msg,
-		"data": httpx.H{"updated": updated, "skipped": skipped},
+	if err != nil {
+		httpx.JSON(w, http.StatusInternalServerError, httpx.H{
+			"success": false,
+			"message": "Gagal memulai job hitung lembur.",
+		})
+		return
+	}
+
+	go h.runHitungLemburJob(jobID, startDate, endDate, wb)
+	httpx.JSON(w, http.StatusAccepted, httpx.H{
+		"success": true, "job_id": jobID, "message": "Hitung lembur dijadwalkan.",
 	})
 }
 
-func (h *handler) bulkHitungLembur(startDate, endDate string, workBaseID int64) (int, int) {
-	ids := h.employeeIDsInWorkBasePeriod(workBaseID, startDate, endDate)
-	if len(ids) == 0 {
-		return 0, 0
-	}
-	var prepares []prepareRow
-	h.deps.DB.Raw(`SELECT `+prepareSelectColumns()+` FROM att_prepares
-		WHERE date >= ? AND date <= ? AND is_locked = 0 AND deleted_at IS NULL
-		  AND check_in IS NOT NULL AND check_out IS NOT NULL
-		  AND employee_id IN ? ORDER BY employee_id, date`, startDate, endDate, ids).Scan(&prepares)
-
-	rosters := h.rostersInRange(ids, startDate, endDate)
-	rosterMap := map[string][]rosterRow{}
-	for _, r := range rosters {
-		rosterMap[strconv.FormatInt(r.EmployeeID, 10)+"|"+r.Date] = append(rosterMap[strconv.FormatInt(r.EmployeeID, 10)+"|"+r.Date], r)
-	}
-	holidays := h.holidaySet(startDate, endDate)
-	leaveCodes := h.leaveCodeSet()
-	engine := h.newOvertimeEngine()
-
-	updated, skipped := 0, 0
-	imtCache := map[string]bool{}
-	ipaCache := map[string]bool{}
-	for _, p := range prepares {
-		isOff := p.Status == "libur" || p.Status == "off"
-		if !isOff && (leaveCodes[strings.ToLower(p.Status)] || p.Status == "cuti" || p.Status == "izin" || p.Status == "sakit") {
-			skipped++
-			continue
-		}
-		roster := pickRoster(rosterMap[strconv.FormatInt(p.EmployeeID, 10)+"|"+p.Date])
-		isHoliday := holidays[p.Date]
-		isSunday := isSundayStr(p.Date)
-		isSaturday := isSaturdayStr(p.Date)
-		var wpID *int64
-		patternType := ""
-		shiftFamily := ""
-		if roster != nil {
-			isHoliday = isHoliday || roster.IsHoliday
-			isSunday = isSunday || roster.IsSun
-			isSaturday = isSaturday || roster.IsSat
-			patternType = roster.pattern()
-			if roster.WorkPatternID.Valid {
-				v := roster.WorkPatternID.Int64
-				wpID = &v
-			}
-			shiftFamily = h.shiftFamily(roster.external())
-		}
-		key := strconv.FormatInt(p.EmployeeID, 10) + "|" + p.Date
-		if _, ok := imtCache[key]; !ok {
-			imtCache[key] = h.approvedPermit(p.EmployeeID, p.Date, "IMT")
-			ipaCache[key] = h.approvedPermit(p.EmployeeID, p.Date, "IPA")
-		}
-		res := engine.calculate(p, roster, isHoliday, isSunday, isSaturday, patternType, wpID,
-			shiftFamily, imtCache[key], ipaCache[key])
-		h.updatePreparedRow(p.ID, map[string]any{
-			"late_minutes": res.LateMinutes, "lm": res.LM, "lm_count": res.LMCount,
-			"overtime": res.Overtime, "overtime_count": res.OvertimeCount,
-		})
-		updated++
-	}
-	return updated, skipped
-}
-
 // ─── POST /attendance/prepare/hitung-uang-lembur (stage 2) ──────────
-
-type overtimeHelperResult struct {
-	Lembur       float64
-	LemburHitung float64
-	UMCode       string
-	Nominal      float64
-	Komponen     map[string]any
-}
-
-type earningContext struct {
-	EmployeeID      int64
-	Date            time.Time
-	IsHoliday       bool
-	Status          string
-	OvertimeMinutes int
-	LMMinutes       int
-	OvertimeCount   int
-	LMCount         int
-	HourlyWage      float64
-	BaseWage        float64
-	Bucket          string
-	PositionRules   map[string]map[string]float64
-	TechnicianRules map[string]float64
-	ExceptionsJKT   []int64
-	ExceptionsAllIn []int64
-}
-
-func (c earningContext) overtimeHours() float64 {
-	return math.Round(float64(c.OvertimeMinutes)/60*100) / 100
-}
-func (c earningContext) lmHours() float64 { return math.Round(float64(c.LMMinutes)/60*100) / 100 }
-func (c earningContext) isSundayOrHoliday() bool {
-	return c.Date.Weekday() == time.Sunday || c.IsHoliday
-}
-func (c earningContext) dayOfWeek() int { return int(c.Date.Weekday()) }
-func (c earningContext) day() int       { return int(c.Date.Weekday()) }
-
-func (c earningContext) positionRate(key string) float64 {
-	if v, ok := c.PositionRules[c.Bucket][key]; ok {
-		return v
-	}
-	if v, ok := c.PositionRules["ALLIN"][key]; ok {
-		return v
-	}
-	return 0
-}
-
-func zeroEarning(status string) overtimeHelperResult {
-	return overtimeHelperResult{Komponen: map[string]any{"status": status}}
-}
-
-func helperMealJakarta(c earningContext, exceptions []int64) overtimeHelperResult {
-	record := zeroEarning(c.Status)
-	// Holiday-aware: Sunday or national holiday uses the LM path.
-	if c.isSundayOrHoliday() {
-		if containsID(exceptions, c.EmployeeID) {
-			return record
-		}
-		if c.lmHours() >= 8 {
-			return overtimeHelperResult{Lembur: c.lmHours(), UMCode: "FULL", Nominal: c.positionRate("minggu_full"), Komponen: record.Komponen}
-		}
-		if c.lmHours() >= 4 {
-			return overtimeHelperResult{Lembur: c.lmHours(), UMCode: "HALF", Nominal: c.positionRate("minggu_half"), Komponen: record.Komponen}
-		}
-		return record
-	}
-	if c.day() >= 1 && c.day() <= 5 {
-		if c.overtimeHours() >= 2 {
-			return overtimeHelperResult{Lembur: c.overtimeHours(), UMCode: "UM", Nominal: c.positionRate("weekday"), Komponen: record.Komponen}
-		}
-		return record
-	}
-	if c.day() == 6 {
-		if containsID(exceptions, c.EmployeeID) {
-			return record
-		}
-		if c.overtimeHours() >= 4 {
-			return overtimeHelperResult{Lembur: c.overtimeHours(), UMCode: "FULL", Nominal: c.positionRate("sabtu_full"), Komponen: record.Komponen}
-		}
-		if c.overtimeHours() >= 2 {
-			return overtimeHelperResult{Lembur: c.overtimeHours(), UMCode: "2", Nominal: c.positionRate("sabtu_dua"), Komponen: record.Komponen}
-		}
-		return record
-	}
-	return record
-}
-
-func helperMealAllIn(c earningContext, exceptions []int64) overtimeHelperResult {
-	return helperMealJakarta(c, exceptions)
-}
-
-func helperMealTechnician(c earningContext) overtimeHelperResult {
-	record := zeroEarning(c.Status)
-	if c.isSundayOrHoliday() {
-		if c.lmHours() > 0 {
-			rate := c.TechnicianRules["holiday"]
-			if rate == 0 {
-				rate = 200000
-			}
-			return overtimeHelperResult{Lembur: c.lmHours(), UMCode: "TKN",
-				Nominal: math.Round(c.lmHours()*(rate/7)*100) / 100, Komponen: record.Komponen}
-		}
-		return record
-	}
-	if c.day() >= 1 && c.day() <= 5 {
-		if c.overtimeHours() > 2 {
-			rate := c.TechnicianRules["weekday"]
-			if rate == 0 {
-				rate = 15000
-			}
-			return overtimeHelperResult{Lembur: c.overtimeHours(), UMCode: "UM", Nominal: rate, Komponen: record.Komponen}
-		}
-		return record
-	}
-	if c.day() == 6 {
-		if c.overtimeHours() > 0 {
-			rate := c.TechnicianRules["saturday"]
-			if rate == 0 {
-				rate = 100000
-			}
-			return overtimeHelperResult{Lembur: c.overtimeHours(), UMCode: "TKN",
-				Nominal: math.Round(c.overtimeHours()*(rate/7)*100) / 100, Komponen: record.Komponen}
-		}
-	}
-	return record
-}
-
-func helperOvertimeMinutes(c earningContext) overtimeHelperResult {
-	record := zeroEarning(c.Status)
-	if c.isSundayOrHoliday() {
-		hitung := math.Round(float64(c.LMCount)/60*100) / 100
-		return overtimeHelperResult{Lembur: c.lmHours(), LemburHitung: hitung,
-			Nominal: math.Round(hitung*c.HourlyWage*100) / 100, Komponen: record.Komponen}
-	}
-	hitung := math.Round(float64(c.OvertimeCount)/60*100) / 100
-	return overtimeHelperResult{Lembur: c.overtimeHours(), LemburHitung: hitung,
-		Nominal: math.Round(hitung*c.HourlyWage*100) / 100, Komponen: record.Komponen}
-}
-
-func helperOvertimeFixedRate(c earningContext) overtimeHelperResult {
-	record := zeroEarning(c.Status)
-	rate := math.Round(c.BaseWage/173*100) / 100
-	if c.isSundayOrHoliday() {
-		hitung := math.Round(float64(c.LMCount)/60*100) / 100
-		return overtimeHelperResult{Lembur: c.lmHours(), LemburHitung: hitung,
-			Nominal: math.Round(hitung*rate*100) / 100, Komponen: record.Komponen}
-	}
-	hitung := math.Round(float64(c.OvertimeCount)/60*100) / 100
-	return overtimeHelperResult{Lembur: c.overtimeHours(), LemburHitung: hitung,
-		Nominal: math.Round(hitung*rate*100) / 100, Komponen: record.Komponen}
-}
-
-func helperSundayOnly(c earningContext) overtimeHelperResult {
-	record := zeroEarning(c.Status)
-	if !c.isSundayOrHoliday() {
-		return record
-	}
-	hitung := math.Round(float64(c.LMCount)/60*100) / 100
-	return overtimeHelperResult{Lembur: c.lmHours(), LemburHitung: hitung,
-		Nominal: math.Round(hitung*c.HourlyWage*100) / 100, Komponen: record.Komponen}
-}
-
-func helperType(key string) string {
-	switch key {
-	case "meal_position_jakarta", "meal_position_allin", "meal_technician":
-		return "uang_makan"
-	case "overtime_minutes", "overtime_minutes_fixed_rate", "overtime_sunday_only":
-		return "lembur"
-	}
-	return "none"
-}
-
-func helperExists(key string) bool {
-	switch key {
-	case "none", "meal_position_jakarta", "meal_position_allin", "meal_technician",
-		"overtime_minutes", "overtime_minutes_fixed_rate", "overtime_sunday_only":
-		return true
-	}
-	return false
-}
-
-func applyHelper(key string, c earningContext) overtimeHelperResult {
-	switch key {
-	case "meal_position_jakarta":
-		return helperMealJakarta(c, c.ExceptionsJKT)
-	case "meal_position_allin":
-		return helperMealJakarta(c, c.ExceptionsAllIn)
-	case "meal_technician":
-		return helperMealTechnician(c)
-	case "overtime_minutes":
-		return helperOvertimeMinutes(c)
-	case "overtime_minutes_fixed_rate":
-		return helperOvertimeFixedRate(c)
-	case "overtime_sunday_only":
-		return helperSundayOnly(c)
-	}
-	return zeroEarning(c.Status)
-}
 
 func (h *handler) prepareHitungUangLembur(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
@@ -948,15 +663,15 @@ func (h *handler) prepareHitungUangLembur(w http.ResponseWriter, r *http.Request
 	}
 	wb := int64(toInt(body["work_base_id"]))
 	periodID := int64(toInt(body["period_id"]))
-	errors := map[string][]string{}
+	validationErrors := map[string][]string{}
 	if wb == 0 {
-		errors["work_base_id"] = []string{"The work base id field is required."}
+		validationErrors["work_base_id"] = []string{"The work base id field is required."}
 	}
 	if periodID == 0 {
-		errors["period_id"] = []string{"The period id field is required."}
+		validationErrors["period_id"] = []string{"The period id field is required."}
 	}
-	if len(errors) > 0 {
-		httpx.Validation(w, errors)
+	if len(validationErrors) > 0 {
+		httpx.Validation(w, validationErrors)
 		return
 	}
 	pb := h.periodBounds(periodID)
@@ -964,212 +679,47 @@ func (h *handler) prepareHitungUangLembur(w http.ResponseWriter, r *http.Request
 		httpx.Validation(w, map[string][]string{"period_id": {"The selected period id is invalid."}})
 		return
 	}
-	result := h.generateEmployeeOvertime(periodID, pb.Start, pb.End, wb, currentUserID(r))
-	httpx.JSON(w, http.StatusOK, result)
-}
-
-func (h *handler) generateEmployeeOvertime(periodID int64, periodStart, periodEnd string, workBaseID int64, uid int64) map[string]any {
-	startT, _ := parseDate(periodStart)
-	endT, _ := parseDate(periodEnd)
-	todayT, _ := parseDate(today())
-	if endT.After(todayT) {
-		endT = todayT
+	// Preflight the UM-OV config before starting a destructive job: an empty
+	// config would replace the whole period with zero rows.
+	rc, err := h.loadRuleConfigStrict()
+	if err != nil {
+		httpx.JSON(w, http.StatusInternalServerError, httpx.H{
+			"success": false,
+			"message": "Gagal membaca konfigurasi UM-OV.",
+		})
+		return
 	}
-	dates := []string{}
-	for d := startT; !d.After(endT); d = d.AddDate(0, 0, 1) {
-		dates = append(dates, d.Format(dateLayout))
+	if len(rc.UmOv) == 0 {
+		httpx.Validation(w, map[string][]string{"config": {
+			"Tab UM-OV belum berisi baris group untuk label sumber. Isi Tab UM-OV terlebih dahulu.",
+		}})
+		return
 	}
-
-	memberIDs := h.employeeIDsInPeriodMembership(periodID, workBaseID)
-	emps := h.employeesByIDs(memberIDs)
-	names := make([]employeeRow, 0, len(emps))
-	for _, e := range emps {
-		names = append(names, e)
+	effectiveEnd := pb.End
+	if todayStr := today(); todayStr < effectiveEnd {
+		effectiveEnd = todayStr
 	}
-	sort.Slice(names, func(i, j int) bool { return names[i].Name < names[j].Name })
-
-	policy := h.loadOvertimePolicy()
-	positionRules := policy.positionRules()
-	technicianRules := policy.technicianRules()
-	exceptionsJKT, exceptionsAllIn := policy.exceptions()
-	groupLabel := policy.groupLabel()
-
-	groupCodes := h.groupCodesForLabel(memberIDs, groupLabel)
-	prepares := map[string][]prepareRow{}
-	rosters := map[string][]rosterRow{}
-	payRecords := map[int64]map[string]float64{}
-	existingInsentif := map[string]float64{}
-
-	if len(memberIDs) > 0 {
-		var rows []prepareRow
-		h.deps.DB.Raw(`SELECT `+prepareSelectColumns()+` FROM att_prepares
-			WHERE employee_id IN ? AND date >= ? AND date <= ? AND deleted_at IS NULL`,
-			memberIDs, periodStart, onlyIfEmpty(dates, dateOf(endT))).Scan(&rows)
-		for _, p := range rows {
-			prepares[strconv.FormatInt(p.EmployeeID, 10)+"|"+p.Date] = append(prepares[strconv.FormatInt(p.EmployeeID, 10)+"|"+p.Date], p)
-		}
-		rs := h.rostersInRange(memberIDs, periodStart, dateOf(endT))
-		for _, r := range rs {
-			rosters[strconv.FormatInt(r.EmployeeID, 10)+"|"+r.Date] = append(rosters[strconv.FormatInt(r.EmployeeID, 10)+"|"+r.Date], r)
-		}
-
-		var prs []struct {
-			EmployeeID int64   `gorm:"column:employee_id"`
-			GajiPokok  float64 `gorm:"column:gaji_pokok"`
-			TjMasa     float64 `gorm:"column:tj_masa_kerja"`
-			Tunjangan  float64 `gorm:"column:tunjangan"`
-		}
-		h.deps.DB.Raw(`SELECT employee_id, gaji_pokok, tj_masa_kerja, tunjangan
-			FROM pay_records WHERE pay_period_id = ? AND employee_id IN ? AND deleted_at IS NULL`,
-			periodID, memberIDs).Scan(&prs)
-		for _, pr := range prs {
-			payRecords[pr.EmployeeID] = map[string]float64{
-				"gaji": pr.GajiPokok, "tj": pr.TjMasa, "tunjangan": pr.Tunjangan,
-			}
-		}
-
-		var existing []struct {
-			EmployeeID int64   `gorm:"column:employee_id"`
-			Date       string  `gorm:"column:date"`
-			Insentif   float64 `gorm:"column:insentif"`
-		}
-		h.deps.DB.Raw(`SELECT employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS date, insentif
-			FROM employee_overtime WHERE pay_periode_id = ? AND employee_id IN ? AND deleted_at IS NULL`,
-			periodID, memberIDs).Scan(&existing)
-		for _, row := range existing {
-			existingInsentif[strconv.FormatInt(row.EmployeeID, 10)+"|"+row.Date] = row.Insentif
-		}
+	members := h.employeeIDsInPeriodMembership(periodID, wb)
+	jobID, err := h.startJob(jobTypeHitungUang, wb, periodID, pb.Start, pb.End, len(members))
+	if errors.Is(err, errDuplicateJob) {
+		httpx.JSON(w, http.StatusConflict, httpx.H{
+			"success": false,
+			"message": "Job hitung uang makan & lembur untuk periode ini masih berjalan. Coba lagi.",
+		})
+		return
+	}
+	if err != nil {
+		httpx.JSON(w, http.StatusInternalServerError, httpx.H{
+			"success": false,
+			"message": "Gagal memulai job hitung uang makan & lembur.",
+		})
+		return
 	}
 
-	inserts := []map[string]any{}
-	byRule := map[string]int{}
-	for _, key := range []string{"none", "meal_position_jakarta", "meal_position_allin", "meal_technician",
-		"overtime_minutes", "overtime_minutes_fixed_rate", "overtime_sunday_only"} {
-		byRule[key] = 0
-	}
-
-	now := time.Now()
-	for _, emp := range names {
-		code := groupCodes[emp.ID]
-		groupCode := (*string)(nil)
-		if code != "" {
-			groupCode = &code
-		}
-		requestedKey := policy.helperKeyFor(groupCode)
-		effectiveKey := requestedKey
-		if !helperExists(effectiveKey) {
-			effectiveKey = "none"
-		}
-		byRule[effectiveKey]++
-
-		bucket := policy.bucketFor(emp.ID)
-		parts := payRecords[emp.ID]
-		var gaji, tj, tunjangan float64
-		if parts != nil {
-			gaji, tj, tunjangan = parts["gaji"], parts["tj"], parts["tunjangan"]
-		} else {
-			gaji, tj, tunjangan = h.salaryParts(emp.ID, periodEnd)
-		}
-		hourlyWage := 0.0
-		if gaji+tj+tunjangan > 0 {
-			hourlyWage = math.Round((gaji+tj+tunjangan)/173*100) / 100
-		}
-		rates := map[string]any{}
-		if helperType(effectiveKey) == "uang_makan" {
-			if effectiveKey == "meal_technician" {
-				rates = mapAnyFloat(technicianRules)
-			} else if r, ok := positionRules[bucket]; ok {
-				rates = mapAnyFloat(r)
-			} else {
-				rates = mapAnyFloat(positionRules["ALLIN"])
-			}
-		}
-
-		for _, date := range dates {
-			empKey := strconv.FormatInt(emp.ID, 10) + "|" + date
-			p := pickPrepare(prepares[empKey])
-			roster := pickRoster(rosters[empKey])
-			status := "-"
-			otMinutes, lmMinutes, otCount, lmCount := 0, 0, 0, 0
-			if p != nil {
-				status = p.Status
-				otMinutes, lmMinutes, otCount, lmCount = p.Overtime, p.LM, p.OvertimeCount, p.LMCount
-			}
-			isHoliday := false
-			if roster != nil {
-				isHoliday = roster.IsHoliday
-			}
-			t, _ := parseDate(date)
-			ctx := earningContext{
-				EmployeeID: emp.ID, Date: t, IsHoliday: isHoliday, Status: status,
-				OvertimeMinutes: otMinutes, LMMinutes: lmMinutes, OvertimeCount: otCount, LMCount: lmCount,
-				HourlyWage: hourlyWage, BaseWage: gaji, Bucket: bucket,
-				PositionRules: positionRules, TechnicianRules: technicianRules,
-				ExceptionsJKT: exceptionsJKT, ExceptionsAllIn: exceptionsAllIn,
-			}
-			row := applyHelper(effectiveKey, ctx)
-			if row.Lembur == 0 && row.UMCode == "" && row.Nominal == 0 && status == "-" {
-				continue
-			}
-			komponen := map[string]any{}
-			for k, v := range row.Komponen {
-				komponen[k] = v
-			}
-			komponen["status"] = status
-			komponen["group_code"] = code
-			komponen["helper"] = effectiveKey
-			komponen["bucket"] = bucket
-			komponen["rates"] = rates
-			if effectiveKey != requestedKey {
-				komponen["helper_requested"] = requestedKey
-			}
-			inserts = append(inserts, map[string]any{
-				"uuid": randomUUID(), "autolog_id": nil, "employee_id": emp.ID,
-				"pay_periode_id": periodID, "date": date,
-				"lembur": row.Lembur, "lembur_hitung": row.LemburHitung,
-				"um_code": nullableText(row.UMCode), "nominal": row.Nominal,
-				"insentif":   existingInsentif[empKey],
-				"komponen":   jsonObjectBytes(komponen),
-				"created_by": nullableID(uid), "updated_by": nullableID(uid),
-				"created_at": now, "updated_at": now,
-			})
-		}
-	}
-
-	tx := h.deps.DB.Begin()
-	if len(memberIDs) > 0 {
-		tx.Exec(`DELETE FROM employee_overtime WHERE pay_periode_id = ? AND employee_id IN ?`,
-			periodID, memberIDs)
-	}
-	for _, row := range inserts {
-		tx.Exec(`INSERT INTO employee_overtime
-			(uuid, autolog_id, employee_id, pay_periode_id, date, lembur, lembur_hitung,
-			 um_code, nominal, insentif, komponen, created_by, updated_by, created_at, updated_at)
-			VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-			row["uuid"], row["autolog_id"], row["employee_id"], row["pay_periode_id"], row["date"],
-			row["lembur"], row["lembur_hitung"], row["um_code"], row["nominal"], row["insentif"],
-			row["komponen"], row["created_by"], row["updated_by"], row["created_at"], row["updated_at"])
-	}
-	tx.Commit()
-
-	periodName := h.periodName(periodID)
-	message := sprintf("Hitung uang makan & lembur %s selesai untuk %d karyawan (%d baris).",
-		periodName, len(memberIDs), len(inserts))
-	if len(memberIDs) == 0 {
-		message += " Buku ini belum punya anggota Karyawan Periode pada periode tersebut."
-	}
-	return map[string]any{
-		"success": true, "period_id": periodID, "work_base_id": workBaseID,
-		"employees": len(memberIDs), "by_rule": byRule, "total_rows": len(inserts), "message": message,
-	}
-}
-
-func mapAnyFloat(in map[string]float64) map[string]any {
-	out := map[string]any{}
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
+	go h.runHitungUangJob(jobID, periodID, wb, currentUserID(r), pb.Start, effectiveEnd, pb.End)
+	httpx.JSON(w, http.StatusAccepted, httpx.H{
+		"success": true, "job_id": jobID, "message": "Hitung uang makan & lembur dijadwalkan.",
+	})
 }
 
 func nullableText(s string) any {
@@ -1186,49 +736,61 @@ func nullableID(id int64) any {
 	return id
 }
 
-func pickPrepare(rows []prepareRow) *prepareRow {
-	if len(rows) == 0 {
-		return nil
-	}
-	return &rows[0]
+func (h *handler) groupCodesForLabel(employeeIDs []int64, label string) map[int64]string {
+	out, _ := h.groupCodesForLabelStrict(employeeIDs, label)
+	return out
 }
 
-func onlyIfEmpty(_ []string, fallback string) string { return fallback }
-
-func (h *handler) groupCodesForLabel(employeeIDs []int64, label string) map[int64]string {
+// groupCodesForLabelStrict is the error-returning variant used by the
+// destructive jobs.
+func (h *handler) groupCodesForLabelStrict(employeeIDs []int64, label string) (map[int64]string, error) {
 	out := map[int64]string{}
 	if len(employeeIDs) == 0 {
-		return out
+		return out, nil
 	}
 	var rows []struct {
 		ID         int64  `gorm:"column:id"`
 		EmployeeID int64  `gorm:"column:employee_id"`
 		Code       string `gorm:"column:code"`
 	}
-	h.deps.DB.Raw(`SELECT gm.id, gm.employee_id, g.code FROM employee_group_members gm
+	if err := h.deps.DB.Raw(`SELECT gm.id, gm.employee_id, g.code FROM employee_group_members gm
 		JOIN employee_group_masters g ON g.id = gm.employee_group_master_id
 		WHERE gm.deleted_at IS NULL AND g.group_label = ? AND gm.employee_id IN ?
-		ORDER BY gm.id`, label, employeeIDs).Scan(&rows)
+		ORDER BY gm.id`, label, employeeIDs).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
 	for _, row := range rows {
 		out[row.EmployeeID] = row.Code
 	}
-	return out
+	return out, nil
 }
 
-func (h *handler) salaryParts(employeeID int64, periodEnd string) (float64, float64, float64) {
-	var row struct {
-		GajiPokok   float64 `gorm:"column:gaji_pokok"`
-		TjMasaKerja float64 `gorm:"column:tunjangan_masa_kerja"`
-		Tunjangan   float64 `gorm:"column:tunjangan"`
+// helperType classifies the legacy komponen.helper key written by older rows so
+// the summary can split uang makan and lembur nominal totals.
+func helperType(key string) string {
+	switch key {
+	case "meal_position_jakarta", "meal_position_allin", "meal_technician":
+		return "uang_makan"
+	case "overtime_minutes", "overtime_minutes_fixed_rate", "overtime_sunday_only":
+		return "lembur"
 	}
-	err := h.deps.DB.Raw(`SELECT gaji_pokok, tunjangan_masa_kerja, tunjangan
-		FROM employee_salaries WHERE employee_id = ? AND deleted_at IS NULL
-		  AND effective_date <= ? ORDER BY effective_date DESC, id DESC LIMIT 1`,
-		employeeID, periodEnd).Scan(&row).Error
-	if err != nil {
-		return 0, 0, 0
+	return "none"
+}
+
+// moneyClass classifies an employee_overtime komponen map for the summary.
+// New rows carry a template; older rows carry only a legacy helper key, which
+// remains the fallback. Unknown or tidak_dihitung templates contribute nothing.
+func moneyClass(komp map[string]any) string {
+	if template := strings.TrimSpace(toString(komp["template"])); template != "" {
+		switch {
+		case strings.HasPrefix(template, "umakan_"):
+			return "uang_makan"
+		case strings.HasPrefix(template, "ulembur_"):
+			return "lembur"
+		}
+		return "none"
 	}
-	return row.GajiPokok, row.TjMasaKerja, row.Tunjangan
+	return helperType(toString(komp["helper"]))
 }
 
 // ─── Overtime summary / navigation ──────────────────────────────────
@@ -1357,8 +919,7 @@ func (h *handler) prepareOvertimeSummary(w http.ResponseWriter, r *http.Request)
 			periodID, empIDs).Scan(&rows)
 		for _, row := range rows {
 			komp := jsonBytesToMap(row.Komponen)
-			helperKey := toString(komp["helper"])
-			switch helperType(helperKey) {
+			switch moneyClass(komp) {
 			case "uang_makan":
 				uangMakanTotals[row.EmployeeID] += row.Nominal
 			case "lembur":

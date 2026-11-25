@@ -207,18 +207,20 @@ func (h *handler) buildLegacyUangMakan(in legacyInput, daily bool) httpx.H {
 			if rec, ok := recordsByDate[date]; ok {
 				nominal = rec.Nominal
 				switch rec.UMCode {
-				case "UM":
-					lembur = "UM"
-				case "2":
-					lembur = "2"
+				case "DUA":
+					lembur = "DUA"
+				case "Half":
+					if t.Weekday() == 6 {
+						lembur = "Half"
+					} else {
+						lm = "Half"
+					}
 				case "FULL":
 					if t.Weekday() == 6 {
 						lembur = "FULL"
 					} else {
 						lm = "FULL"
 					}
-				case "HALF":
-					lm = "HALF"
 				}
 			}
 

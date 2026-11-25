@@ -39,7 +39,7 @@
             </tr>
             <tr>
               <th class="text-center">UM</th>
-              <th class="text-center">2</th>
+              <th class="text-center">DUA</th>
               <th class="text-center">FULL</th>
               <th class="text-center">1/2 HK</th>
               <th class="text-center">FULL D</th>

@@ -42,8 +42,9 @@ function setRule(code, family, value) {
   <div class="space-y-4">
     <p class="text-xs text-(--text-muted)">
       Pilih rule per keluarga shift untuk tiap pola kerja. Tidak ada pemetaan
-      hardcode; <code>rule_2</code> hanya nilai awal. Mekanisme menit tetap
-      SHIFT/LONGSHIFT tidak ditampilkan di halaman baru.
+      hardcode; <code>rule_2</code> hanya nilai awal. <code>rule_1</code>/<code>rule_2</code>
+      untuk mekanisme biasa, <code>rule_shift</code> untuk satpam shift, dan
+      <code>rule_logshift</code> untuk satpam longshift.
     </p>
 
     <div v-if="loading" class="ui-empty">

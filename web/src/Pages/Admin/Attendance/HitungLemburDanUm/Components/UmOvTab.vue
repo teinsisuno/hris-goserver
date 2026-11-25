@@ -2,12 +2,13 @@
 /**
  * Tab UM-OV — satu baris per group pada label terpilih.
  *
- * `entitlement` kosong berarti group belum diberi hak. Baris tidak dibuat
- * saat tab dibuka (kalau dibuat, tab langsung tampak dirty); baris baru
- * ditulis pada perubahan pertama lewat `upsertRow`.
+ * `template` menentukan uang makan/lembur yang dihitung untuk group.
+ * `tidak_dihitung` berarti group dilewati. Baris tidak dibuat saat tab
+ * dibuka (kalau dibuat, tab langsung tampak dirty); baris baru ditulis pada
+ * perubahan pertama lewat `upsertRow`.
  */
 import { computed } from 'vue'
-import { UM_OV_DAYS, UM_OV_ENTITLEMENT_LABELS, UM_OV_ENTITLEMENTS } from '../composables/settingsDefaults.js'
+import { UM_OV_DAYS, UM_OV_TEMPLATE_LABELS, UM_OV_TEMPLATES } from '../composables/settingsDefaults.js'
 
 const props = defineProps({
   draft: { type: Object, required: true },
@@ -39,7 +40,7 @@ function rowFor(code) {
   const rows = props.draft.by_label?.[props.draft.source_group_label] || []
   return rows.find((row) => row.code === code) || {
     code,
-    entitlement: '',
+    template: 'tidak_dihitung',
     days: { workday: true, saturday: true, sunday_holiday: true },
   }
 }
@@ -51,7 +52,7 @@ function upsertRow(code, patch) {
   const rows = props.draft.by_label[label]
   let row = rows.find((item) => item.code === code)
   if (!row) {
-    row = { code, entitlement: '', days: { workday: true, saturday: true, sunday_holiday: true } }
+    row = { code, template: 'tidak_dihitung', days: { workday: true, saturday: true, sunday_holiday: true } }
     rows.push(row)
   }
   Object.assign(row, patch)
@@ -76,8 +77,8 @@ function setDay(code, day, checked) {
         <option v-for="label in labelOptions" :key="label" :value="label">{{ label }}</option>
       </select>
       <p class="ui-help">
-        Group tanpa pilihan dianggap belum diberi hak. <strong>UM Khusus</strong> /
-        <strong>OV Khusus</strong> untuk teknisi yang perhitungan lemburnya memakai perkalian.
+        <strong>Template</strong> menentukan uang makan/lembur yang dihitung untuk group.
+        Pilih <strong>Tidak dihitung</strong> untuk melewati group tanpa uang makan maupun lembur.
       </p>
     </div>
 
@@ -86,7 +87,7 @@ function setDay(code, day, checked) {
         <thead class="bg-(--bg-elevated)">
           <tr>
             <th class="px-2 py-2 text-left text-(--text-muted)">Group Name</th>
-            <th class="px-2 py-2 text-left text-(--text-muted)">Jenis hak</th>
+            <th class="px-2 py-2 text-left text-(--text-muted)">Template</th>
             <th v-for="day in UM_OV_DAYS" :key="day" class="px-2 py-2 text-center text-(--text-muted)">
               {{ DAY_LABELS[day] }}
             </th>
@@ -106,13 +107,12 @@ function setDay(code, day, checked) {
             <td class="px-2 py-1.5">
               <select
                 class="ui-select"
-                :value="rowFor(group.code).entitlement"
+                :value="rowFor(group.code).template"
                 :disabled="disabled"
-                @change="upsertRow(group.code, { entitlement: $event.target.value })"
+                @change="upsertRow(group.code, { template: $event.target.value })"
               >
-                <option value="">— belum diatur —</option>
-                <option v-for="entitlement in UM_OV_ENTITLEMENTS" :key="entitlement" :value="entitlement">
-                  {{ UM_OV_ENTITLEMENT_LABELS[entitlement] }}
+                <option v-for="template in UM_OV_TEMPLATES" :key="template" :value="template">
+                  {{ UM_OV_TEMPLATE_LABELS[template] }}
                 </option>
               </select>
             </td>

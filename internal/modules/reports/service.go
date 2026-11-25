@@ -809,26 +809,12 @@ func rekapRow(emp httpx.H, rule, groupName string) httpx.H {
 		nominal := num(day["nominal"])
 		isSaturday := parseDate(date).Weekday() == 6
 
-		switch code {
-		case "UM":
-			counts["UM"]++
-			if uangMakanRule {
-				nominals["uang_makan"] += nominal
+		bucket, column := rekapUmBucket(code, isSaturday)
+		if bucket != "" {
+			counts[bucket]++
+			if column != "uang_makan" || uangMakanRule {
+				nominals[column] += nominal
 			}
-		case "2":
-			counts["2"]++
-			nominals["lembur_sabtu"] += nominal
-		case "FULL":
-			if isSaturday {
-				counts["FULL"]++
-				nominals["lembur_sabtu"] += nominal
-			} else {
-				counts["FULL_D"]++
-				nominals["lembur_minggu"] += nominal
-			}
-		case "HALF":
-			counts["HALF"]++
-			nominals["lembur_minggu"] += nominal
 		}
 
 		if nominalJadiInsentif && nominal > 0 {
@@ -860,6 +846,29 @@ func rekapRow(emp httpx.H, rule, groupName string) httpx.H {
 		"nominals":   nominals,
 		"total":      round2(total),
 	}
+}
+
+// rekapUmBucket maps the engine's um_code (DUA/Half/FULL) to the rekap count
+// bucket and nominal column. Unknown codes return empty strings and are ignored.
+func rekapUmBucket(code string, isSaturday bool) (bucket, column string) {
+	switch code {
+	case "DUA":
+		if isSaturday {
+			return "2", "lembur_sabtu"
+		}
+		return "UM", "uang_makan"
+	case "Half":
+		if isSaturday {
+			return "2", "lembur_sabtu"
+		}
+		return "HALF", "lembur_minggu"
+	case "FULL":
+		if isSaturday {
+			return "FULL", "lembur_sabtu"
+		}
+		return "FULL_D", "lembur_minggu"
+	}
+	return "", ""
 }
 
 func rekapTotals(rows []httpx.H) httpx.H {

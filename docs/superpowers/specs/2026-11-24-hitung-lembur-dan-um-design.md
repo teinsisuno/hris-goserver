@@ -20,7 +20,7 @@ Perubahan utama:
    - Kalkulasi OV
    - Rate UM
 5. Lapisan **rule waktu** dan lapisan **template uang** dipisahkan:
-   - Rule waktu (`rule_1`, `rule_2`, `rule_3`, `rule_special`) menentukan durasi dan multiplier waktu.
+   - Rule waktu (`rule_1`, `rule_2`, `rule_shift`, `rule_logshift`) menentukan durasi dan multiplier waktu.
    - Multiplier waktu memakai tabel `overtime_rules`.
    - Template uang (`ulembur_general`, `ulembur_spesifik`, `umakan_general`, `umakan_teknisi`) menentukan rupiah dan dapat bertambah. Rumusnya menyusul.
 
@@ -40,11 +40,11 @@ Perubahan utama:
 - **`maks_lembur`** = tiga kolom per hari: `workday`, `saturday`, `sunday_holiday`, satuan menit. `0` berarti tanpa batas.
 - **`toleransi_terlambat`** menggantikan `tolerance_minutes` tiap shift bila diisi; bila `0`, tetap memakai toleransi shift.
 - **Insentif manual per group**: checkbox checked berarti **tidak** mengambil insentif dari `employee_salary` (manual); unchecked berarti mengambil dari `employee_salary`.
-- **UM-OV**: dropdown per group berisi `UM`, `OV`, `UM Khusus`, `OV Khusus`; tiga checkbox hari `workday`, `saturday`, `sunday_holiday`.
+- **UM-OV**: dropdown per group berisi template `umakan_general`, `ulembur_general`, `umakan_teknisi`, `ulembur_spesifik`, `tidak_dihitung`; tiga checkbox hari `workday`, `saturday`, `sunday_holiday`.
 - **Kalkulasi OV**: baris = pola kerja, kolom = keluarga shift `P`, `S`, `ML`, isi sel = salah satu dari empat rule. Tidak ada hardcode; keempat rule dapat dipilih.
-- **Rate UM**: baris `KABAG`, `KASHIFT`, `ALLIN` (other); kolom mengikuti yang sekarang: `weekday`, `sabtu_dua`, `sabtu_full`, `minggu_half`, `minggu_full`; pemilihan karyawan untuk `KABAG` dan `KASHIFT`.
-- **`UM Khusus` / `OV Khusus`** dipakai untuk teknisi yang perhitungan lemburnya memakai perkalian, bukan half/full.
-- **Rule dan template belum final**. Perbaikan rumus dikerjakan setelah design ini, di fase terpisah.
+- **Rate UM**: baris `KABAG`, `KASHIFT`, `ALLIN` (other); kolom mengikuti yang sekarang: `weekday`, `sabtu_dua`, `sabtu_full`, `minggu_half`, `minggu_full`; pemilihan karyawan untuk `KABAG` dan `KASHIFT`. Rate teknisi dipisah dengan tiga kolom: `work_day`, `sabtu`, `minggu/libur`.
+- **`umakan_teknisi` / `ulembur_spesifik`** dipakai untuk teknisi yang perhitungannya memakai perkalian, bukan half/full.
+- **Rule dan template final** ada di §15; aturan waktu memakai `rule_1`, `rule_2`, `rule_shift`, `rule_logshift`.
 
 ## 3. Non-goals
 
@@ -162,10 +162,11 @@ Bentuk record:
 Record: `hitung-lembur-um-ov`.
 
 - Dropdown label sumber, default `PERHITUNGAN` (bukan hardcode; nilai awal saja).
+- Dropdown `Jenis hak` berisi template: `umakan_general`, `ulembur_general`, `umakan_teknisi`, `ulembur_spesifik`, `tidak_dihitung`.
 - Tabel: `Group Name` | `Jenis hak` | `WORKDAY` | `SABTU` | `MINGGU/LIBUR`.
 - Satu baris per group pada label terpilih.
-- Checkbox hari menentukan hak berlaku pada jenis hari itu.
-- Group `UM Khusus` / `OV Khusus` dipakai untuk teknisi (perkalian).
+- Checkbox hari menentukan apakah waktu lembur hari itu dihitung. Jika tidak dicentang, `overtime`/`lm` hari itu tidak dihitung (uang ikut 0).
+- Group tanpa baris dianggap `tidak_dihitung` untuk uang; perhitungan waktu tetap memakai semua hari sampai HR menyimpan barisnya.
 
 Bentuk record:
 
@@ -176,7 +177,7 @@ Bentuk record:
     "PERHITUNGAN": [
       {
         "code": "UM",
-        "entitlement": "um",
+        "template": "umakan_general",
         "days": { "workday": true, "saturday": true, "sunday_holiday": true }
       }
     ]
@@ -184,15 +185,13 @@ Bentuk record:
 }
 ```
 
-Catatan: tab ini nanti menjadi konstanta perhitungan rule. Belum mengubah engine. Konfigurasi disimpan per label; group yang belum punya baris dianggap belum diberi hak sampai HR menyimpannya.
-
 ### 8.4 Tab Kalkulasi OV
 
 Record: `hitung-lembur-kalkulasi-ov`.
 
 - Baris = pola kerja aktif dari `sch_work_patterns` (kode + nama + tipe).
 - Kolom = keluarga shift `P`, `S`, `ML`.
-- Sel = dropdown salah satu dari `rule_1`, `rule_2`, `rule_3`, `rule_special`.
+- Sel = dropdown salah satu dari `rule_1`, `rule_2`, `rule_shift`, `rule_logshift`.
 - Tidak ada hardcode pemetaan; default hanya nilai awal.
 
 Bentuk record:
@@ -205,13 +204,14 @@ Bentuk record:
 }
 ```
 
-Kunci `rules` adalah **kode pola kerja**. Pola yang belum punya entri memakai default `rule_2`; saat HR menyimpan, semua pola yang tampil ditulis lengkap. Mekanisme menit tetap `SHIFT`/`LONGSHIFT` lama tidak ditampilkan di halaman baru dan nasibnya diputuskan bersama rumus rule.
+Kunci `rules` adalah **kode pola kerja**. Pola yang belum punya entri memakai default `rule_2`; saat HR menyimpan, semua pola yang tampil ditulis lengkap. Mekanisme menit tetap `SHIFT`/`LONGSHIFT` lama tidak dipakai lagi; `rule_shift`/`rule_logshift` menggantikannya.
 
 ### 8.5 Tab Rate UM
 
 Record: `hitung-lembur-rate-um`.
 
 - Tabel nominal: baris `KABAG`, `KASHIFT`, `ALLIN`; kolom `weekday`, `sabtu_dua`, `sabtu_full`, `minggu_half`, `minggu_full`.
+- Tabel rate teknisi terpisah: kolom `work_day`, `sabtu`, `minggu/libur`.
 - Semua nilai >= 0.
 - Pemilih karyawan multi-select untuk `KABAG` dan `KASHIFT`; karyawan lain otomatis `ALLIN`.
 - Daftar karyawan memakai sumber yang sudah ada di halaman (`/api/v1/employees?all_work_bases=1`).
@@ -225,6 +225,7 @@ Bentuk record:
     "KASHIFT": { "weekday": 15000, "sabtu_dua": 52522, "sabtu_full": 105000, "minggu_half": 105000, "minggu_full": 210000 },
     "ALLIN":   { "weekday": 15000, "sabtu_dua": 50000, "sabtu_full": 100000, "minggu_half": 100000, "minggu_full": 200000 }
   },
+  "technician_rates": { "work_day": 0, "sabtu": 100000, "minggu": 200000 },
   "bucket_members": { "KABAG": [], "KASHIFT": [] }
 }
 ```
@@ -278,8 +279,8 @@ Setting lama tidak hilang diam-diam. Sampai fase engine, engine lama tetap memba
 | `duration_rules.SHIFT/LONGSHIFT` (menit tetap) | `page_settings` | Tidak dipakai di halaman baru; perilaku SHIFT/LONGSHIFT dibahas saat rumus rule |
 | `meal_buckets` | `page_settings` | Diganti `bucket_members` Tab Rate UM |
 | `position_rules` | `page_settings` | Diganti `rates` Tab Rate UM |
-| `technician_rules` | `page_settings` | Menjadi `UM Khusus` / `OV Khusus` + template `umakan_teknisi` / `ulembur_spesifik` (fase engine) |
-| `technician_rule.employee_ids`, `start_date`, `max_holiday_minutes` | `attendance_overtime_setting` | `employee_ids` → group `UM Khusus`; `start_date` dan `max_holiday_minutes` masih terbuka |
+| `technician_rules` | `page_settings` | Menjadi template `umakan_teknisi` / `ulembur_spesifik` + rate teknisi (fase engine) |
+| `technician_rule.employee_ids`, `start_date`, `max_holiday_minutes` | `attendance_overtime_setting` | `employee_ids` → group dengan template `umakan_teknisi`/`ulembur_spesifik`; `start_date` dan `max_holiday_minutes` masih terbuka |
 | `emp_tanpa_sabtu_minggu_holiday`, `emp_tanpa_allin_sabtu_minggu_holiday` | `page_settings` | Diganti checkbox hari Tab UM-OV |
 | `work_hours` | `attendance_overtime_setting` | Tetap dari `sch_work_patterns`; tidak ada UI baru |
 | `rounding_interval`, `rounding_threshold` | `attendance_overtime_setting` / calculator config | Tetap dari `attendance_calculator_configs`; tidak ada UI baru (`toleransi_jam_kerja` dibatalkan) |
@@ -314,14 +315,68 @@ Halaman lama **tidak** dihapus pada fase UI maupun fase backend. Penghapusan han
 - Apakah mock memakai `localStorage` (diputuskan: ya, sebagai kenyamanan sementara).
 - Penyesuaian kecil gaya UI selama mengikuti `uistyle.md`.
 
-## 14. Yang masih terbuka (bukan untuk builder)
+## 14. Yang masih terbuka
 
-- Rumus final `rule_1`–`rule_special`.
-- Rumus template `ulembur_general`, `ulembur_spesifik`, `umakan_general`, `umakan_teknisi`.
-- Pemetaan jenis hari UM ke kolom rate (`sabtu_dua`/`sabtu_full`, `minggu_half`/`minggu_full`).
-- Cara insentif dihitung dari `employee_salary` untuk group yang unchecked.
-- Apakah batas `maks_lembur` dipotong sebelum multiplier (usulan: ya, pada durasi mentah).
-- Nasib mekanisme menit tetap `SHIFT`/`LONGSHIFT` setelah rule baru.
-- Nasib `technician_rule.start_date` dan `max_holiday_minutes`.
+- Nasib `technician_rule.start_date` dan `max_holiday_minutes` dari setting lama.
 - Tugas terpisah: navigasi Sebelumnya/Selanjutnya di Detail mengikuti tab group.
-- Pemetaan/migrasi final config lama saat fase engine.
+- Pemetaan/migrasi final config lama saat fase engine (setting lama tetap dibaca engine lama sampai cutover).
+
+Rumus rule dan template uang **sudah final** dan dipindahkan ke §15.
+
+## 15. Aturan final fase engine (25 November 2026)
+
+### 15.1 Waktu lembur
+
+Berlaku untuk semua rule: `late = max(0, check_in − schedule_in − toleransi)`. `toleransi` = `late_tolerance_minutes` General bila > 0, selain itu `tolerance_minutes` shift. Datang lebih awal tidak dihitung terlambat.
+
+- **rule_1** (dikurangi keterlambatan):
+  - `total = (schedule_in → check_out) − late`
+  - workday = `max(0, total − work_day_hours)`
+  - Sabtu = `max(0, total − half_day_hours)`
+  - Minggu/libur = `check_in → check_out`
+- **rule_2** (tanpa keterlambatan):
+  - `total = check_in → check_out`
+  - workday = `max(0, total − work_day_hours)`
+  - Sabtu = `max(0, total − half_day_hours)`
+  - Minggu/libur = `check_in → check_out`
+- **rule_shift** (satpam shift):
+  - Sama dengan rule_1, tetapi **Minggu dianggap hari kerja** (`max(0, total − work_day_hours)`).
+  - Libur = `check_in → check_out`.
+- **rule_logshift** (satpam longshift):
+  - Sama dengan rule_1 untuk workday/Sabtu.
+  - **Minggu dan libur = fixed 8 jam (480 menit)**, tidak terpengaruh keterlambatan maupun waktu kerja kurang.
+
+Setelah hasil rule dihitung:
+- `maks_lembur` per jenis hari kalender (`workday`/`saturday`/`sunday_holiday`) memotong hasil bila > 0. `0` = tanpa batas.
+- Kolom penyimpanan: workday dan Sabtu → `overtime`; Minggu dan libur → `lm`. Minggu pada rule_shift mengikuti workday → `overtime`.
+- Multiplier mengikuti kolom: `overtime` memakai `overtime_rules` + `overtime_rule_details`; `lm` = `max(0, (lm − 60) × 2)` menit.
+- Hasil negatif selalu 0.
+- Hari yang dicentang mati di UM-OV tidak dihitung (`overtime`/`lm`/count = 0).
+- Rule dipilih dari `hitung-lembur-kalkulasi-ov.rules[pola][P/S/ML]`; tidak ada entri → `rule_2`.
+- Hari tanpa `check_in`/`check_out`/roster/shift valid dilewati.
+
+### 15.2 Template uang
+
+Waktu yang dipakai adalah `overtime`/`lm` mentah (belum dimultiplier). Uang memakai jam (`menit / 60`). Rupiah dibulatkan ke bilangan bulat.
+
+- **ulembur_general**: rate/jam = `(gaji_pokok + tunjangan + tunjangan_masa_kerja) / 173`; uang/hari = `(count menit / 60) × rate`; count = `overtime_count` atau `lm_count` sesuai kolom hari.
+- **ulembur_spesifik**: rate/jam = `gaji_pokok / 173`; sisanya sama.
+- **umakan_general**:
+  - workday: `< 120 menit = 0`; `≥ 120` = `DUA`, rate `weekday`.
+  - Sabtu: `< 120 = 0`; `120–239` = `Half`, rate `sabtu_dua`; `≥ 240` = `FULL`, rate `sabtu_full`.
+  - Minggu/libur: `< 240 = 0`; `240–479` = `Half`, rate `minggu_half`; `≥ 480` = `FULL`, rate `minggu_full`.
+- **umakan_teknisi**:
+  - workday: `< 120 = 0`; `≥ 120` = `DUA`, rate `technician_rates.work_day`.
+  - Sabtu: `(overtime menit / 60 / 7) × technician_rates.sabtu`, bila overtime > 0.
+  - Minggu/libur: `(lm menit / 60 / 7) × technician_rates.minggu`, bila lm > 0.
+- **tidak_dihitung**: tidak menulis nominal.
+- `um_code`: `DUA`, `Half`, `FULL`; report memakai kode baru.
+- **Insentif non-manual**: ambil `employee_salaries.insentif` yang efektif pada akhir periode, tulis satu baris `employee_overtime` bertanggal akhir periode (tanggal 24) per karyawan. Group yang dicentang manual dikecualikan.
+
+### 15.3 Background job
+
+- Tabel `attendance_jobs`: tipe, work base, periode/rentang, status (`queued`, `running`, `done`, `failed`, `interrupted`), `processed`, `total`, pesan, waktu.
+- `POST` hitung mengembalikan `job_id`; UI polling status untuk progress bar.
+- Job yang sama (tipe + work base + rentang) ditolak bila masih berjalan atau dibuat < 30 detik.
+- Hitung dulu di memori, lalu tulis hasil dalam satu transaksi (atomic replace). Gagal → rollback, status `failed`, data lama utuh. Ulangi selalu dari awal.
+- Saat server start, job `queued`/`running` ditandai `interrupted`; data lama utuh dan hitung bisa dijalankan ulang.

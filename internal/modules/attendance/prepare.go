@@ -58,6 +58,7 @@ type prepareRow struct {
 	Overtime      int            `gorm:"column:overtime"`
 	OvertimeCount int            `gorm:"column:overtime_count"`
 	LateMinutes   int            `gorm:"column:late_minutes"`
+	HariKerja     float64        `gorm:"column:hari_kerja"`
 	Status        string         `gorm:"column:status"`
 	ReviewStatus  string         `gorm:"column:review_status"`
 	IsLocked      bool           `gorm:"column:is_locked"`
@@ -75,8 +76,13 @@ func prepareSelectColumns() string {
 		check_in, check_out,
 		TIME_FORMAT(schedule_in,'%H:%i:%s') AS schedule_in,
 		TIME_FORMAT(schedule_out,'%H:%i:%s') AS schedule_out,
-		lm, lm_count, overtime, overtime_count, late_minutes, status, review_status,
-		is_locked, locked_at, locked_by, notes, created_at, updated_at`
+		lm, lm_count, overtime, overtime_count, late_minutes, hari_kerja,
+		status, review_status, is_locked, locked_at, locked_by, notes, created_at, updated_at`
+}
+
+// allowedHariKerja are the only work-day portions a prepare row may carry.
+func allowedHariKerja(v float64) bool {
+	return v == 1 || v == 0.75 || v == 0.5
 }
 
 func statusLabelFor(h *handler, status string) string {
@@ -180,6 +186,7 @@ func (h *handler) serializePrepare(p prepareRow, employee map[string]any) map[st
 		"overtime":                  p.Overtime,
 		"overtime_count":            p.OvertimeCount,
 		"late_minutes":              p.LateMinutes,
+		"hari_kerja":                p.HariKerja,
 		"status":                    p.Status,
 		"review_status":             p.ReviewStatus,
 		"is_locked":                 p.IsLocked,
@@ -376,7 +383,7 @@ func (h *handler) queryPrepareRows(base string, args []any, page, perPage int) [
 		p.check_in, p.check_out,
 		TIME_FORMAT(p.schedule_in,'%H:%i:%s') AS schedule_in,
 		TIME_FORMAT(p.schedule_out,'%H:%i:%s') AS schedule_out,
-		p.lm, p.lm_count, p.overtime, p.overtime_count, p.late_minutes,
+		p.lm, p.lm_count, p.overtime, p.overtime_count, p.late_minutes, p.hari_kerja,
 		p.status, p.review_status, p.is_locked, p.locked_at, p.locked_by,
 		p.notes, p.created_at, p.updated_at`
 	listArgs := append(append([]any{}, args...), perPage, (page-1)*perPage)
@@ -531,6 +538,22 @@ func (h *handler) prepareLengkapi(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"records": {"The records field is required."}})
 		return
 	}
+	validationErrors := map[string][]string{}
+	for i, item := range body.Records {
+		v, ok := item["hari_kerja"]
+		if !ok || v == nil || toString(v) == "" {
+			continue
+		}
+		if !allowedHariKerja(toFloat(v)) {
+			validationErrors[fmt.Sprintf("records.%d.hari_kerja", i)] =
+				[]string{"The hari kerja must be one of 1, 0.75, 0.5."}
+		}
+	}
+	if len(validationErrors) > 0 {
+		httpx.Validation(w, validationErrors)
+		return
+	}
+
 	uid := currentUserID(r)
 	updated, created := 0, 0
 	errs := []string{}
@@ -593,6 +616,9 @@ func (h *handler) prepareLengkapi(w http.ResponseWriter, r *http.Request) {
 		}
 		if v, ok := item["lm_count"]; ok && v != nil {
 			sets["lm_count"] = toInt(v)
+		}
+		if v, ok := item["hari_kerja"]; ok && v != nil && toString(v) != "" {
+			sets["hari_kerja"] = toFloat(v)
 		}
 		if v, ok := item["notes"]; ok {
 			if v == nil || toString(v) == "" {

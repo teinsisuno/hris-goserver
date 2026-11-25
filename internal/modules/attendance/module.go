@@ -1,6 +1,7 @@
 package attendance
 
 import (
+	"log"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -15,6 +16,13 @@ type handler struct{ deps *core.Deps }
 // before wildcard routes, matching the Laravel route file.
 func Mount(r chi.Router, d *core.Deps) {
 	h := &handler{deps: d}
+
+	// Ensure the job table exists, then mark any job left over from a previous
+	// process as interrupted.
+	if err := h.ensureJobsTable(); err != nil {
+		log.Printf("attendance: ensure jobs table: %v", err)
+	}
+	h.recoverInterruptedJobs()
 
 	r.Group(func(r chi.Router) {
 		r.Use(d.Auth.RequireAuth)
@@ -46,6 +54,8 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequirePermission("calculate overtime")).Post("/api/v1/attendance/prepare/manual-overtime", h.prepareManualOvertime)
 		r.With(auth.RequirePermission("lock attendances")).Post("/api/v1/attendance/prepare/lock", h.prepareLock)
 		r.With(auth.RequirePermission("view attendances")).Get("/api/v1/attendance/prepare/employee-groups", h.prepareEmployeeGroups)
+		r.With(auth.RequirePermission("view attendances")).Get("/api/v1/attendance/prepare/jobs", h.jobHistory)
+		r.With(auth.RequirePermission("view attendances")).Get("/api/v1/attendance/prepare/jobs/{id}", h.jobStatus)
 
 		// ========== ATTENDANCE AUDIT ==========
 		r.With(auth.RequirePermission("edit attendances")).Post("/api/v1/attendance/audit", h.auditStart)

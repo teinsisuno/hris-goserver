@@ -8,7 +8,7 @@ func TestDefaultsForHitungLemburPages(t *testing.T) {
 		"hitung-lembur-group":        {"source_group_label", "by_label"},
 		"hitung-lembur-um-ov":        {"source_group_label", "by_label"},
 		"hitung-lembur-kalkulasi-ov": {"rules"},
-		"hitung-lembur-rate-um":      {"rates", "bucket_members"},
+		"hitung-lembur-rate-um":      {"rates", "technician_rates", "bucket_members"},
 	}
 
 	for page, keys := range cases {
@@ -37,6 +37,20 @@ func TestDefaultsForRateUmLegacyRates(t *testing.T) {
 	}
 	if got := allin["minggu_full"]; got != 200000 {
 		t.Errorf("ALLIN.minggu_full = %v, want 200000", got)
+	}
+
+	tech, ok := cfg["technician_rates"].(map[string]any)
+	if !ok {
+		t.Fatalf("technician_rates is %T, want map[string]any", cfg["technician_rates"])
+	}
+	if got := tech["work_day"]; got != 0 {
+		t.Errorf("technician_rates.work_day = %v, want 0", got)
+	}
+	if got := tech["sabtu"]; got != 100000 {
+		t.Errorf("technician_rates.sabtu = %v, want 100000", got)
+	}
+	if got := tech["minggu"]; got != 200000 {
+		t.Errorf("technician_rates.minggu = %v, want 200000", got)
 	}
 
 	bucket, ok := cfg["bucket_members"].(map[string]any)

@@ -96,6 +96,40 @@
       <button class="ui-btn ui-btn-sm ui-btn-ghost" @click="resultBanner = null">Tutup</button>
     </div>
 
+    <!-- Progres job Hitung (dipantau lewat polling tiap 1 detik) -->
+    <div
+      v-if="jobProgress"
+      class="rounded-md border border-(--border-soft) bg-(--bg-elevated) p-3 text-sm"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="flex items-center gap-2 font-medium text-(--text-main)">
+          <i
+            class="bx text-base"
+            :class="isJobRunning ? 'bx-loader-alt animate-spin text-(--primary)' : 'bx-check-circle text-(--text-muted)'"
+          ></i>
+          {{ jobStatusLabel }}
+        </span>
+        <span class="text-xs text-(--text-muted)">
+          {{ jobProgress.processed }}/{{ jobProgress.total }}
+          <template v-if="jobProgress.total"> · {{ jobPercent }}%</template>
+        </span>
+      </div>
+
+      <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-(--bg-card)">
+        <div
+          class="h-full rounded-full transition-all duration-300"
+          :class="jobProgress.status === 'failed' || jobProgress.status === 'interrupted'
+            ? 'bg-(--danger)'
+            : 'bg-(--primary)'"
+          :style="{ width: jobPercent + '%' }"
+        ></div>
+      </div>
+
+      <p v-if="jobProgress.message" class="mt-2 text-xs text-(--text-muted)">
+        {{ jobProgress.message }}
+      </p>
+    </div>
+
     <!-- Filter periode & rentang tanggal -->
     <BaseCard padding="p-3">
       <div
@@ -253,7 +287,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, onBeforeUnmount, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BaseButton from '@/Components/BaseButton.vue'
 import BaseCard from '@/Components/BaseCard.vue'
@@ -381,6 +415,20 @@ const isExporting = ref(false)
 const isExportingRoster = ref(false)
 const resultBanner = ref(null)
 
+// Job Hitung berjalan asinkron di server; UI memantau progresnya lewat polling.
+const jobProgress = ref(null)
+let pollInFlight = false
+let jobTimer = null
+
+const JOB_STATUS_LABELS = {
+  queued: 'Menunggu',
+  running: 'Berjalan',
+  done: 'Selesai',
+  failed: 'Gagal',
+  interrupted: 'Terhenti (server restart)',
+}
+const TERMINAL_JOB_STATUSES = ['done', 'failed', 'interrupted']
+
 const startDate = ref(route.query.start_date || new Date().toISOString().split('T')[0].slice(0, 8) + '01')
 const endDate = ref(route.query.end_date || new Date().toISOString().split('T')[0])
 const searchQuery = ref(route.query.search || '')
@@ -402,16 +450,35 @@ const pagination = ref({
 })
 
 // ── Computed ──
+const isJobRunning = computed(
+  () => !!jobProgress.value
+    && (jobProgress.value.status === 'queued' || jobProgress.value.status === 'running'),
+)
+
+const jobStatusLabel = computed(
+  () => (jobProgress.value ? JOB_STATUS_LABELS[jobProgress.value.status] || jobProgress.value.status : ''),
+)
+
+// Persentase bar: pakai total dari server; saat selesai tanpa total anggap penuh.
+const jobPercent = computed(() => {
+  const job = jobProgress.value
+  if (!job) return 0
+  const raw = job.total
+    ? Math.round((job.processed / job.total) * 100)
+    : (job.status === 'done' ? 100 : 0)
+  return Math.min(100, Math.max(0, raw))
+})
+
 const selectedPeriod = computed(() =>
   periods.value.find((period) => period.id === selectedPeriodId.value) || null,
 )
 
 const canCalculate = computed(
-  () => !auth.isReadOnly && !!activeWorkBase.value?.id,
+  () => !auth.isReadOnly && !!activeWorkBase.value?.id && !isJobRunning.value,
 )
 
 const canCalculateUangLembur = computed(
-  () => !auth.isReadOnly && !!activeWorkBase.value?.id && !!selectedPeriodId.value,
+  () => !auth.isReadOnly && !!activeWorkBase.value?.id && !!selectedPeriodId.value && !isJobRunning.value,
 )
 
 const tableEmptyText = computed(() =>
@@ -552,6 +619,87 @@ function resetFilter() {
   applyPeriod()
 }
 
+// ── Polling status job Hitung ──
+function stopPolling() {
+  if (jobTimer) {
+    clearInterval(jobTimer)
+    jobTimer = null
+  }
+  pollInFlight = false
+}
+
+function startPolling() {
+  stopPolling()
+  jobTimer = setInterval(pollJob, 1000)
+  pollJob()
+}
+
+async function pollJob() {
+  const jobId = jobProgress.value?.id
+  if (!jobId) {
+    stopPolling()
+    return
+  }
+  if (pollInFlight) return
+
+  pollInFlight = true
+  try {
+    const res = await get(`/api/v1/attendance/prepare/jobs/${jobId}`)
+
+    // Abaikan respons basi bila job sudah berganti selama permintaan berjalan.
+    if (jobProgress.value?.id !== jobId) return
+
+    if (res?.data) {
+      jobProgress.value = { ...jobProgress.value, ...res.data }
+    }
+
+    const status = jobProgress.value?.status
+    if (TERMINAL_JOB_STATUSES.includes(status)) {
+      stopPolling()
+
+      const message = jobProgress.value.message
+        || (status === 'done'
+          ? 'Perhitungan selesai.'
+          : 'Perhitungan gagal atau terhenti.')
+
+      resultBanner.value = status === 'done'
+        ? { success: true, warning: !!jobProgress.value.warning, message }
+        : { success: false, message }
+
+      isCalculating.value = false
+      isCalculatingUang.value = false
+
+      if (status === 'done') fetchData(pagination.value.current_page)
+    }
+  } catch (error) {
+    // Gangguan sementara: pertahankan progres terakhir dan coba lagi tick berikutnya.
+    console.error('Gagal memantau status job hitung:', error)
+  } finally {
+    pollInFlight = false
+  }
+}
+
+function beginJob(res, type, { warning = false } = {}) {
+  const jobId = res.job_id || res.data?.job_id
+  if (!jobId) throw new Error('Server tidak mengembalikan job id.')
+
+  jobProgress.value = {
+    id: jobId,
+    type,
+    status: 'queued',
+    processed: 0,
+    total: 0,
+    message: res.message || 'Perhitungan dijadwalkan.',
+    warning,
+  }
+  startPolling()
+}
+
+function resetCalculatingFlags() {
+  isCalculating.value = false
+  isCalculatingUang.value = false
+}
+
 async function handleCalculate() {
   if (!activeWorkBase.value?.id) {
     resultBanner.value = { success: false, message: 'Pilih buku kerja (tab work base) terlebih dahulu.' }
@@ -575,24 +723,16 @@ async function handleCalculate() {
       end_date: endDate.value,
     })
 
-    const updated = res.data?.updated
-    resultBanner.value = {
-      success: res.success !== false,
-      message: res.message
-        || `Hitung lembur selesai${updated !== undefined ? ` — ${updated} record dihitung` : ''}.`,
-    }
-
-    if (res.success !== false) {
-      fetchData(pagination.value.current_page)
-    }
+    beginJob(res, 'hitung-lembur')
   } catch (error) {
+    const status = error.response?.status
     const msg = error.response?.data?.message || error.message || 'Unknown error'
+
     resultBanner.value = {
       success: false,
-      message: 'Gagal mengalkulasi: ' + msg,
+      message: status === 409 ? msg : 'Gagal mengalkulasi: ' + msg,
     }
-  } finally {
-    isCalculating.value = false
+    resetCalculatingFlags()
   }
 }
 
@@ -632,28 +772,16 @@ async function handleCalculateUangLembur() {
       period_id: selectedPeriodId.value,
     })
 
-    const success = res.success !== false
-    const summary = success
-      ? ` (${res.employees ?? 0} karyawan, ${res.total_rows ?? 0} baris)`
-      : ''
-
-    resultBanner.value = {
-      success,
-      warning: success && stage1Missing,
-      message: (res.message || (success ? 'Hitung uang makan & lembur selesai.' : 'Hitung uang makan & lembur gagal.')) + summary,
-    }
-
-    if (success) {
-      fetchData(pagination.value.current_page)
-    }
+    beginJob(res, 'hitung-uang-lembur', { warning: stage1Missing })
   } catch (error) {
+    const status = error.response?.status
     const msg = error.response?.data?.message || error.message || 'Unknown error'
+
     resultBanner.value = {
       success: false,
-      message: 'Gagal menghitung uang makan & lembur: ' + msg,
+      message: status === 409 ? msg : 'Gagal mengalkulasi: ' + msg,
     }
-  } finally {
-    isCalculatingUang.value = false
+    resetCalculatingFlags()
   }
 }
 
@@ -746,4 +874,7 @@ watch(() => activeWorkBase.value?.id, () => fetchData(1), { immediate: true })
 
 // Ganti tab group selalu mulai dari halaman pertama.
 watch(activeGroupTab, () => fetchData(1))
+
+// Hentikan polling saat halaman ditinggalkan.
+onBeforeUnmount(stopPolling)
 </script>

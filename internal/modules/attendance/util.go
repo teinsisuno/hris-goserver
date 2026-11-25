@@ -261,6 +261,9 @@ func toFloat(v any) float64 {
 		return float64(n)
 	case int64:
 		return float64(n)
+	case json.Number:
+		f, _ := n.Float64()
+		return f
 	case string:
 		f, _ := strconv.ParseFloat(strings.TrimSpace(n), 64)
 		return f
@@ -338,15 +341,25 @@ func mergeSettings(defaults map[string]any, stored map[string]any) map[string]an
 // ─── Config access ────────────────────────────────────────────────────
 
 func (h *handler) pageConfig(page string) map[string]any {
+	cfg, _ := h.pageConfigStrict(page)
+	return cfg
+}
+
+// pageConfigStrict is the error-returning variant used by the destructive
+// jobs: a missing row still yields the defaults, but a failed read is
+// reported so the job can abort before touching any data.
+func (h *handler) pageConfigStrict(page string) (map[string]any, error) {
 	defaults := defaultsFor(page)
 	var row struct {
 		Config []byte `gorm:"column:config"`
 	}
-	err := h.deps.DB.Raw(`SELECT config FROM attendance_configs WHERE page = ? ORDER BY id LIMIT 1`, page).Scan(&row).Error
-	if err != nil || len(row.Config) == 0 {
-		return defaults
+	if err := h.deps.DB.Raw(`SELECT config FROM attendance_configs WHERE page = ? ORDER BY id LIMIT 1`, page).Scan(&row).Error; err != nil {
+		return defaults, err
 	}
-	return mergeSettings(defaults, jsonBytesToMap(row.Config))
+	if len(row.Config) == 0 {
+		return defaults, nil
+	}
+	return mergeSettings(defaults, jsonBytesToMap(row.Config)), nil
 }
 
 func defaultsFor(page string) map[string]any {
@@ -418,7 +431,8 @@ func defaultsFor(page string) map[string]any {
 				"KASHIFT": map[string]any{"weekday": 15000, "sabtu_dua": 52522, "sabtu_full": 105000, "minggu_half": 105000, "minggu_full": 210000},
 				"ALLIN":   map[string]any{"weekday": 15000, "sabtu_dua": 50000, "sabtu_full": 100000, "minggu_half": 100000, "minggu_full": 200000},
 			},
-			"bucket_members": map[string]any{"KABAG": []any{}, "KASHIFT": []any{}},
+			"technician_rates": map[string]any{"work_day": 0, "sabtu": 100000, "minggu": 200000},
+			"bucket_members":   map[string]any{"KABAG": []any{}, "KASHIFT": []any{}},
 		}
 	}
 	return map[string]any{}
@@ -453,21 +467,37 @@ func (h *handler) settingConfig(configType string) map[string]any {
 // ─── S15 employee scopes ─────────────────────────────────────────────
 
 func (h *handler) employeeIDsInWorkBasePeriod(workBaseID int64, start, end string) []int64 {
+	ids, _ := h.employeeIDsInWorkBasePeriodStrict(workBaseID, start, end)
+	return ids
+}
+
+// employeeIDsInWorkBasePeriodStrict is the error-returning variant used by the
+// destructive jobs.
+func (h *handler) employeeIDsInWorkBasePeriodStrict(workBaseID int64, start, end string) ([]int64, error) {
 	var ids []int64
-	h.deps.DB.Raw(`SELECT DISTINCT e.id FROM employees e
+	if err := h.deps.DB.Raw(`SELECT DISTINCT e.id FROM employees e
 		WHERE e.deleted_at IS NULL AND EXISTS (
 			SELECT 1 FROM employee_work_histories wh
 			WHERE wh.employee_id = e.id AND wh.deleted_at IS NULL
 			  AND wh.work_base_id = ? AND wh.start_date <= ?
 			  AND (wh.end_date IS NULL OR wh.end_date >= ?)
-		)`, workBaseID, end, start).Scan(&ids)
+		)`, workBaseID, end, start).Scan(&ids).Error; err != nil {
+		return nil, err
+	}
 	if ids == nil {
 		ids = []int64{}
 	}
-	return ids
+	return ids, nil
 }
 
 func (h *handler) employeeIDsInPeriodMembership(periodID, workBaseID int64) []int64 {
+	ids, _ := h.employeeIDsInPeriodMembershipStrict(periodID, workBaseID)
+	return ids
+}
+
+// employeeIDsInPeriodMembershipStrict is the error-returning variant used by the
+// destructive jobs.
+func (h *handler) employeeIDsInPeriodMembershipStrict(periodID, workBaseID int64) ([]int64, error) {
 	var ids []int64
 	q := `SELECT DISTINCT m.employee_id FROM employee_period_members m
 		JOIN employees e ON e.id = m.employee_id AND e.deleted_at IS NULL
@@ -477,11 +507,13 @@ func (h *handler) employeeIDsInPeriodMembership(periodID, workBaseID int64) []in
 		q += ` AND m.work_base_id = ?`
 		args = append(args, workBaseID)
 	}
-	h.deps.DB.Raw(q, args...).Scan(&ids)
+	if err := h.deps.DB.Raw(q, args...).Scan(&ids).Error; err != nil {
+		return nil, err
+	}
 	if ids == nil {
 		ids = []int64{}
 	}
-	return ids
+	return ids, nil
 }
 
 func (h *handler) employeeIDsInPeriodMembershipRange(start, end string, workBaseID int64) []int64 {
@@ -646,11 +678,18 @@ type rosterRow struct {
 }
 
 func (h *handler) rostersInRange(employeeIDs []int64, start, end string) []rosterRow {
+	rows, _ := h.rostersInRangeStrict(employeeIDs, start, end)
+	return rows
+}
+
+// rostersInRangeStrict is the error-returning variant used by the destructive
+// jobs.
+func (h *handler) rostersInRangeStrict(employeeIDs []int64, start, end string) ([]rosterRow, error) {
 	if len(employeeIDs) == 0 {
-		return []rosterRow{}
+		return []rosterRow{}, nil
 	}
 	var rows []rosterRow
-	h.deps.DB.Raw(`SELECT r.id, r.employee_id, r.shift_id, r.work_pattern_id,
+	err := h.deps.DB.Raw(`SELECT r.id, r.employee_id, r.shift_id, r.work_pattern_id,
 		DATE_FORMAT(r.date,'%Y-%m-%d') AS date, r.shift_code, r.work_pattern_type, r.external_code,
 		r.is_holiday, r.is_sat, r.is_sun,
 		s.external_code AS shift_external,
@@ -670,11 +709,14 @@ func (h *handler) rostersInRange(employeeIDs []int64, start, end string) []roste
 		LEFT JOIN sch_work_patterns w ON w.id = r.work_pattern_id
 		WHERE r.employee_id IN ? AND r.deleted_at IS NULL
 		  AND r.date >= ? AND r.date <= ?
-		ORDER BY r.date, r.employee_id, r.id`, employeeIDs, start, end).Scan(&rows)
+		ORDER BY r.date, r.employee_id, r.id`, employeeIDs, start, end).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
 	if rows == nil {
 		rows = []rosterRow{}
 	}
-	return rows
+	return rows, nil
 }
 
 // pickRoster picks the deterministic roster per Laravel's AttendanceRosterPicker.
@@ -751,7 +793,7 @@ func (h *handler) shiftFamily(code string) string {
 	}
 	var rows []famRow
 	h.deps.DB.Raw(`SELECT kode, parent_kode FROM konstanta
-		WHERE grup = 'shift_external_code' AND deleted_at IS NULL`).Scan(&rows)
+		WHERE grup = 'shift_external_code'`).Scan(&rows)
 	families := map[string]bool{}
 	parent := map[string]string{}
 	for _, row := range rows {
@@ -774,14 +816,22 @@ func (h *handler) shiftFamily(code string) string {
 // ─── Holiday / leave helpers ─────────────────────────────────────────
 
 func (h *handler) holidaySet(start, end string) map[string]bool {
+	out, _ := h.holidaySetStrict(start, end)
+	return out
+}
+
+// holidaySetStrict is the error-returning variant used by the destructive jobs.
+func (h *handler) holidaySetStrict(start, end string) (map[string]bool, error) {
 	out := map[string]bool{}
 	var dates []string
-	h.deps.DB.Raw(`SELECT DATE_FORMAT(date,'%Y-%m-%d') FROM sch_holidays
-		WHERE date >= ? AND date <= ? AND deleted_at IS NULL`, start, end).Scan(&dates)
+	if err := h.deps.DB.Raw(`SELECT DATE_FORMAT(date,'%Y-%m-%d') FROM sch_holidays
+		WHERE date >= ? AND date <= ? AND deleted_at IS NULL`, start, end).Scan(&dates).Error; err != nil {
+		return nil, err
+	}
 	for _, d := range dates {
 		out[d] = true
 	}
-	return out
+	return out, nil
 }
 
 type leaveDay struct {

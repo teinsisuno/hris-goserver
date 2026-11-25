@@ -242,7 +242,7 @@ func (h *handler) printUangMakanRekap(w http.ResponseWriter, r *http.Request) {
 	out := h.svc.rekap(f.Period, f.WorkBaseID, f.GroupCodes)
 	data, _ := out["data"].([]httpx.H)
 
-	headers := []string{"No", "Nama", "Group", "Jabatan", "UM", "2", "FULL", "HALF", "FULL_D",
+	headers := []string{"No", "Nama", "Group", "Jabatan", "UM", "DUA", "FULL", "HALF", "FULL_D",
 		"Uang Makan", "Lembur Sabtu", "Lembur Minggu", "Insentif", "PBLT", "Revisi", "Total"}
 	rows := make([][]string, 0, len(data)+1)
 	for i, item := range data {

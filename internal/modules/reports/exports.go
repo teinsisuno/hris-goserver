@@ -747,7 +747,7 @@ func (h *handler) writeUangMakanRekapWorkbook(w http.ResponseWriter, data []http
 	f, s := newWorkbook()
 	row := prepareSheet(f, s, "Rekap Uang Makan", []string{"REKAP UANG MAKAN", label}, 16)
 	headers := []string{
-		"No", "Nama", "Group", "Jabatan", "UM", "2", "FULL", "HALF", "FULL_D",
+		"No", "Nama", "Group", "Jabatan", "UM", "DUA", "FULL", "HALF", "FULL_D",
 		"Uang Makan", "Lembur Sabtu", "Lembur Minggu", "Insentif", "PBLT", "Revisi", "Total",
 	}
 	writeHeader(f, s, "Rekap Uang Makan", row, headers)

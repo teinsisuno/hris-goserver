@@ -15,18 +15,20 @@ export const SETTINGS_PAGES = {
   rateUm: 'hitung-lembur-rate-um',
 }
 
-export const RULE_OPTIONS = ['rule_1', 'rule_2', 'rule_3', 'rule_special']
+export const RULE_OPTIONS = ['rule_1', 'rule_2', 'rule_shift', 'rule_logshift']
 export const SHIFT_FAMILIES = ['P', 'S', 'ML']
-export const UM_OV_ENTITLEMENTS = ['um', 'ov', 'um_khusus', 'ov_khusus']
-export const UM_OV_ENTITLEMENT_LABELS = {
-  um: 'UM',
-  ov: 'OV',
-  um_khusus: 'UM Khusus',
-  ov_khusus: 'OV Khusus',
+export const UM_OV_TEMPLATES = ['umakan_general', 'ulembur_general', 'umakan_teknisi', 'ulembur_spesifik', 'tidak_dihitung']
+export const UM_OV_TEMPLATE_LABELS = {
+  umakan_general: 'Uang Makan General',
+  ulembur_general: 'Uang Lembur General',
+  umakan_teknisi: 'Uang Makan Teknisi',
+  ulembur_spesifik: 'Uang Lembur Spesifik',
+  tidak_dihitung: 'Tidak dihitung',
 }
 export const UM_OV_DAYS = ['workday', 'saturday', 'sunday_holiday']
 export const RATE_ROWS = ['KABAG', 'KASHIFT', 'ALLIN']
 export const RATE_DAYS = ['weekday', 'sabtu_dua', 'sabtu_full', 'minggu_half', 'minggu_full']
+export const TECHNICIAN_RATE_KEYS = ['work_day', 'sabtu', 'minggu']
 export const BUCKET_ROWS = ['KABAG', 'KASHIFT']
 
 export const SETTINGS_DEFAULTS = {
@@ -53,6 +55,7 @@ export const SETTINGS_DEFAULTS = {
       KASHIFT: { weekday: 15000, sabtu_dua: 52522, sabtu_full: 105000, minggu_half: 105000, minggu_full: 210000 },
       ALLIN: { weekday: 15000, sabtu_dua: 50000, sabtu_full: 100000, minggu_half: 100000, minggu_full: 200000 },
     },
+    technician_rates: { work_day: 0, sabtu: 100000, minggu: 200000 },
     bucket_members: { KABAG: [], KASHIFT: [] },
   },
 }
@@ -85,16 +88,24 @@ export function normalizeSettings(page, cfg) {
   const base = clone(SETTINGS_DEFAULTS[page] || {})
   const merged = isPlainObject(cfg) ? deepMerge(base, cfg) : base
 
-  // Config lama memakai satu nilai `khusus`; sekarang dipecah menjadi
-  // UM Khusus (pengganti `khusus`) dan OV Khusus.
+  // Config lama menyimpan `entitlement`; sekarang record memakai `template`.
+  // Migrasikan saat dibaca supaya tab menampilkan pilihan yang benar.
   if (page === SETTINGS_PAGES.umOv && isPlainObject(merged.by_label)) {
     for (const rows of Object.values(merged.by_label)) {
       if (!Array.isArray(rows)) continue
       for (const row of rows) {
-        if (isPlainObject(row) && row.entitlement !== undefined) {
-          row.entitlement = normalizeEntitlement(row.entitlement)
-        }
+        if (!isPlainObject(row)) continue
+        row.template = normalizeTemplate(row)
+        delete row.entitlement
       }
+    }
+  }
+
+  // Config lama memakai `rule_3`/`rule_special`; engine baru memakai
+  // `rule_shift`/`rule_logshift`.
+  if (page === SETTINGS_PAGES.kalkulasiOv && isPlainObject(merged.rules)) {
+    for (const [code, cells] of Object.entries(merged.rules)) {
+      if (code) merged.rules[code] = ruleCells(cells)
     }
   }
 
@@ -109,21 +120,44 @@ function money(value) {
   return Math.max(0, Number(value) || 0)
 }
 
+/** Rate teknisi selalu bilangan bulat; `150000.4` disimpan `150000`. */
+function wholeMoney(value) {
+  return Math.round(Math.max(0, Number(value) || 0))
+}
+
 function uniqueStrings(value) {
   if (!Array.isArray(value)) return []
   return [...new Set(value.map((v) => String(v ?? '').trim()).filter(Boolean))]
 }
 
-function normalizeEntitlement(value) {
+const UM_OV_LEGACY_TEMPLATES = {
+  um: 'umakan_general',
+  ov: 'ulembur_general',
+  um_khusus: 'umakan_teknisi',
+  ov_khusus: 'ulembur_spesifik',
+  khusus: 'ulembur_spesifik',
+}
+
+/** `template` yang valid menang; selain itu jatuh ke `entitlement` lama. */
+function normalizeTemplate(row) {
+  const template = String(row?.template ?? '')
+  if (UM_OV_TEMPLATES.includes(template)) return template
+  const legacy = UM_OV_LEGACY_TEMPLATES[String(row?.entitlement ?? '')]
+  return legacy || 'tidak_dihitung'
+}
+
+function normalizeRule(value) {
   const key = String(value ?? '')
-  return key === 'khusus' ? 'um_khusus' : key
+  if (key === 'rule_3') return 'rule_shift'
+  if (key === 'rule_special') return 'rule_logshift'
+  return key
 }
 
 function ruleCells(cells) {
   const source = isPlainObject(cells) ? cells : {}
   return Object.fromEntries(
     SHIFT_FAMILIES.map((family) => {
-      const value = String(source[family] ?? '')
+      const value = normalizeRule(source[family])
       return [family, RULE_OPTIONS.includes(value) ? value : 'rule_2']
     }),
   )
@@ -175,7 +209,6 @@ export function prepareForSave(page, draft, ctx = {}) {
   }
 
   if (page === SETTINGS_PAGES.umOv) {
-    const allowed = new Set(['', ...UM_OV_ENTITLEMENTS])
     const byLabel = {}
     if (isPlainObject(d.by_label)) {
       for (const [label, rows] of Object.entries(d.by_label)) {
@@ -183,10 +216,9 @@ export function prepareForSave(page, draft, ctx = {}) {
         byLabel[label] = (Array.isArray(rows) ? rows : [])
           .map((row) => {
             const days = isPlainObject(row?.days) ? row.days : {}
-            const entitlement = normalizeEntitlement(row?.entitlement)
             return {
               code: String(row?.code ?? ''),
-              entitlement: allowed.has(entitlement) ? entitlement : '',
+              template: normalizeTemplate(row),
               days: Object.fromEntries(UM_OV_DAYS.map((day) => [day, Boolean(days[day])])),
             }
           })
@@ -218,12 +250,16 @@ export function prepareForSave(page, draft, ctx = {}) {
       const cells = isPlainObject(d.rates?.[row]) ? d.rates[row] : {}
       rates[row] = Object.fromEntries(RATE_DAYS.map((day) => [day, money(cells[day])]))
     }
+    const technicianRates = {}
+    for (const key of TECHNICIAN_RATE_KEYS) {
+      technicianRates[key] = wholeMoney(d.technician_rates?.[key])
+    }
     const bucketMembers = {}
     for (const row of BUCKET_ROWS) {
       const ids = Array.isArray(d.bucket_members?.[row]) ? d.bucket_members[row] : []
       bucketMembers[row] = [...new Set(ids.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
     }
-    return { rates, bucket_members: bucketMembers }
+    return { rates, technician_rates: technicianRates, bucket_members: bucketMembers }
   }
 
   return d
