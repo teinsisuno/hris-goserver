@@ -160,3 +160,38 @@ func TestAuditDurationMinutesOvernight(t *testing.T) {
 		t.Fatalf("auditDurationMinutes() = %v, want 480", got)
 	}
 }
+
+func TestAuditMaxWorkMinutes(t *testing.T) {
+	cases := []struct {
+		value any
+		want  int
+	}{
+		{nil, 0},
+		{0, 0},
+		{-2, 0},
+		{8, 480},
+		{7.5, 450},
+		{0.5, 30},
+		{"8", 480},
+	}
+
+	for _, tc := range cases {
+		cfg := map[string]any{"audit_max_work_hours": tc.value}
+		if got := auditMaxWorkMinutes(cfg); got != tc.want {
+			t.Errorf("auditMaxWorkMinutes(%v) = %d, want %d", tc.value, got, tc.want)
+		}
+	}
+}
+
+func TestBuildAuditContextPassesMaxWorkMinutes(t *testing.T) {
+	h := &handler{}
+	facts := &auditFacts{maxWorkMinutes: 450}
+	ctx := h.buildAuditContext(prepareRow{EmployeeID: 1, Date: "2026-11-25"}, facts)
+
+	if got := toInt(ctx["max_work_minutes"]); got != 450 {
+		t.Fatalf("max_work_minutes = %d, want 450", got)
+	}
+	if _, exists := ctx["max_overtime_minutes"]; exists {
+		t.Fatal("max_overtime_minutes must no longer be part of the audit context")
+	}
+}

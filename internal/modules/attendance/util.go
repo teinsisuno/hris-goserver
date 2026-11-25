@@ -383,6 +383,7 @@ func defaultsFor(page string) map[string]any {
 			"display_tabs":               []any{},
 			"audit_tolerance_minutes":    0,
 			"audit_max_overtime_minutes": 0,
+			"audit_max_work_hours":       0,
 			"audit_excluded_group_codes": []any{},
 			"audit_group_label":          "PERHITUNGAN",
 		}

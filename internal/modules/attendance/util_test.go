@@ -67,3 +67,15 @@ func TestDefaultsForUnknownPage(t *testing.T) {
 		t.Errorf("len(defaultsFor(nope)) = %d, want 0", got)
 	}
 }
+
+func TestDefaultsForSyncKehadiranAuditMaxWorkHours(t *testing.T) {
+	cfg := defaultsFor("sync-kehadiran")
+
+	value, ok := cfg["audit_max_work_hours"]
+	if !ok {
+		t.Fatal("sync-kehadiran defaults: missing audit_max_work_hours")
+	}
+	if got := toInt(value); got != 0 {
+		t.Fatalf("audit_max_work_hours default = %d, want 0", got)
+	}
+}

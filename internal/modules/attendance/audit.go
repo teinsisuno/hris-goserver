@@ -116,6 +116,16 @@ func auditReviewForDuration(ctx map[string]any) string {
 	return "lengkap"
 }
 
+// auditMaxWorkMinutes converts the configured maximum total work hours to
+// minutes. Zero, negative, or missing disables the Over Hour check.
+func auditMaxWorkMinutes(cfg map[string]any) int {
+	hours := toFloat(cfg["audit_max_work_hours"])
+	if hours <= 0 {
+		return 0
+	}
+	return int(hours*60 + 0.5)
+}
+
 func auditIsLeaveStatus(status string, ctx map[string]any) bool {
 	status = strings.ToLower(strings.TrimSpace(status))
 	if status == "off" || status == "libur" || status == "cuti" || status == "izin" || status == "sakit" {
@@ -186,7 +196,7 @@ type auditFacts struct {
 	consecutiveDates  map[string]bool
 	excludedEmployees map[int64]bool
 	tolerance         int
-	maxOvertime       int
+	maxWorkMinutes    int
 	workPatterns      map[int64]wpattern
 }
 
@@ -299,7 +309,7 @@ func (h *handler) loadAuditFacts(employeeIDs []int64, start, end string) *auditF
 
 	cfg := h.pageConfig("sync-kehadiran")
 	facts.tolerance = toInt(cfg["audit_tolerance_minutes"])
-	facts.maxOvertime = toInt(cfg["audit_max_overtime_minutes"])
+	facts.maxWorkMinutes = auditMaxWorkMinutes(cfg)
 	groupLabel := toString(cfg["audit_group_label"])
 	if groupLabel == "" {
 		groupLabel = "PERHITUNGAN"
@@ -428,7 +438,7 @@ func (h *handler) buildAuditContext(p prepareRow, facts *auditFacts) map[string]
 		"half_day_leave":          halfDayLeave,
 		"work_minutes":            workMinutes,
 		"tolerance_minutes":       facts.tolerance,
-		"max_overtime_minutes":    facts.maxOvertime,
+		"max_work_minutes":        facts.maxWorkMinutes,
 		"excluded_from_over_hour": facts.excludedEmployees[p.EmployeeID],
 	}
 }
