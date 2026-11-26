@@ -1,6 +1,6 @@
 # Aksi Lengkapi Massal Audit Kehadiran — Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Tambahkan empat aksi massal "Lengkapi {nama review}" di halaman Hasil Audit Kehadiran, dengan pratinjau jumlah baris dan eksekusi di server.
 
@@ -50,7 +50,7 @@
   - `type auditBulkChange struct { ID int64; Sets map[string]any }`
   - `func auditBulkPlan(h *handler, action string, rows []prepareRow, facts *auditFacts) []auditBulkChange`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```go
 package attendance
@@ -246,12 +246,12 @@ func TestAuditBulkPlan(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run tests to verify they fail**
+- [x] **Step 2: Run tests to verify they fail**
 
 Run: `go test ./internal/modules/attendance/ -run TestAuditBulk -v`
 Expected: FAIL — `undefined: auditBulkTidakLengkap`, `auditBulkMatches`, etc.
 
-- [ ] **Step 3: Implement `internal/modules/attendance/audit_bulk.go`**
+- [x] **Step 3: Implement `internal/modules/attendance/audit_bulk.go`**
 
 Implement:
 
@@ -309,17 +309,17 @@ type auditBulkChange struct {
   - Append `auditBulkChange{ID: p.ID, Sets: sets}`.
 - Helper privat `bulkNullTime(value string) sql.NullTime`: parse dengan `time.ParseInLocation("2006-01-02 15:04:05", value, time.Local)`; hasil `Valid: err == nil`.
 
-- [ ] **Step 4: Run tests to verify they pass**
+- [x] **Step 4: Run tests to verify they pass**
 
 Run: `go test ./internal/modules/attendance/ -run TestAuditBulk -v`
 Expected: PASS (semua subtes).
 
-- [ ] **Step 5: Run the whole package**
+- [x] **Step 5: Run the whole package**
 
 Run: `go test ./internal/modules/attendance/`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add internal/modules/attendance/audit_bulk.go internal/modules/attendance/audit_bulk_test.go
@@ -346,7 +346,7 @@ git commit -m "feat: aturan aksi lengkapi massal audit kehadiran" -m "Co-Authore
   - `func (h *handler) auditBulkPreview(w http.ResponseWriter, r *http.Request)`
   - `func (h *handler) auditBulkApply(w http.ResponseWriter, r *http.Request)`
 
-- [ ] **Step 1: Write the failing test for scope fallback**
+- [x] **Step 1: Write the failing test for scope fallback**
 
 Tambahkan ke `audit_bulk_test.go`:
 
@@ -359,12 +359,12 @@ func TestResolveAuditScopeRequiresFallback(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: Run it to verify it fails**
+- [x] **Step 2: Run it to verify it fails**
 
 Run: `go test ./internal/modules/attendance/ -run TestResolveAuditScopeRequiresFallback -v`
 Expected: FAIL — `undefined: resolveAuditScope`.
 
-- [ ] **Step 3: Implement `resolveAuditScope` in `audit_bulk.go`**
+- [x] **Step 3: Implement `resolveAuditScope` in `audit_bulk.go`**
 
 Pindahkan logika blok `auditResults` baris 819-871 apa adanya ke fungsi ini:
 
@@ -374,7 +374,7 @@ Pindahkan logika blok `auditResults` baris 819-871 apa adanya ke fungsi ini:
 - `FilterStart/FilterEnd` dari `q.Get("start_date")`/`q.Get("end_date")`; bila keduanya terisi dan `FilterEnd < FilterStart` kembalikan error `{"end_date": {"Tanggal akhir tidak boleh sebelum tanggal awal."}}`.
 - Kembalikan `*auditScope` dan peta error kosong.
 
-- [ ] **Step 4: Refactor `auditResults` to use the resolver**
+- [x] **Step 4: Refactor `auditResults` to use the resolver**
 
 Ganti baris 819-871 dengan:
 
@@ -393,7 +393,7 @@ filterEnd := scope.FilterEnd
 
 Pertahankan sisa fungsi (`baseWhere` dan seterusnya) tidak berubah. Hapus import yang menjadi tak terpakai bila ada (Go akan menolak build; periksa `strconv` masih dipakai di file).
 
-- [ ] **Step 5: Implement loader and executor in `audit_bulk.go`**
+- [x] **Step 5: Implement loader and executor in `audit_bulk.go`**
 
 `auditBulkLoadRows`:
 - Bila `len(scope.EmployeeIDs) == 0` → kembalikan `nil`.
@@ -413,7 +413,7 @@ Pertahankan sisa fungsi (`baseWhere` dan seterusnya) tidak berubah. Hapus import
 - Bila `apply`, loop `h.updatePreparedRow(ch.ID, ch.Sets)`; `updated = len(changes)`.
 - Kembalikan `len(changes), updated`.
 
-- [ ] **Step 6: Implement the two handlers in `audit_bulk.go`**
+- [x] **Step 6: Implement the two handlers in `audit_bulk.go`**
 
 `auditBulkPreview`:
 - `auditID := chi.URLParam(r, "auditId")`; `action := r.URL.Query().Get("action")`.
@@ -431,7 +431,7 @@ Pertahankan sisa fungsi (`baseWhere` dan seterusnya) tidak berubah. Hapus import
 - Pesan: `fmt.Sprintf("Lengkapi %s selesai. %d baris diperbarui dari %d baris cocok.", auditBulkLabel(body.Action), updated, matched)`.
 - `httpx.JSON(w, 200, httpx.H{"success": true, "message": msg, "data": httpx.H{"matched": matched, "updated": updated}})`.
 
-- [ ] **Step 7: Register routes**
+- [x] **Step 7: Register routes**
 
 Di `internal/modules/attendance/module.go`, setelah route `results`:
 
@@ -440,7 +440,7 @@ r.With(auth.RequirePermission("view attendances")).Get("/api/v1/attendance/audit
 r.With(auth.RequirePermission("edit attendances")).Post("/api/v1/attendance/audit/{auditId}/bulk", h.auditBulkApply)
 ```
 
-- [ ] **Step 8: Run build and tests**
+- [x] **Step 8: Run build and tests**
 
 Run: `go build ./...`
 Expected: success, tanpa error import.
@@ -448,7 +448,7 @@ Expected: success, tanpa error import.
 Run: `go test ./internal/modules/attendance/`
 Expected: PASS (termasuk `TestResolveAuditScopeRequiresFallback`).
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add internal/modules/attendance/audit_bulk.go internal/modules/attendance/audit_bulk_test.go internal/modules/attendance/audit.go internal/modules/attendance/module.go
@@ -466,7 +466,7 @@ git commit -m "feat: endpoint aksi lengkapi massal audit kehadiran" -m "Co-Autho
 - Consumes: `GET /api/v1/attendance/audit/{auditId}/bulk/preview?action=&start_date=&end_date=` → `{ action, label, description, matched }`; `POST /api/v1/attendance/audit/{auditId}/bulk` body `{ action, start_date?, end_date? }` → `{ success, message, data: { matched, updated } }`.
 - Produces: perilaku UI; tidak ada ekspor kode.
 
-- [ ] **Step 1: Tambah import, konfigurasi aksi, dan state**
+- [x] **Step 1: Tambah import, konfigurasi aksi, dan state**
 
 Di blok `<script setup>`:
 
@@ -510,7 +510,7 @@ function setBulkState(action, patch) {
 }
 ```
 
-- [ ] **Step 2: Tambah fungsi pratinjau dan terapkan**
+- [x] **Step 2: Tambah fungsi pratinjau dan terapkan**
 
 ```js
 function bulkFilterParams(action) {
@@ -561,12 +561,12 @@ async function applyBulk(item, close) {
 }
 ```
 
-- [ ] **Step 3: Reset pratinjau saat lingkup berubah**
+- [x] **Step 3: Reset pratinjau saat lingkup berubah**
 
 Di `watch([startDate, endDate], ...)` tambahkan `bulkState.value = {}` sebelum `loadResults()`.
 Di `watch(auditId, ...)` tambahkan `bulkState.value = {}` di blok reset.
 
-- [ ] **Step 4: Render baris tombol**
+- [x] **Step 4: Render baris tombol**
 
 Di dalam `<template v-else>` (state tidak kedaluwarsa), letakkan **sebelum** grid kartu ringkasan:
 
@@ -618,12 +618,12 @@ Di dalam `<template v-else>` (state tidak kedaluwarsa), letakkan **sebelum** gri
 </div>
 ```
 
-- [ ] **Step 5: Build frontend**
+- [x] **Step 5: Build frontend**
 
 Run: `cd web && npm run build`
 Expected: Vite build selesai tanpa error.
 
-- [ ] **Step 6: Verifikasi manual**
+- [x] **Step 6: Verifikasi manual**
 
 Jalankan aplikasi sesuai kebiasaan repo (mis. `start.bat`), buka `/admin/attendance/audit?audit=<id>` untuk sesi audit yang selesai:
 
@@ -633,7 +633,7 @@ Jalankan aplikasi sesuai kebiasaan repo (mis. `start.bat`), buka `/admin/attenda
 4. Terapkan **Lengkapi Tidak Lengkap** pada satu baris uji yang hanya punya check-in dan punya jadwal → check-out terisi jam jadwal, review berubah sesuai aturan audit.
 5. Ubah filter tanggal lalu buka dropdown lagi → jumlah menyesuaikan filter.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add web/src/Pages/Admin/Attendance/Audit/Index.vue
@@ -649,3 +649,13 @@ git commit -m "feat: tombol lengkapi massal di hasil audit kehadiran" -m "Co-Aut
 - **Type consistency:** `auditBulkChange`, `auditScope`, `auditBulkMatches`, `auditBulkPlan`, `resolveAuditScope` konsisten antar task.
 - **Review Focus:** lima baris sudah dipetakan ke tes Task 1 (`kedua jam kosong`, `jadwal kosong`, overnight, Minggu/libur/cuti, terkirim lewat `IsLocked`) dan Task 2 (`invalid action` → 422, scope fallback).
 - **Proportion:** rencana lebih pendek dari kode yang akan ditulis; blok kode terbesar ada pada tes dan fungsi murni yang memuat nilai-nilai spec.
+
+---
+
+## Catatan eksekusi (2026-11-26)
+
+- Implementasi: `5be05bd` (aturan + tes), `51126a1` (endpoint + route), `a927f4f` (UI), `a4f1940` (dokumen).
+- Perbaikan review: `0aa2a17` — jadwal `00:00:00` tidak lagi diisi, error DB dilaporkan, apply transaksional.
+- Perbaikan build: `db0784a` — Pinia tidak lagi terduplikasi di build Vite 8 (halaman admin sempat blank di `web/dist`).
+- Verifikasi: `go test ./internal/modules/attendance/` ok, `go build ./...` ok, `npm --prefix web run build` ok.
+- Tes manual (Chrome headless): keempat aksi tampil; pratinjau Perhatian 1 / Over Hour 2 / Under Hour 1; apply Under Hour lewat UI berhasil (kartu 1 → 0). Data uji dikembalikan ke keadaan semula.
