@@ -62,6 +62,8 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequirePermission("view attendances")).Get("/api/v1/attendance/audit/employees", h.auditEmployees)
 		r.With(auth.RequirePermission("view attendances")).Get("/api/v1/attendance/audit/{auditId}", h.auditStatus)
 		r.With(auth.RequirePermission("view attendances")).Get("/api/v1/attendance/audit/{auditId}/results", h.auditResults)
+		r.With(auth.RequirePermission("view attendances")).Get("/api/v1/attendance/audit/{auditId}/bulk/preview", h.auditBulkPreview)
+		r.With(auth.RequirePermission("edit attendances")).Post("/api/v1/attendance/audit/{auditId}/bulk", h.auditBulkApply)
 		r.With(auth.RequirePermission("edit attendances")).Post("/api/v1/attendance/audit/row", h.auditRow)
 
 		// ========== CONSECUTIVE DAYS ==========

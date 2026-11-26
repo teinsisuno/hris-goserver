@@ -815,58 +815,18 @@ func (h *handler) auditEmployees(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) auditResults(w http.ResponseWriter, r *http.Request) {
 	auditID := chi.URLParam(r, "auditId")
-	payload := h.auditPayload(auditID)
 	q := r.URL.Query()
 
-	var scope map[string]any
-	if payload != nil {
-		if s, ok := payload["scope"].(map[string]any); ok {
-			scope = s
-		}
-	}
-	if scope == nil {
-		wb, _ := strconv.ParseInt(q.Get("work_base_id"), 10, 64)
-		startDate := q.Get("start_date")
-		endDate := q.Get("end_date")
-		if wb == 0 || startDate == "" || endDate == "" {
-			httpx.Validation(w, map[string][]string{"work_base_id": {"The work base id field is required."}})
-			return
-		}
-		var requested []int64
-		for _, v := range q["employee_ids[]"] {
-			if n, err := strconv.ParseInt(v, 10, 64); err == nil {
-				requested = append(requested, n)
-			}
-		}
-		scope = map[string]any{
-			"work_base_id": wb,
-			"period_id":    int64(0),
-			"start_date":   startDate,
-			"end_date":     endDate,
-			"employee_ids": requested,
-		}
-	}
-
-	wb := int64(toInt(scope["work_base_id"]))
-	startDate := toString(scope["start_date"])
-	endDate := toString(scope["end_date"])
-	periodID := int64(toInt(scope["period_id"]))
-	requested := toIntSlice(scope["employee_ids"])
-
-	ids := h.employeeIDsInWorkBasePeriod(wb, startDate, endDate)
-	if periodID > 0 {
-		ids = intersectIDs(ids, h.employeeIDsInPeriodMembership(periodID, wb))
-	}
-	if len(requested) > 0 {
-		ids = intersectIDs(ids, requested)
-	}
-
-	filterStart := q.Get("start_date")
-	filterEnd := q.Get("end_date")
-	if filterStart != "" && filterEnd != "" && filterEnd < filterStart {
-		httpx.Validation(w, map[string][]string{"end_date": {"Tanggal akhir tidak boleh sebelum tanggal awal."}})
+	scope, errs := h.resolveAuditScope(auditID, q)
+	if len(errs) > 0 {
+		httpx.Validation(w, errs)
 		return
 	}
+	startDate := scope.StartDate
+	endDate := scope.EndDate
+	ids := scope.EmployeeIDs
+	filterStart := scope.FilterStart
+	filterEnd := scope.FilterEnd
 
 	baseWhere := []string{"p.deleted_at IS NULL", "p.date >= ?", "p.date <= ?"}
 	baseArgs := []any{startDate, endDate}

@@ -189,3 +189,10 @@ func TestAuditBulkPlan(t *testing.T) {
 		}
 	})
 }
+
+func TestResolveAuditScopeRequiresFallback(t *testing.T) {
+	h := &handler{}
+	if _, errs := h.resolveAuditScope("missing-audit-id", nil); len(errs) == 0 {
+		t.Fatal("expected validation error when session and fallback are missing")
+	}
+}

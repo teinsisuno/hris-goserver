@@ -2,9 +2,16 @@ package attendance
 
 import (
 	"database/sql"
+	"fmt"
+	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"hris/internal/httpx"
 )
 
 const (
@@ -161,4 +168,200 @@ func bulkNullTime(value string) sql.NullTime {
 		return sql.NullTime{}
 	}
 	return sql.NullTime{Time: t, Valid: true}
+}
+
+// ─── Lingkup audit (dipakai hasil audit dan aksi massal) ─────────────
+
+type auditScope struct {
+	WorkBaseID  int64
+	PeriodID    int64
+	StartDate   string
+	EndDate     string
+	EmployeeIDs []int64
+	FilterStart string
+	FilterEnd   string
+}
+
+// resolveAuditScope mirrors the scope derivation audit results has always used:
+// the session payload when present, otherwise query parameters.
+func (h *handler) resolveAuditScope(auditID string, q url.Values) (*auditScope, map[string][]string) {
+	payload := h.auditPayload(auditID)
+
+	var raw map[string]any
+	if payload != nil {
+		if s, ok := payload["scope"].(map[string]any); ok {
+			raw = s
+		}
+	}
+	if raw == nil {
+		wb, _ := strconv.ParseInt(q.Get("work_base_id"), 10, 64)
+		startDate := q.Get("start_date")
+		endDate := q.Get("end_date")
+		if wb == 0 || startDate == "" || endDate == "" {
+			return nil, map[string][]string{"work_base_id": {"The work base id field is required."}}
+		}
+		var requested []int64
+		for _, v := range q["employee_ids[]"] {
+			if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+				requested = append(requested, n)
+			}
+		}
+		raw = map[string]any{
+			"work_base_id": wb,
+			"period_id":    int64(0),
+			"start_date":   startDate,
+			"end_date":     endDate,
+			"employee_ids": requested,
+		}
+	}
+
+	wb := int64(toInt(raw["work_base_id"]))
+	startDate := toString(raw["start_date"])
+	endDate := toString(raw["end_date"])
+	periodID := int64(toInt(raw["period_id"]))
+	requested := toIntSlice(raw["employee_ids"])
+
+	ids := h.employeeIDsInWorkBasePeriod(wb, startDate, endDate)
+	if periodID > 0 {
+		ids = intersectIDs(ids, h.employeeIDsInPeriodMembership(periodID, wb))
+	}
+	if len(requested) > 0 {
+		ids = intersectIDs(ids, requested)
+	}
+
+	filterStart := q.Get("start_date")
+	filterEnd := q.Get("end_date")
+	if filterStart != "" && filterEnd != "" && filterEnd < filterStart {
+		return nil, map[string][]string{"end_date": {"Tanggal akhir tidak boleh sebelum tanggal awal."}}
+	}
+
+	return &auditScope{
+		WorkBaseID:  wb,
+		PeriodID:    periodID,
+		StartDate:   startDate,
+		EndDate:     endDate,
+		EmployeeIDs: ids,
+		FilterStart: filterStart,
+		FilterEnd:   filterEnd,
+	}, nil
+}
+
+// ─── Aksi massal ─────────────────────────────────────────────────────
+
+func (h *handler) auditBulkLoadRows(scope *auditScope, action string) []prepareRow {
+	if scope == nil || len(scope.EmployeeIDs) == 0 {
+		return nil
+	}
+
+	where := []string{
+		"p.deleted_at IS NULL", "p.date >= ?", "p.date <= ?", "p.is_locked = 0", "p.employee_id IN ?",
+	}
+	args := []any{scope.StartDate, scope.EndDate, scope.EmployeeIDs}
+	if scope.FilterStart != "" {
+		where = append(where, "p.date >= ?")
+		args = append(args, scope.FilterStart)
+	}
+	if scope.FilterEnd != "" {
+		where = append(where, "p.date <= ?")
+		args = append(args, scope.FilterEnd)
+	}
+
+	switch action {
+	case auditBulkTidakLengkap:
+		where = append(where,
+			"((p.check_in IS NULL AND p.check_out IS NOT NULL) OR (p.check_in IS NOT NULL AND p.check_out IS NULL))")
+	case auditBulkPerhatian:
+		where = append(where, "p.review_status = ?", "p.status = ?")
+		args = append(args, "perhatian", "absent")
+	case auditBulkOverHour:
+		where = append(where, "p.review_status = ?")
+		args = append(args, "over_hour")
+	case auditBulkUnderHour:
+		where = append(where, "p.review_status = ?")
+		args = append(args, "under_hour")
+	default:
+		return nil
+	}
+
+	var rows []prepareRow
+	h.deps.DB.Raw(`SELECT `+prepareSelectColumns()+` FROM att_prepares p WHERE `+
+		strings.Join(where, " AND ")+` ORDER BY p.date, p.employee_id, p.id`, args...).Scan(&rows)
+	return rows
+}
+
+func (h *handler) auditBulkExecute(scope *auditScope, action string, apply bool) (matched, updated int) {
+	if scope == nil || len(scope.EmployeeIDs) == 0 {
+		return 0, 0
+	}
+	rows := h.auditBulkLoadRows(scope, action)
+	facts := h.loadAuditFacts(scope.EmployeeIDs, scope.StartDate, scope.EndDate)
+	changes := auditBulkPlan(h, action, rows, facts)
+	if apply {
+		for _, change := range changes {
+			h.updatePreparedRow(change.ID, change.Sets)
+		}
+		updated = len(changes)
+	}
+	return len(changes), updated
+}
+
+func (h *handler) auditBulkPreview(w http.ResponseWriter, r *http.Request) {
+	auditID := chi.URLParam(r, "auditId")
+	q := r.URL.Query()
+	action := q.Get("action")
+	if !auditBulkValidAction(action) {
+		httpx.Validation(w, map[string][]string{"action": {"The selected action is invalid."}})
+		return
+	}
+
+	scope, errs := h.resolveAuditScope(auditID, q)
+	if len(errs) > 0 {
+		httpx.Validation(w, errs)
+		return
+	}
+
+	matched, _ := h.auditBulkExecute(scope, action, false)
+	httpx.JSON(w, http.StatusOK, httpx.H{
+		"action":      action,
+		"label":       auditBulkLabel(action),
+		"description": auditBulkDescription(action),
+		"matched":     matched,
+	})
+}
+
+func (h *handler) auditBulkApply(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Action    string `json:"action"`
+		StartDate string `json:"start_date"`
+		EndDate   string `json:"end_date"`
+	}
+	if err := decodeJSON(r, &body); err != nil {
+		httpx.Validation(w, map[string][]string{"action": {"The action field is required."}})
+		return
+	}
+	if !auditBulkValidAction(body.Action) {
+		httpx.Validation(w, map[string][]string{"action": {"The selected action is invalid."}})
+		return
+	}
+
+	scope, errs := h.resolveAuditScope(chi.URLParam(r, "auditId"), nil)
+	if len(errs) > 0 {
+		httpx.Validation(w, errs)
+		return
+	}
+	scope.FilterStart = body.StartDate
+	scope.FilterEnd = body.EndDate
+	if scope.FilterStart != "" && scope.FilterEnd != "" && scope.FilterEnd < scope.FilterStart {
+		httpx.Validation(w, map[string][]string{"end_date": {"Tanggal akhir tidak boleh sebelum tanggal awal."}})
+		return
+	}
+
+	matched, updated := h.auditBulkExecute(scope, body.Action, true)
+	message := fmt.Sprintf("Lengkapi %s selesai. %d baris diperbarui dari %d baris cocok.",
+		auditBulkLabel(body.Action), updated, matched)
+	httpx.JSON(w, http.StatusOK, httpx.H{
+		"success": true,
+		"message": message,
+		"data":    httpx.H{"matched": matched, "updated": updated},
+	})
 }
