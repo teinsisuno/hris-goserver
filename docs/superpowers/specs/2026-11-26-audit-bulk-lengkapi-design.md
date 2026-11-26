@@ -84,8 +84,12 @@ Lingkup dasar untuk semua aksi (sama dengan `auditResults`):
 
 Kandidat: tepat satu dari `check_in` / `check_out` bernilai NULL.
 
-- `check_in` NULL dan `schedule_in` terisi → `check_in = tanggal + schedule_in`.
-- `check_out` NULL dan `schedule_out` terisi → `check_out = tanggal + schedule_out`.
+- `check_in` NULL dan jadwal masuk tersedia → `check_in = tanggal + jadwal masuk`.
+- `check_out` NULL dan jadwal keluar tersedia → `check_out = tanggal + jadwal keluar`.
+- Jadwal diambil dari `att_prepares.schedule_in/schedule_out`; bila kolom itu
+  kosong (belum terisi untuk periode berjalan), dipakai roster/shift yang sudah
+  dimuat audit (`sch_employee_shift_rosters` + `sch_shifts`). Nilai `00:00:00`
+  dianggap kosong.
 - Bila jadwal sisi yang dibutuhkan kosong/tidak valid → baris dilewati dan
   **tidak** dihitung sebagai cocok.
 - Setelah jam diisi, baris dievaluasi ulang dengan `buildAuditContext` +

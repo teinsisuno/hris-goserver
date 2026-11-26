@@ -212,7 +212,7 @@ func TestAuditBulkFillTimesSkipsZeroSchedule(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if in, out := auditBulkFillTimes(c.row); in != nil || out != nil {
+			if in, out := auditBulkFillTimes(c.row, bulkFacts()); in != nil || out != nil {
 				t.Fatalf("filled zero schedule: in=%v out=%v", in, out)
 			}
 			if auditBulkMatches(auditBulkTidakLengkap, c.row, bulkFacts()) {
@@ -274,4 +274,56 @@ func TestAuditBulkPreviewRejectsInvalidOrMissingScope(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAuditBulkFillTimesUsesRosterSchedule(t *testing.T) {
+	facts := bulkFacts()
+	facts.rosterMap["1_2026-11-25"] = &rosterRow{
+		EmployeeID:     1,
+		Date:           "2026-11-25",
+		ShiftWorkStart: sql.NullString{String: "06:30:00", Valid: true},
+		ShiftWorkEnd:   sql.NullString{String: "17:00:00", Valid: true},
+	}
+
+	t.Run("check_out dari roster", func(t *testing.T) {
+		p := bulkRow(1, "2026-11-25", "06:35", "", "hadir", "tidak_lengkap")
+		if !auditBulkMatches(auditBulkTidakLengkap, p, facts) {
+			t.Fatal("row with roster schedule should match")
+		}
+		_, out := auditBulkFillTimes(p, facts)
+		if out == nil || *out != "2026-11-25 17:00:00" {
+			t.Fatalf("check_out = %v", out)
+		}
+	})
+
+	t.Run("check_in dari roster", func(t *testing.T) {
+		p := bulkRow(1, "2026-11-25", "", "17:05", "hadir", "tidak_lengkap")
+		in, _ := auditBulkFillTimes(p, facts)
+		if in == nil || *in != "2026-11-25 06:30:00" {
+			t.Fatalf("check_in = %v", in)
+		}
+	})
+
+	t.Run("jadwal tersimpan menang atas roster", func(t *testing.T) {
+		p := bulkRow(1, "2026-11-25", "06:35", "", "hadir", "tidak_lengkap")
+		p.ScheduleOut = bulkSchedule("18:00:00")
+		_, out := auditBulkFillTimes(p, facts)
+		if out == nil || *out != "2026-11-25 18:00:00" {
+			t.Fatalf("check_out = %v", out)
+		}
+	})
+
+	t.Run("roster 00:00:00 dilewati", func(t *testing.T) {
+		zero := bulkFacts()
+		zero.rosterMap["1_2026-11-25"] = &rosterRow{
+			EmployeeID:     1,
+			Date:           "2026-11-25",
+			ShiftWorkStart: sql.NullString{String: "00:00:00", Valid: true},
+			ShiftWorkEnd:   sql.NullString{String: "00:00:00", Valid: true},
+		}
+		p := bulkRow(1, "2026-11-25", "06:35", "", "hadir", "tidak_lengkap")
+		if in, out := auditBulkFillTimes(p, zero); in != nil || out != nil {
+			t.Fatalf("filled zero roster: in=%v out=%v", in, out)
+		}
+	})
 }

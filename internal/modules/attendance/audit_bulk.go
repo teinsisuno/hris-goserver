@@ -75,18 +75,46 @@ func auditBulkDuration(p prepareRow) *int {
 	return auditDurationMinutes(timeOrNil(p.CheckIn), timeOrNil(p.CheckOut))
 }
 
+// auditBulkSchedule returns the day's scheduled start/end for a row. The
+// schedule stored on the prepare row wins; otherwise it falls back to the
+// roster/shift the audit already loaded, because att_prepares.schedule_* is
+// not populated for every synced period.
+func auditBulkSchedule(p prepareRow, facts *auditFacts) (scheduleIn, scheduleOut *string) {
+	if p.ScheduleIn.Valid && !zeroHour(&p.ScheduleIn.String) {
+		v := p.ScheduleIn.String
+		scheduleIn = &v
+	}
+	if p.ScheduleOut.Valid && !zeroHour(&p.ScheduleOut.String) {
+		v := p.ScheduleOut.String
+		scheduleOut = &v
+	}
+	if facts != nil {
+		key := strconv.FormatInt(p.EmployeeID, 10) + "_" + p.Date
+		if roster := facts.rosterMap[key]; roster != nil {
+			if scheduleIn == nil {
+				scheduleIn = roster.workStart()
+			}
+			if scheduleOut == nil {
+				scheduleOut = roster.workEnd()
+			}
+		}
+	}
+	return scheduleIn, scheduleOut
+}
+
 // auditBulkFillTimes returns the datetime strings that fill whichever single
 // side of check_in/check_out is missing, taken from the schedule. Rows with
 // both sides present or both missing are not completed.
-func auditBulkFillTimes(p prepareRow) (checkIn, checkOut *string) {
+func auditBulkFillTimes(p prepareRow, facts *auditFacts) (checkIn, checkOut *string) {
 	if p.CheckIn.Valid == p.CheckOut.Valid {
 		return nil, nil
 	}
-	if !p.CheckIn.Valid && p.ScheduleIn.Valid && !zeroHour(&p.ScheduleIn.String) {
-		checkIn = combineDateTime(p.Date, p.ScheduleIn.String)
+	scheduleIn, scheduleOut := auditBulkSchedule(p, facts)
+	if !p.CheckIn.Valid && scheduleIn != nil && !zeroHour(scheduleIn) {
+		checkIn = combineDateTime(p.Date, *scheduleIn)
 	}
-	if !p.CheckOut.Valid && p.ScheduleOut.Valid && !zeroHour(&p.ScheduleOut.String) {
-		checkOut = combineDateTime(p.Date, p.ScheduleOut.String)
+	if !p.CheckOut.Valid && scheduleOut != nil && !zeroHour(scheduleOut) {
+		checkOut = combineDateTime(p.Date, *scheduleOut)
 	}
 	return checkIn, checkOut
 }
@@ -94,7 +122,7 @@ func auditBulkFillTimes(p prepareRow) (checkIn, checkOut *string) {
 func auditBulkMatches(action string, p prepareRow, facts *auditFacts) bool {
 	switch action {
 	case auditBulkTidakLengkap:
-		checkIn, checkOut := auditBulkFillTimes(p)
+		checkIn, checkOut := auditBulkFillTimes(p, facts)
 		return checkIn != nil || checkOut != nil
 	case auditBulkPerhatian:
 		if strings.ToLower(strings.TrimSpace(p.Status)) != "absent" {
@@ -141,7 +169,7 @@ func auditBulkPlan(h *handler, action string, rows []prepareRow, facts *auditFac
 		var sets map[string]any
 		switch action {
 		case auditBulkTidakLengkap:
-			checkIn, checkOut := auditBulkFillTimes(p)
+			checkIn, checkOut := auditBulkFillTimes(p, facts)
 			sets = map[string]any{}
 			if checkIn != nil {
 				p.CheckIn = bulkNullTime(*checkIn)

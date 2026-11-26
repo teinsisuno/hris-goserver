@@ -659,3 +659,4 @@ git commit -m "feat: tombol lengkapi massal di hasil audit kehadiran" -m "Co-Aut
 - Perbaikan build: `db0784a` — Pinia tidak lagi terduplikasi di build Vite 8 (halaman admin sempat blank di `web/dist`).
 - Verifikasi: `go test ./internal/modules/attendance/` ok, `go build ./...` ok, `npm --prefix web run build` ok.
 - Tes manual (Chrome headless): keempat aksi tampil; pratinjau Perhatian 1 / Over Hour 2 / Under Hour 1; apply Under Hour lewat UI berhasil (kartu 1 → 0). Data uji dikembalikan ke keadaan semula.
+- Tindak lanjut bug (2026-11-26): "Lengkapi Tidak Lengkap" tidak menemukan baris karena `att_prepares.schedule_*` kosong untuk November, padahal roster punya jam shift. Jadwal kini jatuh ke roster/shift; tes roster + uji UI menunjukkan "2 baris cocok" dan apply mengisi `check_out` = 17:00 dari roster.
