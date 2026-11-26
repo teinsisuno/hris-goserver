@@ -6,17 +6,19 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"hris/internal/core"
+	"hris/internal/modules/detect/engine"
 )
 
 type handler struct {
 	deps  *core.Deps
 	store *Store
+	cfg   engine.Config
 }
 
 // Mount registers the detection module. The engine reads only att_raw_logs;
 // this module writes only to att_detect_* tables.
 func Mount(r chi.Router, d *core.Deps) {
-	h := &handler{deps: d, store: NewStore(d.DB)}
+	h := &handler{deps: d, store: NewStore(d.DB), cfg: engine.DefaultConfig()}
 
 	if err := h.store.EnsureSchema(); err != nil {
 		log.Printf("detect: ensure schema: %v", err)
