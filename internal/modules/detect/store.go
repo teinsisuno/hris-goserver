@@ -322,6 +322,252 @@ func (s *Store) GetRun(uuid string) (*Run, error) {
 	return run, nil
 }
 
+// EmployeeCodeMap maps every employee_code and NIP to its employee id.
+func (s *Store) EmployeeCodeMap(empIDs []int64) (map[string]int64, map[int64]string, error) {
+	codeToEmp := make(map[string]int64)
+	empToCode := make(map[int64]string)
+	if len(empIDs) == 0 {
+		return codeToEmp, empToCode, nil
+	}
+	var rows []struct {
+		ID           int64          `gorm:"column:id"`
+		EmployeeCode string         `gorm:"column:employee_code"`
+		NIP          sql.NullString `gorm:"column:nip"`
+	}
+	if err := s.db.Raw(`SELECT id, employee_code, nip FROM employees WHERE id IN ? ORDER BY id`, empIDs).Scan(&rows).Error; err != nil {
+		return nil, nil, err
+	}
+	for _, r := range rows {
+		if r.EmployeeCode != "" {
+			codeToEmp[r.EmployeeCode] = r.ID
+			empToCode[r.ID] = r.EmployeeCode
+		}
+		if r.NIP.Valid && r.NIP.String != "" {
+			codeToEmp[r.NIP.String] = r.ID
+			if empToCode[r.ID] == "" {
+				empToCode[r.ID] = r.NIP.String
+			}
+		}
+	}
+	return codeToEmp, empToCode, nil
+}
+
+// FindEmployeeIDs applies S15: period membership for the work base, narrowed to
+// employees whose work history overlaps the period.
+func (s *Store) FindEmployeeIDs(workBaseID, periodID int64, start, end time.Time) ([]int64, error) {
+	var ids []int64
+	err := s.db.Raw(`SELECT DISTINCT m.employee_id FROM employee_period_members m
+		JOIN employees e ON e.id = m.employee_id AND e.deleted_at IS NULL
+		WHERE m.pay_period_id = ? AND m.work_base_id = ?
+		  AND EXISTS (
+			SELECT 1 FROM employee_work_histories wh
+			WHERE wh.employee_id = m.employee_id AND wh.deleted_at IS NULL
+			  AND wh.work_base_id = ? AND wh.start_date <= ?
+			  AND (wh.end_date IS NULL OR wh.end_date >= ?)
+		  )
+		ORDER BY m.employee_id`,
+		periodID, workBaseID, workBaseID, end.Format("2006-01-02"), start.Format("2006-01-02")).Scan(&ids).Error
+	if err != nil {
+		return nil, err
+	}
+	if ids == nil {
+		ids = []int64{}
+	}
+	return ids, nil
+}
+
+// LoadRawTaps returns matched scans grouped by employee. Logs whose code maps
+// to no scoped employee are ignored here and counted separately.
+func (s *Store) LoadRawTaps(empIDs []int64, from, to time.Time) (map[int64][]engine.RawTap, error) {
+	out := make(map[int64][]engine.RawTap)
+	codeToEmp, _, err := s.EmployeeCodeMap(empIDs)
+	if err != nil || len(codeToEmp) == 0 {
+		return out, err
+	}
+	var rows []struct {
+		ID           int64     `gorm:"column:id"`
+		EmployeeCode string    `gorm:"column:employee_code"`
+		ScanDatetime time.Time `gorm:"column:scan_datetime"`
+	}
+	if err := s.db.Raw(`SELECT id, employee_code, scan_datetime FROM att_raw_logs
+		WHERE scan_datetime BETWEEN ? AND ? ORDER BY scan_datetime, id`,
+		from, to).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		empID, ok := codeToEmp[r.EmployeeCode]
+		if !ok {
+			continue
+		}
+		out[empID] = append(out[empID], engine.RawTap{LogID: r.ID, EmpID: empID, ScanAt: r.ScanDatetime})
+	}
+	return out, nil
+}
+
+// CountUnmappedTaps counts scans in range whose code belongs to no scoped
+// employee.
+func (s *Store) CountUnmappedTaps(empIDs []int64, from, to time.Time) (int64, error) {
+	codeToEmp, _, err := s.EmployeeCodeMap(empIDs)
+	if err != nil {
+		return 0, err
+	}
+	codes := make([]string, 0, len(codeToEmp))
+	for code := range codeToEmp {
+		codes = append(codes, code)
+	}
+	var n int64
+	if len(codes) == 0 {
+		if err := s.db.Raw(`SELECT COUNT(*) FROM att_raw_logs WHERE scan_datetime BETWEEN ? AND ?`, from, to).Scan(&n).Error; err != nil {
+			return 0, err
+		}
+		return n, nil
+	}
+	if err := s.db.Raw(`SELECT COUNT(*) FROM att_raw_logs
+		WHERE scan_datetime BETWEEN ? AND ? AND (employee_code IS NULL OR employee_code NOT IN ?)`,
+		from, to, codes).Scan(&n).Error; err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// MaxScanTime returns the latest scan in range for the scoped employees.
+func (s *Store) MaxScanTime(empIDs []int64, from, to time.Time) (time.Time, bool, error) {
+	codeToEmp, _, err := s.EmployeeCodeMap(empIDs)
+	if err != nil || len(codeToEmp) == 0 {
+		return time.Time{}, false, err
+	}
+	codes := make([]string, 0, len(codeToEmp))
+	for code := range codeToEmp {
+		codes = append(codes, code)
+	}
+	var max sql.NullTime
+	if err := s.db.Raw(`SELECT MAX(scan_datetime) FROM att_raw_logs
+		WHERE scan_datetime BETWEEN ? AND ? AND employee_code IN ?`,
+		from, to, codes).Scan(&max).Error; err != nil {
+		return time.Time{}, false, err
+	}
+	if !max.Valid {
+		return time.Time{}, false, nil
+	}
+	return max.Time, true, nil
+}
+
+// RunParams describes a new queued run.
+type RunParams struct {
+	WorkBaseID     int64
+	PayPeriodID    int64
+	StartDate      string
+	EndDate        string
+	CreatedBy      *int64
+	ConfigSnapshot []byte
+}
+
+// InsertQueuedRun creates a queued run and returns its uuid.
+func (s *Store) InsertQueuedRun(p RunParams) (string, error) {
+	uuid := randomUUID()
+	var createdBy any
+	if p.CreatedBy != nil {
+		createdBy = *p.CreatedBy
+	}
+	config := p.ConfigSnapshot
+	if len(config) == 0 {
+		config = []byte("{}")
+	}
+	err := s.db.Exec(`INSERT INTO att_detect_runs
+		(uuid, work_base_id, pay_period_id, start_date, end_date, status, phase, config_snapshot, created_by)
+		VALUES (?, ?, ?, ?, ?, 'queued', 'queued', ?, ?)`,
+		uuid, p.WorkBaseID, p.PayPeriodID, p.StartDate, p.EndDate, string(config), createdBy).Error
+	return uuid, err
+}
+
+// ActiveRun returns the queued/running run for a scope, if any.
+func (s *Store) ActiveRun(workBaseID, periodID int64) (*Run, error) {
+	var uuid string
+	if err := s.db.Raw(`SELECT uuid FROM att_detect_runs
+		WHERE work_base_id = ? AND pay_period_id = ? AND status IN ('queued','running')
+		ORDER BY id DESC LIMIT 1`, workBaseID, periodID).Scan(&uuid).Error; err != nil {
+		return nil, err
+	}
+	if uuid == "" {
+		return nil, nil
+	}
+	return s.GetRun(uuid)
+}
+
+// LatestDoneOther returns the newest done run for the scope other than keep.
+func (s *Store) LatestDoneOther(workBaseID, periodID int64, keepUUID string) (*Run, error) {
+	var uuid string
+	if err := s.db.Raw(`SELECT uuid FROM att_detect_runs
+		WHERE work_base_id = ? AND pay_period_id = ? AND status = 'done' AND uuid <> ?
+		ORDER BY id DESC LIMIT 1`, workBaseID, periodID, keepUUID).Scan(&uuid).Error; err != nil {
+		return nil, err
+	}
+	if uuid == "" {
+		return nil, nil
+	}
+	return s.GetRun(uuid)
+}
+
+func (s *Store) UpdateRunProgress(uuid, phase string, processed, total int, message string) error {
+	return s.db.Exec(`UPDATE att_detect_runs
+		SET status = 'running', phase = ?, processed = ?, total = ?, message = ?
+		WHERE uuid = ? AND status IN ('queued','running')`,
+		phase, processed, total, message, uuid).Error
+}
+
+func (s *Store) UpdateRunInputs(uuid string, watermark, warnings []byte) error {
+	return s.db.Exec(`UPDATE att_detect_runs SET input_watermark = ?, data_warnings = ? WHERE uuid = ?`,
+		string(watermark), string(warnings), uuid).Error
+}
+
+func (s *Store) FinishRun(uuid, status, message string, summary []byte) error {
+	return s.db.Exec(`UPDATE att_detect_runs
+		SET status = ?, message = ?, summary = ?, finished_at = NOW()
+		WHERE uuid = ?`, status, message, string(summary), uuid).Error
+}
+
+func (s *Store) MarkSuperseded(workBaseID, periodID int64, keepUUID string) error {
+	return s.db.Exec(`UPDATE att_detect_runs SET status = 'superseded'
+		WHERE work_base_id = ? AND pay_period_id = ? AND uuid <> ? AND status = 'done'`,
+		workBaseID, periodID, keepUUID).Error
+}
+
+func (s *Store) MarkStale(uuid string) error {
+	return s.db.Exec(`UPDATE att_detect_runs SET status = 'stale' WHERE uuid = ? AND status = 'done'`, uuid).Error
+}
+
+// ListRuns returns the newest runs for a scope.
+func (s *Store) ListRuns(workBaseID, periodID int64) ([]Run, error) {
+	var uuids []string
+	if err := s.db.Raw(`SELECT uuid FROM att_detect_runs
+		WHERE work_base_id = ? AND pay_period_id = ?
+		ORDER BY id DESC LIMIT 50`, workBaseID, periodID).Scan(&uuids).Error; err != nil {
+		return nil, err
+	}
+	runs := make([]Run, 0, len(uuids))
+	for _, uuid := range uuids {
+		run, err := s.GetRun(uuid)
+		if err != nil {
+			return nil, err
+		}
+		if run != nil {
+			runs = append(runs, *run)
+		}
+	}
+	return runs, nil
+}
+
+// IsActive reports whether uuid is the newest done run for its scope.
+func (s *Store) IsActive(run *Run) (bool, error) {
+	var uuid string
+	if err := s.db.Raw(`SELECT uuid FROM att_detect_runs
+		WHERE work_base_id = ? AND pay_period_id = ? AND status = 'done'
+		ORDER BY id DESC LIMIT 1`, run.WorkBaseID, run.PayPeriodID).Scan(&uuid).Error; err != nil {
+		return false, err
+	}
+	return uuid == run.UUID, nil
+}
+
 func nullableTimeArg(t *time.Time) any {
 	if t == nil {
 		return nil

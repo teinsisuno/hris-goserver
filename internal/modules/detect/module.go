@@ -5,6 +5,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"hris/internal/auth"
 	"hris/internal/core"
 	"hris/internal/modules/detect/engine"
 )
@@ -29,5 +30,9 @@ func Mount(r chi.Router, d *core.Deps) {
 
 	r.Group(func(r chi.Router) {
 		r.Use(d.Auth.RequireAuth)
+
+		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/runs", h.listRuns)
+		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/runs/{uuid}", h.runStatus)
+		r.With(auth.RequirePermission("edit attendances")).Post("/api/v1/attendance/detect/runs", h.startRun)
 	})
 }
