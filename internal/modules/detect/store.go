@@ -269,6 +269,28 @@ func (s *Store) LoadStoredSessions(runUUID string) ([]StoredSession, error) {
 	return out, nil
 }
 
+// GetStoredSession returns one session by database id.
+func (s *Store) GetStoredSession(id int64) (*StoredSession, error) {
+	var runUUID string
+	if err := s.db.Raw(`SELECT r.uuid FROM att_detect_sessions se
+		JOIN att_detect_runs r ON r.id = se.run_id WHERE se.id = ?`, id).Scan(&runUUID).Error; err != nil {
+		return nil, err
+	}
+	if runUUID == "" {
+		return nil, nil
+	}
+	all, err := s.LoadStoredSessions(runUUID)
+	if err != nil {
+		return nil, err
+	}
+	for i := range all {
+		if all[i].ID == id {
+			return &all[i], nil
+		}
+	}
+	return nil, nil
+}
+
 // GetRun reads one run by uuid.
 func (s *Store) GetRun(uuid string) (*Run, error) {
 	var row struct {

@@ -34,5 +34,8 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/runs", h.listRuns)
 		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/runs/{uuid}", h.runStatus)
 		r.With(auth.RequirePermission("edit attendances")).Post("/api/v1/attendance/detect/runs", h.startRun)
+
+		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/sessions", h.detectSessions)
+		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/sessions/{id}", h.detectSessionDetail)
 	})
 }
