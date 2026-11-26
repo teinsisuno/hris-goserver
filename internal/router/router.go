@@ -21,6 +21,7 @@ import (
 	"hris/internal/modules/kasbon"
 	"hris/internal/modules/leave"
 	"hris/internal/modules/misc"
+	"hris/internal/modules/nonemployee"
 	"hris/internal/modules/org"
 	"hris/internal/modules/payroll"
 	"hris/internal/modules/platform"
@@ -57,6 +58,7 @@ func New(d *core.Deps) http.Handler {
 	leave.Mount(r, d)
 	payroll.Mount(r, d)
 	pph.Mount(r, d)
+	nonemployee.Mount(r, d)
 	reports.Mount(r, d)
 	kasbon.Mount(r, d)
 	misc.Mount(r, d)

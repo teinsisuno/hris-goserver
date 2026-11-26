@@ -122,6 +122,15 @@ const allMenus = [
     ],
   },
   {
+    title: 'Non Karyawan',
+    icon: 'bx bx-user-voice',
+    children: [
+      { title: 'Data Non Karyawan', icon: 'bx bx-id-card', route: '/admin/non-employee', permission: 'view non employees' },
+      { title: 'PPh Non Karyawan', icon: 'bx bx-receipt', route: '/admin/non-employee/pph', permission: 'view non employees' },
+      { title: 'Laporan PPh Non Karyawan', icon: 'bx bx-bar-chart-alt-2', route: '/admin/non-employee/laporan', permission: 'view non employees' },
+    ],
+  },
+  {
     title: 'Payroll',
     icon: 'bx bx-money',
     children: [

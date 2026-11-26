@@ -96,6 +96,9 @@ const NotificationsIndex = () => import('../Pages/Admin/Notifications/Index.vue'
 const PphPajakKaryawanIndex = () => import('../Pages/Admin/Pph/PajakKaryawan/Index.vue')
 const PphLaporanTahunanIndex = () => import('../Pages/Admin/Pph/LaporanTahunan/Index.vue')
 const PphKonfigurasiIndex = () => import('../Pages/Admin/Pph/Konfigurasi/Index.vue')
+const NonEmployeeDataIndex = () => import('../Pages/Admin/NonEmployee/Data/Index.vue')
+const NonEmployeePphIndex = () => import('../Pages/Admin/NonEmployee/Pph/Index.vue')
+const NonEmployeeLaporanIndex = () => import('../Pages/Admin/NonEmployee/Laporan/Index.vue')
 
 const SupervisorDashboard = () => import('../Pages/Supervisor/Dashboard.vue')
 const SupervisorAttendance = () => import('../Pages/Supervisor/Attendance/Index.vue')
@@ -242,6 +245,10 @@ const routes = [
       { path: 'pph/pajak-karyawan', name: 'pph.pajak-karyawan', component: PphPajakKaryawanIndex, meta: { title: 'Pajak Karyawan' } },
       { path: 'pph/laporan-tahunan', name: 'pph.laporan-tahunan', component: PphLaporanTahunanIndex, meta: { title: 'Laporan Pajak Tahunan' } },
       { path: 'pph/konfigurasi', name: 'pph.konfigurasi', component: PphKonfigurasiIndex, meta: { title: 'Konfigurasi Pajak Karyawan' } },
+      // Modul Non Karyawan — berdiri sendiri; PPh 21 hanya menarik datanya.
+      { path: 'non-employee', name: 'non-employee.data', component: NonEmployeeDataIndex, meta: { title: 'Data Non Karyawan' } },
+      { path: 'non-employee/pph', name: 'non-employee.pph', component: NonEmployeePphIndex, meta: { title: 'PPh Non Karyawan' } },
+      { path: 'non-employee/laporan', name: 'non-employee.laporan', component: NonEmployeeLaporanIndex, meta: { title: 'Laporan PPh Non Karyawan' } },
       { path: 'schedule/work-patterns', name: 'schedule.work-patterns', component: WorkPatternsIndex, meta: { title: 'Pola Kerja' } },
       { path: 'schedule/work-patterns/:id/details', name: 'schedule.work-patterns.details', component: WorkPatternsDetails, meta: { title: 'Detail Pola Kerja' } },
       { path: 'schedule/shifts', name: 'schedule.shifts', component: ShiftsIndex, meta: { title: 'Shift' } },
@@ -421,6 +428,9 @@ const ROUTE_PERMISSIONS = {
   'pph.pajak-karyawan': { permission: 'view pph' },
   'pph.laporan-tahunan': { permission: 'view pph' },
   'pph.konfigurasi': { permission: 'view pph' },
+  'non-employee.data': { permission: 'view non employees' },
+  'non-employee.pph': { permission: 'view non employees' },
+  'non-employee.laporan': { permission: 'view non employees' },
   'schedule.work-patterns': { permission: 'view work patterns' },
   'schedule.work-patterns.details': { permission: 'view work patterns' },
   'schedule.shifts': { permission: 'view shifts' },

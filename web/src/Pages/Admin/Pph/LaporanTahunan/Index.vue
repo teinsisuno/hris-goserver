@@ -37,6 +37,7 @@ const selectedEmployeeId = ref(null)
 const detailEmployee = ref(null)
 const monthlyDetail = ref({})
 const decemberBreakdown = ref(null)
+const nonEmployee = ref(null)
 
 const tabs = computed(() => {
   if (!ready.value) return []
@@ -139,6 +140,7 @@ async function load() {
     detailEmployee.value = response.detailEmployee || null
     monthlyDetail.value = response.monthlyDetail || {}
     decemberBreakdown.value = response.december_breakdown || null
+    nonEmployee.value = response.non_employee || null
 
     if (!years.value.includes(Number(year.value)) && years.value.length > 0) {
       year.value = years.value[0]
@@ -362,6 +364,68 @@ onMounted(async () => {
           </table>
         </div>
       </template>
+    </BaseCard>
+
+    <BaseCard v-if="nonEmployee && nonEmployee.stats?.count" padding="p-0">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-(--border-soft) bg-(--bg-elevated) px-4 py-2">
+        <div>
+          <p class="text-sm font-semibold text-(--text-main)">Non Karyawan</p>
+          <p class="text-xs text-(--text-muted)">
+            Ditarik dari modul Non Karyawan (freelance, intern, komisaris) — tidak mengurangi angka karyawan.
+          </p>
+        </div>
+        <router-link
+          to="/admin/non-employee/laporan"
+          class="ui-btn ui-btn-sm ui-btn-secondary"
+        >
+          Buka laporan
+        </router-link>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 p-3 md:grid-cols-4">
+        <div class="ui-card">
+          <div class="text-xs text-(--text-muted)">Penerima</div>
+          <div class="text-base font-semibold text-(--text-main)">{{ nonEmployee.stats.count }}</div>
+        </div>
+        <div class="ui-card">
+          <div class="text-xs text-(--text-muted)">Bruto</div>
+          <div class="text-base font-semibold text-(--text-main)">{{ fmtShort(nonEmployee.stats.total_bruto) }}</div>
+        </div>
+        <div class="ui-card">
+          <div class="text-xs text-(--text-muted)">PPh</div>
+          <div class="text-base font-semibold text-(--danger)">{{ fmtShort(nonEmployee.stats.total_pph) }}</div>
+        </div>
+        <div class="ui-card">
+          <div class="text-xs text-(--text-muted)">Dipotong</div>
+          <div class="text-base font-semibold text-(--primary)">{{ fmtShort(nonEmployee.stats.total_dipotong) }}</div>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto px-3 pb-3">
+        <table class="ui-table text-xs">
+          <thead>
+            <tr>
+              <th>Nama</th>
+              <th>Kategori</th>
+              <th class="ui-table-num">Bruto</th>
+              <th class="ui-table-num">PPh</th>
+              <th class="ui-table-num">Dipotong</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in nonEmployee.rows" :key="row.non_employee_id">
+              <td>
+                <span class="font-medium text-(--text-main)">{{ row.name }}</span>
+                <span class="ml-1.5 font-mono text-[10px] text-(--text-muted)">{{ row.code }}</span>
+              </td>
+              <td>{{ row.category_label }}</td>
+              <td class="ui-table-num">{{ fmtShort(row.gross_income) }}</td>
+              <td class="ui-table-num">{{ fmtShort(row.pph_amount) }}</td>
+              <td class="ui-table-num">{{ fmtShort(row.pph_deducted) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </BaseCard>
 
     <div v-if="hasDetail" class="grid grid-cols-1 gap-3 xl:grid-cols-3">

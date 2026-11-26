@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"hris/internal/httpx"
+	"hris/internal/modules/nonemployee"
 	"hris/internal/modules/payroll"
 )
 
@@ -160,7 +161,88 @@ func (h *handler) annualIndex(w http.ResponseWriter, r *http.Request) {
 		"detailEmployee":     detailEmployee,
 		"monthlyDetail":      monthlyDetail,
 		"december_breakdown": decemberBreakdown,
+		"non_employee":       h.nonEmployeeSummary(r, year, workBaseID),
 	})
+}
+
+// nonEmployeeSummary menarik (read-only) total PPh non karyawan dari modul Non
+// Karyawan. Modul ini tidak pernah menulis ke sana; angka karyawan tidak
+// berubah oleh kehadiran blok ini.
+func (h *handler) nonEmployeeSummary(r *http.Request, year int, workBaseID int64) httpx.H {
+	empty := httpx.H{
+		"source": "modul non karyawan",
+		"stats":  httpx.H{"count": 0, "total_bruto": 0.0, "total_pph": 0.0, "total_dipotong": 0.0},
+		"rows":   []httpx.H{},
+	}
+	if r.URL.Query().Get("include_non_employee") == "0" {
+		return empty
+	}
+
+	records := nonemployee.ReportRows(h.deps.DB, workBaseID, year)
+	if len(records) == 0 {
+		return empty
+	}
+
+	type agg struct {
+		code     string
+		name     string
+		category string
+		gross    float64
+		pph      float64
+		deducted float64
+	}
+	byEmployee := map[int64]*agg{}
+	order := []int64{}
+	for _, rec := range records {
+		entry, seen := byEmployee[rec.NonEmployeeID]
+		if !seen {
+			entry = &agg{code: rec.Code, name: rec.Name, category: rec.Category}
+			byEmployee[rec.NonEmployeeID] = entry
+			order = append(order, rec.NonEmployeeID)
+		}
+		entry.gross += rec.Gross
+		entry.pph += rec.PPh
+		entry.deducted += rec.Deducted
+	}
+
+	list := make([]httpx.H, 0, len(order))
+	totalGross, totalPph, totalDeducted := 0.0, 0.0, 0.0
+	for _, id := range order {
+		entry := byEmployee[id]
+		totalGross += entry.gross
+		totalPph += entry.pph
+		totalDeducted += entry.deducted
+		list = append(list, httpx.H{
+			"non_employee_id": id, "code": entry.code, "name": entry.name,
+			"category": entry.category, "category_label": nonEmployeeCategoryLabel(entry.category),
+			"gross_income": round2(entry.gross), "pph_amount": round2(entry.pph),
+			"pph_deducted": round2(entry.deducted),
+		})
+	}
+	sort.SliceStable(list, func(i, j int) bool {
+		return list[i]["name"].(string) < list[j]["name"].(string)
+	})
+
+	return httpx.H{
+		"source": "modul non karyawan",
+		"stats": httpx.H{
+			"count": len(list), "total_bruto": round2(totalGross),
+			"total_pph": round2(totalPph), "total_dipotong": round2(totalDeducted),
+		},
+		"rows": list,
+	}
+}
+
+func nonEmployeeCategoryLabel(category string) string {
+	switch category {
+	case "freelance":
+		return "Freelance / Tenaga Ahli"
+	case "intern":
+		return "Intern / Magang"
+	case "komisaris":
+		return "Komisaris"
+	}
+	return category
 }
 
 func (h *handler) employeeDetail(records []pphRecord) (any, map[string]any, any) {
@@ -280,5 +362,62 @@ func (h *handler) annualExport(w http.ResponseWriter, r *http.Request) {
 	totalLine = append(totalLine, round2(grandTotal))
 	sheet = append(sheet, totalLine)
 
-	writeXLSX(w, fmt.Sprintf("Laporan_PPh21_%d.xlsx", year), "PPh 21", sheet)
+	sheets := []xlsxSheet{{Name: "PPh 21", Rows: sheet}}
+	if extra, ok := h.nonEmployeeSheet(year, workBaseID, search); ok {
+		sheets = append(sheets, extra)
+	}
+	writeXLSXMulti(w, fmt.Sprintf("Laporan_PPh21_%d.xlsx", year), sheets)
+}
+
+// nonEmployeeSheet menyiapkan sheet kedua berisi ringkasan non karyawan.
+func (h *handler) nonEmployeeSheet(year int, workBaseID int64, search string) (xlsxSheet, bool) {
+	records := nonemployee.ReportRows(h.deps.DB, workBaseID, year)
+	if len(records) == 0 {
+		return xlsxSheet{}, false
+	}
+	type agg struct {
+		code, name, category string
+		gross, pph, deducted float64
+	}
+	byEmployee := map[int64]*agg{}
+	order := []int64{}
+	for _, rec := range records {
+		if search != "" && !strings.Contains(strings.ToLower(rec.Name), strings.ToLower(search)) {
+			continue
+		}
+		entry, seen := byEmployee[rec.NonEmployeeID]
+		if !seen {
+			entry = &agg{code: rec.Code, name: rec.Name, category: rec.Category}
+			byEmployee[rec.NonEmployeeID] = entry
+			order = append(order, rec.NonEmployeeID)
+		}
+		entry.gross += rec.Gross
+		entry.pph += rec.PPh
+		entry.deducted += rec.Deducted
+	}
+	if len(order) == 0 {
+		return xlsxSheet{}, false
+	}
+
+	rows := [][]xlsxCell{
+		{"LAPORAN PPh 21 NON KARYAWAN"},
+		{"Tahun " + strconv.Itoa(year)},
+		{""},
+		{"Nama", "Kode", "Kategori", "Bruto", "PPh", "Dipotong"},
+	}
+	totalGross, totalPph, totalDeducted := 0.0, 0.0, 0.0
+	for _, id := range order {
+		entry := byEmployee[id]
+		totalGross += entry.gross
+		totalPph += entry.pph
+		totalDeducted += entry.deducted
+		rows = append(rows, []xlsxCell{
+			entry.name, entry.code, nonEmployeeCategoryLabel(entry.category),
+			round2(entry.gross), round2(entry.pph), round2(entry.deducted),
+		})
+	}
+	rows = append(rows, []xlsxCell{
+		"TOTAL", "", "", round2(totalGross), round2(totalPph), round2(totalDeducted),
+	})
+	return xlsxSheet{Name: "PPh Non Karyawan", Rows: rows}, true
 }
