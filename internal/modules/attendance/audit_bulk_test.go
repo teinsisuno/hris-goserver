@@ -1,0 +1,191 @@
+package attendance
+
+import (
+	"database/sql"
+	"testing"
+	"time"
+)
+
+func bulkTime(date, hhmm string) sql.NullTime {
+	if hhmm == "" {
+		return sql.NullTime{}
+	}
+	t, err := time.ParseInLocation("2006-01-02 15:04", date+" "+hhmm, time.Local)
+	if err != nil {
+		panic(err)
+	}
+	return sql.NullTime{Time: t, Valid: true}
+}
+
+func bulkSchedule(v string) sql.NullString {
+	return sql.NullString{String: v, Valid: v != ""}
+}
+
+func bulkRow(emp int64, date, in, out, status, review string) prepareRow {
+	return prepareRow{
+		EmployeeID:   emp,
+		Date:         date,
+		CheckIn:      bulkTime(date, in),
+		CheckOut:     bulkTime(date, out),
+		Status:       status,
+		ReviewStatus: review,
+	}
+}
+
+func bulkFacts() *auditFacts {
+	return &auditFacts{
+		holidayDates:      map[string]bool{},
+		rosterMap:         map[string]*rosterRow{},
+		leaveDayMap:       map[string]leaveDay{},
+		consecutiveDates:  map[string]bool{},
+		excludedEmployees: map[int64]bool{},
+		workPatterns:      map[int64]wpattern{},
+		timeline:          map[int64][]timelineEntry{},
+	}
+}
+
+func TestAuditBulkMatchesTidakLengkap(t *testing.T) {
+	cases := []struct {
+		name string
+		row  prepareRow
+		want bool
+	}{
+		{"hanya check_in dengan jadwal keluar", prepareRow{Date: "2026-11-25", CheckIn: bulkTime("2026-11-25", "08:00"), ScheduleOut: bulkSchedule("17:00:00")}, true},
+		{"hanya check_out dengan jadwal masuk", prepareRow{Date: "2026-11-25", CheckOut: bulkTime("2026-11-25", "17:00"), ScheduleIn: bulkSchedule("08:00:00")}, true},
+		{"hanya check_in tanpa jadwal keluar", prepareRow{CheckIn: bulkTime("2026-11-25", "08:00")}, false},
+		{"kedua jam ada", prepareRow{CheckIn: bulkTime("2026-11-25", "08:00"), CheckOut: bulkTime("2026-11-25", "17:00"), ScheduleIn: bulkSchedule("08:00:00"), ScheduleOut: bulkSchedule("17:00:00")}, false},
+		{"kedua jam kosong", prepareRow{ScheduleIn: bulkSchedule("08:00:00"), ScheduleOut: bulkSchedule("17:00:00")}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := auditBulkMatches(auditBulkTidakLengkap, c.row, bulkFacts()); got != c.want {
+				t.Fatalf("got %v want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestAuditBulkMatchesPerhatian(t *testing.T) {
+	weekday := "2026-11-25" // Rabu
+	sunday := "2026-11-29"
+	facts := bulkFacts()
+	facts.holidayDates["2026-11-26"] = true
+	facts.leaveDayMap["7|2026-11-27"] = leaveDay{EmployeeID: 7, Date: "2026-11-27", Code: "cuti", Portion: 1}
+	facts.rosterMap["8_2026-11-25"] = &rosterRow{EmployeeID: 8, Date: weekday, IsSun: true}
+
+	cases := []struct {
+		name  string
+		row   prepareRow
+		facts *auditFacts
+		want  bool
+	}{
+		{"absen hari kerja", bulkRow(9, weekday, "", "", "absent", "perhatian"), facts, true},
+		{"hari minggu", bulkRow(9, sunday, "", "", "absent", "perhatian"), facts, false},
+		{"hari libur", bulkRow(9, "2026-11-26", "", "", "absent", "perhatian"), facts, false},
+		{"hari cuti", bulkRow(7, "2026-11-27", "", "", "absent", "perhatian"), facts, false},
+		{"roster is_sun", bulkRow(8, weekday, "", "", "absent", "perhatian"), facts, false},
+		{"status bukan absen", bulkRow(9, weekday, "", "", "hadir", "perhatian"), facts, false},
+		{"review bukan perhatian", bulkRow(9, weekday, "", "", "absent", "over_hour"), facts, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := auditBulkMatches(auditBulkPerhatian, c.row, c.facts); got != c.want {
+				t.Fatalf("got %v want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestAuditBulkMatchesDurationActions(t *testing.T) {
+	over := func(in, out string) prepareRow {
+		return bulkRow(1, "2026-11-25", in, out, "hadir", "over_hour")
+	}
+	under := func(in, out string) prepareRow {
+		return bulkRow(1, "2026-11-25", in, out, "hadir", "under_hour")
+	}
+
+	cases := []struct {
+		name   string
+		action string
+		row    prepareRow
+		want   bool
+	}{
+		{"over 14:59 cocok", auditBulkOverHour, over("08:00", "22:59"), true},
+		{"over tepat 15 jam tidak cocok", auditBulkOverHour, over("08:00", "23:00"), false},
+		{"over 15:01 tidak cocok", auditBulkOverHour, over("08:00", "23:01"), false},
+		{"over overnight 14 jam cocok", auditBulkOverHour, over("20:00", "10:00"), true},
+		{"over tanpa check_out tidak cocok", auditBulkOverHour, bulkRow(1, "2026-11-25", "08:00", "", "hadir", "over_hour"), false},
+		{"under 6:01 cocok", auditBulkUnderHour, under("06:00", "12:01"), true},
+		{"under tepat 6 jam tidak cocok", auditBulkUnderHour, under("06:00", "12:00"), false},
+		{"under 5:59 tidak cocok", auditBulkUnderHour, under("06:00", "11:59"), false},
+		{"under overnight 8 jam cocok", auditBulkUnderHour, under("22:00", "06:00"), true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := auditBulkMatches(c.action, c.row, bulkFacts()); got != c.want {
+				t.Fatalf("got %v want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestAuditBulkPlan(t *testing.T) {
+	h := &handler{}
+	facts := bulkFacts()
+
+	t.Run("isi check_out dari jadwal dan hitung ulang", func(t *testing.T) {
+		p := bulkRow(1, "2026-11-25", "08:00", "", "hadir", "tidak_lengkap")
+		p.ScheduleOut = bulkSchedule("17:00:00")
+		changes := auditBulkPlan(h, auditBulkTidakLengkap, []prepareRow{p}, facts)
+		if len(changes) != 1 {
+			t.Fatalf("changes = %d, want 1", len(changes))
+		}
+		if got := toString(changes[0].Sets["check_out"]); got != "2026-11-25 17:00:00" {
+			t.Fatalf("check_out = %q", got)
+		}
+		if got := toString(changes[0].Sets["review_status"]); got != "lengkap" {
+			t.Fatalf("review_status = %q, want lengkap", got)
+		}
+	})
+
+	t.Run("isi check_in dari jadwal", func(t *testing.T) {
+		p := bulkRow(1, "2026-11-25", "", "17:00", "hadir", "tidak_lengkap")
+		p.ScheduleIn = bulkSchedule("08:00:00")
+		changes := auditBulkPlan(h, auditBulkTidakLengkap, []prepareRow{p}, facts)
+		if len(changes) != 1 || toString(changes[0].Sets["check_in"]) != "2026-11-25 08:00:00" {
+			t.Fatalf("changes = %+v", changes)
+		}
+	})
+
+	t.Run("baris terkunci dilewati", func(t *testing.T) {
+		p := bulkRow(1, "2026-11-25", "08:00", "", "hadir", "tidak_lengkap")
+		p.ScheduleOut = bulkSchedule("17:00:00")
+		p.IsLocked = true
+		if changes := auditBulkPlan(h, auditBulkTidakLengkap, []prepareRow{p}, facts); len(changes) != 0 {
+			t.Fatalf("changes = %+v, want none", changes)
+		}
+	})
+
+	t.Run("perhatian jadi lengkap", func(t *testing.T) {
+		p := bulkRow(9, "2026-11-25", "", "", "absent", "perhatian")
+		changes := auditBulkPlan(h, auditBulkPerhatian, []prepareRow{p}, facts)
+		if len(changes) != 1 || toString(changes[0].Sets["review_status"]) != "lengkap" {
+			t.Fatalf("changes = %+v", changes)
+		}
+	})
+
+	t.Run("over hour 10 jam jadi lengkap, hampir 16 jam tidak", func(t *testing.T) {
+		short := bulkRow(1, "2026-11-25", "08:00", "18:00", "hadir", "over_hour")
+		long := bulkRow(1, "2026-11-25", "08:00", "23:59", "hadir", "over_hour")
+		changes := auditBulkPlan(h, auditBulkOverHour, []prepareRow{short, long}, facts)
+		if len(changes) != 1 || changes[0].ID != short.ID {
+			t.Fatalf("changes = %+v", changes)
+		}
+	})
+
+	t.Run("invalid action tidak cocok", func(t *testing.T) {
+		if auditBulkValidAction("bogus") {
+			t.Fatal("bogus should be invalid")
+		}
+	})
+}
