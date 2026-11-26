@@ -8,6 +8,7 @@ import BaseButton from '@/Components/BaseButton.vue'
 import BaseCard from '@/Components/BaseCard.vue'
 import PageTabs from '@/Components/PageTabs.vue'
 import DataTable from '@/Components/Table/DataTable.vue'
+import Dropdown from '@/Components/Dropdown.vue'
 
 /**
  * **Hasil Audit Kehadiran** — daftar baris kehadiran yang belum lengkap setelah
@@ -100,6 +101,45 @@ const leaveTypeOptions = ref([])
 const rowForms = ref({})
 const bulkSaving = ref(false)
 const saveBanner = ref(null)
+
+// ── Aksi lengkapi massal ─────────────────────────────────────────────────
+// Empat aturan dinilai di server; halaman hanya menampilkan jumlah dan
+// mengirim aksi. Dropdown memuat pratinjau saat dibuka.
+const BULK_ACTIONS = [
+  {
+    action: 'tidak_lengkap',
+    label: 'Tidak Lengkap',
+    description: 'Isi jam yang kosong dari jadwal (check-in/check-out), lalu review dihitung ulang.',
+  },
+  {
+    action: 'perhatian',
+    label: 'Perhatian',
+    description: 'Absen di hari kerja (bukan Minggu, libur, izin, atau cuti) dijadikan lengkap.',
+  },
+  {
+    action: 'over_hour',
+    label: 'Over Hour',
+    description: 'Review Over Hour dengan durasi di bawah 15 jam dijadikan lengkap.',
+  },
+  {
+    action: 'under_hour',
+    label: 'Under Hour',
+    description: 'Review Under Hour dengan durasi di atas 6 jam dijadikan lengkap.',
+  },
+]
+
+const bulkState = ref({})
+
+function bulkFor(action) {
+  return bulkState.value[action] || {}
+}
+
+function setBulkState(action, patch) {
+  bulkState.value = {
+    ...bulkState.value,
+    [action]: { ...(bulkState.value[action] || {}), ...patch },
+  }
+}
 
 const lastPage = computed(() => Math.max(1, pagination.value.last_page ?? 1))
 const totalRows = computed(() => pagination.value.total ?? 0)
@@ -577,6 +617,54 @@ async function saveDirty() {
   }
 }
 
+// ── Aksi lengkapi massal ─────────────────────────────────────────────────
+function bulkFilterParams(action) {
+  const params = new URLSearchParams({ action })
+  if (startDate.value) params.set('start_date', startDate.value)
+  if (endDate.value) params.set('end_date', endDate.value)
+  return params
+}
+
+async function loadBulkPreview(action) {
+  if (!auditId.value || expired.value) return
+  if (bulkFor(action).loading) return
+
+  setBulkState(action, { loading: true, applying: false, error: '' })
+
+  try {
+    const params = bulkFilterParams(action)
+    const response = await get(`/api/v1/attendance/audit/${auditId.value}/bulk/preview?${params}`)
+    setBulkState(action, { loading: false, matched: Number(response.matched) || 0 })
+  } catch (error) {
+    setBulkState(action, { loading: false, matched: null, error: error.message || 'Gagal menghitung baris.' })
+  }
+}
+
+async function applyBulk(item, close) {
+  const state = bulkFor(item.action)
+  if (!state.matched || state.applying) return
+  if (!confirm(`Terapkan Lengkapi ${item.label} ke ${state.matched} baris?`)) return
+
+  setBulkState(item.action, { applying: true, error: '' })
+
+  try {
+    const body = { action: item.action }
+    if (startDate.value) body.start_date = startDate.value
+    if (endDate.value) body.end_date = endDate.value
+
+    const response = await post(`/api/v1/attendance/audit/${auditId.value}/bulk`, body)
+    const [listLoaded] = await Promise.all([loadResults(), loadStatus()])
+
+    bulkState.value = { ...bulkState.value, [item.action]: { loading: false, applying: false, matched: null, error: '' } }
+    if (close) close()
+
+    if (listLoaded) notification.success(response.message || `Lengkapi ${item.label} selesai.`)
+    else notification.warning('Perubahan tersimpan, tetapi daftar gagal dimuat ulang.')
+  } catch (error) {
+    setBulkState(item.action, { applying: false, error: error.message || 'Gagal menerapkan.' })
+  }
+}
+
 function goToSync() {
   const query = {}
   if (activeKey.value) query.tab = activeKey.value
@@ -608,6 +696,7 @@ watch([startDate, endDate], () => {
   if (hydratingDates || !auditId.value || expired.value) return
 
   page.value = 1
+  bulkState.value = {}
   loadResults()
 })
 
@@ -620,6 +709,7 @@ watch(auditId, (value) => {
   expired.value = false
   rows.value = []
   rowForms.value = {}
+  bulkState.value = {}
   stats.value = null
   startDate.value = ''
   endDate.value = ''
@@ -681,6 +771,53 @@ onMounted(async () => {
     </BaseCard>
 
     <template v-else>
+      <!-- Aksi massal: hitung di server, tampilkan pratinjau saat dropdown dibuka. -->
+      <div v-if="auditId" class="flex flex-wrap items-center gap-2">
+        <span class="text-xs font-medium text-(--text-muted)">Lengkapi:</span>
+
+        <Dropdown
+          v-for="item in BULK_ACTIONS"
+          :key="item.action"
+          width="w-80"
+          @open="loadBulkPreview(item.action)"
+        >
+          <template #trigger>
+            <BaseButton variant="secondary" size="xs" :disabled="auditRunning">
+              <template #icon-left><i class="bx bx-check-double text-sm"></i></template>
+              Lengkapi {{ item.label }}
+            </BaseButton>
+          </template>
+
+          <template #content="{ close }">
+            <div class="px-3 py-2 space-y-2">
+              <p class="text-sm font-semibold text-(--text-main)">Lengkapi {{ item.label }}</p>
+              <p class="text-xs text-(--text-muted)">{{ item.description }}</p>
+
+              <p v-if="bulkFor(item.action).loading" class="text-xs text-(--text-muted)">Menghitung…</p>
+              <p v-else-if="bulkFor(item.action).error" class="text-xs text-(--danger)">
+                {{ bulkFor(item.action).error }}
+              </p>
+              <template v-else>
+                <p class="text-xs text-(--text-muted)">
+                  <span class="font-semibold text-(--text-main)">{{ bulkFor(item.action).matched ?? 0 }}</span>
+                  baris cocok
+                </p>
+                <BaseButton
+                  variant="primary"
+                  size="xs"
+                  class="w-full"
+                  :loading="bulkFor(item.action).applying"
+                  :disabled="!(bulkFor(item.action).matched > 0) || bulkFor(item.action).applying"
+                  @click="applyBulk(item, close)"
+                >
+                  Terapkan ke {{ bulkFor(item.action).matched ?? 0 }} baris
+                </BaseButton>
+              </template>
+            </div>
+          </template>
+        </Dropdown>
+      </div>
+
       <!-- Ringkasan — angkanya dari `results.stats`. Locked dihitung terpisah. -->
       <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
         <BaseCard v-for="card in statCards" :key="card.key" padding="p-3" class="text-center">
