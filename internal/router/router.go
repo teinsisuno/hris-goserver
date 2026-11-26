@@ -16,6 +16,7 @@ import (
 	"hris/internal/modules/attendance"
 	authmodule "hris/internal/modules/auth"
 	"hris/internal/modules/dashboard"
+	"hris/internal/modules/detect"
 	"hris/internal/modules/employeedata"
 	"hris/internal/modules/employees"
 	"hris/internal/modules/kasbon"
@@ -55,6 +56,7 @@ func New(d *core.Deps) http.Handler {
 	dashboard.Mount(r, d)
 	schedule.Mount(r, d)
 	attendance.Mount(r, d)
+	detect.Mount(r, d)
 	leave.Mount(r, d)
 	payroll.Mount(r, d)
 	pph.Mount(r, d)

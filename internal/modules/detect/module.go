@@ -1,0 +1,31 @@
+package detect
+
+import (
+	"log"
+
+	"github.com/go-chi/chi/v5"
+
+	"hris/internal/core"
+)
+
+type handler struct {
+	deps  *core.Deps
+	store *Store
+}
+
+// Mount registers the detection module. The engine reads only att_raw_logs;
+// this module writes only to att_detect_* tables.
+func Mount(r chi.Router, d *core.Deps) {
+	h := &handler{deps: d, store: NewStore(d.DB)}
+
+	if err := h.store.EnsureSchema(); err != nil {
+		log.Printf("detect: ensure schema: %v", err)
+	}
+	if err := h.store.RecoverStaleRuns(); err != nil {
+		log.Printf("detect: recover stale runs: %v", err)
+	}
+
+	r.Group(func(r chi.Router) {
+		r.Use(d.Auth.RequireAuth)
+	})
+}
