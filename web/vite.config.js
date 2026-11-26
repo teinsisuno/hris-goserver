@@ -13,6 +13,20 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    // Vite 8/Rolldown can inline a shared dependency into the entry chunk while
+    // other chunks import the split copy. With Pinia that yields two module
+    // instances: app.use(createPinia()) marks one active, while stores created
+    // from the other see no active Pinia and the admin pages render blank.
+    // Pinning the runtime deps to one vendor chunk keeps a single instance.
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('node_modules/pinia') || id.includes('node_modules/@vue') || id.includes('node_modules/vue')) {
+            return 'vendor'
+          }
+        },
+      },
+    },
   },
   server: {
     port: 5173,
