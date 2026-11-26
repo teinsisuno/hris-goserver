@@ -100,6 +100,7 @@ const allMenus = [
       { title: 'Resume Kehadiran', icon: 'bx bx-file', route: '/admin/attendance/recap', permission: 'view attendances' },
       { title: 'Consecutive Day', icon: 'bx bx-calendar-star', route: '/admin/attendance/consecutive', permission: 'manage consecutive days' },
       { title: 'Raw Finger', icon: 'bx bx-fingerprint', route: '/admin/attendance/raw-finger', permission: 'view attendance logs' },
+      { title: 'Deteksi Kehadiran', icon: 'bx bx-scan', route: '/admin/attendance/deteksi', permission: 'view attendance logs' },
     ],
   },
   {
