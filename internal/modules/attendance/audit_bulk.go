@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"gorm.io/gorm"
 
 	"hris/internal/httpx"
 )
@@ -81,10 +82,10 @@ func auditBulkFillTimes(p prepareRow) (checkIn, checkOut *string) {
 	if p.CheckIn.Valid == p.CheckOut.Valid {
 		return nil, nil
 	}
-	if !p.CheckIn.Valid && p.ScheduleIn.Valid && strings.TrimSpace(p.ScheduleIn.String) != "" {
+	if !p.CheckIn.Valid && p.ScheduleIn.Valid && !zeroHour(&p.ScheduleIn.String) {
 		checkIn = combineDateTime(p.Date, p.ScheduleIn.String)
 	}
-	if !p.CheckOut.Valid && p.ScheduleOut.Valid && strings.TrimSpace(p.ScheduleOut.String) != "" {
+	if !p.CheckOut.Valid && p.ScheduleOut.Valid && !zeroHour(&p.ScheduleOut.String) {
 		checkOut = combineDateTime(p.Date, p.ScheduleOut.String)
 	}
 	return checkIn, checkOut
@@ -248,9 +249,9 @@ func (h *handler) resolveAuditScope(auditID string, q url.Values) (*auditScope, 
 
 // ─── Aksi massal ─────────────────────────────────────────────────────
 
-func (h *handler) auditBulkLoadRows(scope *auditScope, action string) []prepareRow {
+func (h *handler) auditBulkLoadRows(scope *auditScope, action string) ([]prepareRow, error) {
 	if scope == nil || len(scope.EmployeeIDs) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	where := []string{
@@ -280,29 +281,59 @@ func (h *handler) auditBulkLoadRows(scope *auditScope, action string) []prepareR
 		where = append(where, "p.review_status = ?")
 		args = append(args, "under_hour")
 	default:
-		return nil
+		return nil, nil
 	}
 
 	var rows []prepareRow
-	h.deps.DB.Raw(`SELECT `+prepareSelectColumns()+` FROM att_prepares p WHERE `+
-		strings.Join(where, " AND ")+` ORDER BY p.date, p.employee_id, p.id`, args...).Scan(&rows)
-	return rows
+	if err := h.deps.DB.Raw(`SELECT `+
+		prepareSelectColumns()+` FROM att_prepares p WHERE `+
+		strings.Join(where, " AND ")+` ORDER BY p.date, p.employee_id, p.id`, args...).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
 
-func (h *handler) auditBulkExecute(scope *auditScope, action string, apply bool) (matched, updated int) {
-	if scope == nil || len(scope.EmployeeIDs) == 0 {
-		return 0, 0
+// applyAuditBulkChanges runs every change through update and stops at the
+// first failure so a partial batch is never reported as complete.
+func applyAuditBulkChanges(changes []auditBulkChange, update func(auditBulkChange) error) (int, error) {
+	updated := 0
+	for _, change := range changes {
+		if err := update(change); err != nil {
+			return updated, err
+		}
+		updated++
 	}
-	rows := h.auditBulkLoadRows(scope, action)
+	return updated, nil
+}
+
+func (h *handler) auditBulkApplyChanges(changes []auditBulkChange) (int, error) {
+	updated := 0
+	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		n, err := applyAuditBulkChanges(changes, func(change auditBulkChange) error {
+			return updatePreparedRow(tx, change.ID, change.Sets)
+		})
+		updated = n
+		return err
+	})
+	return updated, err
+}
+
+func (h *handler) auditBulkExecute(scope *auditScope, action string, apply bool) (matched, updated int, err error) {
+	if scope == nil || len(scope.EmployeeIDs) == 0 {
+		return 0, 0, nil
+	}
+	rows, err := h.auditBulkLoadRows(scope, action)
+	if err != nil {
+		return 0, 0, err
+	}
 	facts := h.loadAuditFacts(scope.EmployeeIDs, scope.StartDate, scope.EndDate)
 	changes := auditBulkPlan(h, action, rows, facts)
-	if apply {
-		for _, change := range changes {
-			h.updatePreparedRow(change.ID, change.Sets)
-		}
-		updated = len(changes)
+	matched = len(changes)
+	if !apply {
+		return matched, 0, nil
 	}
-	return len(changes), updated
+	updated, err = h.auditBulkApplyChanges(changes)
+	return matched, updated, err
 }
 
 func (h *handler) auditBulkPreview(w http.ResponseWriter, r *http.Request) {
@@ -320,7 +351,11 @@ func (h *handler) auditBulkPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	matched, _ := h.auditBulkExecute(scope, action, false)
+	matched, _, err := h.auditBulkExecute(scope, action, false)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghitung baris yang cocok.")
+		return
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"action":      action,
 		"label":       auditBulkLabel(action),
@@ -356,7 +391,11 @@ func (h *handler) auditBulkApply(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	matched, updated := h.auditBulkExecute(scope, body.Action, true)
+	matched, updated, err := h.auditBulkExecute(scope, body.Action, true)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menerapkan aksi. Tidak ada baris yang diubah.")
+		return
+	}
 	message := fmt.Sprintf("Lengkapi %s selesai. %d baris diperbarui dari %d baris cocok.",
 		auditBulkLabel(body.Action), updated, matched)
 	httpx.JSON(w, http.StatusOK, httpx.H{

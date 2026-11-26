@@ -2,8 +2,13 @@ package attendance
 
 import (
 	"database/sql"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
+
+	"github.com/go-chi/chi/v5"
 )
 
 func bulkTime(date, hhmm string) sql.NullTime {
@@ -194,5 +199,79 @@ func TestResolveAuditScopeRequiresFallback(t *testing.T) {
 	h := &handler{}
 	if _, errs := h.resolveAuditScope("missing-audit-id", nil); len(errs) == 0 {
 		t.Fatal("expected validation error when session and fallback are missing")
+	}
+}
+
+func TestAuditBulkFillTimesSkipsZeroSchedule(t *testing.T) {
+	cases := []struct {
+		name string
+		row  prepareRow
+	}{
+		{"schedule_out 00:00:00", prepareRow{Date: "2026-11-25", CheckIn: bulkTime("2026-11-25", "08:00"), ScheduleOut: bulkSchedule("00:00:00")}},
+		{"schedule_in 00:00:00", prepareRow{Date: "2026-11-25", CheckOut: bulkTime("2026-11-25", "17:00"), ScheduleIn: bulkSchedule("00:00:00")}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if in, out := auditBulkFillTimes(c.row); in != nil || out != nil {
+				t.Fatalf("filled zero schedule: in=%v out=%v", in, out)
+			}
+			if auditBulkMatches(auditBulkTidakLengkap, c.row, bulkFacts()) {
+				t.Fatal("zero schedule should not match")
+			}
+		})
+	}
+}
+
+func TestApplyAuditBulkChangesCountsSuccessesAndStopsOnError(t *testing.T) {
+	changes := []auditBulkChange{{ID: 1}, {ID: 2}, {ID: 3}}
+
+	t.Run("all succeed", func(t *testing.T) {
+		seen := []int64{}
+		updated, err := applyAuditBulkChanges(changes, func(c auditBulkChange) error {
+			seen = append(seen, c.ID)
+			return nil
+		})
+		if err != nil || updated != 3 || len(seen) != 3 {
+			t.Fatalf("updated=%d err=%v seen=%v", updated, err, seen)
+		}
+	})
+
+	t.Run("stops at first error", func(t *testing.T) {
+		seen := []int64{}
+		boom := errors.New("boom")
+		updated, err := applyAuditBulkChanges(changes, func(c auditBulkChange) error {
+			seen = append(seen, c.ID)
+			if c.ID == 2 {
+				return boom
+			}
+			return nil
+		})
+		if !errors.Is(err, boom) || updated != 1 || len(seen) != 2 {
+			t.Fatalf("updated=%d err=%v seen=%v", updated, err, seen)
+		}
+	})
+}
+
+func TestAuditBulkPreviewRejectsInvalidOrMissingScope(t *testing.T) {
+	h := &handler{}
+	router := chi.NewRouter()
+	router.Get("/audit/{auditId}/bulk/preview", h.auditBulkPreview)
+
+	cases := []struct {
+		name string
+		url  string
+	}{
+		{"invalid action", "/audit/abc/bulk/preview?action=bogus"},
+		{"missing session", "/audit/missing/bulk/preview?action=over_hour"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, c.url, nil)
+			rr := httptest.NewRecorder()
+			router.ServeHTTP(rr, req)
+			if rr.Code != http.StatusUnprocessableEntity {
+				t.Fatalf("status = %d, want 422", rr.Code)
+			}
+		})
 	}
 }

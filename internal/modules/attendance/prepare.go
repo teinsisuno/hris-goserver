@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"hris/internal/auth"
 	"hris/internal/httpx"
 )
@@ -679,8 +681,14 @@ func (h *handler) insertPreparedRow(employeeID int64, date string, sets map[stri
 }
 
 func (h *handler) updatePreparedRow(id int64, sets map[string]any) {
+	_ = updatePreparedRow(h.deps.DB, id, sets)
+}
+
+// updatePreparedRow writes sets through db so callers can run it inside a
+// transaction and observe failures.
+func updatePreparedRow(db *gorm.DB, id int64, sets map[string]any) error {
 	if len(sets) == 0 {
-		return
+		return nil
 	}
 	keys := make([]string, 0, len(sets))
 	for k := range sets {
@@ -694,7 +702,7 @@ func (h *handler) updatePreparedRow(id int64, sets map[string]any) {
 		args = append(args, sets[k])
 	}
 	args = append(args, id)
-	h.deps.DB.Exec("UPDATE att_prepares SET "+strings.Join(clauses, ", ")+", updated_at = NOW() WHERE id = ?", args...)
+	return db.Exec("UPDATE att_prepares SET "+strings.Join(clauses, ", ")+", updated_at = NOW() WHERE id = ?", args...).Error
 }
 
 func nowString() string { return time.Now().Format("2006-01-02 15:04:05") }
