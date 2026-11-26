@@ -1,6 +1,7 @@
 hris.exe
 hris_*.exe
 *_verify.exe
+*.exe~
 *.log
 web/node_modules/
 web/dist/
