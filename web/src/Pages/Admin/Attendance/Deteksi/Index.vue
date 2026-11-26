@@ -4,12 +4,14 @@ import { useRoute } from 'vue-router'
 import { useApi } from '../../../../composables/useApi'
 import { useNotification } from '../../../../composables/useNotification'
 import { useWorkBaseStore } from '../../../../Stores/workBase'
+import { usePermissionStore } from '../../../../Stores/permission'
 import PageTabs from '../../../../Components/PageTabs.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
 import SelectInput from '../../../../Components/SelectInput.vue'
 import Pagination from '../../../../Components/Table/Pagination.vue'
 import SessionMatrix from './SessionMatrix.vue'
 import SessionDetail from './SessionDetail.vue'
+import CompareTable from './CompareTable.vue'
 
 /**
  * Halaman **Deteksi Kehadiran** — alat auditor internal.
@@ -22,6 +24,7 @@ const route = useRoute()
 const { get, post } = useApi()
 const notification = useNotification()
 const workBase = useWorkBaseStore()
+const permission = usePermissionStore()
 
 const periods = ref([])
 const periodId = ref(null)
@@ -273,7 +276,14 @@ onBeforeUnmount(() => {
 
     <div class="flex flex-wrap items-center gap-2">
       <button class="ui-btn" :class="view === 'hasil' ? 'ui-btn-primary' : ''" @click="view = 'hasil'">Hasil Deteksi</button>
-      <button class="ui-btn" :class="view === 'selisih' ? 'ui-btn-primary' : ''" @click="view = 'selisih'">Selisih dengan HR</button>
+      <button
+        v-if="permission.can('view attendances')"
+        class="ui-btn"
+        :class="view === 'selisih' ? 'ui-btn-primary' : ''"
+        @click="view = 'selisih'"
+      >
+        Selisih dengan HR
+      </button>
       <div class="relative ml-auto min-w-[240px]">
         <i class="bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-(--text-soft)"></i>
         <input v-model="search" type="search" class="ui-input ui-input-icon" placeholder="Cari nama, NIP, atau kode…" />
@@ -308,9 +318,7 @@ onBeforeUnmount(() => {
     </BaseCard>
 
     <BaseCard v-else padding="p-0">
-      <div class="p-4 text-sm text-(--text-muted)">
-        Tab pembanding HR akan tampil di sini.
-      </div>
+      <CompareTable :run-id="run?.uuid ?? ''" />
     </BaseCard>
 
     <BaseCard v-if="runs.length">
