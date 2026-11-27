@@ -90,6 +90,7 @@ const RekapKerjaIndex = () => import('../Pages/Admin/Reports/RekapKerja/Index.vu
 const LaporanCutiIndex = () => import('../Pages/Admin/Reports/Cuti/Index.vue')
 const RekapPphKompensasiIndex = () => import('../Pages/Admin/Reports/RekapPphKompensasi/Index.vue')
 const KonstantaIndex = () => import('../Pages/Admin/Master/Konstanta/Index.vue')
+const KonstantaSistemIndex = () => import('../Pages/Admin/Master/KonstantaSistem/Index.vue')
 const SettingsIndex = () => import('../Pages/Admin/Settings/Index.vue')
 const FileManagerIndex = () => import('../Pages/Admin/FileManager/Index.vue')
 const NotificationsIndex = () => import('../Pages/Admin/Notifications/Index.vue')
@@ -160,6 +161,7 @@ const routes = [
       // Konstanta — pengelompokan keluarga kode eksternal shift. Halaman ini
       // bukan CRUD seluruh tabel `konstanta`; grup lain masih dikelola seeder.
       { path: 'master/konstanta', name: 'master.konstanta', component: KonstantaIndex, meta: { title: 'Konstanta' } },
+      { path: 'master/konstanta-sistem', name: 'master.konstanta-sistem', component: KonstantaSistemIndex, meta: { title: 'Konstanta Sistem' } },
       // Path lama tetap hidup sebagai redirect supaya tautan/bookmark lama tidak mati.
       { path: 'employees', redirect: '/admin/employees/daftar-karyawan' },
       { path: 'employees/daftar-karyawan', name: 'employees', component: EmployeesIndex, meta: { title: 'Daftar Karyawan' } },
@@ -458,6 +460,7 @@ const ROUTE_PERMISSIONS = {
   'reports.karyawan-titipan': { permission: 'view karyawan titipan' },
   'reports.cuti': { permission: 'view leave' },
   'master.konstanta': { permission: 'view konstanta' },
+  'master.konstanta-sistem': { permission: 'view konstanta' },
   'settings': { permission: 'manage page settings' },
   'file-manager': { permission: 'manage file manager' },
 

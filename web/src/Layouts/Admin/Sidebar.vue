@@ -33,6 +33,7 @@ const allMenus = [
       { title: 'Penggajian', icon: 'bx bx-time', route: '/admin/payroll/periods/crud', permission: 'manage payroll periods' },
       { title: 'Pengaturan Cuti', icon: 'bx bx-cog', route: '/admin/leave/settings', permission: 'manage leave settings' },
       { title: 'Konstanta', icon: 'bx bx-list-ul', route: '/admin/master/konstanta', permission: 'view konstanta' },
+      { title: 'Konstanta Sistem', icon: 'bx bx-list-check', route: '/admin/master/konstanta-sistem', permission: 'view konstanta' },
     ],
   },
   {
