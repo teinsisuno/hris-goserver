@@ -38,7 +38,11 @@ dipertanggungjawabkan.
 
 - Mengisi atau menimpa `att_prepares` / data kehadiran HR.
 - Berjalan real-time atau tiap hari.
-- Memakai jadwal, roster, shift, work pattern, atau `hari_kerja`.
+- Memakai jadwal, roster, shift, atau `hari_kerja` sebagai bukti kehadiran.
+  Pola kerja (`sch_work_patterns` → `sch_shifts`) dipakai **hanya** sebagai
+  petunjuk arah siang/malam ketika bukti scan seri (dua tap per hari bisa
+  dibaca siang atau malam). Petunjuk ini tidak menentukan jam masuk/pulang dan
+  tidak menambah/mengurangi bukti, sehingga tetap bukan roster per tanggal.
 - Mengklaim akurasi terkalibrasi sebelum diukur terhadap data pembanding.
 - Membuat UI pengaturan bobot/konfigurasi (v1 memakai nilai bawaan yang
   tersimpan di snapshot run).
@@ -119,7 +123,13 @@ internal/modules/detect/
 ```
 
 Engine tidak mengimpor paket attendance dan tidak pernah membaca
-`att_prepares`, `rosters`, `shifts`, atau `work_patterns`.
+`att_prepares` atau roster per tanggal. Satu-satunya masukan dari luar scan
+adalah **petunjuk arah** dari pola kerja karyawan: `detect/store.go` membaca
+`sch_employee_shift_rosters` untuk menentukan pola dominan, lalu `sch_shifts`
+(lewat `work_pattern_id`) untuk daftar shift pola itu. `engine.HintFromShifts`
+menyimpulkan `DayOnly`/`NightOnly`, dan `GenerateCandidates` hanya menambah
+`MisalignedShiftPenalty` pada pasangan yang arahnya bertentangan. Tanpa pola,
+hint kosong dan mesin berperilaku seperti semula.
 
 ## 8. Profil perilaku dan kebijakan aktivasinya
 

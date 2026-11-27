@@ -398,6 +398,81 @@ func (s *Store) FindEmployeeIDs(workBaseID, periodID int64, start, end time.Time
 	return ids, nil
 }
 
+// EmployeeShiftHints derives each employee's shift direction from their work
+// pattern. It deliberately uses the pattern's own shifts, not the per-date
+// shift row on the roster, because the shift entered on a given day may be
+// wrong. A missing pattern yields no hint.
+func (s *Store) EmployeeShiftHints(empIDs []int64, start, end time.Time) (map[int64]engine.ShiftHint, error) {
+	out := make(map[int64]engine.ShiftHint)
+	if len(empIDs) == 0 {
+		return out, nil
+	}
+
+	var rows []struct {
+		EmployeeID    int64 `gorm:"column:employee_id"`
+		WorkPatternID int64 `gorm:"column:work_pattern_id"`
+		Count         int64 `gorm:"column:n"`
+	}
+	if err := s.db.Raw(`SELECT employee_id, work_pattern_id, COUNT(*) AS n
+		FROM sch_employee_shift_rosters
+		WHERE employee_id IN ? AND date BETWEEN ? AND ? AND work_pattern_id IS NOT NULL
+		GROUP BY employee_id, work_pattern_id`, empIDs,
+		start.Format("2006-01-02"), end.Format("2006-01-02")).Scan(&rows).Error; err != nil {
+		return out, err
+	}
+
+	patternOf := make(map[int64]int64)
+	best := make(map[int64]int64)
+	for _, r := range rows {
+		if r.Count > best[r.EmployeeID] {
+			best[r.EmployeeID] = r.Count
+			patternOf[r.EmployeeID] = r.WorkPatternID
+		}
+	}
+	patternIDs := make([]int64, 0, len(patternOf))
+	seen := make(map[int64]bool)
+	for _, pid := range patternOf {
+		if !seen[pid] {
+			seen[pid] = true
+			patternIDs = append(patternIDs, pid)
+		}
+	}
+	if len(patternIDs) == 0 {
+		return out, nil
+	}
+
+	var shifts []struct {
+		WorkPatternID int64   `gorm:"column:work_pattern_id"`
+		StartMinutes  float64 `gorm:"column:start_minutes"`
+		EndMinutes    float64 `gorm:"column:end_minutes"`
+		Overnight     bool    `gorm:"column:is_overnight"`
+	}
+	if err := s.db.Raw(`SELECT work_pattern_id,
+			TIME_TO_SEC(work_hour_start)/60 AS start_minutes,
+			TIME_TO_SEC(work_hour_end)/60 AS end_minutes,
+			is_overnight
+		FROM sch_shifts
+		WHERE work_pattern_id IN ? AND work_hour_start IS NOT NULL AND work_hour_end IS NOT NULL`,
+		patternIDs).Scan(&shifts).Error; err != nil {
+		return out, err
+	}
+
+	windows := make(map[int64][]engine.ShiftWindow)
+	for _, sh := range shifts {
+		windows[sh.WorkPatternID] = append(windows[sh.WorkPatternID], engine.ShiftWindow{
+			StartMinutes: sh.StartMinutes,
+			EndMinutes:   sh.EndMinutes,
+			Overnight:    sh.Overnight,
+		})
+	}
+	for empID, pid := range patternOf {
+		if list := windows[pid]; len(list) > 0 {
+			out[empID] = engine.HintFromShifts(list)
+		}
+	}
+	return out, nil
+}
+
 // LoadRawTaps returns matched scans grouped by employee. Logs whose code maps
 // to no scoped employee are ignored here and counted separately.
 func (s *Store) LoadRawTaps(empIDs []int64, from, to time.Time) (map[int64][]engine.RawTap, error) {
@@ -543,9 +618,16 @@ func (s *Store) UpdateRunInputs(uuid string, watermark, warnings []byte) error {
 }
 
 func (s *Store) FinishRun(uuid, status, message string, summary []byte) error {
+	// summary adalah kolom JSON: string kosong ditolak MySQL ("The document is
+	// empty"), sehingga run gagal tetap berstatus running. Tanpa ringkasan,
+	// kirim NULL.
+	var summaryArg any
+	if len(summary) > 0 {
+		summaryArg = string(summary)
+	}
 	return s.db.Exec(`UPDATE att_detect_runs
 		SET status = ?, message = ?, summary = ?, finished_at = NOW()
-		WHERE uuid = ?`, status, message, string(summary), uuid).Error
+		WHERE uuid = ?`, status, message, summaryArg, uuid).Error
 }
 
 func (s *Store) MarkSuperseded(workBaseID, periodID int64, keepUUID string) error {

@@ -14,7 +14,9 @@ type PairCandidate struct {
 // GenerateCandidates scores every consecutive cluster pair. Only pairs whose
 // duration falls inside the configured bounds are produced; profile components
 // are scaled by the profile weight and the remaining weight goes to geometry.
-func GenerateCandidates(clusters []Cluster, profile Profile, cfg Config) map[int][]PairCandidate {
+// The shift hint only penalizes pairs whose direction contradicts the work
+// pattern — it never adds evidence.
+func GenerateCandidates(clusters []Cluster, profile Profile, hint ShiftHint, cfg Config) map[int][]PairCandidate {
 	out := make(map[int][]PairCandidate)
 	w := ProfileWeight(profile, cfg)
 	profileWeight := cfg.Weights.In + cfg.Weights.Out + cfg.Weights.Behavior
@@ -34,11 +36,14 @@ func GenerateCandidates(clusters []Cluster, profile Profile, cfg Config) map[int
 		}
 		ev.Behavior = (ev.InMatch + ev.OutMatch) / 2
 
-		target := 8 * 60.0
+		// Tanpa sampel durasi, jangan menilai durasi terhadap asumsi 8 jam.
+		// Bootstrap justru memakai skor geometri untuk Mempelajari durasi shift
+		// nyata (mis. shift pabrik 12 jam); target 8 jam akan menolak semua
+		// kandidat dan karyawan tidak pernah punya profil sendiri.
+		ev.Duration = 1
 		if profile.DurationSamples > 0 {
-			target = profile.DurationMedian
+			ev.Duration = clamp(1-math.Abs(dur.Minutes()-profile.DurationMedian)/240, 0, 1)
 		}
-		ev.Duration = clamp(1-math.Abs(dur.Minutes()-target)/240, 0, 1)
 		duplicates := 0
 		if clusters[i].Count > 1 {
 			duplicates += clusters[i].Count - 1
@@ -59,6 +64,13 @@ func GenerateCandidates(clusters []Cluster, profile Profile, cfg Config) map[int
 		cost += cfg.Weights.Quality * (1 - w) * (1 - ev.DataQuality)
 		if totalWeight > 0 {
 			cost /= totalWeight
+		}
+
+		// Pola kerja menentukan arah: pola siang tidak boleh memasangkan tap
+		// sore dengan tap pagi berikutnya, dan sebaliknya.
+		overnight := !dateOnly(clusters[i].FirstTS).Equal(dateOnly(clusters[i+1].LastTS))
+		if (hint.DayOnly && overnight) || (hint.NightOnly && !overnight) {
+			cost += cfg.MisalignedShiftPenalty
 		}
 
 		out[i] = append(out[i], PairCandidate{

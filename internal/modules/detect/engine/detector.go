@@ -29,13 +29,18 @@ func (d *Detector) DetectEmployee(emp EmployeeTaps, profile Profile, periodStart
 		return res
 	}
 
-	candidates := GenerateCandidates(clusters, profile, d.cfg)
+	candidates := GenerateCandidates(clusters, profile, emp.ShiftHint, d.cfg)
 	plan := Optimize(clusters, candidates, d.cfg)
 	hasProfile := ProfileWeight(profile, d.cfg) > 0
 	start, end := dateOnly(periodStart), dateOnly(periodEnd)
 	seq := make(map[string]int)
 
 	add := func(s Session) {
+		// Identitas karyawan diisi di sini, bukan oleh pairSession/
+		// singleSession: store memakai Session.EmpID pada unique key
+		// (run_id, employee_id, work_date, seq).
+		s.EmpID = emp.EmpID
+		s.EmpCode = emp.EmpCode
 		key := s.WorkDate.Format("2006-01-02")
 		seq[key]++
 		s.Seq = seq[key]
@@ -146,7 +151,11 @@ func (d *Detector) BootstrapSamples(emp EmployeeTaps, before time.Time) []Sessio
 		if s.Status != StatusNormalPair || s.OutTime == nil || !s.OutTime.Before(before) {
 			continue
 		}
-		if s.Evidence.Geometry < d.cfg.BootstrapMinGeometryScore || s.Evidence.Margin < d.cfg.BootstrapMinMargin {
+		// Margin dihitung untuk seluruh histori sekaligus; satu hari yang
+		// ambigu membuat margin 0 dan membuang SEMUA sampel karyawan itu,
+		// sehingga ia jatuh ke profil populasi. Bukti lokal (geometry) sudah
+		// cukup untuk menyaring sampel bootstrap.
+		if s.Evidence.Geometry < d.cfg.BootstrapMinGeometryScore {
 			continue
 		}
 		out = append(out, s)

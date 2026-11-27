@@ -11,7 +11,9 @@ func TestDefaultConfig(t *testing.T) {
 	if c.DuplicateWindow != 2*time.Minute {
 		t.Fatalf("duplicate %v", c.DuplicateWindow)
 	}
-	if c.ClusterWindow != 10*time.Minute {
+	// 30 menit: tap susulan 10–30 menit setelah tap pertama adalah satu
+	// aktivitas yang sama (kasus 20:40 lalu 20:56).
+	if c.ClusterWindow != 30*time.Minute {
 		t.Fatalf("cluster %v", c.ClusterWindow)
 	}
 	if c.MinSessionDuration != 2*time.Hour || c.MaxSessionDuration != 18*time.Hour {

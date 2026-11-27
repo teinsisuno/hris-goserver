@@ -27,7 +27,18 @@ const workBase = useWorkBaseStore()
 const permission = usePermissionStore()
 
 const periods = ref([])
-const periodId = ref(null)
+// SelectInput memancarkan `select.value` dari DOM, yang selalu berupa string.
+// ID periode adalah angka di API, jadi paksa ke number di sini — kalau tidak,
+// POST /attendance/detect/runs mengirim `"pay_period_id":"12"` dan server
+// menolaknya sebagai "Body tidak valid."
+const selectedPeriod = ref(null)
+const periodId = computed({
+  get: () => selectedPeriod.value,
+  set: (value) => {
+    const id = Number(value)
+    selectedPeriod.value = Number.isFinite(id) && id > 0 ? id : null
+  },
+})
 const run = ref(null)
 const runs = ref([])
 const rows = ref([])

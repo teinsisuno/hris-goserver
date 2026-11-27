@@ -32,9 +32,10 @@ type Config struct {
 	AuditThreshold         float64
 	NoProfileConfidenceCap float64
 
-	UnmatchedPenalty  float64
+	UnmatchedPenalty          float64
 	BootstrapMinGeometryScore float64
 	BootstrapMinMargin        float64
+	MisalignedShiftPenalty    float64
 
 	SingleModeMaxDistanceMinutes float64
 	SingleAmbiguityGapMinutes    float64
@@ -48,7 +49,11 @@ type Config struct {
 func DefaultConfig() Config {
 	return Config{
 		DuplicateWindow:    2 * time.Minute,
-		ClusterWindow:      10 * time.Minute,
+		// Tap susulan di mesin fingerprint sering muncul 10–30 menit setelah
+		// tap pertama (mis. 20:40 lalu 20:56). Bila tidak digabung, tap susulan
+		// itu bisa dipasangkan dengan tap pagi berikutnya dan menghasilkan sesi
+		// "sore–pagi" yang mustahil.
+		ClusterWindow:      30 * time.Minute,
 		MinSessionDuration: 2 * time.Hour,
 		MaxSessionDuration: 18 * time.Hour,
 
@@ -66,6 +71,9 @@ func DefaultConfig() Config {
 		UnmatchedPenalty:          1.5,
 		BootstrapMinGeometryScore: 0.85,
 		BootstrapMinMargin:        0.25,
+		// Biaya tambahan untuk pasangan yang arahnya bertentangan dengan pola
+		// kerja karyawan (mis. pola siang tapi dipasangkan sore→pagi).
+		MisalignedShiftPenalty: 0.75,
 
 		SingleModeMaxDistanceMinutes: 90,
 		SingleAmbiguityGapMinutes:    30,

@@ -147,6 +147,9 @@ func (h *handler) executeRun(uuid string) {
 		return
 	}
 	_, empCodes, _ := h.store.EmployeeCodeMap(empIDs)
+	// Arah shift dari pola kerja; dipakai hanya untuk memutus ambiguitas
+	// siang/malam, bukan sebagai bukti kehadiran.
+	shiftHints, _ := h.store.EmployeeShiftHints(empIDs, start, end)
 
 	horizonStart := start.AddDate(0, 0, -h.cfg.BufferDays)
 	horizonEnd := end.AddDate(0, 0, h.cfg.BufferDays)
@@ -167,7 +170,7 @@ func (h *handler) executeRun(uuid string) {
 	profiles := make(map[int64]engine.Profile)
 	var allSamples []engine.Session
 	for i, empID := range empIDs {
-		emp := engine.EmployeeTaps{EmpID: empID, EmpCode: empCodes[empID], Taps: history[empID]}
+		emp := engine.EmployeeTaps{EmpID: empID, EmpCode: empCodes[empID], Taps: history[empID], ShiftHint: shiftHints[empID]}
 		samples := detector.BootstrapSamples(emp, start)
 		if len(samples) > 0 {
 			profiles[empID] = engine.BuildProfile(empID, samples, start, h.cfg)
@@ -186,7 +189,7 @@ func (h *handler) executeRun(uuid string) {
 
 	employees := make([]engine.EmployeeTaps, 0, len(empIDs))
 	for _, empID := range empIDs {
-		employees = append(employees, engine.EmployeeTaps{EmpID: empID, EmpCode: empCodes[empID], Taps: raw[empID]})
+		employees = append(employees, engine.EmployeeTaps{EmpID: empID, EmpCode: empCodes[empID], Taps: raw[empID], ShiftHint: shiftHints[empID]})
 	}
 	_ = h.store.UpdateRunProgress(uuid, "detecting", 0, len(employees), "")
 	results := detector.Detect(engine.PeriodInput{

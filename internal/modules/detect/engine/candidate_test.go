@@ -14,7 +14,7 @@ func TestGenerateCandidatesOnlyConsecutiveAndWithinBounds(t *testing.T) {
 		{FirstTS: base.Add(9 * time.Hour), LastTS: base.Add(9 * time.Hour)},
 		{FirstTS: base.Add(29 * time.Hour), LastTS: base.Add(29 * time.Hour)},
 	}
-	got := GenerateCandidates(clusters, Profile{}, cfg)
+	got := GenerateCandidates(clusters, Profile{}, ShiftHint{}, cfg)
 	if len(got[0]) != 1 || got[0][0].End != 1 {
 		t.Fatalf("candidate 0-1 = %+v", got[0])
 	}
@@ -27,11 +27,20 @@ func TestProfileMatchLowersCost(t *testing.T) {
 	cfg := DefaultConfig()
 	base := time.Date(2026, 10, 1, 8, 0, 0, 0, time.Local)
 	clusters := []Cluster{{FirstTS: base, LastTS: base}, {FirstTS: base.Add(9 * time.Hour), LastTS: base.Add(9 * time.Hour)}}
-	empty := GenerateCandidates(clusters, Profile{}, cfg)[0][0]
-	prof := Profile{Samples: 30, InModes: []Mode{{CenterMinutes: 480}}, OutModes: []Mode{{CenterMinutes: 1020}}, DurationMedian: 540}
-	matched := GenerateCandidates(clusters, prof, cfg)[0][0]
-	if matched.Cost >= empty.Cost {
-		t.Fatalf("matched %v >= empty %v", matched.Cost, empty.Cost)
+	empty := GenerateCandidates(clusters, Profile{}, ShiftHint{}, cfg)[0][0]
+	// Tanpa sampel durasi, durasi tidak dinilai terhadap asumsi 8 jam — jadi
+	// pembanding yang tepat adalah profil dengan mode yang meleset.
+	drift := Profile{Samples: 30, DurationSamples: 30, DurationMedian: 540,
+		InModes: []Mode{{CenterMinutes: 1200}}, OutModes: []Mode{{CenterMinutes: 300}}}
+	mismatch := GenerateCandidates(clusters, drift, ShiftHint{}, cfg)[0][0]
+	prof := Profile{Samples: 30, DurationSamples: 30, DurationMedian: 540,
+		InModes: []Mode{{CenterMinutes: 480}}, OutModes: []Mode{{CenterMinutes: 1020}}}
+	matched := GenerateCandidates(clusters, prof, ShiftHint{}, cfg)[0][0]
+	if matched.Cost >= mismatch.Cost {
+		t.Fatalf("matched %v >= mismatch %v", matched.Cost, mismatch.Cost)
+	}
+	if empty.Cost >= mismatch.Cost {
+		t.Fatalf("profil kosong %v tidak boleh lebih buruk dari profil meleset %v", empty.Cost, mismatch.Cost)
 	}
 	if math.Abs(empty.Evidence.Coverage-0.45) > 1e-9 {
 		t.Fatalf("empty coverage = %v", empty.Evidence.Coverage)
@@ -42,7 +51,7 @@ func TestCandidateGeometryScore(t *testing.T) {
 	cfg := DefaultConfig()
 	base := time.Date(2026, 10, 1, 8, 0, 0, 0, time.Local)
 	clusters := []Cluster{{FirstTS: base, LastTS: base}, {FirstTS: base.Add(8 * time.Hour), LastTS: base.Add(8 * time.Hour)}}
-	c := GenerateCandidates(clusters, Profile{}, cfg)[0][0]
+	c := GenerateCandidates(clusters, Profile{}, ShiftHint{}, cfg)[0][0]
 	if c.Evidence.Geometry < 0.85 {
 		t.Fatalf("geometry = %v", c.Evidence.Geometry)
 	}
