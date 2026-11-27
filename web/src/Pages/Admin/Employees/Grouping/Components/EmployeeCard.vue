@@ -4,12 +4,18 @@
  *
  * Bentuknya mengikuti kartu papan penempatan (`Karyawan/Components/PlacementCard.vue`)
  * supaya kedua papan terbaca sama: avatar `bg-(--primary)/10` + `text-(--primary)`
- * (bukan `text-white` hardcode), kode karyawan sebagai chip `--bg-elevated`, dan
- * ukuran teks dari skala Tailwind — bukan `text-[9px]`.
+ * (bukan `text-white` hardcode), PIN sebagai chip `--bg-elevated`, dan ukuran teks
+ * dari skala Tailwind — bukan `text-[9px]`.
+ *
+ * Status yang tampil adalah `employment_status` dari riwayat kerja terakhir
+ * (label + warna dari konstanta). Karyawan resign/non-aktif tetap memakai status
+ * terakhirnya, jadi kartunya tetap terbaca saat checkbox "tampilkan resign" aktif.
  *
  * Klik kartu = memilih (bukan membuka detail); pemilihan ditandai centang di kanan
  * supaya tidak bergantung pada warna saja.
  */
+import StatusBadge from '../../../../../Components/StatusBadge.vue';
+
 const props = defineProps({
     employee: { type: Object, required: true },
     isSelected: { type: Boolean, default: false }
@@ -62,9 +68,17 @@ const handleDragStart = () => {
 
         <div class="min-w-0 flex-grow">
             <h4 class="text-xs font-bold text-(--text-main) truncate">{{ employee.name }}</h4>
-            <span class="inline-block mt-0.5 text-xs font-medium px-1.5 py-0.5 rounded-md bg-(--bg-elevated) border border-(--border-soft) text-(--text-muted)">
-                {{ employee.employee_code || employee.nik || '—' }}
-            </span>
+            <div class="flex flex-wrap items-center gap-1 mt-0.5">
+                <span class="inline-block text-[11px] font-medium px-1.5 py-0.5 rounded-md bg-(--bg-elevated) border border-(--border-soft) text-(--text-muted)">
+                    PIN {{ employee.nip || '—' }}
+                </span>
+                <StatusBadge
+                    v-if="employee.employment_status_label"
+                    :label="employee.employment_status_label"
+                    :warna="employee.employment_status_warna"
+                    :kode="employee.employment_status"
+                />
+            </div>
         </div>
 
         <i

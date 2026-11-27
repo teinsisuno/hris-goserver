@@ -8,6 +8,11 @@
  * tab tersebut. Menambah dimensi grouping baru = menambah data, bukan mengubah
  * berkas ini.
  *
+ * Papan memuat karyawan work base terpilih **apa adanya** — termasuk yang sudah
+ * resign/non-aktif — supaya keanggotaan grup historis tetap terbaca dan bisa
+ * dirapikan. Checkbox di baris pencarian hanya menyembunyikan baris tersebut di
+ * peramban; server selalu mengirim semuanya.
+ *
  * Dua deret tab hidup berdampingan dan **tidak** digabung (dokumen 16 §5.3 butir 5):
  *   - pita work base (`?tab=CODE`, varian `strip`) — buku kerja yang sedang dipegang;
  *   - tab konten (Master Group) — dimensi yang sedang dilihat, disimpan sebagai
@@ -124,6 +129,8 @@ const employees = ref([]);
 const localEmployees = ref([]);
 const isLoading = ref(true);
 const searchQuery = ref('');
+/** Papan memuat karyawan resign/non-aktif sejak awal; centang ini hanya menyembunyikannya. */
+const showInactive = ref(true);
 const selectedIds = ref([]);
 const draggedEmployeeId = ref(null);
 const hasChanges = ref(false);
@@ -205,9 +212,16 @@ const getEmployeesByValue = (value) => {
         filtered = filtered.filter(
             (employee) =>
                 employee.name?.toLowerCase().includes(query) ||
+                employee.nip?.toLowerCase().includes(query) ||
                 employee.employee_code?.toLowerCase().includes(query) ||
                 employee.nik?.toLowerCase().includes(query)
         );
+    }
+
+    // Karyawan resign/non-aktif tetap ada di muatan papan; centang di baris
+    // pencarian hanya menyaring tampilannya.
+    if (!showInactive.value) {
+        filtered = filtered.filter((employee) => !employee.is_inactive);
     }
 
     const setting = activeSetting.value;
@@ -445,16 +459,23 @@ const submitBatch = () => {
                             berlabel tab ini.
                         </p>
 
-                        <div class="relative w-full sm:w-72">
-                            <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-(--text-muted)">
-                                <i class="bx bx-search text-lg"></i>
-                            </span>
-                            <input
-                                v-model="searchQuery"
-                                type="text"
-                                placeholder="Cari nama, kode, atau NIK…"
-                                class="ui-input ui-input-icon"
-                            />
+                        <div class="flex flex-wrap items-center gap-3">
+                            <label class="flex items-center gap-2 text-xs font-medium text-(--text-muted) whitespace-nowrap cursor-pointer">
+                                <input v-model="showInactive" type="checkbox" class="ui-checkbox" />
+                                Tampilkan resign/non-aktif
+                            </label>
+
+                            <div class="relative w-full sm:w-72">
+                                <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-(--text-muted)">
+                                    <i class="bx bx-search text-lg"></i>
+                                </span>
+                                <input
+                                    v-model="searchQuery"
+                                    type="text"
+                                    placeholder="Cari nama, PIN, atau NIK…"
+                                    class="ui-input ui-input-icon"
+                                />
+                            </div>
                         </div>
                     </div>
                 </BaseCard>

@@ -145,19 +145,21 @@ func (h *handler) groupingIndex(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Active employees with a running placement (Employee::active()).
+	// Everyone whose latest placement is in the selected work base, with no
+	// activity filter: resigned/inactive employees stay on the board so their
+	// group membership can still be read and written. The page shows them by
+	// default; its "tampilkan resign/non-aktif" checkbox only hides them in the
+	// browser. Without a work base the board keeps the whole roster.
 	q := h.db().Table("employees e").
 		Select("e.id, e.employee_code, e.nip, e.nik, e.name, e.photo, e.is_active, e.no_urut").
-		Where("e.deleted_at IS NULL AND e.is_active = 1").
-		Where(`EXISTS (SELECT 1 FROM employee_work_histories wh
-			WHERE wh.employee_id = e.id AND wh.deleted_at IS NULL AND wh.end_date IS NULL)`)
+		Where("e.deleted_at IS NULL")
 	if wbID != nil && *wbID > 0 {
 		q = q.Where(`EXISTS (SELECT 1 FROM employee_work_histories wh
 			WHERE wh.employee_id = e.id AND wh.deleted_at IS NULL AND wh.work_base_id = ?
-			  AND wh.start_date <= ?
-			  AND ((wh.actual_end IS NOT NULL AND wh.actual_end >= ?)
-			       OR (wh.actual_end IS NULL AND (wh.end_date IS NULL OR wh.end_date >= ?))))`,
-			*wbID, today(), today(), today())
+			  AND NOT EXISTS (SELECT 1 FROM employee_work_histories newer
+				WHERE newer.employee_id = wh.employee_id AND newer.deleted_at IS NULL
+				  AND (newer.start_date > wh.start_date
+				       OR (newer.start_date = wh.start_date AND newer.id > wh.id))))`, *wbID)
 	}
 	var employees []employeeLite
 	q.Order("e.no_urut, e.name").Scan(&employees)
@@ -189,6 +191,7 @@ func (h *handler) groupingIndex(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	consts := h.loadConstants("employment_status")
 	cards := make([]httpx.H, 0, len(employees))
 	for _, e := range employees {
 		dynamic := map[string]any{}
@@ -202,18 +205,7 @@ func (h *handler) groupingIndex(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		hist := histories[e.ID].current()
-		card := e.basePayload()
-		delete(card, "nip")
-		if hist != nil {
-			card["employment_status"] = nullableNS(hist.EmploymentStatus)
-			card["work_base_id"] = nullableNI(hist.WorkBaseID)
-		} else {
-			card["employment_status"] = nil
-			card["work_base_id"] = nil
-		}
-		card["dynamic_groups"] = dynamic
-		cards = append(cards, card)
+		cards = append(cards, groupingCard(e, histories[e.ID], consts, dynamic))
 	}
 
 	groupPayloads := make([]httpx.H, 0, len(groups))
@@ -230,6 +222,39 @@ func (h *handler) groupingIndex(w http.ResponseWriter, r *http.Request) {
 		"groups_master": groupPayloads,
 		"tab_settings":  tabPayloads,
 	})
+}
+
+// groupingCard assembles one board card. `current` is the open placement (nil
+// when the employee has no open work history — resigned, contract ended, or not
+// yet placed); `hist` is the placement whose employment_status is shown: the
+// open one when it exists, otherwise the latest closed placement, so a resigned
+// employee still reads their last status (e.g. "Resign").
+//
+// NIP stays in the payload because the card shows it as PIN. `is_inactive` only
+// drives the page's "tampilkan resign/non-aktif" checkbox; the status shown on
+// the card is always employee_work_histories.employment_status.
+func groupingCard(e employeeLite, rows historyRows, consts *constantSet, dynamic map[string]any) httpx.H {
+	current := rows.current()
+	hist := current
+	if hist == nil {
+		hist = rows.latest()
+	}
+
+	card := e.basePayload()
+	if hist != nil {
+		card["employment_status"] = nullableNS(hist.EmploymentStatus)
+		card["employment_status_label"] = consts.label("employment_status", hist.EmploymentStatus.String)
+		card["employment_status_warna"] = consts.color("employment_status", hist.EmploymentStatus.String)
+		card["work_base_id"] = nullableNI(hist.WorkBaseID)
+	} else {
+		card["employment_status"] = nil
+		card["employment_status_label"] = nil
+		card["employment_status_warna"] = nil
+		card["work_base_id"] = nil
+	}
+	card["is_inactive"] = !e.IsActive || current == nil
+	card["dynamic_groups"] = dynamic
+	return card
 }
 
 func (h *handler) groupingBulkUpdate(w http.ResponseWriter, r *http.Request) {
