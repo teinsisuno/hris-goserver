@@ -52,6 +52,7 @@ const perPage = ref(25)
 const detailId = ref(null)
 const detailOpen = ref(false)
 const view = ref('hasil')
+const variant = ref('pattern')
 
 let pollTimer = null
 let searchTimer = null
@@ -121,15 +122,16 @@ async function fetchRuns() {
   }
 }
 
-async function startRun() {
+async function startRun(mode = 'pattern') {
   if (!activeWorkBase.value?.id || !periodId.value || running.value) return
   running.value = true
   try {
     const response = await post('/api/v1/attendance/detect/runs', {
       work_base_id: activeWorkBase.value.id,
       pay_period_id: periodId.value,
+      mode,
     })
-    run.value = { uuid: response?.data?.uuid, status: 'queued', phase: 'queued', processed: 0, total: 0 }
+    run.value = { uuid: response?.data?.uuid, mode, status: 'queued', phase: 'queued', processed: 0, total: 0 }
     pollRun(run.value.uuid)
   } catch (error) {
     notification.error(error.message || 'Gagal memulai deteksi.')
@@ -148,9 +150,13 @@ function pollRun(uuid) {
         return
       }
       running.value = false
-      fetchRuns()
-      if (runStatus.value === 'done') fetchSessions()
-      else if (runStatus.value === 'failed') notification.error(run.value?.message || 'Deteksi gagal.')
+      await fetchRuns()
+      if (runStatus.value === 'done') {
+        variant.value = run.value?.mode ?? variant.value
+        await fetchSessions()
+      } else if (runStatus.value === 'failed') {
+        notification.error(run.value?.message || 'Deteksi gagal.')
+      }
     } catch (error) {
       running.value = false
       notification.error(error.message || 'Gagal memantau deteksi.')
@@ -186,6 +192,20 @@ async function selectRun(item) {
   await fetchSessions()
 }
 
+function latestDone(mode) {
+  return runs.value.find((r) => r.mode === mode && r.status === 'done') ?? null
+}
+
+async function selectVariant(mode) {
+  variant.value = mode
+  run.value = null
+  rows.value = []
+  dates.value = []
+  page.value = 1
+  const item = latestDone(mode)
+  if (item) await selectRun(item)
+}
+
 function openDetail(id) {
   detailId.value = id
   detailOpen.value = true
@@ -206,7 +226,7 @@ watch(activeCode, async () => {
   rows.value = []
   dates.value = []
   await fetchRuns()
-  const latest = runs.value.find((r) => r.status === 'done')
+  const latest = latestDone(variant.value)
   if (latest) await selectRun(latest)
 })
 
@@ -215,7 +235,7 @@ watch(periodId, async () => {
   rows.value = []
   dates.value = []
   await fetchRuns()
-  const latest = runs.value.find((r) => r.status === 'done')
+  const latest = latestDone(variant.value)
   if (latest) await selectRun(latest)
 })
 
@@ -233,7 +253,7 @@ onMounted(async () => {
   await Promise.all([workBase.fetch(), fetchPeriods()])
   if (!periodId.value) periodId.value = defaultPeriodId()
   await fetchRuns()
-  const latest = runs.value.find((r) => r.status === 'done')
+  const latest = latestDone(variant.value)
   if (latest) await selectRun(latest)
 })
 
@@ -252,16 +272,20 @@ onBeforeUnmount(() => {
         <h1 class="ui-page-title">Deteksi Kehadiran</h1>
         <p class="ui-page-sub">
           Pasangan IN/OUT independen dari scan mentah{{ workBaseLabel ? ` di ${workBaseLabel}` : '' }}.
-          Engine tidak membaca jadwal, roster, atau input HR.
+          Arah siang/malam memakai pola kerja; Deteksi 2 memakai shift roster per tanggal.
         </p>
       </div>
       <div class="ui-toolbar w-full sm:w-auto">
         <div class="w-full sm:w-56">
           <SelectInput v-model="periodId" label="Periode Payroll" :options="periodOptions" />
         </div>
-        <button class="ui-btn ui-btn-primary" :disabled="running || isBusy || !periodId" @click="startRun">
+        <button class="ui-btn ui-btn-primary" :disabled="running || isBusy || !periodId" @click="startRun('pattern')">
           <i class="bx bx-scan"></i>
           Jalankan Deteksi
+        </button>
+        <button class="ui-btn" :disabled="running || isBusy || !periodId" @click="startRun('roster')">
+          <i class="bx bx-calendar"></i>
+          Deteksi 2 (Roster)
         </button>
       </div>
     </div>
@@ -286,6 +310,10 @@ onBeforeUnmount(() => {
     </BaseCard>
 
     <div class="flex flex-wrap items-center gap-2">
+      <div class="inline-flex items-center gap-1">
+        <button class="ui-btn" :class="variant === 'pattern' ? 'ui-btn-primary' : ''" @click="selectVariant('pattern')">Pola</button>
+        <button class="ui-btn" :class="variant === 'roster' ? 'ui-btn-primary' : ''" @click="selectVariant('roster')">Roster</button>
+      </div>
       <button class="ui-btn" :class="view === 'hasil' ? 'ui-btn-primary' : ''" @click="view = 'hasil'">Hasil Deteksi</button>
       <button
         v-if="permission.can('view attendances')"
@@ -329,7 +357,7 @@ onBeforeUnmount(() => {
     </BaseCard>
 
     <BaseCard v-else padding="p-0">
-      <CompareTable :run-id="run?.uuid ?? ''" />
+      <CompareTable :run-id="latestDone('pattern')?.uuid ?? ''" />
     </BaseCard>
 
     <BaseCard v-if="runs.length">
@@ -345,6 +373,7 @@ onBeforeUnmount(() => {
           @click="selectRun(item)"
         >
           <span class="text-sm text-(--text-main)">{{ item.created_at }}</span>
+          <span class="ui-badge">{{ item.mode }}</span>
           <span class="ui-badge">{{ item.status }}</span>
           <span class="text-xs text-(--text-muted)">
             {{ item.summary?.employees ?? 0 }} karyawan · {{ item.summary?.sessions ?? 0 }} sesi
