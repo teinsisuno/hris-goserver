@@ -641,9 +641,9 @@ func (h *handler) placementIndex(w http.ResponseWriter, r *http.Request) {
 	})
 
 	// Every employee is on the board, including resigned/non-active ones, so HR
-	// can see the whole roster after an import. Column still follows the running
-	// placement: an employee without one lands in "Belum Ditempatkan", and the
-	// write path keeps refusing to place an inactive employee (applyPlacement).
+	// can see the whole roster after an import. The board is for first placement
+	// only: an employee with no work base yet is fillable, one that already has
+	// a work base is locked (moving it belongs to Pengelolaan Karyawan).
 	var rows []employeeRow
 	h.deps.DB.Raw(`SELECT id, uuid, user_id, employee_code, nip, nik, name, photo, no_urut, is_active
 		FROM employees WHERE deleted_at IS NULL
@@ -652,16 +652,20 @@ func (h *handler) placementIndex(w http.ResponseWriter, r *http.Request) {
 	for _, row := range rows {
 		ids = append(ids, row.ID)
 	}
-	_, active := h.historiesFor(ids)
+	latest, active := h.historiesFor(ids)
 	k := loadAllKonstanta(h.deps.DB)
 	departments := h.departmentNames()
 	positions := h.positionNames()
 
 	employees := make([]httpx.H, 0, len(rows))
 	for _, row := range rows {
-		// Placement board reads the running placement only (Laravel
-		// PlacementEmployeeResource), never the last closed one.
+		// Column follows the running placement. A resigned employee has none, so
+		// fall back to the latest closed period — the first-placement work base
+		// recorded there must stay visible on the board.
 		history := active[row.ID]
+		if history.ID == 0 {
+			history = latest[row.ID]
+		}
 		key := "unplaced"
 		if history.WorkBaseID.Valid {
 			key = fmt.Sprint(history.WorkBaseID.Int64)
@@ -772,6 +776,14 @@ func (h *handler) placementStore(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// applyPlacement handles **first placement only**. Once a work base appears
+// anywhere in the employee's work history, the employee counts as placed:
+// changing it is a movement (Pengelolaan Karyawan), not placement, so the board
+// rejects it. An empty work base is filled regardless of is_active — resigned
+// employees from an import still need their book, and filling it must not
+// reopen a work period. Only an employee with no work history at all gets a new
+// period (status contract, start/tenure today). Releasing a placement (null
+// target) is rejected: this board only places.
 func (h *handler) applyPlacement(employeeID int64, target any, actor int64) httpx.H {
 	result := httpx.H{"employee_id": employeeID}
 	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
@@ -783,60 +795,60 @@ func (h *handler) applyPlacement(employeeID int64, target any, actor int64) http
 			return nil
 		}
 
-		var current workRow
-		tx.Raw(fmt.Sprintf(`SELECT %s FROM employee_work_histories wh
-			WHERE wh.employee_id = ? AND wh.end_date IS NULL AND wh.deleted_at IS NULL
-			ORDER BY wh.start_date DESC, wh.id DESC LIMIT 1 FOR UPDATE`, workColumns), employeeID).Scan(&current)
-
 		targetID := int64(0)
 		if target != nil {
 			targetID = target.(int64)
 		}
-		currentID := int64(0)
-		if current.WorkBaseID.Valid {
-			currentID = current.WorkBaseID.Int64
-		}
 
-		if current.ID != 0 && currentID == targetID {
-			result["status"] = "unchanged"
-			result["work_base_id"] = target
+		// This board only places employees into a book. Releasing a placement is
+		// not part of it, so a null target is rejected instead of silently
+		// ignored.
+		if target == nil {
+			result["status"] = "failed"
+			result["message"] = "Melepas penempatan tidak tersedia di Employee Placement. Pilih work base tujuan."
 			return nil
 		}
-		if current.ID != 0 {
+
+		var placed struct {
+			ID         int64         `gorm:"column:id"`
+			WorkBaseID sql.NullInt64 `gorm:"column:work_base_id"`
+		}
+		tx.Raw(`SELECT id, work_base_id FROM employee_work_histories
+			WHERE employee_id = ? AND deleted_at IS NULL AND work_base_id IS NOT NULL
+			ORDER BY start_date DESC, id DESC LIMIT 1 FOR UPDATE`, employeeID).Scan(&placed)
+		if placed.ID != 0 {
+			if targetID != 0 && placed.WorkBaseID.Valid && placed.WorkBaseID.Int64 == targetID {
+				result["status"] = "unchanged"
+				result["work_base_id"] = target
+				return nil
+			}
+			result["status"] = "failed"
+			result["message"] = "Penempatan awal sudah tercatat. Perpindahan work base dilakukan lewat Pengelolaan Karyawan."
+			return nil
+		}
+
+		// No work base yet: fill the existing period — the running one first,
+		// otherwise the latest closed one — without looking at is_active.
+		var period struct {
+			ID int64 `gorm:"column:id"`
+		}
+		tx.Raw(`SELECT id FROM employee_work_histories
+			WHERE employee_id = ? AND deleted_at IS NULL
+			ORDER BY (end_date IS NULL) DESC, start_date DESC, id DESC LIMIT 1 FOR UPDATE`, employeeID).Scan(&period)
+		if period.ID != 0 {
 			tx.Exec(`UPDATE employee_work_histories SET work_base_id = ?, updated_by = ?, updated_at = NOW() WHERE id = ?`,
-				target, actor, current.ID)
+				target, actor, period.ID)
 			result["status"] = "updated"
 			result["work_base_id"] = target
 			return nil
 		}
-		if target == nil {
-			result["status"] = "unchanged"
-			result["work_base_id"] = nil
-			return nil
-		}
-		if !employee.IsActive {
-			result["status"] = "failed"
-			result["message"] = "Karyawan nonaktif tidak bisa ditempatkan. Aktifkan kembali lebih dulu."
-			return nil
-		}
-
-		var previous workRow
-		tx.Raw(fmt.Sprintf(`SELECT %s FROM employee_work_histories wh
-			WHERE wh.employee_id = ? AND wh.deleted_at IS NULL
-			ORDER BY wh.start_date DESC, wh.id DESC LIMIT 1`, workColumns), employeeID).Scan(&previous)
 
 		start := today()
-		tenureStart := start
-		reason := "initial"
-		if previous.ID != 0 {
-			tenureStart = firstNonEmpty(previous.TenureStartDate, previous.StartDate, start)
-			reason = "transfer"
-		}
 		tx.Exec(`INSERT INTO employee_work_histories
 			(uuid, employee_id, work_base_id, employment_status, start_date, end_date,
 			 tenure_start_date, change_reason, created_by, updated_by, created_at, updated_at)
-			VALUES (?, ?, ?, 'contract', ?, NULL, ?, ?, ?, ?, NOW(), NOW())`,
-			uuid4(), employeeID, target, start, tenureStart, reason, actor, actor)
+			VALUES (?, ?, ?, 'contract', ?, NULL, ?, 'initial', ?, ?, NOW(), NOW())`,
+			uuid4(), employeeID, target, start, start, actor, actor)
 		result["status"] = "created"
 		result["work_base_id"] = target
 		return nil

@@ -15,10 +15,11 @@ import PlacementColumn from './PlacementColumn.vue'
  * tidak langsung merusak data. Pemindahan banyak kartu sekaligus (centang → pilih
  * tujuan → Pindahkan) mengikuti aturan yang sama: hanya menyiapkan perubahan.
  *
- * Yang disimpan adalah **penempatan yang sedang berjalan**: `work_base_id` pada
- * periode kerja aktif diganti di tempat. Tidak ada periode baru yang dibuat dan
- * riwayat tidak bertambah — perpindahan karyawan yang sesungguhnya akan punya
- * halaman Transfer tersendiri.
+ * Papan ini hanya untuk **penempatan pertama**. Selama riwayat karyawan belum
+ * punya work base, `work_base_id` diisi pada periode yang ada (atau periode
+ * baru dibuat bila belum ada riwayat sama sekali) tanpa melihat status aktif.
+ * Kalau work base sudah pernah tercatat, pemindahannya adalah tugas
+ * **Pengelolaan Karyawan** (Pergerakan), jadi papan ini menolaknya.
  */
 const notification = useNotificationStore()
 const permission = usePermissionStore()
@@ -176,7 +177,7 @@ function clearSelection() {
  * benar-benar tersimpan setelah menekan Simpan Perubahan.
  */
 function applyBulkMove() {
-  if (!bulkTarget.value || selectedIds.value.size === 0) return
+  if (!bulkTarget.value || bulkTarget.value === 'unplaced' || selectedIds.value.size === 0) return
 
   const next = { ...localPlacement.value }
   let moved = 0
@@ -212,6 +213,8 @@ function onDrop(columnKey) {
   const employeeId = draggedId.value
   draggedId.value = null
 
+  // "Belum Ditempatkan" bukan tujuan: papan ini hanya menempatkan, tidak melepas.
+  if (columnKey === 'unplaced') return
   if (!employeeId || !canEdit.value) return
 
   const employee = employees.value.find((e) => e.id === employeeId)
@@ -312,7 +315,11 @@ onMounted(fetchBoard)
 
         <select v-model="bulkTarget" class="ui-select w-52">
           <option value="" disabled>Pindahkan ke...</option>
-          <option v-for="column in columns" :key="column.key" :value="column.key">
+          <option
+            v-for="column in columns.filter((item) => item.key !== 'unplaced')"
+            :key="column.key"
+            :value="column.key"
+          >
             {{ columnLabel(column.key) }}
           </option>
         </select>
@@ -335,7 +342,7 @@ onMounted(fetchBoard)
         Geser kartu, atau centang beberapa lalu pindahkan sekaligus. Perubahan baru tersimpan setelah menekan
         <span class="font-medium text-(--text-main)">Simpan Perubahan</span>.
         <span class="block mt-0.5 text-(--text-soft)">
-          Papan ini mengatur penempatan yang sedang berjalan — bukan mutasi, jadi riwayat kerja tidak bertambah.
+          Papan ini hanya untuk penempatan pertama. Memindahkan atau melepas work base dilakukan di Pengelolaan Karyawan.
         </span>
       </p>
 

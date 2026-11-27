@@ -9,6 +9,9 @@ import PlacementCard from './PlacementCard.vue'
  * Kotak centang di kepala kolom memilih **seluruh kartu yang sedang tampak** di
  * kolom itu (hasil pencarian ikut berlaku), karena itulah cara tercepat
  * memindahkan sekelompok karyawan ke work base yang sama.
+ *
+ * Kolom "Belum Ditempatkan" hanya wadah, bukan sasaran jatuh: papan ini untuk
+ * penempatan, bukan untuk melepas penempatan.
  */
 const props = defineProps({
   column: { type: Object, required: true },
@@ -38,6 +41,8 @@ const partlySelected = computed(() =>
 )
 
 function handleDrop() {
+  // "Belum Ditempatkan" is a container, not a drop target.
+  if (props.column.isUnplaced) return
   emit('drop', props.column.key)
 }
 </script>
@@ -76,7 +81,7 @@ function handleDrop() {
     <!-- Area jatuh -->
     <div
       class="flex-1 space-y-2 p-2 rounded-md border-2 border-dashed transition-colors overflow-y-auto"
-      :class="dragging
+      :class="dragging && !column.isUnplaced
         ? 'border-(--primary) bg-(--primary)/5'
         : 'border-(--border-soft) bg-(--bg-elevated)/30'"
       style="max-height: calc(100dvh - 22rem);"
