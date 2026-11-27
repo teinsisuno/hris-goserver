@@ -36,6 +36,14 @@ func main() {
 		log.Fatalf("database ping: %v", err)
 	}
 
+	inserted, err := db.SeedKonstanta(gdb)
+	if err != nil {
+		log.Fatalf("seed konstanta: %v", err)
+	}
+	if inserted > 0 {
+		log.Printf("konstanta: %d baris awal ditambahkan", inserted)
+	}
+
 	deps := &core.Deps{DB: gdb, Cfg: cfg, Auth: auth.NewManager(gdb)}
 
 	srv := &http.Server{
