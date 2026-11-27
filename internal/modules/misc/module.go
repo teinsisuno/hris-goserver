@@ -70,12 +70,17 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.Get("/api/v1/konstanta", h.konstantaIndex)
 			r.Get("/api/v1/konstanta/options", h.konstantaOptions)
 			r.Get("/api/v1/konstanta/shift-external-codes", h.konstantaShiftCodes)
+			r.Get("/api/v1/konstanta/groups", h.konstantaGroupsIndex)
+			r.Get("/api/v1/konstanta/groups/{grup}", h.konstantaGroupRows)
 		})
 		r.Group(func(r chi.Router) {
 			r.Use(auth.RequirePermission("manage konstanta"))
 			r.Post("/api/v1/konstanta/shift-external-codes", h.konstantaStoreShiftCode)
 			r.Put("/api/v1/konstanta/shift-external-codes/{id}", h.konstantaUpdateShiftCode)
 			r.Delete("/api/v1/konstanta/shift-external-codes/{id}", h.konstantaDestroyShiftCode)
+			r.Post("/api/v1/konstanta/groups/{grup}", h.konstantaGroupStore)
+			r.Put("/api/v1/konstanta/groups/{grup}/{id}", h.konstantaGroupUpdate)
+			r.Delete("/api/v1/konstanta/groups/{grup}/{id}", h.konstantaGroupDestroy)
 		})
 
 		// --- Karyawan titipan ---
