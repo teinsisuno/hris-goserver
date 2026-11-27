@@ -3,6 +3,8 @@ package employees
 import (
 	"testing"
 
+	"github.com/xuri/excelize/v2"
+
 	"hris/internal/httpx"
 )
 
@@ -58,6 +60,141 @@ func TestImportCatalog2026(t *testing.T) {
 		if !found {
 			t.Errorf("katalog 2026 tidak memuat %s", w)
 		}
+	}
+}
+
+func statusSets2026() (active, terminal konstantaSet) {
+	active = konstantaSet{label: map[string]string{
+		"permanent": "Tetap", "contract": "Kontrak",
+		"utusan": "Utusan", "magang": "Magang",
+	}}
+	terminal = konstantaSet{label: map[string]string{
+		"resign": "Resign", "fired": "PHK",
+		"contract_end": "Habis Kontrak", "retirement": "Pensiun", "death": "Meninggal",
+	}}
+	return
+}
+
+func line2026(values map[string]string) []string {
+	cols := defaultColumns2026()
+	line := make([]string, 30)
+	for field, value := range values {
+		line[cols.index(field)] = value
+	}
+	return line
+}
+
+func grid2026(rows ...map[string]string) [][]string {
+	header := make([]string, 30)
+	for _, field := range importFieldOrder2026 {
+		def := importFields2026[field]
+		if n, err := excelize.ColumnNameToNumber(def.Column); err == nil {
+			header[n-1] = def.Label
+		}
+	}
+	out := [][]string{header}
+	for _, row := range rows {
+		out = append(out, line2026(row))
+	}
+	return out
+}
+
+func TestRow2026ContractWithResignDateBecomesResign(t *testing.T) {
+	active, terminal := statusSets2026()
+	cols := defaultColumns2026()
+	line := line2026(map[string]string{
+		"nip": "1001", "name": "BUDI", "nik": "3322152304040001", "join_date": "2026-01-05",
+		"end_date": "2026-06-24", "resign_date": "2026-06-24",
+		"employment_status": "CONTRACT", "department": "Production", "position": "AUTOPRINT",
+	})
+	row := analyseImportRow2026(2, line, cols, map[string]int{}, map[string]int{},
+		existingLookup{Nik: map[string]string{}, Nip: map[string]string{}}, active, terminal)
+	emp := row.Employee2026
+	if emp == nil || emp.EmploymentStatus != "resign" || emp.IsActive {
+		t.Fatalf("emp = %+v", emp)
+	}
+	if emp.EndDate == nil || *emp.EndDate != "2026-06-24" || emp.ActualEnd == nil || *emp.ActualEnd != "2026-06-24" {
+		t.Errorf("tanggal akhir = %v / %v", emp.EndDate, emp.ActualEnd)
+	}
+	if row.Status != "peringatan" {
+		t.Errorf("status baris = %s, want peringatan", row.Status)
+	}
+}
+
+func TestRow2026ResignWithoutDatesStaysInactiveOpen(t *testing.T) {
+	active, terminal := statusSets2026()
+	cols := defaultColumns2026()
+	line := line2026(map[string]string{
+		"nip": "1002", "name": "SHERINE", "nik": "3322152304040002", "join_date": "2025-01-05",
+		"employment_status": "Resign",
+	})
+	row := analyseImportRow2026(2, line, cols, map[string]int{}, map[string]int{},
+		existingLookup{Nik: map[string]string{}, Nip: map[string]string{}}, active, terminal)
+	emp := row.Employee2026
+	if emp == nil || emp.EmploymentStatus != "resign" || emp.IsActive {
+		t.Fatalf("emp = %+v", emp)
+	}
+	if emp.EndDate != nil || emp.ActualEnd != nil {
+		t.Errorf("riwayat harus terbuka: %v / %v", emp.EndDate, emp.ActualEnd)
+	}
+	if row.Status != "peringatan" {
+		t.Errorf("status baris = %s", row.Status)
+	}
+}
+
+func TestRow2026RequiresJoinDate(t *testing.T) {
+	active, terminal := statusSets2026()
+	cols := defaultColumns2026()
+	line := line2026(map[string]string{"nip": "1003", "name": "TANPA TANGGAL", "nik": "3322152304040003"})
+	row := analyseImportRow2026(2, line, cols, map[string]int{}, map[string]int{},
+		existingLookup{Nik: map[string]string{}, Nip: map[string]string{}}, active, terminal)
+	if row.Status != "gagal" {
+		t.Fatalf("status = %s, want gagal", row.Status)
+	}
+}
+
+func TestRow2026NormalizesEmptyAndBlood(t *testing.T) {
+	if normalizeCell("-") != nil || normalizeCell("  ") != nil {
+		t.Error("dash/spasi harus kosong")
+	}
+	if importBpjsCell("0") != nil {
+		t.Error("bpjs 0 harus kosong")
+	}
+	if got := importBloodType("ab+ "); got == nil || *got != "AB" {
+		t.Errorf("blood = %v", got)
+	}
+}
+
+func TestGrid2026OrgRequirementsAndSkip(t *testing.T) {
+	active, terminal := statusSets2026()
+	existing := existingLookup{Nik: map[string]string{"3322152304040009": "LAMA"}, Nip: map[string]string{}}
+	analysis := analyseImport2026Grid(grid2026(
+		map[string]string{"nip": "2001", "name": "A", "nik": "3322152304040001", "gender": "L", "join_date": "2026-01-01", "department": "Production", "position": "AUTOPRINT", "employment_status": "CONTRACT"},
+		map[string]string{"nip": "2002", "name": "B", "nik": "3322152304040002", "gender": "P", "join_date": "2026-01-01", "department": "production", "position": "AUTOPRINT", "employment_status": "PERMANENT"},
+		map[string]string{"nip": "2003", "name": "C", "nik": "3322152304040009", "gender": "L", "join_date": "2026-01-01", "department": "X", "position": "Y", "employment_status": "CONTRACT"},
+	), active, terminal, existing)
+	if analysis.Summary["total"] != 3 || analysis.Summary["ok"] != 2 || analysis.Summary["dilewati"] != 1 {
+		t.Fatalf("summary = %+v", analysis.Summary)
+	}
+	req := analysis.Requirements2026
+	if len(req.Departments) != 1 || req.Departments[0] != "Production" {
+		t.Errorf("departments = %v", req.Departments)
+	}
+	if len(req.Positions) != 1 || req.Positions[0].Name != "AUTOPRINT" {
+		t.Errorf("positions = %v", req.Positions)
+	}
+}
+
+func TestGrid2026EmptyGenderHeaderStillReadsC(t *testing.T) {
+	active, terminal := statusSets2026()
+	g := grid2026(map[string]string{
+		"nip": "3001", "name": "A", "nik": "3322152304040001", "gender": "P",
+		"join_date": "2026-01-01", "employment_status": "CONTRACT",
+	})
+	g[0][2] = "" // C1 kosong seperti berkas nyata
+	analysis := analyseImport2026Grid(g, active, terminal, existingLookup{Nik: map[string]string{}, Nip: map[string]string{}})
+	if got := analysis.Rows[0].Employee2026.Profile["gender"]; got != "P" {
+		t.Errorf("gender = %v", got)
 	}
 }
 

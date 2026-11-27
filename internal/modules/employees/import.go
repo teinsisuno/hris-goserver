@@ -424,17 +424,19 @@ func (h *handler) importStore(w http.ResponseWriter, r *http.Request) {
 // ---------------------------------------------------------------------------
 
 type importRow struct {
-	Row            int            `json:"row"`
-	Nip            any            `json:"nip"`
-	Nik            any            `json:"nik"`
-	Name           any            `json:"name"`
-	DepartmentCode any            `json:"department_code"`
-	DepartmentName any            `json:"department_name"`
-	PositionName   any            `json:"position_name"`
-	JoinDate       any            `json:"join_date"`
-	Status         string         `json:"status"`
-	Messages       []string       `json:"messages"`
-	Payload        map[string]any `json:"payload"`
+	Row            int                   `json:"row"`
+	Nip            any                   `json:"nip"`
+	Nik            any                   `json:"nik"`
+	Name           any                   `json:"name"`
+	DepartmentCode any                   `json:"department_code"`
+	DepartmentName any                   `json:"department_name"`
+	PositionName   any                   `json:"position_name"`
+	JoinDate       any                   `json:"join_date"`
+	EndDate        any                   `json:"end_date"`
+	Status         string                `json:"status"`
+	Messages       []string              `json:"messages"`
+	Payload        map[string]any        `json:"payload"`
+	Employee2026   *importedEmployee2026 `json:"-"`
 }
 
 type importRequirements struct {
@@ -450,8 +452,9 @@ type importAnalysis struct {
 	HeaderError  string
 	Warnings     []httpx.H
 	Suggestions  map[string]string
-	Summary      map[string]int
-	Requirements importRequirements
+	Summary          map[string]int
+	Requirements     importRequirements
+	Requirements2026 *importRequirements2026
 }
 
 func (a *importAnalysis) PreviewRows() []httpx.H {
@@ -461,7 +464,8 @@ func (a *importAnalysis) PreviewRows() []httpx.H {
 			"row": row.Row, "nip": row.Nip, "nik": row.Nik, "name": row.Name,
 			"department_code": row.DepartmentCode, "department_name": row.DepartmentName,
 			"position_name": row.PositionName, "join_date": row.JoinDate,
-			"status": row.Status, "messages": row.Messages,
+			"end_date": row.EndDate,
+			"status":   row.Status, "messages": row.Messages,
 		})
 	}
 	return out

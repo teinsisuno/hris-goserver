@@ -1,5 +1,12 @@
 package employees
 
+import (
+	"fmt"
+	"strings"
+
+	"github.com/xuri/excelize/v2"
+)
+
 // ---------------------------------------------------------------------------
 // Template "Karyawan 2026" — fixed column map (A–AD).
 // ---------------------------------------------------------------------------
@@ -58,4 +65,353 @@ func defaultColumns2026() importColumns {
 		m[field] = def.Column
 	}
 	return importColumns{HeaderRow: 1, Map: m}
+}
+
+// ---------------------------------------------------------------------------
+// Analysis
+// ---------------------------------------------------------------------------
+
+type importPositionReq2026 struct {
+	Department string
+	Name       string
+}
+
+type importRequirements2026 struct {
+	Departments []string
+	Positions   []importPositionReq2026
+}
+
+type importedEmployee2026 struct {
+	Nip              string
+	Nik              string
+	Name             string
+	Profile          map[string]any
+	Department       string
+	Position         string
+	EmploymentStatus string
+	PayrollCycle     string
+	StartDate        string
+	EndDate          *string
+	ActualEnd        *string
+	Family           map[string]any
+	IsActive         bool
+}
+
+func normalizeCell(v any) *string {
+	s := importText(v)
+	if s == nil {
+		return nil
+	}
+	out := strings.Join(strings.Fields(*s), " ")
+	if out == "" || out == "-" {
+		return nil
+	}
+	return &out
+}
+
+func importBpjsCell(v any) *string {
+	s := normalizeCell(v)
+	if s == nil {
+		return nil
+	}
+	if *s == "0" {
+		return nil
+	}
+	return s
+}
+
+func importBloodType(v any) *string {
+	s := normalizeCell(v)
+	if s == nil {
+		return nil
+	}
+	out := strings.TrimSpace(strings.TrimRight(strings.ToUpper(*s), "+-"))
+	if out == "" {
+		return nil
+	}
+	return &out
+}
+
+func orgKey(name string) string {
+	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(name)), " "))
+}
+
+func analyseImport2026Grid(grid [][]string, active, terminal konstantaSet, existing existingLookup) *importAnalysis {
+	cols := defaultColumns2026()
+	analysis := &importAnalysis{
+		Mode:        importMode2026,
+		Headers:     map[string]any{},
+		Suggestions: map[string]string{},
+		Summary:     map[string]int{"total": 0, "ok": 0, "peringatan": 0, "gagal": 0, "dilewati": 0},
+	}
+	if len(grid) == 0 {
+		analysis.HeaderError = "Baris header (1) melewati baris terakhir berkas, atau berkasnya kosong. Periksa pengaturan \"Baris Header\" pada panel pengaturan halaman."
+		return analysis
+	}
+	for i, text := range grid[0] {
+		name, _ := excelize.ColumnNumberToName(i + 1)
+		analysis.Headers[name] = strOrNil(strings.TrimSpace(text))
+	}
+
+	seenNik := map[string]int{}
+	seenNip := map[string]int{}
+	for i := 1; i < len(grid); i++ {
+		data := grid[i]
+		if isBlankImportRow(data, cols) {
+			analysis.BlankRows++
+			continue
+		}
+		analysis.Rows = append(analysis.Rows,
+			analyseImportRow2026(i+1, data, cols, seenNik, seenNip, existing, active, terminal))
+	}
+
+	for _, row := range analysis.Rows {
+		analysis.Summary["total"]++
+		analysis.Summary[row.Status]++
+	}
+
+	req := &importRequirements2026{}
+	deptSeen := map[string]bool{}
+	posSeen := map[string]bool{}
+	for _, row := range analysis.Rows {
+		if row.Status != "ok" && row.Status != "peringatan" {
+			continue
+		}
+		emp := row.Employee2026
+		if emp == nil || emp.Department == "" {
+			continue
+		}
+		key := orgKey(emp.Department)
+		if !deptSeen[key] {
+			deptSeen[key] = true
+			req.Departments = append(req.Departments, emp.Department)
+		}
+		if emp.Position == "" {
+			continue
+		}
+		pkey := key + "\x00" + orgKey(emp.Position)
+		if !posSeen[pkey] {
+			posSeen[pkey] = true
+			req.Positions = append(req.Positions, importPositionReq2026{
+				Department: emp.Department, Name: emp.Position,
+			})
+		}
+	}
+	analysis.Requirements2026 = req
+	return analysis
+}
+
+func analyseImportRow2026(sheetRow int, data []string, cols importColumns,
+	seenNik, seenNip map[string]int, existing existingLookup,
+	active, terminal konstantaSet) importRow {
+
+	messages := []string{}
+	status := "ok"
+	warn := func(message string) {
+		messages = append(messages, message)
+		if status == "ok" {
+			status = "peringatan"
+		}
+	}
+	fail := func(message string) {
+		messages = append(messages, message)
+		status = "gagal"
+	}
+
+	namePtr := normalizeCell(fieldValue(data, cols.index("name")))
+	nikPtr := normalizeCell(fieldValue(data, cols.index("nik")))
+	nipPtr := normalizeCell(fieldValue(data, cols.index("nip")))
+
+	var name, nik, nip any
+	if namePtr != nil {
+		name = *namePtr
+	}
+	if nikPtr != nil {
+		nik = *nikPtr
+	}
+	if nipPtr != nil {
+		nip = *nipPtr
+	}
+
+	if namePtr == nil {
+		fail("Nama kosong.")
+	}
+	if nikPtr == nil {
+		fail("NIK kosong.")
+	} else if len(*nikPtr) != 16 || !isDigits(*nikPtr) {
+		fail(fmt.Sprintf("NIK '%s' bukan 16 digit.", *nikPtr))
+	} else if prev, ok := seenNik[*nikPtr]; ok {
+		fail(fmt.Sprintf("NIK %s sudah dipakai baris %d.", *nikPtr, prev))
+	} else if desc, ok := existing.Nik[*nikPtr]; ok {
+		status = "dilewati"
+		messages = append(messages, fmt.Sprintf("NIK %s sudah terdaftar sebagai %s.", *nikPtr, desc))
+	} else {
+		seenNik[*nikPtr] = sheetRow
+	}
+
+	if status != "dilewati" {
+		if nipPtr == nil {
+			warn("NIP belum ada.")
+		} else if prev, ok := seenNip[*nipPtr]; ok {
+			warn(fmt.Sprintf("NIP %s ganda di berkas (baris %d); dikosongkan.", *nipPtr, prev))
+			nip = nil
+		} else if desc, ok := existing.Nip[*nipPtr]; ok {
+			warn(fmt.Sprintf("NIP %s sudah dipakai %s; dikosongkan.", *nipPtr, desc))
+			nip = nil
+		} else {
+			seenNip[*nipPtr] = sheetRow
+		}
+	}
+
+	gender := importGender(fieldValue(data, cols.index("gender")))
+	if gender == nil && status != "dilewati" {
+		warn("Jenis kelamin kosong atau tidak dikenali.")
+	}
+	dateOfBirth := importParseDate(fieldValue(data, cols.index("date_of_birth")))
+	if dateOfBirth != "" && dateOfBirth > today() {
+		warn(fmt.Sprintf("Tanggal lahir %s berada di masa depan.", dateOfBirth))
+	}
+
+	deptPtr := normalizeCell(fieldValue(data, cols.index("department")))
+	posPtr := normalizeCell(fieldValue(data, cols.index("position")))
+	dept, pos := "", ""
+	if deptPtr != nil {
+		dept = *deptPtr
+	}
+	if posPtr != nil {
+		pos = *posPtr
+	}
+	if dept == "" && pos != "" {
+		warn("Departemen kosong; jabatan diabaikan.")
+		pos = ""
+	}
+	if pos == "" {
+		warn("Jabatan kosong.")
+	}
+
+	joinDate := importParseDate(fieldValue(data, cols.index("join_date")))
+	if joinDate == "" {
+		if status != "dilewati" {
+			fail("Tanggal Bergabung kosong atau tidak sah.")
+		}
+	} else if joinDate > today() {
+		warn(fmt.Sprintf("Tanggal masuk %s berada di masa depan.", joinDate))
+	}
+
+	rawStatus := normalizeCell(fieldValue(data, cols.index("employment_status")))
+	employmentStatus := ""
+	if rawStatus != nil {
+		employmentStatus = importEmploymentStatus(*rawStatus)
+		if employmentStatus == "" || (!active.has(employmentStatus) && !terminal.has(employmentStatus)) {
+			warn(fmt.Sprintf("Status '%s' tidak dikenali; dikosongkan.", *rawStatus))
+			employmentStatus = ""
+		}
+	} else {
+		warn("Status kepegawaian kosong.")
+	}
+
+	endDate := importParseDate(fieldValue(data, cols.index("end_date")))
+	resignDate := importParseDate(fieldValue(data, cols.index("resign_date")))
+	if endDate != "" || resignDate != "" {
+		if employmentStatus != "resign" {
+			warn("Status sel bukan Resign; status dijadikan Resign.")
+		}
+		employmentStatus = "resign"
+	}
+	terminalStatus := inList(employmentStatus,
+		[]string{"resign", "fired", "contract_end", "retirement", "death"})
+	if terminalStatus && endDate == "" && resignDate == "" {
+		warn("Tanggal resign/berakhir kosong; riwayat dibiarkan terbuka.")
+	}
+	effectiveEnd := endDate
+	effectiveActual := resignDate
+	if effectiveEnd == "" {
+		effectiveEnd = resignDate
+	}
+	if effectiveActual == "" {
+		effectiveActual = endDate
+	}
+	isActive := !terminalStatus && effectiveEnd == ""
+
+	payrollCycle := ""
+	if raw := normalizeCell(fieldValue(data, cols.index("payroll_cycle"))); raw != nil {
+		payrollCycle = importPayrollCycle(*raw)
+	}
+
+	profile := map[string]any{}
+	if gender != nil {
+		profile["gender"] = *gender
+	}
+	for _, pair := range [][2]string{
+		{"place_of_birth", "place_of_birth"}, {"address", "address"},
+		{"bank_name", "bank_name"}, {"bank_account_number", "bank_account_number"},
+		{"bank_account_name", "bank_account_name"},
+	} {
+		if v := normalizeCell(fieldValue(data, cols.index(pair[0]))); v != nil {
+			profile[pair[1]] = *v
+		}
+	}
+	if dateOfBirth != "" {
+		profile["date_of_birth"] = dateOfBirth
+	}
+	if v := normalizeCell(fieldValue(data, cols.index("religion"))); v != nil {
+		profile["religion"] = importReligion(*v)
+	}
+	if v := importBloodType(fieldValue(data, cols.index("blood_type"))); v != nil {
+		profile["blood_type"] = *v
+	}
+	npwp := normalizeCell(fieldValue(data, cols.index("npwp")))
+	if npwp == nil {
+		npwp = nikPtr
+	}
+	if npwp != nil {
+		profile["npwp"] = *npwp
+		profile["has_npwp"] = true
+	}
+	if v := importBpjsCell(fieldValue(data, cols.index("bpjs_tk"))); v != nil {
+		profile["bpjs_ketenagakerjaan"] = *v
+	}
+	if v := importBpjsCell(fieldValue(data, cols.index("bpjs_ks"))); v != nil {
+		profile["bpjs_kesehatan"] = *v
+	}
+	if v := normalizeCell(fieldValue(data, cols.index("ptkp"))); v != nil {
+		profile["ptkp"] = strings.ToUpper(strings.ReplaceAll(*v, " ", ""))
+	}
+
+	family := importFamily(data, cols, warn, status)
+
+	var endAny any
+	if effectiveEnd != "" {
+		endAny = effectiveEnd
+	}
+	row := importRow{
+		Row: sheetRow, Nip: nip, Nik: nik, Name: name, Status: status, Messages: messages,
+		JoinDate: strOrNil(joinDate), EndDate: endAny,
+	}
+	if dept != "" {
+		row.DepartmentName = dept
+	}
+	if pos != "" {
+		row.PositionName = pos
+	}
+	var endPtr, actualPtr *string
+	if effectiveEnd != "" {
+		v := effectiveEnd
+		endPtr = &v
+	}
+	if effectiveActual != "" {
+		v := effectiveActual
+		actualPtr = &v
+	}
+	nipStr, _ := nip.(string)
+	nikStr, _ := nik.(string)
+	nameStr, _ := name.(string)
+	row.Employee2026 = &importedEmployee2026{
+		Nip: nipStr, Nik: nikStr, Name: nameStr,
+		Profile: profile, Department: dept, Position: pos,
+		EmploymentStatus: employmentStatus, PayrollCycle: payrollCycle,
+		StartDate: joinDate, EndDate: endPtr, ActualEnd: actualPtr,
+		Family: family, IsActive: isActive,
+	}
+	return row
 }
