@@ -27,6 +27,7 @@ const permission = usePermissionStore()
 const ENDPOINT = '/api/v1/konstanta/groups'
 
 const WARNA = [
+  { value: '', label: 'Tanpa warna' },
   { value: 'primary', label: 'Primary' },
   { value: 'success', label: 'Success' },
   { value: 'warning', label: 'Warning' },
@@ -62,7 +63,7 @@ const headers = [
   { key: 'kode', label: 'Kode', width: '180px' },
   { key: 'label', label: 'Nama' },
   { key: 'urutan', label: '#', width: '70px', align: 'right' },
-  { key: 'dipakai', label: 'Dipakai', width: '150px' },
+  { key: 'dipakai', label: 'Dipakai', width: '150px', sortable: false },
   { key: 'is_active', label: 'Status', width: '100px' },
   { key: 'aksi', label: 'Aksi', width: '100px', sortable: false, align: 'right' },
 ]
@@ -143,7 +144,7 @@ function bukaUbah(item) {
   form.kode = item.kode
   form.label = item.label
   form.urutan = item.urutan
-  form.warna = item.warna || 'neutral'
+  form.warna = item.warna || ''
   form.is_active = item.is_active
   showForm.value = true
 }
@@ -278,8 +279,12 @@ onMounted(async () => {
         :loading="loading"
         empty-text="Belum ada konstanta pada grup ini."
       >
-        <template #item.kode="{ value }">
-          <span class="font-mono text-sm text-(--text-main)">{{ value }}</span>
+        <template #item.kode="{ item, value }">
+          <span class="font-mono text-sm text-(--text-main)" :class="item.is_active ? '' : 'opacity-60'">{{ value }}</span>
+        </template>
+
+        <template #item.label="{ item, value }">
+          <span :class="item.is_active ? 'text-(--text-main)' : 'text-(--text-muted) opacity-60'">{{ value }}</span>
         </template>
 
         <template #item.dipakai="{ item }">

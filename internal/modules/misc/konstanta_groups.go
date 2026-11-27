@@ -183,23 +183,28 @@ func (h *handler) konstantaGroupFromURL(r *http.Request) (*konstantaGroup, *http
 	return g, nil
 }
 
-func (h *handler) konstantaUsageBy(g *konstantaGroup, kode string) ([]httpx.H, int64) {
+func (h *handler) konstantaUsageBy(g *konstantaGroup, kode string) ([]httpx.H, int64, error) {
 	out := make([]httpx.H, 0, len(g.Usage))
 	var total int64
 	for _, u := range g.Usage {
 		var n int64
-		h.deps.DB.Raw("SELECT COUNT(*) FROM `"+u.Table+"` WHERE `"+u.Field+"` = ?", kode).Scan(&n)
+		if err := h.deps.DB.Raw("SELECT COUNT(*) FROM `"+u.Table+"` WHERE `"+u.Field+"` = ?", kode).Scan(&n).Error; err != nil {
+			return nil, 0, err
+		}
 		if n == 0 {
 			continue
 		}
 		total += n
 		out = append(out, httpx.H{"label": u.Label, "count": n})
 	}
-	return out, total
+	return out, total, nil
 }
 
-func (h *handler) konstantaGroupRowPayload(g *konstantaGroup, row konstantaRow) httpx.H {
-	by, total := h.konstantaUsageBy(g, row.Kode)
+func (h *handler) konstantaGroupRowPayload(g *konstantaGroup, row konstantaRow) (httpx.H, error) {
+	by, total, err := h.konstantaUsageBy(g, row.Kode)
+	if err != nil {
+		return nil, err
+	}
 	return httpx.H{
 		"id":        row.ID,
 		"kode":      row.Kode,
@@ -208,7 +213,15 @@ func (h *handler) konstantaGroupRowPayload(g *konstantaGroup, row konstantaRow) 
 		"warna":     nullStr(row.Warna),
 		"is_active": row.IsActive,
 		"usage":     httpx.H{"total": total, "by": by},
-	}
+	}, nil
+}
+
+func (h *handler) konstantaGroupRowsFor(g *konstantaGroup) ([]konstantaRow, error) {
+	rows := []konstantaRow{}
+	err := h.deps.DB.Table("konstanta").
+		Where("grup = ?", g.Key).
+		Order("urutan ASC, id ASC").Find(&rows).Error
+	return rows, err
 }
 
 func (h *handler) konstantaGroupPayload(g *konstantaGroup) httpx.H {
@@ -220,7 +233,10 @@ func (h *handler) konstantaGroupsIndex(w http.ResponseWriter, r *http.Request) {
 	for i := range konstantaGroups {
 		g := &konstantaGroups[i]
 		var total int64
-		h.deps.DB.Table("konstanta").Where("grup = ?", g.Key).Count(&total)
+		if err := h.deps.DB.Table("konstanta").Where("grup = ?", g.Key).Count(&total).Error; err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konstanta.")
+			return
+		}
 		out = append(out, httpx.H{
 			"key": g.Key, "label": g.Label, "description": g.Description, "total": total,
 		})
@@ -234,10 +250,19 @@ func (h *handler) konstantaGroupRows(w http.ResponseWriter, r *http.Request) {
 		herr.write(w)
 		return
 	}
-	rows := h.konstantaRows(g.Key, false)
+	rows, err := h.konstantaGroupRowsFor(g)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konstanta.")
+		return
+	}
 	out := make([]httpx.H, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, h.konstantaGroupRowPayload(g, row))
+		payload, err := h.konstantaGroupRowPayload(g, row)
+		if err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal menghitung pemakaian konstanta.")
+			return
+		}
+		out = append(out, payload)
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"data": httpx.H{
 		"group": h.konstantaGroupPayload(g),
@@ -255,11 +280,27 @@ func (h *handler) findKonstantaInGroup(g *konstantaGroup, id int64) (*konstantaR
 	return &row, nil
 }
 
-func (h *handler) nextKonstantaUrutan(g *konstantaGroup) int64 {
+func (h *handler) findKonstantaByUUID(g *konstantaGroup, uuid string) (*konstantaRow, *httpError) {
+	var row konstantaRow
+	err := h.deps.DB.Table("konstanta").
+		Where("uuid = ? AND grup = ?", uuid, g.Key).Take(&row).Error
+	if err != nil {
+		return nil, fail(http.StatusInternalServerError, "Konstanta gagal disimpan.")
+	}
+	return &row, nil
+}
+
+func (h *handler) nextKonstantaUrutan(g *konstantaGroup) (int64, error) {
 	var max sql.NullInt64
-	h.deps.DB.Table("konstanta").Select("MAX(urutan)").
-		Where("grup = ?", g.Key).Scan(&max)
-	return max.Int64 + 10
+	if err := h.deps.DB.Table("konstanta").Select("MAX(urutan)").
+		Where("grup = ?", g.Key).Scan(&max).Error; err != nil {
+		return 0, err
+	}
+	next := max.Int64 + 10
+	if next > 9999 {
+		next = 9999
+	}
+	return next, nil
 }
 
 func (h *handler) konstantaGroupStore(w http.ResponseWriter, r *http.Request) {
@@ -279,13 +320,20 @@ func (h *handler) konstantaGroupStore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var taken int64
-	h.deps.DB.Table("konstanta").Where("grup = ? AND kode = ?", g.Key, in.Kode).Count(&taken)
+	if err := h.deps.DB.Table("konstanta").Where("grup = ? AND kode = ?", g.Key, in.Kode).Count(&taken).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Konstanta gagal disimpan.")
+		return
+	}
 	if taken > 0 {
 		httpx.Validation(w, map[string][]string{"kode": {"Kode sudah dipakai di grup ini."}})
 		return
 	}
 
-	urutan := h.nextKonstantaUrutan(g)
+	urutan, err := h.nextKonstantaUrutan(g)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Konstanta gagal disimpan.")
+		return
+	}
 	if in.Urutan != nil {
 		urutan = *in.Urutan
 	}
@@ -298,25 +346,28 @@ func (h *handler) konstantaGroupStore(w http.ResponseWriter, r *http.Request) {
 		active = *in.IsActive
 	}
 	user := auth.UserFrom(r.Context())
-	err := h.deps.DB.Exec(`INSERT INTO konstanta
+	uuid := uuidV4()
+	err = h.deps.DB.Exec(`INSERT INTO konstanta
 		(uuid, grup, kode, parent_kode, label, urutan, warna, is_active, created_by, updated_by, created_at, updated_at)
 		VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
-		uuidV4(), g.Key, in.Kode, in.Label, urutan, warna, active, user.ID, user.ID).Error
+		uuid, g.Key, in.Kode, in.Label, urutan, warna, active, user.ID, user.ID).Error
 	if err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Konstanta gagal disimpan.")
 		return
 	}
-	var id int64
-	if err := h.deps.DB.Raw("SELECT LAST_INSERT_ID()").Scan(&id).Error; err != nil {
-		httpx.Err(w, http.StatusInternalServerError, "Konstanta gagal disimpan.")
-		return
-	}
-	row, herr := h.findKonstantaInGroup(g, id)
+	// Look the row up by its Go-generated uuid: LAST_INSERT_ID() is
+	// connection-scoped and the pool may serve the SELECT from another connection.
+	row, herr := h.findKonstantaByUUID(g, uuid)
 	if herr != nil {
 		herr.write(w)
 		return
 	}
-	httpx.JSON(w, http.StatusCreated, httpx.H{"data": h.konstantaGroupRowPayload(g, *row)})
+	payload, err := h.konstantaGroupRowPayload(g, *row)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghitung pemakaian konstanta.")
+		return
+	}
+	httpx.JSON(w, http.StatusCreated, httpx.H{"data": payload})
 }
 
 func (h *handler) konstantaGroupUpdate(w http.ResponseWriter, r *http.Request) {
@@ -386,7 +437,12 @@ func (h *handler) konstantaGroupUpdate(w http.ResponseWriter, r *http.Request) {
 		herr.write(w)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"data": h.konstantaGroupRowPayload(g, *row)})
+	payload, err := h.konstantaGroupRowPayload(g, *row)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghitung pemakaian konstanta.")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, httpx.H{"data": payload})
 }
 
 func (h *handler) konstantaGroupDestroy(w http.ResponseWriter, r *http.Request) {
@@ -405,7 +461,11 @@ func (h *handler) konstantaGroupDestroy(w http.ResponseWriter, r *http.Request) 
 		herr.write(w)
 		return
 	}
-	by, total := h.konstantaUsageBy(g, existing.Kode)
+	by, total, err := h.konstantaUsageBy(g, existing.Kode)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa pemakaian konstanta.")
+		return
+	}
 	if total > 0 {
 		labels := make([]string, 0, len(by))
 		for _, item := range by {

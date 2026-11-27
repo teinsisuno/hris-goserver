@@ -367,14 +367,15 @@ func (h *handler) loadConstants(groups ...string) *constantSet {
 		return cs
 	}
 	var rows []struct {
-		Grup  string         `gorm:"column:grup"`
-		Kode  string         `gorm:"column:kode"`
-		Label string         `gorm:"column:label"`
-		Warna sql.NullString `gorm:"column:warna"`
+		Grup     string         `gorm:"column:grup"`
+		Kode     string         `gorm:"column:kode"`
+		Label    string         `gorm:"column:label"`
+		Warna    sql.NullString `gorm:"column:warna"`
+		IsActive bool           `gorm:"column:is_active"`
 	}
 	h.db().Table("konstanta").
-		Select("grup, kode, label, warna").
-		Where("grup IN ? AND is_active = 1", groups).
+		Select("grup, kode, label, warna, is_active").
+		Where("grup IN ?", groups).
 		Order("urutan, id").
 		Scan(&rows)
 	for _, row := range rows {
@@ -382,13 +383,17 @@ func (h *handler) loadConstants(groups ...string) *constantSet {
 			cs.labels[row.Grup] = map[string]string{}
 			cs.warna[row.Grup] = map[string]string{}
 		}
+		// Labels/colors cover inactive rows so historical records still render;
+		// dropdown options stay active-only.
 		cs.labels[row.Grup][row.Kode] = row.Label
 		cs.warna[row.Grup][row.Kode] = row.Warna.String
-		cs.options[row.Grup] = append(cs.options[row.Grup], httpx.H{
-			"value": row.Kode,
-			"label": row.Label,
-			"warna": nullableNS(row.Warna),
-		})
+		if row.IsActive {
+			cs.options[row.Grup] = append(cs.options[row.Grup], httpx.H{
+				"value": row.Kode,
+				"label": row.Label,
+				"warna": nullableNS(row.Warna),
+			})
+		}
 	}
 	return cs
 }

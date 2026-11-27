@@ -30,6 +30,39 @@ func TestKonstantaGroupsRegistry(t *testing.T) {
 	}
 }
 
+func TestKonstantaGroupsUsageMapping(t *testing.T) {
+	want := map[string][]konstantaUsage{
+		"employment_status": {{"employee_work_histories", "employment_status", "Riwayat kerja"}},
+		"termination_type": {
+			{"employee_work_histories", "employment_status", "Riwayat kerja"},
+			{"employee_terminations", "termination_type", "Pengakhiran"},
+		},
+		"payroll_cycle":      {{"employee_work_histories", "payroll_cycle", "Riwayat kerja"}},
+		"contract_type": {
+			{"employee_work_histories", "contract_type", "Riwayat kerja"},
+			{"employee_contracts", "contract_type", "Kontrak"},
+		},
+		"contract_status":    {{"employee_contracts", "status", "Kontrak"}},
+		"change_reason":      {{"employee_work_histories", "change_reason", "Riwayat kerja"}},
+		"salary_change_type": {{"employee_salaries", "change_type", "Riwayat gaji"}},
+	}
+	for key, usages := range want {
+		g := findKonstantaGroup(key)
+		if g == nil {
+			t.Fatalf("grup %s tidak ada", key)
+		}
+		if len(g.Usage) != len(usages) {
+			t.Errorf("%s usage = %d, want %d", key, len(g.Usage), len(usages))
+			continue
+		}
+		for i := range usages {
+			if g.Usage[i] != usages[i] {
+				t.Errorf("%s usage[%d] = %+v, want %+v", key, i, g.Usage[i], usages[i])
+			}
+		}
+	}
+}
+
 func TestValidKonstantaKode(t *testing.T) {
 	for _, ok := range []string{"permanent", "contract_end", "PKWT-1", "a_b"} {
 		if !validKonstantaKode(ok) {

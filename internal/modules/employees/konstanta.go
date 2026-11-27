@@ -34,23 +34,28 @@ type konstantaSet struct {
 
 func loadKonstanta(db *gorm.DB, grup string) konstantaSet {
 	var rows []struct {
-		Kode  string         `gorm:"column:kode"`
-		Label string         `gorm:"column:label"`
-		Warna sql.NullString `gorm:"column:warna"`
+		Kode     string         `gorm:"column:kode"`
+		Label    string         `gorm:"column:label"`
+		Warna    sql.NullString `gorm:"column:warna"`
+		IsActive bool           `gorm:"column:is_active"`
 	}
 	db.Table("konstanta").
-		Select("kode, label, warna").
-		Where("grup = ? AND is_active = 1", grup).
+		Select("kode, label, warna, is_active").
+		Where("grup = ?", grup).
 		Order("urutan ASC, id ASC").
 		Scan(&rows)
 
 	set := konstantaSet{label: map[string]string{}, warna: map[string]string{}}
 	for _, row := range rows {
+		// Inactive rows keep resolving labels for historical records; only
+		// the dropdown options are limited to active rows.
 		set.label[row.Kode] = row.Label
 		if row.Warna.Valid {
 			set.warna[row.Kode] = row.Warna.String
 		}
-		set.order = append(set.order, konstantaRow{Kode: row.Kode, Label: row.Label, Warna: row.Warna})
+		if row.IsActive {
+			set.order = append(set.order, konstantaRow{Kode: row.Kode, Label: row.Label, Warna: row.Warna})
+		}
 	}
 	return set
 }
