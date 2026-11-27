@@ -28,6 +28,7 @@ type importToken struct {
 	Path    string
 	Name    string
 	SHA1    string
+	Mode    importMode
 	Columns importColumns
 	Expires time.Time
 }

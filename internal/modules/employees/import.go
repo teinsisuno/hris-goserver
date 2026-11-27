@@ -67,11 +67,13 @@ var importFieldOrder = []string{
 	"emergency_gender", "emergency_phone",
 }
 
-var importGroups = []struct {
+type importGroup struct {
 	Key    string
 	Label  string
 	Fields []string
-}{
+}
+
+var importGroups = []importGroup{
 	{"identitas", "Identitas", []string{"nip", "name", "gender", "nik"}},
 	{"biodata", "Biodata", []string{"place_of_birth", "date_of_birth", "religion", "blood_type", "address"}},
 	{"penempatan", "Penempatan", []string{"position", "join_date", "employment_status", "payroll_cycle"}},
@@ -100,6 +102,30 @@ var templateHeaderOrder = []string{
 var unusedLetters = []string{"K", "L", "M", "T", "U", "V", "AA"}
 
 const importPageKey = "admin.employees.import"
+
+type importMode string
+
+const (
+	importModeLegacy importMode = "legacy"
+	importMode2026   importMode = "karyawan-2026"
+)
+
+func parseImportMode(raw string) (importMode, bool) {
+	switch importMode(strings.ToLower(strings.TrimSpace(raw))) {
+	case "", importModeLegacy:
+		return importModeLegacy, true
+	case importMode2026:
+		return importMode2026, true
+	}
+	return "", false
+}
+
+func importModeLabel(m importMode) string {
+	if m == importMode2026 {
+		return "Karyawan 2026"
+	}
+	return "Template Lama"
+}
 
 type importColumns struct {
 	HeaderRow int
@@ -165,30 +191,57 @@ func (h *handler) importSettings() map[string]any {
 	return out
 }
 
-func importCatalog() httpx.H {
-	groups := make([]httpx.H, 0, len(importGroups))
-	for _, group := range importGroups {
+func importCatalog(mode importMode) httpx.H {
+	fieldsDef := importFields
+	fieldOrder := importFieldOrder
+	groupsDef := importGroups
+	requiredDef := importRequired
+	if mode == importMode2026 {
+		fieldsDef = importFields2026
+		fieldOrder = importFieldOrder2026
+		groupsDef = importGroups2026
+		requiredDef = importRequired2026
+	}
+
+	groups := make([]httpx.H, 0, len(groupsDef))
+	for _, group := range groupsDef {
 		fields := make([]httpx.H, 0, len(group.Fields))
 		for _, field := range group.Fields {
-			def := importFields[field]
+			def := fieldsDef[field]
 			fields = append(fields, httpx.H{
 				"key": field, "label": def.Label, "column": def.Column,
-				"required": importRequired[field],
+				"required": requiredDef[field],
 			})
 		}
 		groups = append(groups, httpx.H{"key": group.Key, "label": group.Label, "fields": fields})
 	}
 
 	templateColumns := make([]httpx.H, 0, len(templateHeaderOrder))
-	for _, letter := range templateHeaderOrder {
-		templateColumns = append(templateColumns, httpx.H{"letter": letter, "header": templateHeaders[letter]})
-	}
 	unused := make([]httpx.H, 0, len(unusedLetters))
-	for _, letter := range unusedLetters {
-		unused = append(unused, httpx.H{"letter": letter, "header": templateHeaders[letter]})
+	letterCount := 52
+	if mode == importMode2026 {
+		letterCount = 30
+		for i := 1; i <= letterCount; i++ {
+			letter, _ := excelize.ColumnNumberToName(i)
+			header := ""
+			for _, field := range fieldOrder {
+				if fieldsDef[field].Column == letter {
+					header = fieldsDef[field].Label
+					break
+				}
+			}
+			templateColumns = append(templateColumns, httpx.H{"letter": letter, "header": header})
+		}
+	} else {
+		for _, letter := range templateHeaderOrder {
+			templateColumns = append(templateColumns, httpx.H{"letter": letter, "header": templateHeaders[letter]})
+		}
+		for _, letter := range unusedLetters {
+			unused = append(unused, httpx.H{"letter": letter, "header": templateHeaders[letter]})
+		}
 	}
-	letters := make([]string, 0, 52)
-	for i := 1; i <= 52; i++ {
+	letters := make([]string, 0, letterCount)
+	for i := 1; i <= letterCount; i++ {
 		name, _ := excelize.ColumnNumberToName(i)
 		letters = append(letters, name)
 	}
@@ -201,11 +254,20 @@ func importCatalog() httpx.H {
 		"template_columns":   templateColumns,
 		"unused_columns":     unused,
 		"groups":             groups,
+		"mode":               string(mode),
+		"label":              importModeLabel(mode),
+		"fixed_mapping":      mode == importMode2026,
+		"header_row":         1,
 	}
 }
 
 func (h *handler) importColumns(w http.ResponseWriter, r *http.Request) {
-	httpx.JSON(w, http.StatusOK, httpx.H{"data": importCatalog()})
+	mode, ok := parseImportMode(r.URL.Query().Get("mode"))
+	if !ok {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Mode template tidak dikenal.")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, httpx.H{"data": importCatalog(mode)})
 }
 
 // ---------------------------------------------------------------------------
@@ -381,6 +443,7 @@ type importRequirements struct {
 }
 
 type importAnalysis struct {
+	Mode         importMode
 	Rows         []importRow
 	Headers      map[string]any
 	BlankRows    int
