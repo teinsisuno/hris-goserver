@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -1362,16 +1363,22 @@ type salaryAnalysis struct {
 	WithoutEntitlement int
 }
 
+// salaryHeadingMap maps a normalized spreadsheet heading to the column it feeds.
+// The aliases follow the spellings actually found in the files HR sends: "Nomer
+// Surat" (not "Nomor") and "Insentive" both used to land in unknown_headings and
+// were dropped silently.
 var salaryHeadingMap = map[string]string{
 	"nip":            "nip",
 	"gajipokok":      "gaji_pokok",
 	"tunjanganskill": "tunjangan",
 	"tunjangan":      "tunjangan",
 	"insentif":       "insentif",
+	"insentive":      "insentif",
 	"premi":          "premi",
 	"tanggalefektif": "effective_date",
 	"tanggalakhir":   "end_date",
 	"nomorsurat":     "letter_number",
+	"nomersurat":     "letter_number",
 	"nosurat":        "letter_number",
 	"alasan":         "reason",
 }
@@ -1491,22 +1498,28 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 		}
 	}
 
-	// Existing record keys employee:effective_date.
+	// Existing records per employee: effective_date → gaji pokok. The amounts are
+	// kept (not just the dates) because change_type for the rows being imported is
+	// decided by comparing against the value in force on the previous date.
 	employeeIDs := []int64{}
 	for _, e := range employees {
 		employeeIDs = append(employeeIDs, e.ID)
 	}
-	existing := map[string]bool{}
+	existing := map[int64]map[string]float64{}
 	if len(employeeIDs) > 0 {
 		var recs []struct {
-			EmployeeID    int64  `gorm:"column:employee_id"`
-			EffectiveDate string `gorm:"column:effective_date"`
+			EmployeeID    int64   `gorm:"column:employee_id"`
+			EffectiveDate string  `gorm:"column:effective_date"`
+			GajiPokok     float64 `gorm:"column:gaji_pokok"`
 		}
 		h.db().Table("employee_salaries").
-			Select("employee_id, DATE_FORMAT(effective_date,'%Y-%m-%d') AS effective_date").
+			Select("employee_id, DATE_FORMAT(effective_date,'%Y-%m-%d') AS effective_date, gaji_pokok").
 			Where("employee_id IN ? AND deleted_at IS NULL", employeeIDs).Scan(&recs)
 		for _, r := range recs {
-			existing[fmt.Sprintf("%d:%s", r.EmployeeID, r.EffectiveDate)] = true
+			if existing[r.EmployeeID] == nil {
+				existing[r.EmployeeID] = map[string]float64{}
+			}
+			existing[r.EmployeeID][r.EffectiveDate] = r.GajiPokok
 		}
 	}
 
@@ -1525,7 +1538,13 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 		}
 	}
 
-	seenNip := map[string]bool{}
+	// A file may carry the whole salary history: the same NIP appears once per
+	// effective date. That is legal — employee_salaries is keyed by
+	// (employee_id, effective_date), not by employee — so a duplicate is that
+	// pair repeating, never the NIP alone.
+	seenInFile := map[string]bool{}
+	okRows := map[int64][]int{}
+	pokok := map[int]float64{}
 	for _, c := range candidates {
 		row := salaryImportRow{Row: c.row, Nip: c.nip, Status: "ok", Payload: map[string]any{}}
 		fail := func(msg string) {
@@ -1557,11 +1576,6 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 		name := emp.Name
 		row.Name = &name
 		row.EmployeeID = emp.ID
-		if seenNip[c.nip] {
-			fail("NIP " + c.nip + " muncul lebih dari sekali di berkas ini.")
-			continue
-		}
-		seenNip[c.nip] = true
 
 		effective := parseDateValue(c.data["effective_date"])
 		if effective == nil {
@@ -1586,13 +1600,23 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 		}
 		row.Total = total
 
-		if existing[fmt.Sprintf("%d:%s", emp.ID, *effective)] {
+		// Checked before the in-file duplicate so a re-upload of the same file
+		// reads as "already there" instead of "duplicate", and so the operator
+		// is not pushed to delete rows that are simply the current record.
+		if _, exists := existing[emp.ID][*effective]; exists {
 			msg := "Sudah ada record gaji bertanggal " + *effective + "."
 			row.Status = "dilewati"
 			row.Message = &msg
 			a.Rows = append(a.Rows, row)
 			continue
 		}
+
+		key := fmt.Sprintf("%d:%s", emp.ID, *effective)
+		if seenInFile[key] {
+			fail("NIP " + c.nip + " dengan tanggal efektif " + *effective + " muncul lebih dari sekali di berkas ini.")
+			continue
+		}
+		seenInFile[key] = true
 
 		p := h.periodForDate(*effective)
 		if p != nil {
@@ -1605,12 +1629,20 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 			row.PunyaHak = true
 		}
 
+		letter := strings.TrimSpace(c.data["letter_number"])
+		reason := strings.TrimSpace(c.data["reason"])
 		payload := map[string]any{
 			"employee_id":    emp.ID,
 			"effective_date": *effective,
 			"change_type":    "initial",
 			"letter_number":  nil,
 			"reason":         nil,
+		}
+		if letter != "" {
+			payload["letter_number"] = letter
+		}
+		if reason != "" {
+			payload["reason"] = reason
 		}
 		if end := parseDateValue(c.data["end_date"]); end != nil {
 			payload["end_date"] = *end
@@ -1621,7 +1653,52 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 			}
 		}
 		row.Payload = payload
+		okRows[emp.ID] = append(okRows[emp.ID], len(a.Rows))
+		pokok[len(a.Rows)] = *values["gaji_pokok"]
 		a.Rows = append(a.Rows, row)
+	}
+
+	// change_type is decided per row: "initial" only when no record was in force
+	// before that date, otherwise compared against the previous point in the
+	// timeline built from the existing records plus the rows from this file.
+	type salaryPoint struct {
+		date   string
+		pokok  float64
+		rowIdx int
+	}
+	for empID, idxs := range okRows {
+		points := make([]salaryPoint, 0, len(idxs)+len(existing[empID]))
+		for d, v := range existing[empID] {
+			points = append(points, salaryPoint{date: d, pokok: v, rowIdx: -1})
+		}
+		for _, i := range idxs {
+			points = append(points, salaryPoint{date: a.Rows[i].EffectiveDate, pokok: pokok[i], rowIdx: i})
+		}
+		sort.Slice(points, func(i, j int) bool {
+			if points[i].date != points[j].date {
+				return points[i].date < points[j].date
+			}
+			return points[i].rowIdx < points[j].rowIdx
+		})
+		previous := -1
+		for i := range points {
+			pt := points[i]
+			if pt.rowIdx >= 0 {
+				change := "initial"
+				if previous >= 0 {
+					switch {
+					case pt.pokok > points[previous].pokok:
+						change = "increase"
+					case pt.pokok < points[previous].pokok:
+						change = "decrease"
+					default:
+						change = "adjustment"
+					}
+				}
+				a.Rows[pt.rowIdx].Payload["change_type"] = change
+			}
+			previous = i
+		}
 	}
 	return a
 }
@@ -1770,18 +1847,7 @@ func (h *handler) salaryImportStore(w http.ResponseWriter, r *http.Request) {
 	if actor != nil {
 		actorID = actor.ID
 	}
-	saved := 0
-	failed := []httpx.H{}
-	for _, row := range analysis.Rows {
-		if row.Status != "ok" {
-			continue
-		}
-		if _, _, err := h.createSalaryRecord(row.EmployeeID, row.Payload, actorID); err != nil {
-			failed = append(failed, httpx.H{"row": row.Row, "nip": row.Nip, "message": err.Error()})
-		} else {
-			saved++
-		}
-	}
+	saved, failed := h.saveSalaryImportRows(analysis, actorID)
 
 	_ = os.Remove(record.Path)
 	salaryTokens.Lock()
@@ -1798,4 +1864,34 @@ func (h *handler) salaryImportStore(w http.ResponseWriter, r *http.Request) {
 			"saved": saved, "failed": failed, "summary": analysis.summary(),
 		},
 	})
+}
+
+// saveSalaryImportRows writes the analyser's writable rows. Rows of one employee
+// are inserted oldest-first because createSalaryRecord inherits blank amounts
+// from the record in force just before the new date — newest-first would make
+// each row inherit from the wrong (later) record.
+func (h *handler) saveSalaryImportRows(analysis *salaryAnalysis, actorID any) (int, []httpx.H) {
+	rows := make([]salaryImportRow, 0, len(analysis.Rows))
+	for _, row := range analysis.Rows {
+		if row.Status == "ok" {
+			rows = append(rows, row)
+		}
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		if rows[i].EmployeeID != rows[j].EmployeeID {
+			return rows[i].EmployeeID < rows[j].EmployeeID
+		}
+		return rows[i].EffectiveDate < rows[j].EffectiveDate
+	})
+
+	saved := 0
+	failed := []httpx.H{}
+	for _, row := range rows {
+		if _, _, err := h.createSalaryRecord(row.EmployeeID, row.Payload, actorID); err != nil {
+			failed = append(failed, httpx.H{"row": row.Row, "nip": row.Nip, "message": err.Error()})
+		} else {
+			saved++
+		}
+	}
+	return saved, failed
 }
