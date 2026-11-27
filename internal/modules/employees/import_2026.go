@@ -1,6 +1,9 @@
 package employees
 
 import (
+	"crypto/sha1"
+	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"strings"
 
@@ -134,6 +137,150 @@ func importBloodType(v any) *string {
 
 func orgKey(name string) string {
 	return strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(name)), " "))
+}
+
+// ---------------------------------------------------------------------------
+// Organization codes and creation
+// ---------------------------------------------------------------------------
+
+func importDepartmentCode(name string) string {
+	var b strings.Builder
+	prevDash := false
+	for _, r := range strings.ToUpper(strings.TrimSpace(name)) {
+		if (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			prevDash = false
+			continue
+		}
+		if !prevDash && b.Len() > 0 {
+			b.WriteByte('-')
+			prevDash = true
+		}
+	}
+	code := strings.Trim(b.String(), "-")
+	if code == "" {
+		code = "DEPT"
+	}
+	if len(code) > 50 {
+		code = code[:50]
+	}
+	return code
+}
+
+func uniqueOrgCode(base, seed string, taken func(string) bool) string {
+	if len(base) > 43 {
+		base = base[:43]
+	}
+	if !taken(base) {
+		return base
+	}
+	for i := 0; i < 20; i++ {
+		sum := sha1.Sum([]byte(fmt.Sprintf("%s#%d", seed, i)))
+		candidate := base + "-" + hex.EncodeToString(sum[:])[:6]
+		if !taken(candidate) {
+			return candidate
+		}
+	}
+	sum := sha1.Sum([]byte(seed + "#x"))
+	return base + "-" + hex.EncodeToString(sum[:])[:8]
+}
+
+func (h *handler) departmentCode(name string) string {
+	return uniqueOrgCode(importDepartmentCode(name), orgKey(name), func(code string) bool {
+		var n int64
+		h.deps.DB.Raw(`SELECT COUNT(*) FROM departments WHERE code = ?`, code).Scan(&n)
+		return n > 0
+	})
+}
+
+func (h *handler) positionCode(name, department string) string {
+	return uniqueOrgCode(importPositionCode(name), orgKey(name)+"#"+orgKey(department), func(code string) bool {
+		var n int64
+		h.deps.DB.Raw(`SELECT COUNT(*) FROM positions WHERE code = ?`, code).Scan(&n)
+		return n > 0
+	})
+}
+
+func (h *handler) ensureOrganization2026(req *importRequirements2026) (map[string]int64, map[string]int64, map[string]int, error) {
+	deptIDs := map[string]int64{}
+	posIDs := map[string]int64{}
+	created := map[string]int{"departments": 0, "positions": 0}
+	if req == nil {
+		return deptIDs, posIDs, created, nil
+	}
+
+	var parentID sql.NullInt64
+	h.deps.DB.Raw(`SELECT id FROM departments WHERE code = 'BOD' AND deleted_at IS NULL LIMIT 1`).Scan(&parentID)
+
+	for _, name := range req.Departments {
+		key := orgKey(name)
+		if key == "" {
+			continue
+		}
+		var row struct {
+			ID        int64        `gorm:"column:id"`
+			DeletedAt sql.NullTime `gorm:"column:deleted_at"`
+		}
+		h.deps.DB.Raw(`SELECT id, deleted_at FROM departments
+			WHERE LOWER(TRIM(name)) = ? ORDER BY id LIMIT 1`, key).Scan(&row)
+		if row.ID == 0 {
+			var parent any
+			if parentID.Valid {
+				parent = parentID.Int64
+			}
+			if err := h.deps.DB.Exec(`INSERT INTO departments
+				(uuid, code, name, parent_id, level, is_active, created_at, updated_at)
+				VALUES (?, ?, ?, ?, 2, 1, NOW(), NOW())`,
+				uuid4(), h.departmentCode(name), name, parent).Error; err != nil {
+				return nil, nil, nil, err
+			}
+			if err := h.deps.DB.Raw("SELECT LAST_INSERT_ID()").Scan(&row.ID).Error; err != nil {
+				return nil, nil, nil, err
+			}
+			created["departments"]++
+		} else {
+			if row.DeletedAt.Valid {
+				h.deps.DB.Exec(`UPDATE departments SET deleted_at = NULL WHERE id = ?`, row.ID)
+			}
+			h.deps.DB.Exec(`UPDATE departments SET is_active = 1, updated_at = NOW() WHERE id = ?`, row.ID)
+		}
+		deptIDs[key] = row.ID
+	}
+
+	for _, item := range req.Positions {
+		deptKey := orgKey(item.Department)
+		deptID := deptIDs[deptKey]
+		if deptID == 0 {
+			continue
+		}
+		posKey := deptKey + "\x00" + orgKey(item.Name)
+		var row struct {
+			ID        int64        `gorm:"column:id"`
+			DeletedAt sql.NullTime `gorm:"column:deleted_at"`
+		}
+		h.deps.DB.Raw(`SELECT id, deleted_at FROM positions
+			WHERE department_id = ? AND LOWER(TRIM(name)) = ? ORDER BY id LIMIT 1`,
+			deptID, orgKey(item.Name)).Scan(&row)
+		if row.ID == 0 {
+			if err := h.deps.DB.Exec(`INSERT INTO positions
+				(uuid, department_id, code, name, is_active, created_at, updated_at)
+				VALUES (?, ?, ?, ?, 1, NOW(), NOW())`,
+				uuid4(), deptID, h.positionCode(item.Name, item.Department), item.Name).Error; err != nil {
+				return nil, nil, nil, err
+			}
+			if err := h.deps.DB.Raw("SELECT LAST_INSERT_ID()").Scan(&row.ID).Error; err != nil {
+				return nil, nil, nil, err
+			}
+			created["positions"]++
+		} else {
+			if row.DeletedAt.Valid {
+				h.deps.DB.Exec(`UPDATE positions SET deleted_at = NULL WHERE id = ?`, row.ID)
+			}
+			h.deps.DB.Exec(`UPDATE positions SET is_active = 1, updated_at = NOW() WHERE id = ?`, row.ID)
+		}
+		posIDs[posKey] = row.ID
+	}
+	return deptIDs, posIDs, created, nil
 }
 
 func analyseImport2026Grid(grid [][]string, active, terminal konstantaSet, existing existingLookup) *importAnalysis {

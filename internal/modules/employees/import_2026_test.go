@@ -1,6 +1,7 @@
 package employees
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/xuri/excelize/v2"
@@ -195,6 +196,39 @@ func TestGrid2026EmptyGenderHeaderStillReadsC(t *testing.T) {
 	analysis := analyseImport2026Grid(g, active, terminal, existingLookup{Nik: map[string]string{}, Nip: map[string]string{}})
 	if got := analysis.Rows[0].Employee2026.Profile["gender"]; got != "P" {
 		t.Errorf("gender = %v", got)
+	}
+}
+
+func TestUniqueOrgCodeSuffixOnCollision(t *testing.T) {
+	taken := map[string]bool{}
+	isTaken := func(s string) bool { return taken[s] }
+	if got := uniqueOrgCode("POS-ADM", "ADM#Production", isTaken); got != "POS-ADM" {
+		t.Fatalf("got %q", got)
+	}
+	taken["POS-ADM"] = true
+	first := uniqueOrgCode("POS-ADM", "ADM#Production", isTaken)
+	second := uniqueOrgCode("POS-ADM", "ADM#Finance", isTaken)
+	if !strings.HasPrefix(first, "POS-ADM-") || !strings.HasPrefix(second, "POS-ADM-") {
+		t.Errorf("kode bersufiks: %q %q", first, second)
+	}
+	if first == second {
+		t.Error("seed berbeda harus menghasilkan kode berbeda")
+	}
+	if len(first) > 50 {
+		t.Errorf("kode terlalu panjang: %d", len(first))
+	}
+}
+
+func TestImportDepartmentCode(t *testing.T) {
+	if got := importDepartmentCode("Finance & Accounting"); got != "FINANCE-ACCOUNTING" {
+		t.Errorf("got %q", got)
+	}
+	if got := importDepartmentCode("  "); got != "DEPT" {
+		t.Errorf("kosong = %q", got)
+	}
+	long := strings.Repeat("A", 80)
+	if got := importDepartmentCode(long); len(got) > 50 {
+		t.Errorf("panjang %d", len(got))
 	}
 }
 
