@@ -39,5 +39,7 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/sessions/{id}", h.detectSessionDetail)
 
 		r.With(auth.RequirePermission("view attendances")).Get("/api/v1/attendance/detect/compare", h.detectCompare)
+
+		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/variant-diff", h.variantDiff)
 	})
 }
