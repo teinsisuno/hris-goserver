@@ -59,7 +59,7 @@ func (h *handler) startRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if active, err := h.store.ActiveRun(body.WorkBaseID, body.PayPeriodID); err != nil {
+	if active, err := h.store.ActiveRun(body.WorkBaseID, body.PayPeriodID, "pattern"); err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa run aktif.")
 		return
 	} else if active != nil {
@@ -220,7 +220,7 @@ func (h *handler) executeRun(uuid string) {
 	if !hasScan || maxScan.Before(end) {
 		warnings = append(warnings, "DATA_INCOMPLETE")
 	}
-	if prev, _ := h.store.LatestDoneOther(run.WorkBaseID, run.PayPeriodID, uuid); prev != nil {
+	if prev, _ := h.store.LatestDoneOther(run.WorkBaseID, run.PayPeriodID, uuid, run.Mode); prev != nil {
 		if len(prev.InputWatermark) > 0 && string(prev.InputWatermark) != string(watermarkJSON) {
 			warnings = append(warnings, "DATA_CHANGED_SINCE_RUN")
 			_ = h.store.MarkStale(prev.UUID)
@@ -241,7 +241,7 @@ func (h *handler) executeRun(uuid string) {
 
 	_ = h.store.UpdateRunInputs(uuid, watermarkJSON, warningsJSON)
 	_ = h.store.FinishRun(uuid, "done", "", summaryJSON)
-	_ = h.store.MarkSuperseded(run.WorkBaseID, run.PayPeriodID, uuid)
+	_ = h.store.MarkSuperseded(run.WorkBaseID, run.PayPeriodID, uuid, run.Mode)
 }
 
 type watermark struct {

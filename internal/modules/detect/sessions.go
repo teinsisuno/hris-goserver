@@ -237,6 +237,7 @@ func runView(run *Run) map[string]any {
 		"start_date":     run.StartDate,
 		"end_date":       run.EndDate,
 		"status":         run.Status,
+		"mode":           run.Mode,
 		"phase":          run.Phase,
 		"processed":      run.Processed,
 		"total":          run.Total,

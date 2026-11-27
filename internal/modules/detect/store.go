@@ -22,6 +22,7 @@ type Run struct {
 	StartDate      string     `json:"start_date"`
 	EndDate        string     `json:"end_date"`
 	Status         string     `json:"status"`
+	Mode           string     `json:"mode"`
 	Phase          string     `json:"phase"`
 	Processed      int        `json:"processed"`
 	Total          int        `json:"total"`
@@ -62,6 +63,7 @@ var detectDDL = []string{
   start_date DATE NOT NULL,
   end_date DATE NOT NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'queued',
+  mode VARCHAR(20) NOT NULL DEFAULT 'pattern',
   phase VARCHAR(30) NOT NULL DEFAULT '',
   processed INT NOT NULL DEFAULT 0,
   total INT NOT NULL DEFAULT 0,
@@ -135,6 +137,22 @@ func (s *Store) EnsureSchema() error {
 		if err := s.db.Exec(ddl).Error; err != nil {
 			return err
 		}
+	}
+	return s.ensureRunModeColumn()
+}
+
+// ensureRunModeColumn menambah kolom mode pada tabel yang dibuat sebelum
+// varian deteksi ada. CREATE TABLE IF NOT EXISTS tidak mengubah tabel lama.
+func (s *Store) ensureRunModeColumn() error {
+	var n int64
+	if err := s.db.Raw(`SELECT COUNT(*) FROM information_schema.columns
+		WHERE table_schema = DATABASE() AND table_name = 'att_detect_runs'
+		  AND column_name = 'mode'`).Scan(&n).Error; err != nil {
+		return err
+	}
+	if n == 0 {
+		return s.db.Exec(`ALTER TABLE att_detect_runs
+			ADD COLUMN mode VARCHAR(20) NOT NULL DEFAULT 'pattern' AFTER status`).Error
 	}
 	return nil
 }
@@ -301,6 +319,7 @@ func (s *Store) GetRun(uuid string) (*Run, error) {
 		StartDate      string       `gorm:"column:start_date"`
 		EndDate        string       `gorm:"column:end_date"`
 		Status         string       `gorm:"column:status"`
+		Mode           string       `gorm:"column:mode"`
 		Phase          string       `gorm:"column:phase"`
 		Processed      int          `gorm:"column:processed"`
 		Total          int          `gorm:"column:total"`
@@ -317,7 +336,7 @@ func (s *Store) GetRun(uuid string) (*Run, error) {
 	if err := s.db.Raw(`SELECT id, uuid, work_base_id, pay_period_id,
 		DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
 		DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date,
-		status, phase, processed, total, message, config_snapshot, input_watermark,
+		status, mode, phase, processed, total, message, config_snapshot, input_watermark,
 		data_warnings, summary, created_by, created_at, updated_at, finished_at
 		FROM att_detect_runs WHERE uuid = ? LIMIT 1`, uuid).Scan(&row).Error; err != nil {
 		return nil, err
@@ -327,7 +346,7 @@ func (s *Store) GetRun(uuid string) (*Run, error) {
 	}
 	run := &Run{
 		ID: row.ID, UUID: row.UUID, WorkBaseID: row.WorkBaseID, PayPeriodID: row.PayPeriodID,
-		StartDate: row.StartDate, EndDate: row.EndDate, Status: row.Status, Phase: row.Phase,
+		StartDate: row.StartDate, EndDate: row.EndDate, Status: row.Status, Mode: row.Mode, Phase: row.Phase,
 		Processed: row.Processed, Total: row.Total, Message: row.Message.String,
 		ConfigSnapshot: row.ConfigSnapshot, InputWatermark: row.InputWatermark,
 		DataWarnings: row.DataWarnings, Summary: row.Summary,
@@ -555,6 +574,7 @@ type RunParams struct {
 	PayPeriodID    int64
 	StartDate      string
 	EndDate        string
+	Mode           string
 	CreatedBy      *int64
 	ConfigSnapshot []byte
 }
@@ -570,19 +590,23 @@ func (s *Store) InsertQueuedRun(p RunParams) (string, error) {
 	if len(config) == 0 {
 		config = []byte("{}")
 	}
+	mode := p.Mode
+	if mode == "" {
+		mode = "pattern"
+	}
 	err := s.db.Exec(`INSERT INTO att_detect_runs
-		(uuid, work_base_id, pay_period_id, start_date, end_date, status, phase, config_snapshot, created_by)
-		VALUES (?, ?, ?, ?, ?, 'queued', 'queued', ?, ?)`,
-		uuid, p.WorkBaseID, p.PayPeriodID, p.StartDate, p.EndDate, string(config), createdBy).Error
+		(uuid, work_base_id, pay_period_id, start_date, end_date, status, mode, phase, config_snapshot, created_by)
+		VALUES (?, ?, ?, ?, ?, 'queued', ?, 'queued', ?, ?)`,
+		uuid, p.WorkBaseID, p.PayPeriodID, p.StartDate, p.EndDate, mode, string(config), createdBy).Error
 	return uuid, err
 }
 
 // ActiveRun returns the queued/running run for a scope, if any.
-func (s *Store) ActiveRun(workBaseID, periodID int64) (*Run, error) {
+func (s *Store) ActiveRun(workBaseID, periodID int64, mode string) (*Run, error) {
 	var uuid string
 	if err := s.db.Raw(`SELECT uuid FROM att_detect_runs
-		WHERE work_base_id = ? AND pay_period_id = ? AND status IN ('queued','running')
-		ORDER BY id DESC LIMIT 1`, workBaseID, periodID).Scan(&uuid).Error; err != nil {
+		WHERE work_base_id = ? AND pay_period_id = ? AND mode = ? AND status IN ('queued','running')
+		ORDER BY id DESC LIMIT 1`, workBaseID, periodID, mode).Scan(&uuid).Error; err != nil {
 		return nil, err
 	}
 	if uuid == "" {
@@ -592,11 +616,11 @@ func (s *Store) ActiveRun(workBaseID, periodID int64) (*Run, error) {
 }
 
 // LatestDoneOther returns the newest done run for the scope other than keep.
-func (s *Store) LatestDoneOther(workBaseID, periodID int64, keepUUID string) (*Run, error) {
+func (s *Store) LatestDoneOther(workBaseID, periodID int64, keepUUID, mode string) (*Run, error) {
 	var uuid string
 	if err := s.db.Raw(`SELECT uuid FROM att_detect_runs
-		WHERE work_base_id = ? AND pay_period_id = ? AND status = 'done' AND uuid <> ?
-		ORDER BY id DESC LIMIT 1`, workBaseID, periodID, keepUUID).Scan(&uuid).Error; err != nil {
+		WHERE work_base_id = ? AND pay_period_id = ? AND status = 'done' AND mode = ? AND uuid <> ?
+		ORDER BY id DESC LIMIT 1`, workBaseID, periodID, mode, keepUUID).Scan(&uuid).Error; err != nil {
 		return nil, err
 	}
 	if uuid == "" {
@@ -630,10 +654,10 @@ func (s *Store) FinishRun(uuid, status, message string, summary []byte) error {
 		WHERE uuid = ?`, status, message, summaryArg, uuid).Error
 }
 
-func (s *Store) MarkSuperseded(workBaseID, periodID int64, keepUUID string) error {
+func (s *Store) MarkSuperseded(workBaseID, periodID int64, keepUUID, mode string) error {
 	return s.db.Exec(`UPDATE att_detect_runs SET status = 'superseded'
-		WHERE work_base_id = ? AND pay_period_id = ? AND uuid <> ? AND status = 'done'`,
-		workBaseID, periodID, keepUUID).Error
+		WHERE work_base_id = ? AND pay_period_id = ? AND uuid <> ? AND status = 'done' AND mode = ?`,
+		workBaseID, periodID, keepUUID, mode).Error
 }
 
 func (s *Store) MarkStale(uuid string) error {
@@ -662,11 +686,24 @@ func (s *Store) ListRuns(workBaseID, periodID int64) ([]Run, error) {
 }
 
 // IsActive reports whether uuid is the newest done run for its scope.
+func (s *Store) LatestDoneRun(workBaseID, periodID int64, mode string) (*Run, error) {
+	var uuid string
+	if err := s.db.Raw(`SELECT uuid FROM att_detect_runs
+		WHERE work_base_id = ? AND pay_period_id = ? AND status = 'done' AND mode = ?
+		ORDER BY id DESC LIMIT 1`, workBaseID, periodID, mode).Scan(&uuid).Error; err != nil {
+		return nil, err
+	}
+	if uuid == "" {
+		return nil, nil
+	}
+	return s.GetRun(uuid)
+}
+
 func (s *Store) IsActive(run *Run) (bool, error) {
 	var uuid string
 	if err := s.db.Raw(`SELECT uuid FROM att_detect_runs
-		WHERE work_base_id = ? AND pay_period_id = ? AND status = 'done'
-		ORDER BY id DESC LIMIT 1`, run.WorkBaseID, run.PayPeriodID).Scan(&uuid).Error; err != nil {
+		WHERE work_base_id = ? AND pay_period_id = ? AND status = 'done' AND mode = ?
+		ORDER BY id DESC LIMIT 1`, run.WorkBaseID, run.PayPeriodID, run.Mode).Scan(&uuid).Error; err != nil {
 		return false, err
 	}
 	return uuid == run.UUID, nil
