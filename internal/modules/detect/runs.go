@@ -18,8 +18,39 @@ import (
 const dateLayout = "2006-01-02"
 
 type startRunBody struct {
-	WorkBaseID  int64 `json:"work_base_id"`
-	PayPeriodID int64 `json:"pay_period_id"`
+	WorkBaseID  int64  `json:"work_base_id"`
+	PayPeriodID int64  `json:"pay_period_id"`
+	Mode        string `json:"mode"`
+}
+
+// normalizeRunMode maps the request value to a known variant.
+func normalizeRunMode(raw string) (string, bool) {
+	switch raw {
+	case "", "pattern":
+		return "pattern", true
+	case "roster":
+		return "roster", true
+	}
+	return "", false
+}
+
+// mergeRosterHints keeps the pattern direction as fallback and overlays the
+// roster's per-date hints. The input maps are not modified.
+func mergeRosterHints(pattern, roster map[int64]engine.ShiftHint) map[int64]engine.ShiftHint {
+	out := make(map[int64]engine.ShiftHint, len(pattern)+len(roster))
+	for empID, base := range pattern {
+		merged := base
+		if rh, ok := roster[empID]; ok {
+			merged.ByDate = rh.ByDate
+		}
+		out[empID] = merged
+	}
+	for empID, rh := range roster {
+		if _, ok := out[empID]; !ok {
+			out[empID] = rh
+		}
+	}
+	return out
 }
 
 func currentUserID(r *http.Request) int64 {
@@ -33,6 +64,11 @@ func (h *handler) startRun(w http.ResponseWriter, r *http.Request) {
 	var body startRunBody
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpx.Validation(w, map[string][]string{"body": {"Body tidak valid."}})
+		return
+	}
+	mode, ok := normalizeRunMode(body.Mode)
+	if !ok {
+		httpx.Validation(w, map[string][]string{"mode": {"The mode field is invalid."}})
 		return
 	}
 	errors := map[string][]string{}
@@ -59,7 +95,7 @@ func (h *handler) startRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if active, err := h.store.ActiveRun(body.WorkBaseID, body.PayPeriodID, "pattern"); err != nil {
+	if active, err := h.store.ActiveRun(body.WorkBaseID, body.PayPeriodID, mode); err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa run aktif.")
 		return
 	} else if active != nil {
@@ -77,6 +113,7 @@ func (h *handler) startRun(w http.ResponseWriter, r *http.Request) {
 		PayPeriodID:    body.PayPeriodID,
 		StartDate:      period.StartDate.String,
 		EndDate:        period.EndDate.String,
+		Mode:           mode,
 		CreatedBy:      createdBy,
 		ConfigSnapshot: config,
 	})
@@ -148,8 +185,15 @@ func (h *handler) executeRun(uuid string) {
 	}
 	_, empCodes, _ := h.store.EmployeeCodeMap(empIDs)
 	// Arah shift dari pola kerja; dipakai hanya untuk memutus ambiguitas
-	// siang/malam, bukan sebagai bukti kehadiran.
-	shiftHints, _ := h.store.EmployeeShiftHints(empIDs, start, end)
+	// siang/malam, bukan sebagai bukti kehadiran. Profil histori selalu
+	// memakai hint pola agar kedua varian belajar pola yang sama.
+	patternHints, _ := h.store.EmployeeShiftHints(empIDs, start, end)
+	periodHints := patternHints
+	if run.Mode == "roster" {
+		if rosterHints, err := h.store.EmployeeRosterShiftHints(empIDs, start, end); err == nil {
+			periodHints = mergeRosterHints(patternHints, rosterHints)
+		}
+	}
 
 	horizonStart := start.AddDate(0, 0, -h.cfg.BufferDays)
 	horizonEnd := end.AddDate(0, 0, h.cfg.BufferDays)
@@ -170,7 +214,7 @@ func (h *handler) executeRun(uuid string) {
 	profiles := make(map[int64]engine.Profile)
 	var allSamples []engine.Session
 	for i, empID := range empIDs {
-		emp := engine.EmployeeTaps{EmpID: empID, EmpCode: empCodes[empID], Taps: history[empID], ShiftHint: shiftHints[empID]}
+		emp := engine.EmployeeTaps{EmpID: empID, EmpCode: empCodes[empID], Taps: history[empID], ShiftHint: patternHints[empID]}
 		samples := detector.BootstrapSamples(emp, start)
 		if len(samples) > 0 {
 			profiles[empID] = engine.BuildProfile(empID, samples, start, h.cfg)
@@ -189,7 +233,7 @@ func (h *handler) executeRun(uuid string) {
 
 	employees := make([]engine.EmployeeTaps, 0, len(empIDs))
 	for _, empID := range empIDs {
-		employees = append(employees, engine.EmployeeTaps{EmpID: empID, EmpCode: empCodes[empID], Taps: raw[empID], ShiftHint: shiftHints[empID]})
+		employees = append(employees, engine.EmployeeTaps{EmpID: empID, EmpCode: empCodes[empID], Taps: raw[empID], ShiftHint: periodHints[empID]})
 	}
 	_ = h.store.UpdateRunProgress(uuid, "detecting", 0, len(employees), "")
 	results := detector.Detect(engine.PeriodInput{

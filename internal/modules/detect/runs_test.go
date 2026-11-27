@@ -110,3 +110,42 @@ func TestExecuteRunWritesSessions(t *testing.T) {
 		t.Fatalf("sessions = %d", len(sessions))
 	}
 }
+
+func TestNormalizeRunMode(t *testing.T) {
+	for _, c := range []struct {
+		in   string
+		want string
+		ok   bool
+	}{
+		{"", "pattern", true},
+		{"pattern", "pattern", true},
+		{"roster", "roster", true},
+		{"ROSTER", "", false},
+		{"lain", "", false},
+	} {
+		got, ok := normalizeRunMode(c.in)
+		if got != c.want || ok != c.ok {
+			t.Fatalf("normalizeRunMode(%q) = (%q,%v), want (%q,%v)", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestMergeRosterHints(t *testing.T) {
+	pattern := map[int64]engine.ShiftHint{
+		1: {DayOnly: true},
+		2: {NightOnly: true},
+	}
+	roster := map[int64]engine.ShiftHint{
+		1: {ByDate: map[string]engine.ShiftHint{"2026-09-29": {NightOnly: true}}},
+	}
+	got := mergeRosterHints(pattern, roster)
+	if !got[1].DayOnly || !got[1].ByDate["2026-09-29"].NightOnly {
+		t.Fatalf("hint 1 = %+v", got[1])
+	}
+	if !got[2].NightOnly || len(got[2].ByDate) != 0 {
+		t.Fatalf("hint 2 = %+v", got[2])
+	}
+	if _, ok := pattern[1].ByDate["2026-09-29"]; ok {
+		t.Fatalf("merge mengubah peta pola")
+	}
+}
