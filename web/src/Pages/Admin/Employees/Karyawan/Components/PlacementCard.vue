@@ -10,6 +10,8 @@
  * satu tidak masuk akal. Kartu yang tercentang disorot supaya jelas mana saja
  * yang akan ikut berpindah.
  */
+import Badge from '../../../../../Components/Badge.vue'
+
 const props = defineProps({
   employee: { type: Object, required: true },
   draggable: { type: Boolean, default: false },
@@ -73,6 +75,7 @@ function handleDragStart(event) {
       <p class="text-[11px] text-(--text-muted) truncate">
         {{ employee.position_name || employee.employment_status_label || 'Tanpa jabatan' }}
       </p>
+      <Badge v-if="!employee.is_active" variant="danger" class="mt-0.5">Non-aktif</Badge>
     </div>
 
     <span class="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-(--bg-elevated) border border-(--border-soft) text-(--text-muted)">

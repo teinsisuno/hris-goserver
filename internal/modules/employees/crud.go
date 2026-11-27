@@ -640,9 +640,13 @@ func (h *handler) placementIndex(w http.ResponseWriter, r *http.Request) {
 		"name": "Belum Ditempatkan", "is_primary": false,
 	})
 
+	// Every employee is on the board, including resigned/non-active ones, so HR
+	// can see the whole roster after an import. Column still follows the running
+	// placement: an employee without one lands in "Belum Ditempatkan", and the
+	// write path keeps refusing to place an inactive employee (applyPlacement).
 	var rows []employeeRow
 	h.deps.DB.Raw(`SELECT id, uuid, user_id, employee_code, nip, nik, name, photo, no_urut, is_active
-		FROM employees WHERE deleted_at IS NULL AND is_active = 1
+		FROM employees WHERE deleted_at IS NULL
 		ORDER BY no_urut ASC, name ASC`).Scan(&rows)
 	ids := make([]int64, 0, len(rows))
 	for _, row := range rows {
