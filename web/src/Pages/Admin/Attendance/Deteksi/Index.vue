@@ -12,6 +12,7 @@ import Pagination from '../../../../Components/Table/Pagination.vue'
 import SessionMatrix from './SessionMatrix.vue'
 import SessionDetail from './SessionDetail.vue'
 import CompareTable from './CompareTable.vue'
+import VariantDiffTable from './VariantDiffTable.vue'
 
 /**
  * Halaman **Deteksi Kehadiran** — alat auditor internal.
@@ -323,6 +324,13 @@ onBeforeUnmount(() => {
       >
         Selisih dengan HR
       </button>
+      <button
+        class="ui-btn"
+        :class="view === 'varian' ? 'ui-btn-primary' : ''"
+        @click="view = 'varian'"
+      >
+        Selisih Varian
+      </button>
       <div class="relative ml-auto min-w-[240px]">
         <i class="bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-(--text-soft)"></i>
         <input v-model="search" type="search" class="ui-input ui-input-icon" placeholder="Cari nama, NIP, atau kode…" />
@@ -356,8 +364,17 @@ onBeforeUnmount(() => {
       </div>
     </BaseCard>
 
-    <BaseCard v-else padding="p-0">
+    <BaseCard v-else-if="view === 'selisih'" padding="p-0">
       <CompareTable :run-id="latestDone('pattern')?.uuid ?? ''" />
+    </BaseCard>
+
+    <BaseCard v-else padding="p-0">
+      <VariantDiffTable
+        :key="`${latestDone('pattern')?.uuid ?? ''}-${latestDone('roster')?.uuid ?? ''}`"
+        :work-base-id="activeWorkBase?.id ?? null"
+        :pay-period-id="periodId"
+        @run-roster="startRun('roster')"
+      />
     </BaseCard>
 
     <BaseCard v-if="runs.length">
