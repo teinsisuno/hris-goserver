@@ -8,6 +8,9 @@ import (
 	"strings"
 
 	"github.com/xuri/excelize/v2"
+	"gorm.io/gorm"
+
+	"hris/internal/httpx"
 )
 
 // ---------------------------------------------------------------------------
@@ -281,6 +284,155 @@ func (h *handler) ensureOrganization2026(req *importRequirements2026) (map[strin
 		posIDs[posKey] = row.ID
 	}
 	return deptIDs, posIDs, created, nil
+}
+
+// ---------------------------------------------------------------------------
+// Commit
+// ---------------------------------------------------------------------------
+
+func (h *handler) commitImport2026(analysis *importAnalysis, sourceName string) (map[string]any, error) {
+	departmentIDs, positionIDs, created, err := h.ensureOrganization2026(analysis.Requirements2026)
+	if err != nil {
+		return nil, err
+	}
+
+	failed := []httpx.H{}
+	saved := 0
+	for _, row := range analysis.Rows {
+		if row.Status != "ok" && row.Status != "peringatan" {
+			continue
+		}
+		if row.Employee2026 == nil {
+			continue
+		}
+		if err := h.writeImportedEmployee2026(row.Employee2026, departmentIDs, positionIDs, sourceName); err != nil {
+			failed = append(failed, httpx.H{
+				"row": row.Row, "name": row.Name, "message": err.Error(),
+			})
+			continue
+		}
+		saved++
+	}
+
+	return map[string]any{
+		"saved": saved, "failed": failed,
+		"departments": created["departments"], "positions": created["positions"],
+	}, nil
+}
+
+func (h *handler) writeImportedEmployee2026(emp *importedEmployee2026, deptIDs, posIDs map[string]int64, sourceName string) error {
+	return h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		code, err := nextEmployeeCode(tx)
+		if err != nil {
+			return err
+		}
+		isActive := 1
+		if !emp.IsActive {
+			isActive = 0
+		}
+		res := tx.Exec(`INSERT INTO employees
+			(uuid, employee_code, nip, nik, name, is_active, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+			uuid4(), code, nilIfEmpty(emp.Nip), emp.Nik, emp.Name, isActive)
+		if res.Error != nil {
+			return res.Error
+		}
+		var employeeID int64
+		if err := tx.Raw("SELECT LAST_INSERT_ID()").Scan(&employeeID).Error; err != nil {
+			return err
+		}
+
+		cols := []string{"uuid", "employee_id"}
+		args := []any{uuid4(), employeeID}
+		for _, field := range []string{
+			"gender", "place_of_birth", "date_of_birth", "religion", "blood_type",
+			"address", "npwp", "has_npwp", "bank_name", "bank_account_number",
+			"bank_account_name", "bpjs_ketenagakerjaan", "bpjs_kesehatan", "ptkp",
+		} {
+			if v, ok := emp.Profile[field]; ok {
+				cols = append(cols, field)
+				args = append(args, v)
+			}
+		}
+		placeholders := make([]string, len(cols))
+		for i := range placeholders {
+			placeholders[i] = "?"
+		}
+		if err := tx.Exec("INSERT INTO employee_profiles ("+strings.Join(cols, ", ")+
+			", created_at, updated_at) VALUES ("+strings.Join(placeholders, ", ")+", NOW(), NOW())", args...).Error; err != nil {
+			return err
+		}
+
+		var departmentID, positionID any
+		deptKey := orgKey(emp.Department)
+		if id := deptIDs[deptKey]; id > 0 {
+			departmentID = id
+		}
+		if id := posIDs[deptKey+"\x00"+orgKey(emp.Position)]; id > 0 {
+			positionID = id
+		}
+		var endDate, actualEnd any
+		if emp.EndDate != nil {
+			endDate = *emp.EndDate
+		}
+		if emp.ActualEnd != nil {
+			actualEnd = *emp.ActualEnd
+		}
+		if err := tx.Exec(`INSERT INTO employee_work_histories
+			(uuid, employee_id, work_base_id, department_id, position_id, employment_status,
+			 payroll_cycle, start_date, end_date, actual_end, tenure_start_date, change_reason, notes,
+			 created_at, updated_at)
+			VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'initial', ?, NOW(), NOW())`,
+			uuid4(), employeeID, departmentID, positionID,
+			nilIfEmpty(emp.EmploymentStatus), nilIfEmpty(emp.PayrollCycle),
+			emp.StartDate, endDate, actualEnd, emp.StartDate,
+			"Impor Excel: "+sourceName).Error; err != nil {
+			return err
+		}
+
+		if emp.Family != nil {
+			if err := tx.Exec(`INSERT INTO employee_families
+				(uuid, employee_id, relation, name, gender, emergency_phone,
+				 is_dependent, is_emergency_contact, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, 0, 1, NOW(), NOW())`,
+				uuid4(), employeeID, emp.Family["relation"], emp.Family["name"],
+				emp.Family["gender"], emp.Family["emergency_phone"]).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func (h *handler) analyseImport2026(path string) (*importAnalysis, error) {
+	grid, err := readSpreadsheet(path)
+	if err != nil {
+		return nil, err
+	}
+	cols := defaultColumns2026()
+	var candidates []importCandidate
+	for i := 1; i < len(grid); i++ {
+		if isBlankImportRow(grid[i], cols) {
+			continue
+		}
+		candidates = append(candidates, importCandidate{row: i + 1, data: grid[i]})
+	}
+	existing := h.importExistingLookup(candidates, cols)
+	active := loadKonstanta(h.deps.DB, grupEmploymentStatus)
+	terminal := loadKonstanta(h.deps.DB, grupTerminationType)
+	return analyseImport2026Grid(grid, active, terminal, existing), nil
+}
+
+func (h *handler) analyseForMode(path string, mode importMode, cols importColumns) (*importAnalysis, error) {
+	if mode == importMode2026 {
+		return h.analyseImport2026(path)
+	}
+	analysis, err := h.analyseImport(path, cols)
+	if err != nil {
+		return nil, err
+	}
+	analysis.Mode = importModeLegacy
+	return analysis, nil
 }
 
 func analyseImport2026Grid(grid [][]string, active, terminal konstantaSet, existing existingLookup) *importAnalysis {

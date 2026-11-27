@@ -296,6 +296,11 @@ func (h *handler) importPreview(w http.ResponseWriter, r *http.Request) {
 		respondErrors(w, fieldErrors{"file": {"The file may not be greater than 10240 kilobytes."}})
 		return
 	}
+	mode, modeOK := parseImportMode(r.FormValue("mode"))
+	if !modeOK {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Mode template tidak dikenal.")
+		return
+	}
 
 	userID := h.currentUserID(r)
 	dir := importTempDir()
@@ -306,8 +311,11 @@ func (h *handler) importPreview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cols := importColumnsFromSettings(h.importSettings())
-	analysis, err := h.analyseImport(path, cols)
+	cols := defaultColumns2026()
+	if mode == importModeLegacy {
+		cols = importColumnsFromSettings(h.importSettings())
+	}
+	analysis, err := h.analyseForMode(path, mode, cols)
 	if err != nil {
 		_ = os.Remove(path)
 		httpx.Err(w, http.StatusUnprocessableEntity, "Berkas tidak bisa dibaca: "+err.Error())
@@ -322,11 +330,19 @@ func (h *handler) importPreview(w http.ResponseWriter, r *http.Request) {
 	sha, _ := fileSHA1(path)
 	token := importTokenValue()
 	h.token.put(token, importToken{
-		UserID: userID, Path: path, Name: header.Filename, SHA1: sha, Columns: cols,
+		UserID: userID, Path: path, Name: header.Filename, SHA1: sha, Mode: mode, Columns: cols,
 	})
+
+	deptCount := len(analysis.Requirements.Departments)
+	posCount := len(analysis.Requirements.Positions)
+	if mode == importMode2026 && analysis.Requirements2026 != nil {
+		deptCount = len(analysis.Requirements2026.Departments)
+		posCount = len(analysis.Requirements2026.Positions)
+	}
 
 	httpx.JSON(w, http.StatusOK, httpx.H{"data": httpx.H{
 		"token": token,
+		"mode":  string(mode),
 		"file": httpx.H{
 			"name": header.Filename, "size": header.Size,
 			"blank_rows": analysis.BlankRows, "header_row": cols.HeaderRow,
@@ -337,8 +353,8 @@ func (h *handler) importPreview(w http.ResponseWriter, r *http.Request) {
 		"suggested_mapping": analysis.Suggestions,
 		"summary":           analysis.Summary,
 		"organization": httpx.H{
-			"departments": len(analysis.Requirements.Departments),
-			"positions":   len(analysis.Requirements.Positions),
+			"departments": deptCount,
+			"positions":   posCount,
 		},
 		"rows": analysis.PreviewRows(),
 	}})
@@ -385,7 +401,7 @@ func (h *handler) importStore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	analysis, err := h.analyseImport(record.Path, record.Columns)
+	analysis, err := h.analyseForMode(record.Path, record.Mode, record.Columns)
 	if err != nil {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Berkas tidak bisa dibaca: "+err.Error())
 		return
@@ -445,13 +461,13 @@ type importRequirements struct {
 }
 
 type importAnalysis struct {
-	Mode         importMode
-	Rows         []importRow
-	Headers      map[string]any
-	BlankRows    int
-	HeaderError  string
-	Warnings     []httpx.H
-	Suggestions  map[string]string
+	Mode             importMode
+	Rows             []importRow
+	Headers          map[string]any
+	BlankRows        int
+	HeaderError      string
+	Warnings         []httpx.H
+	Suggestions      map[string]string
 	Summary          map[string]int
 	Requirements     importRequirements
 	Requirements2026 *importRequirements2026
@@ -989,6 +1005,9 @@ func readCSV(path string) ([][]string, error) {
 // ---------------------------------------------------------------------------
 
 func (h *handler) commitImport(analysis *importAnalysis, sourceName string) (map[string]any, error) {
+	if analysis.Mode == importMode2026 {
+		return h.commitImport2026(analysis, sourceName)
+	}
 	departmentIDs, positionIDs, created, err := h.ensureImportOrganization(analysis.Requirements)
 	if err != nil {
 		return nil, err
