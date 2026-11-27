@@ -1,6 +1,7 @@
 package detect
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"testing"
@@ -147,5 +148,27 @@ func TestMergeRosterHints(t *testing.T) {
 	}
 	if _, ok := pattern[1].ByDate["2026-09-29"]; ok {
 		t.Fatalf("merge mengubah peta pola")
+	}
+}
+
+func TestPeriodHintsFor(t *testing.T) {
+	pattern := map[int64]engine.ShiftHint{1: {DayOnly: true}}
+	roster := map[int64]engine.ShiftHint{
+		1: {ByDate: map[string]engine.ShiftHint{"2026-09-29": {NightOnly: true}}},
+	}
+	boom := func() (map[int64]engine.ShiftHint, error) { return nil, errors.New("boom") }
+
+	got, err := periodHintsFor("pattern", pattern, boom)
+	if err != nil || !got[1].DayOnly {
+		t.Fatalf("mode pattern tidak boleh memanggil roster: got=%+v err=%v", got, err)
+	}
+	if _, err := periodHintsFor("roster", pattern, boom); err == nil {
+		t.Fatal("kegagalan memuat roster harus diteruskan")
+	}
+	got, err = periodHintsFor("roster", pattern, func() (map[int64]engine.ShiftHint, error) {
+		return roster, nil
+	})
+	if err != nil || !got[1].DayOnly || !got[1].ByDate["2026-09-29"].NightOnly {
+		t.Fatalf("hasil merge = %+v, err %v", got, err)
 	}
 }

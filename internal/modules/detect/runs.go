@@ -34,6 +34,20 @@ func normalizeRunMode(raw string) (string, bool) {
 	return "", false
 }
 
+// periodHintsFor resolves the hint set for the audited period. Persoalan
+// roster diteruskan sebagai error: run roster tidak boleh diam-diam menjadi
+// run pola.
+func periodHintsFor(mode string, pattern map[int64]engine.ShiftHint, loadRoster func() (map[int64]engine.ShiftHint, error)) (map[int64]engine.ShiftHint, error) {
+	if mode != "roster" {
+		return pattern, nil
+	}
+	roster, err := loadRoster()
+	if err != nil {
+		return nil, err
+	}
+	return mergeRosterHints(pattern, roster), nil
+}
+
 // mergeRosterHints keeps the pattern direction as fallback and overlays the
 // roster's per-date hints. The input maps are not modified.
 func mergeRosterHints(pattern, roster map[int64]engine.ShiftHint) map[int64]engine.ShiftHint {
@@ -188,11 +202,12 @@ func (h *handler) executeRun(uuid string) {
 	// siang/malam, bukan sebagai bukti kehadiran. Profil histori selalu
 	// memakai hint pola agar kedua varian belajar pola yang sama.
 	patternHints, _ := h.store.EmployeeShiftHints(empIDs, start, end)
-	periodHints := patternHints
-	if run.Mode == "roster" {
-		if rosterHints, err := h.store.EmployeeRosterShiftHints(empIDs, start, end); err == nil {
-			periodHints = mergeRosterHints(patternHints, rosterHints)
-		}
+	periodHints, hintErr := periodHintsFor(run.Mode, patternHints, func() (map[int64]engine.ShiftHint, error) {
+		return h.store.EmployeeRosterShiftHints(empIDs, start, end)
+	})
+	if hintErr != nil {
+		_ = h.store.FinishRun(uuid, "failed", "gagal memuat shift roster: "+hintErr.Error(), nil)
+		return
 	}
 
 	horizonStart := start.AddDate(0, 0, -h.cfg.BufferDays)

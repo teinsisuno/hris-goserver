@@ -144,14 +144,18 @@ func (s *Store) EnsureSchema() error {
 // ensureRunModeColumn menambah kolom mode pada tabel yang dibuat sebelum
 // varian deteksi ada. CREATE TABLE IF NOT EXISTS tidak mengubah tabel lama.
 func (s *Store) ensureRunModeColumn() error {
+	return s.ensureRunModeColumnOn("att_detect_runs")
+}
+
+func (s *Store) ensureRunModeColumnOn(table string) error {
 	var n int64
 	if err := s.db.Raw(`SELECT COUNT(*) FROM information_schema.columns
-		WHERE table_schema = DATABASE() AND table_name = 'att_detect_runs'
-		  AND column_name = 'mode'`).Scan(&n).Error; err != nil {
+		WHERE table_schema = DATABASE() AND table_name = ?
+		  AND column_name = 'mode'`, table).Scan(&n).Error; err != nil {
 		return err
 	}
 	if n == 0 {
-		return s.db.Exec(`ALTER TABLE att_detect_runs
+		return s.db.Exec(`ALTER TABLE ` + table + `
 			ADD COLUMN mode VARCHAR(20) NOT NULL DEFAULT 'pattern' AFTER status`).Error
 	}
 	return nil
@@ -471,7 +475,8 @@ func (s *Store) EmployeeShiftHints(empIDs []int64, start, end time.Time) (map[in
 			TIME_TO_SEC(work_hour_end)/60 AS end_minutes,
 			is_overnight
 		FROM sch_shifts
-		WHERE work_pattern_id IN ? AND work_hour_start IS NOT NULL AND work_hour_end IS NOT NULL`,
+		WHERE work_pattern_id IN ? AND deleted_at IS NULL
+		  AND work_hour_start IS NOT NULL AND work_hour_end IS NOT NULL`,
 		patternIDs).Scan(&shifts).Error; err != nil {
 		return out, err
 	}
@@ -506,10 +511,11 @@ func (s *Store) EmployeeRosterShiftHints(empIDs []int64, start, end time.Time) (
 		Day        string `gorm:"column:day"`
 		ShiftID    int64  `gorm:"column:shift_id"`
 	}
-	if err := s.db.Raw(`SELECT employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS day, shift_id
-		FROM sch_employee_shift_rosters
-		WHERE employee_id IN ? AND date BETWEEN ? AND ? AND shift_id IS NOT NULL
-		ORDER BY employee_id, date, id`, empIDs,
+	if err := s.db.Raw(`SELECT r.employee_id, DATE_FORMAT(r.date,'%Y-%m-%d') AS day, r.shift_id
+		FROM sch_employee_shift_rosters r
+		WHERE r.employee_id IN ? AND r.date BETWEEN ? AND ? AND r.shift_id IS NOT NULL
+		  AND r.deleted_at IS NULL
+		ORDER BY r.employee_id, r.date, r.id`, empIDs,
 		start.Format("2006-01-02"), end.Format("2006-01-02")).Scan(&rows).Error; err != nil {
 		return out, err
 	}
@@ -550,7 +556,8 @@ func (s *Store) EmployeeRosterShiftHints(empIDs []int64, start, end time.Time) (
 			TIME_TO_SEC(work_hour_end)/60 AS end_minutes,
 			is_overnight
 		FROM sch_shifts
-		WHERE id IN ? AND work_hour_start IS NOT NULL AND work_hour_end IS NOT NULL`,
+		WHERE id IN ? AND deleted_at IS NULL
+		  AND work_hour_start IS NOT NULL AND work_hour_end IS NOT NULL`,
 		shiftIDs).Scan(&shifts).Error; err != nil {
 		return out, err
 	}
