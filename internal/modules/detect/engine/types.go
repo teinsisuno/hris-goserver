@@ -113,6 +113,17 @@ type ShiftHint struct {
 	DayOnly   bool
 	NightOnly bool
 	Shifts    []ShiftWindow
+	ByDate    map[string]ShiftHint
+}
+
+// HintForDate memakai hint khusus tanggal bila ada, selain itu arah cadangan.
+func (h ShiftHint) HintForDate(day time.Time) ShiftHint {
+	if h.ByDate != nil {
+		if specific, ok := h.ByDate[day.Format("2006-01-02")]; ok {
+			return specific
+		}
+	}
+	return ShiftHint{DayOnly: h.DayOnly, NightOnly: h.NightOnly}
 }
 
 // HintFromShifts derives the direction from a work pattern's shift windows.

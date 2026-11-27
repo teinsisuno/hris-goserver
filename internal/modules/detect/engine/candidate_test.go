@@ -47,6 +47,30 @@ func TestProfileMatchLowersCost(t *testing.T) {
 	}
 }
 
+func TestCandidateUsesDateSpecificHint(t *testing.T) {
+	cfg := DefaultConfig()
+	at := func(day, hour int) time.Time {
+		return time.Date(2026, 9, day, hour, 0, 0, 0, time.Local)
+	}
+	clusters := []Cluster{
+		{FirstTS: at(29, 20), LastTS: at(29, 20)},
+		{FirstTS: at(30, 8), LastTS: at(30, 8)},
+	}
+	plain := GenerateCandidates(clusters, Profile{}, ShiftHint{}, cfg)[0][0].Cost
+	day := GenerateCandidates(clusters, Profile{}, ShiftHint{ByDate: map[string]ShiftHint{
+		"2026-09-29": {DayOnly: true},
+	}}, cfg)[0][0].Cost
+	night := GenerateCandidates(clusters, Profile{}, ShiftHint{ByDate: map[string]ShiftHint{
+		"2026-09-29": {NightOnly: true},
+	}}, cfg)[0][0].Cost
+	if math.Abs(day-plain-cfg.MisalignedShiftPenalty) > 1e-9 {
+		t.Fatalf("day hint cost = %v, ingin plain %v + penalti %v", day, plain, cfg.MisalignedShiftPenalty)
+	}
+	if math.Abs(night-plain) > 1e-9 {
+		t.Fatalf("night hint untuk pasangan overnight = %v, ingin %v", night, plain)
+	}
+}
+
 func TestCandidateGeometryScore(t *testing.T) {
 	cfg := DefaultConfig()
 	base := time.Date(2026, 10, 1, 8, 0, 0, 0, time.Local)

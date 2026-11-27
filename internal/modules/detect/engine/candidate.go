@@ -68,8 +68,9 @@ func GenerateCandidates(clusters []Cluster, profile Profile, hint ShiftHint, cfg
 
 		// Pola kerja menentukan arah: pola siang tidak boleh memasangkan tap
 		// sore dengan tap pagi berikutnya, dan sebaliknya.
+		local := hint.HintForDate(clusters[i].FirstTS)
 		overnight := !dateOnly(clusters[i].FirstTS).Equal(dateOnly(clusters[i+1].LastTS))
-		if (hint.DayOnly && overnight) || (hint.NightOnly && !overnight) {
+		if (local.DayOnly && overnight) || (local.NightOnly && !overnight) {
 			cost += cfg.MisalignedShiftPenalty
 		}
 
