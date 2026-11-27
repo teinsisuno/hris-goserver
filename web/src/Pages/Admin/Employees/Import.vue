@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useApi } from '../../../composables/useApi'
 import { usePageSetting } from '../../../composables/usePageSetting'
@@ -37,7 +37,6 @@ const permission = usePermissionStore()
 const { get, post } = useApi()
 
 const LIST_ROUTE = '/admin/employees/daftar-karyawan'
-const TEMPLATE_URL = '/templates/template_import_karyawan.xlsx'
 
 /** Kunci harus sama dengan `EmployeeImportColumns::PAGE_KEY` di server. */
 const pageSetting = usePageSetting({
@@ -55,6 +54,19 @@ const statusFilter = ref('')
 
 /** Katalog kolom dari server — satu sumber dengan aturan pemetaan di backend. */
 const catalog = ref(null)
+
+/** Mode template: `legacy` memakai Pengaturan Kolom, `karyawan-2026` peta tetap. */
+const mode = ref('legacy')
+const MODE_OPTIONS = [
+  { value: 'legacy', label: 'Template Lama' },
+  { value: 'karyawan-2026', label: 'Karyawan 2026' },
+]
+const fixedMapping = computed(() => catalog.value?.fixed_mapping === true)
+const templateUrl = computed(() =>
+  mode.value === 'karyawan-2026'
+    ? '/templates/template_import_karyawan_2026.xlsx'
+    : '/templates/template_import_karyawan.xlsx',
+)
 
 const STATUS_META = {
   ok: { label: 'Siap', variant: 'success' },
@@ -77,6 +89,7 @@ const headers = [
   { key: 'department_name', label: 'Bagian' },
   { key: 'position_name', label: 'Jabatan' },
   { key: 'join_date', label: 'Tgl Masuk', width: '110px' },
+  { key: 'end_date', label: 'Tgl Akhir', width: '110px' },
   { key: 'status', label: 'Status', width: '120px' },
   { key: 'messages', label: 'Keterangan' },
 ]
@@ -137,6 +150,8 @@ function mapSignature(map) {
  * pratinjau), jadi ini murni soal kejelasan bagi HR — bukan pengaman data.
  */
 const previewStale = computed(() => {
+  // Mode 2026 memakai peta tetap, jadi tidak ada pengaturan yang bisa basi.
+  if (fixedMapping.value) return false
   // Tanpa katalog, peta pembandingnya kosong dan semuanya akan tampak basi —
   // itu akan mematikan tombol Simpan hanya karena satu permintaan gagal.
   if (!catalog.value || !result.value?.mapping) return false
@@ -283,7 +298,7 @@ function formatSize(bytes) {
 // Template adalah berkas statis di `public/`, jadi tidak perlu Bearer token —
 // `window.open` memang tidak membawanya.
 function downloadTemplate() {
-  window.open(TEMPLATE_URL, '_blank')
+  window.open(templateUrl.value, '_blank')
 }
 
 // ========== AKSI ==========
@@ -295,6 +310,7 @@ async function preview() {
   try {
     const data = new FormData()
     data.append('file', selectedFile.value)
+    data.append('mode', mode.value)
 
     // `useApi` sudah menghapus Content-Type untuk FormData — jangan di-set manual,
     // boundary multipart-nya bisa rusak.
@@ -332,12 +348,18 @@ async function save() {
 
 async function loadCatalog() {
   try {
-    const res = await get('/api/v1/employees/import/columns')
+    const res = await get(`/api/v1/employees/import/columns?mode=${mode.value}`)
     catalog.value = res.data
   } catch (e) {
     notification.error('Gagal memuat daftar kolom impor.')
   }
 }
+
+watch(mode, () => {
+  result.value = null
+  statusFilter.value = ''
+  loadCatalog()
+})
 
 onMounted(() => {
   if (!permission.can('import employees')) {
@@ -368,7 +390,7 @@ onMounted(() => {
         </BaseButton>
         <!-- Pemicu panel pengaturan halaman ini. Gerigi di topbar disembunyikan
              lewat `meta.pageSettingButtonInPage` supaya tidak ada dua tombol. -->
-        <BaseButton variant="secondary" @click="pageSetting.open()">
+        <BaseButton v-if="mode === 'legacy'" variant="secondary" @click="pageSetting.open()">
           <template #icon-left>
             <i class="bx bx-cog text-base"></i>
           </template>
@@ -386,6 +408,20 @@ onMounted(() => {
     <!-- ── 1. Pilih berkas ─────────────────────────────────────────────── -->
     <BaseCard>
       <template #title>1. Pilih Berkas</template>
+
+      <div class="mb-4">
+        <label class="ui-label" for="import-mode">Mode Template</label>
+        <select id="import-mode" v-model="mode" class="ui-select w-64">
+          <option v-for="opt in MODE_OPTIONS" :key="opt.value" :value="opt.value">
+            {{ opt.label }}
+          </option>
+        </select>
+        <p class="ui-help">
+          Template Lama memakai peta kolom di Pengaturan Kolom. Karyawan 2026 membaca
+          kolom tetap A–AD (Departemen di J, Jabatan di K) dan membuat departemen/jabatan
+          otomatis.
+        </p>
+      </div>
 
       <div
         class="border border-dashed rounded-md p-6 text-center cursor-pointer transition-colors"
@@ -423,7 +459,7 @@ onMounted(() => {
           Hapus Pilihan
         </BaseButton>
         <BaseButton
-          :disabled="!selectedFile || (pageSetting.canManage && pageSetting.isDirty)"
+          :disabled="!selectedFile || (mode === 'legacy' && pageSetting.canManage && pageSetting.isDirty)"
           :loading="previewing"
           @click="preview"
         >
@@ -436,7 +472,7 @@ onMounted(() => {
 
       <!-- Tombol mati tanpa penjelasan adalah tiket dukungan. -->
       <p
-        v-if="pageSetting.canManage && pageSetting.isDirty"
+        v-if="mode === 'legacy' && pageSetting.canManage && pageSetting.isDirty"
         class="ui-help text-right mt-2"
       >
         Pengaturan kolom belum disimpan — simpan dulu di panel <strong>Pengaturan Kolom</strong>,
@@ -505,7 +541,7 @@ onMounted(() => {
         </p>
 
         <!-- Peta yang dipakai pratinjau ini, supaya tetap terbaca setelah offcanvas ditutup. -->
-        <p class="text-sm text-(--text-muted)">
+        <p v-if="!fixedMapping" class="text-sm text-(--text-muted)">
           <template v-if="adjustedColumns.length">
             Kolom disesuaikan dari template:
             <span class="text-(--text-main) font-medium">{{ adjustedColumns.join(', ') }}</span>.
@@ -515,10 +551,14 @@ onMounted(() => {
           </template>
           Baris header ke-<span class="text-(--text-main) font-medium">{{ result?.file?.header_row }}</span>.
         </p>
+        <p v-else class="text-sm text-(--text-muted)">
+          Mode Karyawan 2026: kolom dibaca tetap (A–AD); departemen &amp; jabatan dibuat
+          otomatis bila belum ada. Baris header ke-<span class="text-(--text-main) font-medium">{{ result?.file?.header_row }}</span>.
+        </p>
       </div>
 
       <div
-        v-if="previewStale"
+        v-if="previewStale && !fixedMapping"
         class="p-3 rounded-md bg-(--accent-soft) text-(--accent) text-xs mt-4"
       >
         Pemetaan kolom berubah setelah pratinjau ini. Simpan pengaturan, lalu jalankan
@@ -560,6 +600,7 @@ onMounted(() => {
         <template #item.department_name="{ value }">{{ value || '-' }}</template>
         <template #item.position_name="{ value }">{{ value || '-' }}</template>
         <template #item.join_date="{ value }">{{ value || '-' }}</template>
+        <template #item.end_date="{ value }">{{ value || '-' }}</template>
 
         <template #item.status="{ value }">
           <Badge :variant="meta(value).variant">{{ meta(value).label }}</Badge>
