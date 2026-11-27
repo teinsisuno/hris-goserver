@@ -492,6 +492,95 @@ func (s *Store) EmployeeShiftHints(empIDs []int64, start, end time.Time) (map[in
 	return out, nil
 }
 
+// EmployeeRosterShiftHints returns the shift direction recorded on the roster
+// for each (employee, date). Unlike EmployeeShiftHints it follows the roster
+// row of that date, not the employee's work pattern.
+func (s *Store) EmployeeRosterShiftHints(empIDs []int64, start, end time.Time) (map[int64]engine.ShiftHint, error) {
+	out := make(map[int64]engine.ShiftHint)
+	if len(empIDs) == 0 {
+		return out, nil
+	}
+
+	var rows []struct {
+		EmployeeID int64  `gorm:"column:employee_id"`
+		Day        string `gorm:"column:day"`
+		ShiftID    int64  `gorm:"column:shift_id"`
+	}
+	if err := s.db.Raw(`SELECT employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS day, shift_id
+		FROM sch_employee_shift_rosters
+		WHERE employee_id IN ? AND date BETWEEN ? AND ? AND shift_id IS NOT NULL
+		ORDER BY employee_id, date, id`, empIDs,
+		start.Format("2006-01-02"), end.Format("2006-01-02")).Scan(&rows).Error; err != nil {
+		return out, err
+	}
+
+	type rosterEntry struct {
+		empID   int64
+		day     string
+		shiftID int64
+	}
+	entries := make([]rosterEntry, 0, len(rows))
+	seenDay := make(map[string]bool)
+	shiftIDs := make([]int64, 0)
+	seenShift := make(map[int64]bool)
+	for _, r := range rows {
+		key := fmt.Sprintf("%d|%s", r.EmployeeID, r.Day)
+		if seenDay[key] {
+			continue // baris pertama (id terkecil) menang
+		}
+		seenDay[key] = true
+		entries = append(entries, rosterEntry{empID: r.EmployeeID, day: r.Day, shiftID: r.ShiftID})
+		if !seenShift[r.ShiftID] {
+			seenShift[r.ShiftID] = true
+			shiftIDs = append(shiftIDs, r.ShiftID)
+		}
+	}
+	if len(shiftIDs) == 0 {
+		return out, nil
+	}
+
+	var shifts []struct {
+		ID           int64   `gorm:"column:id"`
+		StartMinutes float64 `gorm:"column:start_minutes"`
+		EndMinutes   float64 `gorm:"column:end_minutes"`
+		Overnight    bool    `gorm:"column:is_overnight"`
+	}
+	if err := s.db.Raw(`SELECT id,
+			TIME_TO_SEC(work_hour_start)/60 AS start_minutes,
+			TIME_TO_SEC(work_hour_end)/60 AS end_minutes,
+			is_overnight
+		FROM sch_shifts
+		WHERE id IN ? AND work_hour_start IS NOT NULL AND work_hour_end IS NOT NULL`,
+		shiftIDs).Scan(&shifts).Error; err != nil {
+		return out, err
+	}
+	windows := make(map[int64]engine.ShiftWindow, len(shifts))
+	for _, sh := range shifts {
+		if sh.StartMinutes == 0 && sh.EndMinutes == 0 {
+			continue
+		}
+		windows[sh.ID] = engine.ShiftWindow{
+			StartMinutes: sh.StartMinutes,
+			EndMinutes:   sh.EndMinutes,
+			Overnight:    sh.Overnight,
+		}
+	}
+
+	for _, e := range entries {
+		w, ok := windows[e.shiftID]
+		if !ok {
+			continue
+		}
+		hint := out[e.empID]
+		if hint.ByDate == nil {
+			hint.ByDate = make(map[string]engine.ShiftHint)
+		}
+		hint.ByDate[e.day] = engine.HintFromShifts([]engine.ShiftWindow{w})
+		out[e.empID] = hint
+	}
+	return out, nil
+}
+
 // LoadRawTaps returns matched scans grouped by employee. Logs whose code maps
 // to no scoped employee are ignored here and counted separately.
 func (s *Store) LoadRawTaps(empIDs []int64, from, to time.Time) (map[int64][]engine.RawTap, error) {

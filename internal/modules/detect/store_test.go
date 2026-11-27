@@ -138,6 +138,44 @@ func TestRunModeScoping(t *testing.T) {
 	}
 }
 
+func TestEmployeeRosterShiftHints(t *testing.T) {
+	if os.Getenv("HRIS_ATT_IT") != "1" {
+		t.Skip("set HRIS_ATT_IT=1")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var probe struct {
+		EmployeeID int64  `gorm:"column:employee_id"`
+		Date       string `gorm:"column:day"`
+		Overnight  bool   `gorm:"column:is_overnight"`
+	}
+	gdb.Raw(`SELECT r.employee_id, DATE_FORMAT(r.date,'%Y-%m-%d') AS day, s.is_overnight
+		FROM sch_employee_shift_rosters r JOIN sch_shifts s ON s.id = r.shift_id
+		WHERE r.date BETWEEN '2026-09-25' AND '2026-10-24'
+		  AND s.work_hour_start IS NOT NULL AND s.work_hour_end IS NOT NULL
+		  AND NOT (s.work_hour_start = '00:00:00' AND s.work_hour_end = '00:00:00')
+		ORDER BY r.date, r.id LIMIT 1`).Scan(&probe)
+	if probe.EmployeeID == 0 {
+		t.Skip("tidak ada roster contoh")
+	}
+	start := time.Date(2026, 9, 25, 0, 0, 0, 0, time.Local)
+	end := time.Date(2026, 10, 24, 0, 0, 0, 0, time.Local)
+	hints, err := NewStore(gdb).EmployeeRosterShiftHints([]int64{probe.EmployeeID}, start, end)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := hints[probe.EmployeeID].ByDate[probe.Date]
+	if !ok {
+		t.Fatalf("tanggal %s tidak ada di ByDate", probe.Date)
+	}
+	if got.DayOnly == got.NightOnly {
+		t.Fatalf("hint harus tepat satu arah: %+v (is_overnight=%v)", got, probe.Overnight)
+	}
+}
+
 func TestRecoverStaleRunsMarksFailed(t *testing.T) {
 	if os.Getenv("HRIS_ATT_IT") != "1" {
 		t.Skip("set HRIS_ATT_IT=1")
