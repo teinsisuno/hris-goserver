@@ -1,6 +1,7 @@
 package employees
 
 import (
+	"database/sql"
 	"fmt"
 	"os"
 	"testing"
@@ -140,5 +141,52 @@ func TestHistoricalPeriodAllowsInactiveAndHL(t *testing.T) {
 		"tenure_start_date": "2021-06-24",
 	}, 1); err != nil {
 		t.Fatalf("inactive/HL historical insert: %v", err)
+	}
+}
+
+func TestDeleteHistoricalPeriodWithSuccessor(t *testing.T) {
+	if os.Getenv("HRIS_EMP_IT") != "1" {
+		t.Skip("set HRIS_EMP_IT=1 to run against the development database")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	h := &handler{deps: &core.Deps{DB: gdb, Cfg: cfg}}
+
+	fx := newHistoricalFixture(t, gdb)
+	defer fx.cleanup()
+
+	if _, err := h.recordInitial(fx.id, map[string]any{
+		"start_date": "2026-06-25", "employment_status": "contract", "contract_type": "pkwt",
+	}, 1); err != nil {
+		t.Fatalf("initial period: %v", err)
+	}
+	histID, err := h.recordHistorical(fx.id, map[string]any{
+		"start_date": "2026-04-08", "end_date": "2026-06-24", "employment_status": "contract",
+	}, 1)
+	if err != nil {
+		t.Fatalf("historical insert: %v", err)
+	}
+
+	if err := h.deletePeriod(fx.id, histID, 1); err != nil {
+		t.Fatalf("historical delete with successor should succeed: %v", err)
+	}
+	var deletedAt sql.NullTime
+	gdb.Raw(`SELECT deleted_at FROM employee_work_histories WHERE id = ?`, histID).Scan(&deletedAt)
+	if !deletedAt.Valid {
+		t.Fatal("historical period was not soft-deleted")
+	}
+
+	if err := gdb.Exec(`INSERT INTO employee_work_histories
+		(uuid, employee_id, start_date, end_date, change_reason, employment_status, created_at, updated_at)
+		VALUES (UUID(), ?, '2026-01-01', '2026-02-01', 'promotion', 'contract', NOW(), NOW())`, fx.id).Error; err != nil {
+		t.Fatalf("insert non-historical middle period: %v", err)
+	}
+	var promoID int64
+	gdb.Raw(`SELECT id FROM employee_work_histories WHERE employee_id = ? AND change_reason = 'promotion' ORDER BY id DESC LIMIT 1`, fx.id).Scan(&promoID)
+	if err := h.deletePeriod(fx.id, promoID, 1); err == nil {
+		t.Fatal("non-historical middle period must still be rejected")
 	}
 }

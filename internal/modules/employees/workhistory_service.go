@@ -766,11 +766,17 @@ func (h *handler) deletePeriod(employeeID, periodID int64, actor int64) error {
 		if err != nil || period.ID == 0 || period.EmployeeID != employeeID {
 			return reject("period", "Periode kerja tidak ditemukan.")
 		}
+		// A historical period is a correction row: it may sit before later
+		// periods, so the successor rule does not apply. Data references
+		// (roster/attendance/payroll) are ignored too because the row itself is
+		// the thing being corrected away.
+		historical := period.ChangeReason == "historical"
+
 		successor, err := successorOf(tx, period)
 		if err != nil {
 			return err
 		}
-		if successor.ID != 0 {
+		if successor.ID != 0 && !historical {
 			return reject("period", fmt.Sprintf(
 				"Periode ini bukan periode terakhir (ada periode yang mulai %s). Menghapusnya meninggalkan celah tanggal — hapus dari periode terakhir, atau koreksi tanggal berakhirnya.",
 				humanDate(successor.StartDate)))
@@ -784,10 +790,12 @@ func (h *handler) deletePeriod(employeeID, periodID int64, actor int64) error {
 			return reject("period", "Ini satu-satunya periode kerja karyawan. Menghapusnya menghilangkan seluruh riwayat kepegawaiannya.")
 		}
 
-		blockers := deleteBlockers(tx, period, period.StartDate, period.EndDate)
-		if len(blockers) > 0 {
-			return reject("period", "Periode ini masih dirujuk data lain: "+strings.Join(blockers, ", ")+
-				". Hapus atau pindahkan data itu lebih dulu.")
+		if !historical {
+			blockers := deleteBlockers(tx, period, period.StartDate, period.EndDate)
+			if len(blockers) > 0 {
+				return reject("period", "Periode ini masih dirujuk data lain: "+strings.Join(blockers, ", ")+
+					". Hapus atau pindahkan data itu lebih dulu.")
+			}
 		}
 
 		return tx.Exec(`UPDATE employee_work_histories SET deleted_at = NOW(), updated_by = ?, updated_at = NOW() WHERE id = ?`,
