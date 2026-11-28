@@ -13,6 +13,7 @@ import StatusBadge from '../../../../../Components/StatusBadge.vue'
 import ModalPergerakan from '../../PengelolaanKaryawan/Components/ModalPergerakan.vue'
 import ModalKoreksiPeriode from './ModalKoreksiPeriode.vue'
 import ModalRekrutmenBaru from './ModalRekrutmenBaru.vue'
+import ModalPeriodeLampau from './ModalPeriodeLampau.vue'
 
 /**
  * Tab **Riwayat Pekerjaan** — timeline penempatan karyawan (dokumen 04 E12).
@@ -279,6 +280,16 @@ defineExpose({ refresh: fetchItems })
         </BaseButton>
 
         <BaseButton
+          v-if="items.length > 0"
+          variant="primary"
+          size="sm"
+          @click="modal = { kind: 'historical', action: null, period: null }"
+        >
+          <template #icon-left><i class="bx bx-time-back text-base"></i></template>
+          Tambah Periode Lampau
+        </BaseButton>
+
+        <BaseButton
           v-for="aksi in AKSI_PERGERAKAN"
           :key="aksi.key"
           variant="secondary"
@@ -385,6 +396,14 @@ defineExpose({ refresh: fetchItems })
       :show="modal.kind === 'correction'"
       :employee-id="employeeId"
       :period="modal.period"
+      :periods="items"
+      @close="closeModal"
+      @success="onSaved"
+    />
+
+    <ModalPeriodeLampau
+      :show="modal.kind === 'historical'"
+      :employee-id="employeeId"
       :periods="items"
       @close="closeModal"
       @success="onSaved"
