@@ -108,6 +108,7 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequirePermission("manage employee movements")).Group(func(r chi.Router) {
 			r.Post("/api/v1/employees/{employee}/movements", h.movementStore)
 			r.Post("/api/v1/employees/{employee}/work-histories", h.workHistoryStore)
+			r.Post("/api/v1/employees/{employee}/work-histories/historical", h.workHistoryHistoricalStore)
 			r.Patch("/api/v1/employees/{employee}/work-histories/{history}", h.workHistoryUpdate)
 			r.Put("/api/v1/employees/{employee}/work-histories/{history}", h.workHistoryUpdate)
 			r.Delete("/api/v1/employees/{employee}/work-histories/{history}", h.workHistoryDestroy)
