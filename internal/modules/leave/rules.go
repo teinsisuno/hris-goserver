@@ -90,6 +90,10 @@ func (r *RuleService) AssertAllowed(typ *LeaveType, employeeID int64, period *Le
 		return []Violation{{"invalid_date", "Tanggal pengajuan tidak valid."}}
 	}
 
+	if daysCharged <= 0 {
+		return []Violation{{"no_working_days", "Rentang tanggal tidak memuat hari kerja (Sabtu, Minggu, atau hari libur). Tidak ada cuti yang perlu dicatat."}}
+	}
+
 	policy := typ.Policy
 	if policy == nil {
 		policy = r.policyFor(typ.ID)

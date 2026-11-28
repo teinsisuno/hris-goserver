@@ -2,7 +2,6 @@ package leave
 
 import (
 	"encoding/json"
-	"time"
 
 	"gorm.io/gorm"
 )
@@ -27,18 +26,47 @@ const (
 	sourceCalendar    = "calendar"
 )
 
-var defaultWeekend = []int{0, 6}
+// Only Sunday is off by default. Saturday is a working (half) day in this
+// company; the schedule UI already treats a calendar without weekend_days as
+// Sunday-only, so the resolver must do the same.
+var defaultWeekend = []int{0}
+
+type rosterSnapshot struct {
+	has  bool
+	min  string
+	max  string
+	rows map[string]rosterDay
+}
 
 type DayResolver struct {
 	db       *gorm.DB
 	settings *LeaveSettings
+
+	sourcesCache []string
+	rosters      map[int64]*rosterSnapshot
+	patterns     map[int64][]patternDetail
+	patternDone  map[int64]bool
+	holidays     map[string]bool
+	holidaysDone bool
+	weekends     map[int][]int
 }
 
 func NewDayResolver(db *gorm.DB, settings *LeaveSettings) *DayResolver {
-	return &DayResolver{db: db, settings: settings}
+	return &DayResolver{
+		db:          db,
+		settings:    settings,
+		rosters:     map[int64]*rosterSnapshot{},
+		patterns:    map[int64][]patternDetail{},
+		patternDone: map[int64]bool{},
+		holidays:    map[string]bool{},
+		weekends:    map[int][]int{},
+	}
 }
 
 func (r *DayResolver) sources() []string {
+	if r.sourcesCache != nil {
+		return r.sourcesCache
+	}
 	configured := r.settings.Array("working_day_source_priority")
 	known := map[string]bool{sourceRoster: true, sourceWorkPattern: true, sourceCalendar: true}
 	var ordered []string
@@ -57,8 +85,9 @@ func (r *DayResolver) sources() []string {
 		ordered = append(ordered, sourceCalendar)
 	}
 	if len(ordered) == 0 {
-		return []string{sourceRoster, sourceWorkPattern, sourceCalendar}
+		ordered = []string{sourceRoster, sourceWorkPattern, sourceCalendar}
 	}
+	r.sourcesCache = ordered
 	return ordered
 }
 
@@ -69,137 +98,9 @@ func (r *DayResolver) Resolve(employeeID int64, startDate, endDate string, typ *
 	}
 	calendarDays := !typ.countsWorkingDays()
 
-	sources := r.sources()
-	enabled := map[string]bool{}
-	for _, s := range sources {
-		enabled[s] = true
-	}
-
-	// Roster coverage (per employee) — only used for dates it actually covers.
-	var rosterKeyed map[string]rosterDay
-	var rosterMin, rosterMax string
-	if enabled[sourceRoster] {
-		var cov struct {
-			MinDate NDate `gorm:"column:min_date"`
-			MaxDate NDate `gorm:"column:max_date"`
-		}
-		r.db.Table("sch_employee_shift_rosters").
-			Select("MIN(date) AS min_date, MAX(date) AS max_date").
-			Where("employee_id = ? AND deleted_at IS NULL", employeeID).Take(&cov)
-		if cov.MinDate.Valid && cov.MaxDate.Valid {
-			rosterMin = cov.MinDate.Str()
-			rosterMax = cov.MaxDate.Str()
-			var rows []rosterDay
-			r.db.Table("sch_employee_shift_rosters").
-				Select("date, is_sat, is_sun, is_holiday, is_half_day, status").
-				Where("employee_id = ? AND deleted_at IS NULL AND date BETWEEN ? AND ?", employeeID, rosterMin, rosterMax).
-				Scan(&rows)
-			rosterKeyed = map[string]rosterDay{}
-			for _, row := range rows {
-				rosterKeyed[row.Date.Str()] = row
-			}
-		}
-	}
-
-	// Work pattern details (from the employee's latest roster row).
-	var patternDetails []patternDetail
-	if enabled[sourceWorkPattern] {
-		var pr struct {
-			WorkPatternID *int64 `gorm:"column:work_pattern_id"`
-		}
-		r.db.Table("sch_employee_shift_rosters").
-			Select("work_pattern_id").
-			Where("employee_id = ? AND deleted_at IS NULL AND work_pattern_id IS NOT NULL", employeeID).
-			Order("date DESC").Limit(1).Take(&pr)
-		patternID := pr.WorkPatternID
-		if patternID != nil {
-			r.db.Table("sch_work_pattern_details").
-				Select("day_number, is_workday, is_half_day").
-				Where("work_pattern_id = ?", *patternID).
-				Order("day_number").Scan(&patternDetails)
-		}
-	}
-
-	// Calendar fallback pieces are always cheap to preload.
-	holidays := r.holidayDates(dates)
-	weekend := r.weekendDays(dates)
-
 	out := make([]dayPlan, 0, len(dates))
 	for _, date := range dates {
-		plan := dayPlan{Date: date}
-		answered := false
-
-		// Walk the configured priority per date: the first source that can
-		// answer wins, so a roster covering only part of the range falls back
-		// for the uncovered dates instead of dropping them.
-		for _, src := range sources {
-			switch src {
-			case sourceRoster:
-				if rosterKeyed == nil || date < rosterMin || date > rosterMax {
-					continue
-				}
-				row, ok := rosterKeyed[date]
-				working := ok && !row.IsSat && !row.IsSun && !row.IsHoliday
-				plan.IsWorking = working
-				plan.Source = sourceRoster
-				if working {
-					if row.IsHalfDay {
-						plan.Portion = 0.5
-					} else {
-						plan.Portion = 1
-					}
-				}
-				answered = true
-
-			case sourceWorkPattern:
-				if len(patternDetails) == 0 {
-					continue
-				}
-				dow := weekdayOf(date)
-				detail := patternDetails[0]
-				for _, d := range patternDetails {
-					if d.DayNumber == dow {
-						detail = d
-						break
-					}
-				}
-				working := detail.IsWorkday && !holidays[date]
-				plan.IsWorking = working
-				plan.Source = sourceWorkPattern
-				if working {
-					if detail.IsHalfDay {
-						plan.Portion = 0.5
-					} else {
-						plan.Portion = 1
-					}
-				}
-				answered = true
-
-			case sourceCalendar:
-				dow := weekdayOf(date)
-				working := !containsInt(weekend, dow) && !holidays[date]
-				plan.IsWorking = working
-				plan.Source = sourceCalendar
-				if working {
-					plan.Portion = 1
-				}
-				answered = true
-			}
-			if answered {
-				break
-			}
-		}
-
-		if !answered {
-			dow := weekdayOf(date)
-			working := !containsInt(weekend, dow) && !holidays[date]
-			plan.IsWorking = working
-			plan.Source = sourceCalendar
-			if working {
-				plan.Portion = 1
-			}
-		}
-
+		plan := r.resolveDate(employeeID, date)
 		if calendarDays {
 			plan.Portion = 1
 		}
@@ -226,6 +127,193 @@ func (r *DayResolver) Summarise(employeeID int64, startDate, endDate string, typ
 	}
 }
 
+// WorkingDay classifies one date using the configured source priority and
+// ignores the leave type's day-count basis. Import uses this so Saturdays,
+// Sundays and public holidays are always skipped, even for calendar-basis types.
+func (r *DayResolver) WorkingDay(employeeID int64, date string) dayPlan {
+	return r.resolveDate(employeeID, date)
+}
+
+func (r *DayResolver) resolveDate(employeeID int64, date string) dayPlan {
+	plan := dayPlan{Date: date}
+
+	for _, src := range r.sources() {
+		switch src {
+		case sourceRoster:
+			snap := r.rosterFor(employeeID)
+			if !snap.has || date < snap.min || date > snap.max {
+				continue
+			}
+			row, ok := snap.rows[date]
+			// is_sat only marks the weekday; Saturday is still a working
+			// (usually half) day. Only Sunday, scheduled day-offs and public
+			// holidays are non-working.
+			working := ok && !row.IsSun && !row.IsHoliday && !r.isHoliday(date)
+			plan.IsWorking = working
+			plan.Source = sourceRoster
+			if working {
+				// A leave day is one day regardless of scheduled hours;
+				// is_half_day describes working hours, not leave entitlement.
+				plan.Portion = 1
+			}
+			return plan
+
+		case sourceWorkPattern:
+			details := r.patternFor(employeeID)
+			if len(details) == 0 {
+				continue
+			}
+			// Work-pattern days use ISO numbering (1=Mon … 7=Sun); Go's
+			// Weekday() returns 0 for Sunday, so map it before matching.
+			isoDow := weekdayOf(date)
+			if isoDow == 0 {
+				isoDow = 7
+			}
+			detail := details[0]
+			for _, d := range details {
+				if d.DayNumber == isoDow {
+					detail = d
+					break
+				}
+			}
+			// A half_day pattern row is still a working day (Saturday half
+			// shift) and counts as one leave day.
+			working := (detail.IsWorkday || detail.IsHalfDay) && !r.isHoliday(date)
+			plan.IsWorking = working
+			plan.Source = sourceWorkPattern
+			if working {
+				plan.Portion = 1
+			}
+			return plan
+
+		case sourceCalendar:
+			dow := weekdayOf(date)
+			working := !containsInt(r.weekendFor(date), dow) && !r.isHoliday(date)
+			plan.IsWorking = working
+			plan.Source = sourceCalendar
+			if working {
+				plan.Portion = 1
+			}
+			return plan
+		}
+	}
+
+	// sources() always appends calendar, so this is only a defensive fallback.
+	dow := weekdayOf(date)
+	working := !containsInt(defaultWeekend, dow) && !r.isHoliday(date)
+	plan.IsWorking = working
+	plan.Source = sourceCalendar
+	if working {
+		plan.Portion = 1
+	}
+	return plan
+}
+
+func (r *DayResolver) rosterFor(employeeID int64) *rosterSnapshot {
+	if snap, ok := r.rosters[employeeID]; ok {
+		return snap
+	}
+	snap := &rosterSnapshot{rows: map[string]rosterDay{}}
+	var cov struct {
+		MinDate NDate `gorm:"column:min_date"`
+		MaxDate NDate `gorm:"column:max_date"`
+	}
+	r.db.Table("sch_employee_shift_rosters").
+		Select("MIN(date) AS min_date, MAX(date) AS max_date").
+		Where("employee_id = ? AND deleted_at IS NULL", employeeID).Take(&cov)
+	if cov.MinDate.Valid && cov.MaxDate.Valid {
+		snap.has = true
+		snap.min, snap.max = cov.MinDate.Str(), cov.MaxDate.Str()
+		var rows []rosterDay
+		r.db.Table("sch_employee_shift_rosters").
+			Select("date, is_sat, is_sun, is_holiday, is_half_day, status").
+			Where("employee_id = ? AND deleted_at IS NULL", employeeID).Scan(&rows)
+		for _, row := range rows {
+			snap.rows[row.Date.Str()] = row
+		}
+	}
+	r.rosters[employeeID] = snap
+	return snap
+}
+
+func (r *DayResolver) patternFor(employeeID int64) []patternDetail {
+	if r.patternDone[employeeID] {
+		return r.patterns[employeeID]
+	}
+	r.patternDone[employeeID] = true
+	var pr struct {
+		WorkPatternID *int64 `gorm:"column:work_pattern_id"`
+	}
+	r.db.Table("sch_employee_shift_rosters").
+		Select("work_pattern_id").
+		Where("employee_id = ? AND deleted_at IS NULL AND work_pattern_id IS NOT NULL", employeeID).
+		Order("date DESC").Limit(1).Take(&pr)
+	if pr.WorkPatternID == nil {
+		return nil
+	}
+	var details []patternDetail
+	r.db.Table("sch_work_pattern_details").
+		Select("day_number, is_workday, is_half_day").
+		Where("work_pattern_id = ?", *pr.WorkPatternID).
+		Order("day_number").Scan(&details)
+	r.patterns[employeeID] = details
+	return details
+}
+
+func (r *DayResolver) isHoliday(date string) bool {
+	if !r.holidaysDone {
+		var rows []struct {
+			Date Date `gorm:"column:date"`
+		}
+		r.db.Table("sch_holidays").Select("date").Where("deleted_at IS NULL").Scan(&rows)
+		for _, row := range rows {
+			r.holidays[row.Date.Str()] = true
+		}
+		r.holidaysDone = true
+	}
+	return r.holidays[date]
+}
+
+func (r *DayResolver) weekendFor(date string) []int {
+	year := 0
+	if t, ok := parseDate(date); ok {
+		year = t.Year()
+	}
+	if v, ok := r.weekends[year]; ok {
+		return v
+	}
+
+	var rawRow struct {
+		WeekendDays *string `gorm:"column:weekend_days"`
+	}
+	r.db.Table("sch_working_calendars").Select("weekend_days").
+		Where("year = ? AND is_active = 1 AND deleted_at IS NULL", year).Order("id").Limit(1).Scan(&rawRow)
+	if rawRow.WeekendDays == nil {
+		r.db.Table("sch_working_calendars").Select("weekend_days").
+			Where("is_active = 1 AND deleted_at IS NULL").Order("year DESC").Limit(1).Scan(&rawRow)
+	}
+
+	result := defaultWeekend
+	raw := rawRow.WeekendDays
+	if raw != nil && *raw != "" && *raw != "null" {
+		var nums []int
+		if json.Unmarshal([]byte(*raw), &nums) == nil && len(nums) > 0 {
+			result = nums
+		} else {
+			var strs []string
+			if json.Unmarshal([]byte(*raw), &strs) == nil && len(strs) > 0 {
+				out := make([]int, 0, len(strs))
+				for _, s := range strs {
+					out = append(out, atoiOr(s, 0))
+				}
+				result = out
+			}
+		}
+	}
+	r.weekends[year] = result
+	return result
+}
+
 // ── Sumber ───────────────────────────────────────────────────────────────
 
 type rosterDay struct {
@@ -241,59 +329,6 @@ type patternDetail struct {
 	DayNumber int  `gorm:"column:day_number"`
 	IsWorkday bool `gorm:"column:is_workday"`
 	IsHalfDay bool `gorm:"column:is_half_day"`
-}
-
-func (r *DayResolver) holidayDates(dates []string) map[string]bool {
-	out := map[string]bool{}
-	if len(dates) == 0 {
-		return out
-	}
-	var rows []struct {
-		Date Date `gorm:"column:date"`
-	}
-	r.db.Table("sch_holidays").Select("date").
-		Where("date BETWEEN ? AND ? AND deleted_at IS NULL", dates[0], dates[len(dates)-1]).Scan(&rows)
-	for _, row := range rows {
-		out[row.Date.Str()] = true
-	}
-	return out
-}
-
-func (r *DayResolver) weekendDays(dates []string) []int {
-	if len(dates) == 0 {
-		return defaultWeekend
-	}
-	year := 0
-	if t, ok := parseDate(dates[0]); ok {
-		year = t.Year()
-	}
-
-	var rawRow struct {
-		WeekendDays *string `gorm:"column:weekend_days"`
-	}
-	r.db.Table("sch_working_calendars").Select("weekend_days").
-		Where("year = ? AND is_active = 1 AND deleted_at IS NULL", year).Order("id").Limit(1).Scan(&rawRow)
-	if rawRow.WeekendDays == nil {
-		r.db.Table("sch_working_calendars").Select("weekend_days").
-			Where("is_active = 1 AND deleted_at IS NULL").Order("year DESC").Limit(1).Scan(&rawRow)
-	}
-	raw := rawRow.WeekendDays
-	if raw == nil || *raw == "" || *raw == "null" {
-		return defaultWeekend
-	}
-	var nums []int
-	if json.Unmarshal([]byte(*raw), &nums) == nil && len(nums) > 0 {
-		return nums
-	}
-	var strs []string
-	if json.Unmarshal([]byte(*raw), &strs) == nil && len(strs) > 0 {
-		out := make([]int, 0, len(strs))
-		for _, s := range strs {
-			out = append(out, atoiOr(s, 0))
-		}
-		return out
-	}
-	return defaultWeekend
 }
 
 func weekdayOf(date string) int {
@@ -322,5 +357,3 @@ func normalizeDateString(s string) string {
 	}
 	return s
 }
-
-var _ = time.Now

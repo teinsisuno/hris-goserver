@@ -6,10 +6,11 @@
  * langkah pertama dan membaca ulang berkasnya di server, jadi yang tersimpan selalu
  * berkas yang tadi dilihat HR.
  *
- * Satu hari = satu record. Berkas yang satu barisnya berupa rentang tanggal tetap
- * dipecah per hari oleh server; baris dengan nama tak dikenal, status tak dikenal,
- * atau tanggal yang sudah ditempati pengajuan lain ditandai di sini, bukan
- * dilewati diam-diam.
+ * Satu hari kerja = satu record. Berkas yang satu barisnya berupa rentang tanggal
+ * tetap dipecah per hari oleh server, tetapi Minggu dan hari libur nasional tidak
+ * dibuatkan record (Sabtu tetap dihitung sebagai hari kerja). Baris dengan nama
+ * tak dikenal, status tak dikenal, hari libur, atau tanggal yang sudah ditempati
+ * pengajuan lain ditandai di sini, bukan dilewati diam-diam.
  */
 import { computed, ref, watch } from 'vue'
 import { useApi } from '../../../../composables/useApi'
@@ -181,7 +182,8 @@ watch(() => props.show, (visible) => {
     <div class="space-y-4">
       <p class="text-sm text-(--text-muted)">
         Unggah berkas, periksa hasilnya per baris, lalu simpan. <strong class="text-(--text-main)">Satu hari
-        menjadi satu record</strong>; baris yang rentang tanggalnya lebih dari sehari dipecah otomatis.
+        kerja menjadi satu record</strong>; baris yang rentang tanggalnya lebih dari sehari dipecah otomatis.
+        Minggu dan hari libur nasional tidak dihitung dan tidak dibuatkan record; Sabtu tetap dihitung.
         Pratinjau belum menyimpan apa pun.
       </p>
 
@@ -255,7 +257,8 @@ watch(() => props.show, (visible) => {
 
         <p v-if="summary.dilewati" class="text-xs text-(--text-muted)">
           Baris <strong class="text-(--text-main)">dilewati</strong> karena tanggalnya sudah dipakai pengajuan
-          lain — impor ulang berkas yang sama tidak akan menggandakan record.
+          lain atau karena hari libur (Minggu/libur nasional) — impor ulang berkas yang sama tidak akan
+          menggandakan record.
         </p>
 
         <div class="flex flex-wrap items-center gap-3">

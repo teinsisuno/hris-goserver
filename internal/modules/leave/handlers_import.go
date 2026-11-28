@@ -59,7 +59,7 @@ func (h *handler) importPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	dst.Close()
 
-	parser := newImportParser(h.db())
+	parser := newImportParser(h.db(), h.resolver())
 	parser.analyze(path, ext)
 	if parser.headerErr != "" {
 		_ = os.Remove(path)
@@ -122,7 +122,7 @@ func (h *handler) importStore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(record.Path), "."))
-	parser := newImportParser(h.db())
+	parser := newImportParser(h.db(), h.resolver())
 	parser.analyze(record.Path, ext)
 	if parser.headerErr != "" {
 		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{"message": parser.headerErr})
@@ -138,7 +138,7 @@ func (h *handler) importStore(w http.ResponseWriter, r *http.Request) {
 
 	message := fmt.Sprintf("%d record cuti berhasil diimpor.", saved)
 	if skipped != 0 {
-		message += fmt.Sprintf(" %d dilewati karena tanggalnya sudah dipakai.", skipped)
+		message += fmt.Sprintf(" %d dilewati karena tanggalnya sudah dipakai atau hari libur.", skipped)
 	}
 	if len(failed) != 0 {
 		message += fmt.Sprintf(" %d baris gagal.", len(failed))

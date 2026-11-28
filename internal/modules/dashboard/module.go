@@ -52,7 +52,7 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 	stats := httpx.H{
 		"totalKaryawan":    h.count("SELECT COUNT(*) FROM employees WHERE is_active = 1 AND deleted_at IS NULL"),
 		"cutiPeriodeIni":   h.leaveCountThisMonth("CT", now),
-		"izinPeriodeIni":   h.leaveCountThisMonth("IZN", now),
+		"izinPeriodeIni":   h.leaveCountThisMonth("ITM", now),
 		"totalPayroll":     "",
 		"totalPayrollMode": "on_record",
 	}

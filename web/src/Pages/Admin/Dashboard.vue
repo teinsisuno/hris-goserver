@@ -306,7 +306,7 @@ const formattedDate = computed(() => new Date().toLocaleDateString('id-ID', { we
 const statCards = computed(() => [
   { label: 'Total Karyawan', value: stats.value.totalKaryawan, sub: 'Karyawan aktif', icon: IconUsers, accent: 'bg-(--primary)', accentRGB: 'rgba(15,118,110,0.14)', iconBg: 'bg-(--primary)/10', iconColor: 'text-(--primary)', sparkline: 'M 5 18 Q 25 16, 50 13 T 95 4' },
   { label: 'Cuti Periode Ini', value: stats.value.cutiPeriodeIni, sub: 'CT bulan ini', icon: IconUmbrella, accent: 'bg-(--success)', accentRGB: 'rgba(5,150,105,0.14)', iconBg: 'bg-(--success)/10', iconColor: 'text-(--success)', sparkline: 'M 5 14 L 22 18 L 42 8 L 62 16 L 82 6 L 95 9' },
-  { label: 'Izin Periode Ini', value: stats.value.izinPeriodeIni, sub: 'IZN bulan ini', icon: IconClock, accent: 'bg-(--warning)', accentRGB: 'rgba(217,119,6,0.14)', iconBg: 'bg-(--warning)/10', iconColor: 'text-(--warning)', sparkline: 'M 5 18 L 20 16 L 38 9 L 58 18 L 78 14 L 95 12' },
+  { label: 'Izin Periode Ini', value: stats.value.izinPeriodeIni, sub: 'ITM bulan ini', icon: IconClock, accent: 'bg-(--warning)', accentRGB: 'rgba(217,119,6,0.14)', iconBg: 'bg-(--warning)/10', iconColor: 'text-(--warning)', sparkline: 'M 5 18 L 20 16 L 38 9 L 58 18 L 78 14 L 95 12' },
   { label: 'Total Payroll', value: stats.value.totalPayroll, sub: stats.value.totalPayrollMode === 'on_the_fly' ? 'Estimasi bulan berjalan' : 'Realisasi bulan ini', icon: IconDollarSign, accent: 'bg-(--primary-hover)', accentRGB: 'rgba(13,94,89,0.14)', iconBg: 'bg-(--primary-hover)/10', iconColor: 'text-(--primary-hover)', sparkline: 'M 5 18 Q 30 16, 55 10 T 95 3' },
 ])
 

@@ -33,6 +33,8 @@ type importRow struct {
 	Keterangan    string  `json:"keterangan"`
 	Status        string  `json:"status"`
 	Message       string  `json:"message"`
+	Portion       float64 `json:"-"`
+	IsWorking     bool    `json:"-"`
 }
 
 type importSummary struct {
@@ -45,6 +47,7 @@ type importSummary struct {
 
 type importParser struct {
 	db        *gorm.DB
+	resolver  *DayResolver
 	rows      []importRow
 	summary   importSummary
 	headerErr string
@@ -54,6 +57,7 @@ type importParser struct {
 	empLoaded   bool
 	periodCache []LeavePeriod
 	periodReady bool
+	claimedDays map[string]bool
 }
 
 type employeeRef struct {
@@ -61,8 +65,11 @@ type employeeRef struct {
 	Name string
 }
 
-func newImportParser(db *gorm.DB) *importParser {
-	return &importParser{db: db, typeCache: map[string]*LeaveType{}, rows: []importRow{}}
+func newImportParser(db *gorm.DB, resolver *DayResolver) *importParser {
+	return &importParser{
+		db: db, resolver: resolver, typeCache: map[string]*LeaveType{},
+		rows: []importRow{}, claimedDays: map[string]bool{},
+	}
 }
 
 func (p *importParser) analyze(path, ext string) {
@@ -236,6 +243,25 @@ func (p *importParser) catatBaris(row []string, rowNo int) {
 
 	for d := dari; !d.After(sampai); d = d.AddDate(0, 0, 1) {
 		date := d.Format("2006-01-02")
+
+		// Sabtu, Minggu dan hari libur tidak dihitung cuti dan tidak dibuatkan
+		// record. Sumber hari kerja sama dengan pengajuan normal (roster →
+		// pola kerja → kalender), bukan hardcode hari Minggu.
+		var plan dayPlan
+		if employeeID != nil {
+			plan = p.resolver.WorkingDay(*employeeID, date)
+		}
+		if !plan.IsWorking || plan.Portion <= 0 {
+			ds := date
+			p.record(importRow{
+				Row: rowNo, Nip: nip, Nama: nama, EmployeeID: employeeID, Tanggal: &ds,
+				StatusKode: statusRaw, LeaveTypeID: idOf(typ), LeaveType: nameOf(typ),
+				Keterangan: keterangan, Status: "dilewati",
+				Message: "Hari libur (Minggu/libur nasional) — tidak dihitung cuti.",
+			})
+			continue
+		}
+
 		period := p.periodFor(date)
 		if period == nil {
 			ds := date
@@ -250,9 +276,18 @@ func (p *importParser) catatBaris(row []string, rowNo int) {
 
 		status := "siap"
 		message := ""
-		if employeeID != nil && p.sudahDitempati(*employeeID, date) {
-			status = "dilewati"
-			message = "Tanggal sudah dipakai pengajuan lain."
+		if employeeID != nil {
+			// Two rows in the same file can target the same employee+date. The
+			// database only allows one leave day per employee per date, so keep
+			// the first row and mark the rest as skipped instead of failing at
+			// commit time.
+			key := fmt.Sprintf("%d-%s", *employeeID, date)
+			if p.sudahDitempati(*employeeID, date) || p.claimedDays[key] {
+				status = "dilewati"
+				message = "Tanggal sudah dipakai pengajuan lain."
+			} else {
+				p.claimedDays[key] = true
+			}
 		}
 		ds := date
 		pid := period.ID
@@ -262,6 +297,7 @@ func (p *importParser) catatBaris(row []string, rowNo int) {
 			StatusKode: statusRaw, LeaveTypeID: idOf(typ), LeaveType: nameOf(typ),
 			LeavePeriodID: &pid, LeavePeriod: &pname,
 			Keterangan: keterangan, Status: status, Message: message,
+			Portion: plan.Portion, IsWorking: plan.IsWorking,
 		})
 	}
 }
@@ -333,7 +369,7 @@ func (p *importParser) findType(raw string) *LeaveType {
 	if typ, ok := p.typeCache[raw]; ok {
 		return typ
 	}
-	aliases := map[string]string{"CUTI": "CT", "IZIN": "IZN", "SAKIT": "SKT"}
+	aliases := map[string]string{"CUTI": "CT", "IZIN": "ITM", "SAKIT": "SKT"}
 	code := raw
 	if alias, ok := aliases[raw]; ok {
 		code = alias
@@ -516,7 +552,7 @@ func (p *importParser) commit(svc *Service, userID int64) (int, int, []map[strin
 			continue
 		}
 		reason := row.Keterangan
-		if err := svc.ImportApproved(*row.EmployeeID, *row.LeaveTypeID, *row.LeavePeriodID, *row.Tanggal, reason, row.Row, userID); err != nil {
+		if err := svc.ImportApproved(*row.EmployeeID, *row.LeaveTypeID, *row.LeavePeriodID, *row.Tanggal, reason, row.Portion, row.IsWorking, row.Row, userID); err != nil {
 			failed = append(failed, map[string]any{
 				"row": row.Row, "nama": row.Nama, "tanggal": row.Tanggal, "errors": []string{err.Error()},
 			})

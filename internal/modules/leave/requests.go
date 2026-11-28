@@ -285,6 +285,9 @@ func (s *Service) SubmitChange(original *LeaveRequest, newStart, newEnd, reason 
 		return nil, err
 	}
 	summary := s.resolver.Summarise(original.EmployeeID, newStart, newEnd, typ)
+	if summary.DaysCharged <= 0 {
+		return nil, fmt.Errorf("Rentang tanggal baru tidak memuat hari kerja (Sabtu, Minggu, atau hari libur).")
+	}
 
 	change := &LeaveChangeRequest{
 		UUID:             ptr(uuid()),
@@ -333,6 +336,9 @@ func (s *Service) ApproveChange(change *LeaveChangeRequest, userID int64) (*Leav
 	newStart := change.NewStartDate.Str()
 	newEnd := change.NewEndDate.Str()
 	summary := s.resolver.Summarise(original.EmployeeID, newStart, newEnd, typ)
+	if summary.DaysCharged <= 0 {
+		return nil, nil, fmt.Errorf("Rentang tanggal baru tidak memuat hari kerja (Sabtu, Minggu, atau hari libur).")
+	}
 	if conflicts := s.assertNoOverlap(original.EmployeeID, newStart, newEnd, &original.ID); len(conflicts) > 0 {
 		return nil, conflicts, nil
 	}
@@ -416,8 +422,11 @@ func (s *Service) RejectChange(change *LeaveChangeRequest, userID int64, reason 
 	return change, nil
 }
 
-// ImportApproved backfills one already-occurred day as an approved request.
-func (s *Service) ImportApproved(employeeID, typeID, periodID int64, date, reason string, sourceRow int, userID int64) error {
+// ImportApproved backfills one already-occurred working day as an approved
+// request. The caller (import preview) resolves the day against the same
+// roster/work-pattern/calendar sources as normal requests, so weekends and
+// public holidays never reach this function.
+func (s *Service) ImportApproved(employeeID, typeID, periodID int64, date, reason string, portion float64, isWorking bool, sourceRow int, userID int64) error {
 	typ, err := s.loadType(typeID)
 	if err != nil {
 		return fmt.Errorf("Jenis cuti tidak ditemukan.")
@@ -434,12 +443,14 @@ func (s *Service) ImportApproved(employeeID, typeID, periodID int64, date, reaso
 	if !period.covers(date) {
 		return fmt.Errorf("Tanggal %s berada di luar periode \"%s\".", date, period.Name)
 	}
-	isSunday := d.Weekday() == time.Sunday
-	portion := 1.0
-	if isSunday {
-		portion = 0
+	if !isWorking || portion <= 0 {
+		return fmt.Errorf("Tanggal %s adalah hari libur dan tidak dapat diimpor sebagai cuti.", date)
 	}
-	plans := []dayPlan{{Date: date, IsWorking: !isSunday, Portion: portion, Source: sourceCalendar}}
+	daysWorking := 0
+	if isWorking {
+		daysWorking = 1
+	}
+	plans := []dayPlan{{Date: date, IsWorking: isWorking, Portion: portion, Source: sourceCalendar}}
 
 	var reasonPtr *string
 	if reason != "" {
@@ -455,7 +466,7 @@ func (s *Service) ImportApproved(employeeID, typeID, periodID int64, date, reaso
 	}
 	fakePeriod := period
 	return s.db.Transaction(func(tx *gorm.DB) error {
-		req, err := s.insertRequestWithDays(tx, in, typ, fakePeriod, "approved", &userID, userID, 1, 0, portion)
+		req, err := s.insertRequestWithDays(tx, in, typ, fakePeriod, "approved", &userID, userID, 1, daysWorking, portion)
 		if err != nil {
 			return err
 		}
