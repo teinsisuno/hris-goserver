@@ -28,8 +28,13 @@ func (h *handler) computeBalances(period *LeavePeriod, workBaseID *int64) []map[
 	}
 	placements := placementsFor(h.db(), ids, period.EndDate.Str())
 
+	// Only quota-managed types have a meaningful balance. Types with
+	// balance_type "none"/"increment" (sakit, izin, cuti khusus) have no
+	// entitlement, so showing them here produced negative "Sisa Saldo".
 	var orderedTypes []LeaveType
-	h.db().Table("leave_types").Where("is_active = 1 AND deleted_at IS NULL").Order("sort_order, name").Scan(&orderedTypes)
+	h.db().Table("leave_types").
+		Where("is_active = 1 AND deleted_at IS NULL AND balance_type = 'decrement'").
+		Order("sort_order, name").Scan(&orderedTypes)
 
 	ledger := h.ledger()
 	svc := h.service()
