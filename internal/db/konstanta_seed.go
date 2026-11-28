@@ -41,6 +41,7 @@ var konstantaSeeds = []konstantaSeed{
 	{"contract_status", "expired", "Berakhir", 40, "danger"},
 	{"contract_status", "terminated", "Dihentikan", 50, "neutral"},
 
+	{"change_reason", "historical", "Periode Historis", 5, "neutral"},
 	{"change_reason", "initial", "Penempatan Awal", 10, "primary"},
 	{"change_reason", "transfer", "Mutasi", 20, "info"},
 	{"change_reason", "appointment", "Pengangkatan", 25, "success"},

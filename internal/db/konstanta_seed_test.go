@@ -5,7 +5,7 @@ import "testing"
 func TestKonstantaSeedsValid(t *testing.T) {
 	want := map[string]int{
 		"employment_status": 4, "termination_type": 6, "payroll_cycle": 3,
-		"contract_type": 5, "contract_status": 5, "change_reason": 12,
+		"contract_type": 5, "contract_status": 5, "change_reason": 13,
 		"salary_change_type": 4,
 	}
 	got := map[string]int{}
@@ -25,8 +25,11 @@ func TestKonstantaSeedsValid(t *testing.T) {
 			t.Error("shift_external_code tidak boleh ikut seed")
 		}
 	}
-	if len(konstantaSeeds) != 39 {
-		t.Errorf("total = %d, want 39", len(konstantaSeeds))
+	if !seen["change_reason\x00historical"] {
+		t.Error("change_reason/historical tidak ada di seed")
+	}
+	if len(konstantaSeeds) != 40 {
+		t.Errorf("total = %d, want 40", len(konstantaSeeds))
 	}
 	for grup, n := range want {
 		if got[grup] != n {
