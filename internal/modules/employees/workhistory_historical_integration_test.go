@@ -144,6 +144,31 @@ func TestHistoricalPeriodAllowsInactiveAndHL(t *testing.T) {
 	}
 }
 
+func TestCorrectPeriodRejectsHistoricalReason(t *testing.T) {
+	if os.Getenv("HRIS_EMP_IT") != "1" {
+		t.Skip("set HRIS_EMP_IT=1 to run against the development database")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	h := &handler{deps: &core.Deps{DB: gdb, Cfg: cfg}}
+
+	fx := newHistoricalFixture(t, gdb)
+	defer fx.cleanup()
+
+	id, err := h.recordInitial(fx.id, map[string]any{
+		"start_date": "2026-06-25", "employment_status": "contract", "contract_type": "pkwt",
+	}, 1)
+	if err != nil {
+		t.Fatalf("initial period: %v", err)
+	}
+	if _, err := h.correctPeriod(fx.id, id, map[string]any{"change_reason": "historical"}, 1); err == nil {
+		t.Fatal("expected historical reason to be rejected via Koreksi")
+	}
+}
+
 func TestDeleteHistoricalPeriodWithSuccessor(t *testing.T) {
 	if os.Getenv("HRIS_EMP_IT") != "1" {
 		t.Skip("set HRIS_EMP_IT=1 to run against the development database")

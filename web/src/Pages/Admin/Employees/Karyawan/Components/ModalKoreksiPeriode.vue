@@ -98,7 +98,9 @@ async function loadOptions() {
   try {
     const res = await get('/api/v1/konstanta/options')
     contractTypes.value = res.data?.contract_type || []
-    changeReasons.value = res.data?.change_reason || []
+    // `historical` hanya lahir dari tombol Tambah Periode Lampau — jangan
+    // bisa dipilih lewat Koreksi (server juga menolaknya).
+    changeReasons.value = (res.data?.change_reason || []).filter((row) => row.value !== 'historical')
   } catch {
     contractTypes.value = []
     changeReasons.value = []

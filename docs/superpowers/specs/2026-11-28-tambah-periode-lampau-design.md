@@ -17,10 +17,12 @@ berisi periode PKWT terakhir, sehingga seharusnya menjadi **3 record**:
 |---|---|---|---|---|
 | 1 | 2021-06-24 – 2026-04-07 | 2021-09-21 – 2026-04-29 | `contract` / `pkwt` | tanggal mulai (2021) |
 | 2 | 2026-04-08 – 2026-06-24 | 2026-04-30 – 2026-06-24 | `contract` / `harian_lepas` | tanggal mulai (HL, tidak warisi) |
-| 3 | 2026-06-25 – berjalan | 2026-06-25 – berjalan | `contract` / `pkwt` | 2021 (sudah diset) |
+| 3 | 2026-06-25 – berjalan | 2026-06-25 – berjalan | `contract` / `pkwt` | tanggal mulai (2026-06-25) |
 
-Masa kerja PKWT terakhir tetap **menerus dari 2021**. Periode HL memakai
-tanggal mulainya sendiri karena HL tidak berhak cuti.
+HL tidak dihitung sebagai masa kerja dan tidak berhak cuti tahunan, sehingga
+PKWT kedua setelah HL **tidak mewarisi** tenure 2021 — masa kerjanya mulai
+dari 2026-06-25. Jatah cuti yang sudah terlanjur diberikan tetap disimpan,
+tetapi pengajuan cuti terblokir aturan masa kerja minimal 12 bulan.
 
 ## Non-goals
 
@@ -83,7 +85,7 @@ Perbarui jumlah di `konstanta_seed_test.go` (12 → 13, total 39 → 40).
   - Panduan di modal (peringatan lembut, bukan penghalang):
     - **HL** (`contract_type = harian_lepas`) tidak berhak cuti, jadi
       sebaiknya **tidak mewarisi** tenure — isi tenure = tanggal mulai.
-    - Jika **jeda ke kontrak berikutnya lebih dari 2 bulan**, sebaiknya
+    - Jika **jeda ke kontrak berikutnya lebih dari 1 bulan**, sebaiknya
       **tidak mewarisi** tenure — isi tenure = tanggal mulai.
     - Selain itu HR boleh menulis tenure lebih awal untuk menandai masa kerja
       menerus (mis. 2021).
@@ -113,7 +115,7 @@ Periode non-historis tetap memakai aturan lama.
 - Peringatan lembut (bukan penghalang):
   - HL dengan tenure lebih awal dari tanggal mulai → sarankan isi = tanggal
     mulai.
-  - Jeda ke kontrak berikutnya > 2 bulan dan tenure lebih awal dari tanggal
+  - Jeda ke kontrak berikutnya > 1 bulan dan tenure lebih awal dari tanggal
     mulai → sarankan isi = tanggal mulai.
 - Sukses → muat ulang daftar periode. Baris historis tetap bisa diedit lewat
   Koreksi dan dihapus lewat tombol hapus.

@@ -644,6 +644,11 @@ func (h *handler) correctPeriod(employeeID, periodID int64, data map[string]any,
 			if current == newValue {
 				continue
 			}
+			// `historical` is an immutable marker: it gates the relaxed delete
+			// rule, so it must never be assignable through Koreksi.
+			if field == "change_reason" && newValue == "historical" {
+				return reject("change_reason", "Alasan \"Periode Historis\" hanya dipakai oleh periode yang dibuat lewat Tambah Periode Lampau.")
+			}
 			if terminated && (field == "end_date" || field == "employment_status") {
 				if field == "end_date" {
 					return reject(field, "Periode ini ditutup oleh pengakhiran kerja. Tanggal berakhirnya hanya bisa diubah lewat alur pengakhiran.")

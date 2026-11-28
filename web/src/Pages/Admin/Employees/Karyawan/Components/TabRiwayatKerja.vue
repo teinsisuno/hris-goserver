@@ -90,6 +90,18 @@ const AKSI_PERGERAKAN = [
 
 const isNonaktif = computed(() => props.employee !== null && !props.employee?.is_active)
 
+/** Konfirmasi hapus berbeda untuk baris historis: server sengaja melewati cek data. */
+const deleteMessage = computed(() => {
+  const start = formatDate(deleteTarget.value?.start_date)
+  const end = deleteTarget.value?.end_date ? formatDate(deleteTarget.value.end_date) : 'berjalan'
+
+  if (deleteTarget.value?.change_reason === 'historical') {
+    return `Hapus periode historis ${start} – ${end}? Periode ini dihapus tanpa pemeriksaan roster/kehadiran/gaji/pengakhiran; data yang menunjuk ke periode ini akan kehilangan penempatannya.`
+  }
+
+  return `Hapus periode ${start} – ${end}? Periode yang sudah punya roster, kehadiran, gaji, atau pengakhiran akan ditolak server.`
+})
+
 /**
  * Pengakhiran terakhir yang **masih berlaku**: ia harus menunjuk periode terakhir
  * dan periode itu masih tertutup. Kalau karyawan sudah punya periode sesudahnya
@@ -412,7 +424,7 @@ defineExpose({ refresh: fetchItems })
     <ConfirmDialog
       :show="!!deleteTarget"
       title="Hapus Periode Kerja"
-      :message="`Hapus periode ${formatDate(deleteTarget?.start_date)} – ${deleteTarget?.end_date ? formatDate(deleteTarget.end_date) : 'berjalan'}? Periode yang sudah punya roster, kehadiran, gaji, atau pengakhiran akan ditolak server.`"
+      :message="deleteMessage"
       confirm-text="Hapus"
       variant="danger"
       :loading="deleting"

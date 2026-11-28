@@ -156,7 +156,7 @@ const hlTenureWarning = computed(() =>
   && form.value.tenure_start_date < form.value.start_date
 )
 
-/** Jeda > 2 bulan ke periode berikutnya — sebaiknya tidak mewarisi tenure. */
+/** Jeda > 1 bulan ke periode berikutnya — sebaiknya tidak mewarisi tenure. */
 const gapTenureWarning = computed(() => {
   if (!form.value.start_date || !form.value.end_date || !form.value.tenure_start_date) return false
   if (form.value.tenure_start_date >= form.value.start_date) return false
@@ -168,7 +168,7 @@ const gapTenureWarning = computed(() => {
 
   const end = new Date(form.value.end_date)
   const batas = new Date(end)
-  batas.setMonth(batas.getMonth() + 2)
+  batas.setMonth(batas.getMonth() + 1)
 
   return new Date(successor.start_date) > batas
 })
@@ -214,7 +214,7 @@ async function submit() {
       <p class="text-xs text-(--text-muted)">
         Catatan: HL = status <strong class="text-(--text-main)">Kontrak</strong> + tipe
         <strong class="text-(--text-main)">Harian Lepas</strong>. HL tidak berhak cuti; isi Acuan Masa
-        Kerja = tanggal mulai. Jika jeda ke kontrak berikutnya lebih dari 2 bulan, sebaiknya juga tidak
+        Kerja = tanggal mulai. Jika jeda ke kontrak berikutnya lebih dari 1 bulan, sebaiknya juga tidak
         mewarisi masa kerja. Periode tidak boleh bertumpang-tindih; celah tanggal diperbolehkan.
       </p>
 
@@ -225,7 +225,7 @@ async function submit() {
 
       <p v-if="gapTenureWarning" class="text-sm p-3 rounded-md bg-(--warning)/10 border border-(--warning)/20 text-(--text-main)">
         <i class="bx bx-error-circle mr-1 text-(--warning)"></i>
-        Jeda ke kontrak berikutnya lebih dari 2 bulan — sebaiknya Acuan Masa Kerja = tanggal mulai.
+        Jeda ke kontrak berikutnya lebih dari 1 bulan — sebaiknya Acuan Masa Kerja = tanggal mulai.
       </p>
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
