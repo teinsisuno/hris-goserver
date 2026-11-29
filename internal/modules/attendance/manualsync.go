@@ -84,36 +84,6 @@ func (h *handler) detectionWindow(config map[string]any, employeeType, externalC
 	return def
 }
 
-func detectionGlobalBounds(config map[string]any) (string, string) {
-	starts := []string{"05:00:00", "06:00:00"}
-	ends := []string{"23:00:00", "19:00:00"}
-	if raw, ok := config["detection_default"].(map[string]any); ok {
-		if v := normalizeHour(toString(raw["start"])); v != nil {
-			starts = append(starts, *v)
-		}
-		if v := normalizeHour(toString(raw["end"])); v != nil {
-			ends = append(ends, *v)
-		}
-	}
-	if windows, ok := config["detection_windows"].(map[string]any); ok {
-		for _, fams := range windows {
-			famMap, _ := fams.(map[string]any)
-			for _, rule := range famMap {
-				r, _ := rule.(map[string]any)
-				if s := normalizeHour(toString(r["start"])); s != nil {
-					starts = append(starts, *s)
-				}
-				if e := normalizeHour(toString(r["end"])); e != nil {
-					ends = append(ends, *e)
-				}
-			}
-		}
-	}
-	sort.Strings(starts)
-	sort.Strings(ends)
-	return starts[0], ends[len(ends)-1]
-}
-
 func detectionIsOvernight(start, end string) bool { return end <= start }
 
 func detectionRangeForDate(date, start, end string) (time.Time, time.Time) {
@@ -147,10 +117,6 @@ func (h *handler) manualSyncData(w http.ResponseWriter, r *http.Request) {
 	if endDate == "" {
 		endDate = pb.End
 	}
-	mode := q.Get("mode")
-	if mode == "" {
-		mode = "fetch"
-	}
 	page := intQuery(r, "page", 1)
 	if page < 1 {
 		page = 1
@@ -170,210 +136,8 @@ func (h *handler) manualSyncData(w http.ResponseWriter, r *http.Request) {
 		"group_codes":  q["group_codes[]"],
 	}
 
-	if mode == "display" {
-		h.syncLeaveIDs(startDate, endDate, workBaseID)
-		h.returnManualRecords(w, startDate, endDate, page, perPage, filters, nil)
-		return
-	}
-
-	// Fetch mode: detect + upsert.
-	rosterWhere := `r.deleted_at IS NULL AND r.date >= ? AND r.date <= ?`
-	rosterArgs := []any{startDate, endDate}
-	if workBaseID > 0 {
-		rosterWhere += ` AND EXISTS (SELECT 1 FROM employee_work_histories wh
-			WHERE wh.employee_id = r.employee_id AND wh.deleted_at IS NULL
-			  AND wh.work_base_id = ? AND wh.start_date <= ?
-			  AND (wh.end_date IS NULL OR wh.end_date >= ?))`
-		rosterArgs = append(rosterArgs, workBaseID, endDate, startDate)
-	}
-	var rosters []rosterRow
-	h.deps.DB.Raw(`SELECT r.id, r.employee_id, r.shift_id, r.work_pattern_id,
-		DATE_FORMAT(r.date,'%Y-%m-%d') AS date, r.shift_code, r.work_pattern_type, r.external_code,
-		r.is_holiday, r.is_sat, r.is_sun,
-		s.external_code AS shift_external,
-		TIME_FORMAT(s.work_hour_start,'%H:%i:%s') AS shift_work_start,
-		TIME_FORMAT(s.work_hour_end,'%H:%i:%s') AS shift_work_end,
-		TIME_FORMAT(s.check_in_start,'%H:%i:%s') AS check_in_start,
-		TIME_FORMAT(s.check_in_end,'%H:%i:%s') AS check_in_end,
-		TIME_FORMAT(s.check_out_start,'%H:%i:%s') AS check_out_start,
-		TIME_FORMAT(s.check_out_end,'%H:%i:%s') AS check_out_end,
-		TIME_FORMAT(s.check_out_overnight_start,'%H:%i:%s') AS check_out_ov_start,
-		TIME_FORMAT(s.check_out_overnight_end,'%H:%i:%s') AS check_out_ov_end,
-		s.is_overnight, s.tolerance_minutes, s.has_modifier, s.metadata AS shift_metadata, s.is_dayoff,
-		w.employee_type AS wp_employee_type, w.code AS wp_code
-		FROM sch_employee_shift_rosters r
-		LEFT JOIN sch_shifts s ON s.id = r.shift_id
-		LEFT JOIN sch_work_patterns w ON w.id = r.work_pattern_id
-		WHERE `+rosterWhere+` ORDER BY r.date, r.employee_id, r.id`, rosterArgs...).Scan(&rosters)
-	if len(rosters) == 0 {
-		httpx.JSON(w, http.StatusOK, httpx.H{
-			"data":       []any{},
-			"pagination": httpx.H{"current_page": 1, "per_page": perPage, "total": 0, "last_page": 0},
-			"message":    "Tidak ada data roster untuk rentang ini.",
-		})
-		return
-	}
-
-	existing := map[string]manualDetectRow{}
-	for _, row := range h.manualDetectsInRange(startDate, endDate) {
-		existing[strconv.FormatInt(row.EmployeeID, 10)+"|"+row.Date] = row
-	}
-
-	config := h.pageConfig("manual-sync")
-	boundsStart, boundsEnd := detectionGlobalBounds(config)
-	windowStart := startDate + " " + boundsStart
-	windowEnd := addDays(endDate, 1) + " " + boundsEnd
-	logs := h.rawLogsBetween(windowStart, windowEnd)
-
-	spill := boundsEnd
-	logsIndex := map[string]map[string][]rawLog{}
-	for _, log := range logs {
-		code := log.EmployeeCode.String
-		scanDate := log.ScanDatetime.Format(dateLayout)
-		scanTime := log.ScanDatetime.Format("15:04:05")
-		if logsIndex[scanDate] == nil {
-			logsIndex[scanDate] = map[string][]rawLog{}
-		}
-		logsIndex[scanDate][code] = append(logsIndex[scanDate][code], log)
-		if scanTime < spill {
-			prev := addDays(scanDate, -1)
-			if logsIndex[prev] == nil {
-				logsIndex[prev] = map[string][]rawLog{}
-			}
-			logsIndex[prev][code] = append(logsIndex[prev][code], log)
-		}
-	}
-
-	holidays := h.holidaySet(startDate, endDate)
-	emps := h.employeesByIDs(uniqueInt64(employeeIDsFromRosters(rosters)))
-	uid := currentUserID(r)
-	inserted, updated, skipped := 0, 0, 0
-
-	// Group by date preserving order.
-	byDate := map[string][]rosterRow{}
-	dateOrder := []string{}
-	for _, r := range rosters {
-		if _, ok := byDate[r.Date]; !ok {
-			dateOrder = append(dateOrder, r.Date)
-		}
-		byDate[r.Date] = append(byDate[r.Date], r)
-	}
-	for _, dateStr := range dateOrder {
-		isSunday := isSundayStr(dateStr)
-		isHoliday := holidays[dateStr]
-		dayLogs := logsIndex[dateStr]
-		for _, roster := range byDate[dateStr] {
-			emp, ok := emps[roster.EmployeeID]
-			if !ok {
-				continue
-			}
-			key := strconv.FormatInt(emp.ID, 10) + "|" + dateStr
-			old, hasOld := existing[key]
-			if hasOld && old.Status == "lengkap" {
-				skipped++
-				continue
-			}
-			patternType := roster.pattern()
-			empCode := emp.nipOrCode()
-			empLogs := dayLogs[empCode]
-
-			wpType := roster.WPEmployeeType.String
-			if wpType == "" {
-				wpType = patternType
-			}
-			win := h.detectionWindow(config, wpType, roster.external())
-			from, to := detectionRangeForDate(dateStr, win.Start, win.End)
-			filteredLogs := []rawLog{}
-			for _, log := range empLogs {
-				if !log.ScanDatetime.Before(from) && !log.ScanDatetime.After(to) {
-					filteredLogs = append(filteredLogs, log)
-				}
-			}
-
-			allLogs := make([]map[string]any, 0, len(filteredLogs))
-			for _, log := range filteredLogs {
-				allLogs = append(allLogs, map[string]any{
-					"raw_log_id": log.ID, "scan_datetime": log.ScanDatetime.Format("2006-01-02 15:04:05"),
-					"scan_time": log.ScanDatetime.Format("15:04:05"), "machine_name": nullableString(log.MachineName),
-				})
-			}
-
-			var autoDetect any
-			var detectIn, detectOut *time.Time
-			if len(filteredLogs) > 0 && roster.ShiftID.Valid {
-				ci, co := h.detectForManualSync(filteredLogs, &roster, dateStr, isHoliday, isSunday, patternType, roster.external())
-				detectIn, detectOut = ci, co
-				autoDetect = map[string]any{
-					"check_in_log_id":  findLogID(filteredLogs, ci),
-					"check_in_time":    nullableTimeValue(ci),
-					"check_out_log_id": findLogID(filteredLogs, co),
-					"check_out_time":   nullableTimeValue(co),
-					"method":           patternType,
-				}
-			}
-			initialStatus := "perhatian"
-			if detectIn != nil && detectOut != nil {
-				initialStatus = "draft"
-			}
-			tsr := map[string]any{"all_logs": allLogs, "auto_detect": autoDetect}
-
-			if hasOld {
-				update := map[string]any{
-					"roster_id": roster.ID, "work_pattern_type": patternType,
-					"time_scan_result": jsonObjectBytes(tsr), "updated_by": nullableID(uid),
-				}
-				if roster.WorkPatternID.Valid {
-					update["work_pattern_id"] = roster.WorkPatternID.Int64
-				} else {
-					update["work_pattern_id"] = nil
-				}
-				if roster.ShiftID.Valid {
-					update["shift_id"] = roster.ShiftID.Int64
-				} else {
-					update["shift_id"] = nil
-				}
-				if !old.CheckIn.Valid && detectIn != nil {
-					update["check_in"] = detectIn.Format("2006-01-02 15:04:05")
-				}
-				if !old.CheckOut.Valid && detectOut != nil {
-					update["check_out"] = detectOut.Format("2006-01-02 15:04:05")
-				}
-				if old.Status != "lengkap" {
-					update["status"] = initialStatus
-				}
-				h.updateManualDetect(old.ID, update)
-				updated++
-			} else {
-				var ci, co any
-				if detectIn != nil {
-					ci = detectIn.Format("2006-01-02 15:04:05")
-				}
-				if detectOut != nil {
-					co = detectOut.Format("2006-01-02 15:04:05")
-				}
-				h.deps.DB.Exec(`INSERT INTO att_manual_detect
-					(uuid, employee_id, date, roster_id, work_pattern_id, work_pattern_type, shift_id,
-					 check_in, check_out, time_scan_result, status, created_by, created_at, updated_at)
-					VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())`,
-					randomUUID(), emp.ID, dateStr, roster.ID,
-					nullableID(roster.WorkPatternID.Int64), patternType, nullableID(roster.ShiftID.Int64),
-					ci, co, jsonObjectBytes(tsr), initialStatus, nullableID(uid))
-				inserted++
-			}
-		}
-	}
-
-	h.returnManualRecords(w, startDate, endDate, page, perPage, filters, map[string]int{
-		"inserted": inserted, "updated": updated, "skipped": skipped,
-	})
-}
-
-func employeeIDsFromRosters(rosters []rosterRow) []int64 {
-	out := []int64{}
-	for _, r := range rosters {
-		out = append(out, r.EmployeeID)
-	}
-	return out
+	h.syncLeaveIDs(startDate, endDate, workBaseID)
+	h.returnManualRecords(w, startDate, endDate, page, perPage, filters)
 }
 
 func findLogID(logs []rawLog, t *time.Time) any {
@@ -388,9 +152,9 @@ func findLogID(logs []rawLog, t *time.Time) any {
 	return nil
 }
 
-func (h *handler) updateManualDetect(id int64, sets map[string]any) {
+func (h *handler) updateManualDetect(id int64, sets map[string]any) error {
 	if len(sets) == 0 {
-		return
+		return nil
 	}
 	keys := make([]string, 0, len(sets))
 	for k := range sets {
@@ -404,11 +168,11 @@ func (h *handler) updateManualDetect(id int64, sets map[string]any) {
 		args = append(args, sets[k])
 	}
 	args = append(args, id)
-	h.deps.DB.Exec("UPDATE att_manual_detect SET "+strings.Join(clauses, ", ")+", updated_at = NOW() WHERE id = ?", args...)
+	return h.deps.DB.Exec("UPDATE att_manual_detect SET "+strings.Join(clauses, ", ")+", updated_at = NOW() WHERE id = ?", args...).Error
 }
 
 // returnManualRecords builds the paginated display payload.
-func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate string, page, perPage int, filters map[string]any, fetchStats map[string]int) {
+func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate string, page, perPage int, filters map[string]any) {
 	var workBaseID int64
 	if v, ok := filters["work_base_id"]; ok {
 		workBaseID = int64(toInt(v))
@@ -572,8 +336,17 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 		if wpType == "" {
 			wpType = "FIXED"
 		}
-		win := h.detectionWindow(config, wpType, "")
-		showNextDay := detectionIsOvernight(win.Start, win.End)
+		// Fetch persists the window it used, including whether it crosses
+		// midnight. Older rows fall back to the default window.
+		showNextDay := false
+		if dw, ok := tsr["detection_window"].(map[string]any); ok {
+			if v, ok := dw["overnight"].(bool); ok {
+				showNextDay = v
+			}
+		} else {
+			win := h.detectionWindow(config, wpType, "")
+			showNextDay = detectionIsOvernight(win.Start, win.End) || h.shiftIsOvernight(rec.ShiftID)
+		}
 
 		logs := []map[string]any{}
 		if rawLogs, ok := tsr["all_logs"].([]any); ok {
@@ -716,11 +489,6 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 			"total": totalEmployees, "last_page": lastPage,
 		},
 	}
-	if fetchStats != nil {
-		resp["fetch_stats"] = fetchStats
-		resp["message"] = sprintf("%d record baru, %d diperbarui, %d dilewati (sudah lengkap).",
-			fetchStats["inserted"], fetchStats["updated"], fetchStats["skipped"])
-	}
 	httpx.JSON(w, http.StatusOK, resp)
 }
 
@@ -833,7 +601,7 @@ func (h *handler) manualSyncEmployees(w http.ResponseWriter, r *http.Request) {
 			EmployeeID int64 `gorm:"column:employee_id"`
 			Days       int   `gorm:"column:days"`
 		}
-		h.deps.DB.Raw(`SELECT employee_id, COUNT(*) AS days FROM sch_employee_shift_rosters
+		h.deps.DB.Raw(`SELECT employee_id, COUNT(DISTINCT date) AS days FROM sch_employee_shift_rosters
 			WHERE deleted_at IS NULL AND date >= ? AND date <= ? AND employee_id IN ?
 			GROUP BY employee_id`, startDate, endDate, ids).Scan(&counts)
 		for _, c := range counts {
@@ -920,12 +688,16 @@ func (h *handler) manualSyncFetch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	stats := h.fetchManualSync(pb.Start, pb.End, startDate, endDate, wb, employeeIDs, overwrite, currentUserID(r))
+	stats := h.fetchManualSync(startDate, endDate, employeeIDs, overwrite, currentUserID(r))
+	msg := sprintf("%d record baru, %d diperbarui, %d dilewati.",
+		stats["inserted"], stats["updated"], stats["skipped"])
+	if stats["failed"] > 0 {
+		msg += sprintf(" %d gagal.", stats["failed"])
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
-		"success": true,
-		"message": sprintf("%d record baru, %d diperbarui, %d dilewati.",
-			stats["inserted"], stats["updated"], stats["skipped"]),
-		"stats": stats,
+		"success": stats["failed"] == 0,
+		"message": msg,
+		"stats":   stats,
 	})
 }
 
@@ -936,7 +708,7 @@ func minInt(a, b int) int {
 	return b
 }
 
-func (h *handler) fetchManualSync(periodStart, periodEnd, startDate, endDate string, workBaseID int64, employeeIDs []int64, overwrite bool, uid int64) map[string]int {
+func (h *handler) fetchManualSync(startDate, endDate string, employeeIDs []int64, overwrite bool, uid int64) map[string]int {
 	rosters := h.rostersInRange(employeeIDs, startDate, endDate)
 
 	windowEnd := addDays(endDate, 1) + " 12:00:00"
@@ -967,9 +739,10 @@ func (h *handler) fetchManualSync(periodStart, periodEnd, startDate, endDate str
 	}
 	config := h.pageConfig("manual-sync")
 	emps := h.employeesByIDs(employeeIDs)
+	holidays := h.holidaySet(startDate, endDate)
 
-	inserted, updated, skipped := 0, 0, 0
-	for _, roster := range rosters {
+	inserted, updated, skipped, failed := 0, 0, 0, 0
+	for _, roster := range collapseRostersByEmployeeDate(rosters) {
 		emp, ok := emps[roster.EmployeeID]
 		if !ok {
 			continue
@@ -993,9 +766,13 @@ func (h *handler) fetchManualSync(periodStart, periodEnd, startDate, endDate str
 		}
 		sortRawLogs(candidates)
 
-		rangeWin := h.detectionWindow(config, strOr(roster.WPEmployeeType.String, roster.pattern()), roster.external())
+		pattern := roster.pattern()
+		rangeWin := h.detectionWindow(config, strOr(roster.WPEmployeeType.String, pattern), roster.external())
+		// Keep next-day scans whenever either the configured window or the
+		// shift itself crosses midnight.
+		overnightWindow := detectionIsOvernight(rangeWin.Start, rangeWin.End) || roster.IsOvernight
 		logCandidates := candidates
-		if !detectionIsOvernight(rangeWin.Start, rangeWin.End) {
+		if !overnightWindow {
 			logCandidates = []rawLog{}
 			for _, log := range candidates {
 				if log.ScanDatetime.Format(dateLayout) == dateStr {
@@ -1006,7 +783,19 @@ func (h *handler) fetchManualSync(periodStart, periodEnd, startDate, endDate str
 
 		var detectIn, detectOut *time.Time
 		if roster.ShiftID.Valid {
-			detectIn, detectOut = h.detectionServiceDetect(candidates, &roster, dateStr, rangeWin)
+			detectIn, detectOut = h.detectForPattern(
+				candidates, &roster, dateStr, holidays[dateStr], isSundayStr(dateStr), pattern, roster.external())
+			// Shifts with incomplete check-in/check-out windows fall back to the
+			// simpler nearest-to-work-hours detector, which only needs work_hour_*.
+			if detectIn == nil || detectOut == nil {
+				fbIn, fbOut := h.detectionServiceDetect(candidates, &roster, dateStr, rangeWin)
+				if detectIn == nil {
+					detectIn = fbIn
+				}
+				if detectOut == nil {
+					detectOut = fbOut
+				}
+			}
 		}
 		allLogs := make([]map[string]any, 0, len(logCandidates))
 		for _, log := range logCandidates {
@@ -1020,11 +809,17 @@ func (h *handler) fetchManualSync(periodStart, periodEnd, startDate, endDate str
 			autoDetect = map[string]any{
 				"check_in_log_id": findLogID(logCandidates, detectIn), "check_in_time": nullableTimeValue(detectIn),
 				"check_out_log_id": findLogID(logCandidates, detectOut), "check_out_time": nullableTimeValue(detectOut),
-				"method": strOr(roster.WorkPatternType.String, "FIXED"),
+				"method": pattern,
 			}
 		}
 
-		tsr := map[string]any{"all_logs": allLogs, "auto_detect": autoDetect}
+		tsr := map[string]any{
+			"all_logs": allLogs, "auto_detect": autoDetect,
+			"detection_window": map[string]any{
+				"start": rangeWin.Start, "end": rangeWin.End,
+				"overnight": overnightWindow,
+			},
+		}
 		if hasOld {
 			oldTSR := jsonBytesToMap(old.TimeScanResult)
 			if v, ok := oldTSR["manual_in"]; ok {
@@ -1076,25 +871,85 @@ func (h *handler) fetchManualSync(periodStart, periodEnd, startDate, endDate str
 		}
 
 		if hasOld {
-			h.updateManualDetect(old.ID, map[string]any{
+			if err := h.updateManualDetect(old.ID, map[string]any{
 				"roster_id": roster.ID, "work_pattern_id": nullableID(roster.WorkPatternID.Int64),
-				"work_pattern_type": roster.WorkPatternType.String, "shift_id": nullableID(roster.ShiftID.Int64),
+				"work_pattern_type": pattern, "shift_id": nullableID(roster.ShiftID.Int64),
 				"check_in": nullableTimeValue(checkIn), "check_out": nullableTimeValue(checkOut),
 				"time_scan_result": jsonObjectBytes(tsr), "status": status, "updated_by": nullableID(uid),
-			})
+			}); err != nil {
+				failed++
+				continue
+			}
+			old.Status = status
+			old.CheckIn = nullTimeValue(checkIn)
+			old.CheckOut = nullTimeValue(checkOut)
+			old.TimeScanResult = []byte(jsonObjectBytes(tsr))
+			existing[key] = old
 			updated++
 		} else {
-			h.deps.DB.Exec(`INSERT INTO att_manual_detect
+			res := h.deps.DB.Exec(`INSERT INTO att_manual_detect
 				(uuid, employee_id, date, roster_id, work_pattern_id, work_pattern_type, shift_id,
-				 check_in, check_out, time_scan_result, status, created_by, updated_at)
-				VALUES (?,?,?,?,?,?,?,?,?,?,?,NULL,NOW())`,
+				 check_in, check_out, time_scan_result, status, created_by, created_at, updated_at)
+				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())`,
 				randomUUID(), emp.ID, dateStr, roster.ID, nullableID(roster.WorkPatternID.Int64),
-				roster.WorkPatternType.String, nullableID(roster.ShiftID.Int64),
-				nullableTimeValue(checkIn), nullableTimeValue(checkOut), jsonObjectBytes(tsr), status)
+				pattern, nullableID(roster.ShiftID.Int64),
+				nullableTimeValue(checkIn), nullableTimeValue(checkOut), jsonObjectBytes(tsr), status,
+				nullableID(uid))
+			if res.Error != nil {
+				failed++
+				continue
+			}
 			inserted++
 		}
 	}
-	return map[string]int{"inserted": inserted, "updated": updated, "skipped": skipped}
+	return map[string]int{"inserted": inserted, "updated": updated, "skipped": skipped, "failed": failed}
+}
+
+// collapseRostersByEmployeeDate keeps one roster per employee+date. Duplicate
+// roster rows are resolved with the same precedence used by the schedule
+// module: prefer a row with a shift, then the lowest id.
+func collapseRostersByEmployeeDate(rosters []rosterRow) []rosterRow {
+	grouped := make(map[string][]rosterRow, len(rosters))
+	order := make([]string, 0, len(rosters))
+	for _, r := range rosters {
+		key := strconv.FormatInt(r.EmployeeID, 10) + "|" + r.Date
+		if _, ok := grouped[key]; !ok {
+			order = append(order, key)
+		}
+		grouped[key] = append(grouped[key], r)
+	}
+	out := make([]rosterRow, 0, len(order))
+	for _, key := range order {
+		if picked := pickRoster(grouped[key]); picked != nil {
+			out = append(out, *picked)
+		}
+	}
+	return out
+}
+
+// adjustOvernightManualCheckOut moves a manually typed check-out to the next
+// day when the shift crosses midnight and that time sits before the shift
+// starts (or before check-in). Log ids already carry their own date.
+func adjustOvernightManualCheckOut(checkOut, checkIn, shiftStart *time.Time, overnight bool) *time.Time {
+	if checkOut == nil || !overnight {
+		return checkOut
+	}
+	ref := checkIn
+	if ref == nil {
+		ref = shiftStart
+	}
+	if ref == nil || !checkOut.Before(*ref) {
+		return checkOut
+	}
+	next := checkOut.AddDate(0, 0, 1)
+	return &next
+}
+
+func nullTimeValue(t *time.Time) sql.NullTime {
+	if t == nil {
+		return sql.NullTime{}
+	}
+	return sql.NullTime{Time: *t, Valid: true}
 }
 
 func sameOptionalTime(t *time.Time, n sql.NullTime) bool {
@@ -1181,10 +1036,20 @@ func (h *handler) manualSyncSave(w http.ResponseWriter, r *http.Request) {
 		outRaw := item["check_out_log_id"]
 		checkIn := h.resolveManualTime(rec.Date, inRaw)
 		checkOut := h.resolveManualTime(rec.Date, outRaw)
-
-		tsr := jsonBytesToMap(rec.TimeScanResult)
 		manualIn, isManualIn := manualValue(inRaw)
 		manualOut, isManualOut := manualValue(outRaw)
+
+		// A manually typed check-out such as 02:00 on an overnight shift
+		// belongs to the next calendar day, not to the morning of the shift.
+		if isManualOut && checkOut != nil && h.shiftIsOvernight(rec.ShiftID) {
+			var shiftStart *time.Time
+			if checkIn == nil {
+				shiftStart = h.shiftStartOn(rec.ShiftID, rec.Date)
+			}
+			checkOut = adjustOvernightManualCheckOut(checkOut, checkIn, shiftStart, true)
+		}
+
+		tsr := jsonBytesToMap(rec.TimeScanResult)
 		if isManualIn {
 			tsr["manual_in"] = manualIn
 		} else {
@@ -1199,10 +1064,13 @@ func (h *handler) manualSyncSave(w http.ResponseWriter, r *http.Request) {
 		if checkIn != nil && checkOut != nil {
 			status = "lengkap"
 		}
-		h.updateManualDetect(id, map[string]any{
+		if err := h.updateManualDetect(id, map[string]any{
 			"check_in": nullableTimeValue(checkIn), "check_out": nullableTimeValue(checkOut),
 			"time_scan_result": jsonObjectBytes(tsr), "status": status, "updated_by": nullableID(uid),
-		})
+		}); err != nil {
+			errs = append(errs, map[string]any{"id": id, "error": "gagal menyimpan"})
+			continue
+		}
 		saved++
 	}
 	success := len(errs) == 0
@@ -1213,6 +1081,35 @@ func (h *handler) manualSyncSave(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"success": success, "message": msg, "saved": saved, "errors": errs,
 	})
+}
+
+func (h *handler) shiftIsOvernight(id sql.NullInt64) bool {
+	if !id.Valid {
+		return false
+	}
+	var overnight bool
+	if err := h.deps.DB.Raw(`SELECT is_overnight FROM sch_shifts WHERE id = ?`, id.Int64).Scan(&overnight).Error; err != nil {
+		return false
+	}
+	return overnight
+}
+
+// shiftStartOn resolves a shift's work_hour_start on a given date. It is used
+// as the reference when a manual check-out has no check-in to compare against.
+func (h *handler) shiftStartOn(id sql.NullInt64, date string) *time.Time {
+	if !id.Valid {
+		return nil
+	}
+	var start sql.NullString
+	h.deps.DB.Raw(`SELECT TIME_FORMAT(work_hour_start,'%H:%i:%s') FROM sch_shifts WHERE id = ?`, id.Int64).Scan(&start)
+	if !start.Valid || start.String == "" {
+		return nil
+	}
+	t, err := time.ParseInLocation("2006-01-02 15:04:05", date+" "+start.String, time.Local)
+	if err != nil {
+		return nil
+	}
+	return &t
 }
 
 func manualValue(v any) (string, bool) {

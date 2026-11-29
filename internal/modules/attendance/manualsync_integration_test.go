@@ -1,0 +1,359 @@
+package attendance
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"testing"
+	"time"
+
+	"gorm.io/gorm"
+
+	"hris/internal/config"
+	"hris/internal/core"
+	"hris/internal/db"
+)
+
+// The tests in this file run against the development database and are skipped
+// unless HRIS_ATT_IT=1. Every row is namespaced with a unique code and removed
+// again on cleanup.
+
+func manualSyncTestHandler(t *testing.T) (*gorm.DB, *handler) {
+	t.Helper()
+	if os.Getenv("HRIS_ATT_IT") != "1" {
+		t.Skip("set HRIS_ATT_IT=1 to run against the development database")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	return gdb, &handler{deps: &core.Deps{DB: gdb, Cfg: cfg}}
+}
+
+func TestFetchManualSyncCollapsesDuplicateRosters(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+
+	nano := time.Now().UnixNano()
+	code := fmt.Sprintf("IT-MS-%d", nano)
+	patCode := fmt.Sprintf("IT-MS-P-%d", nano)
+	shiftCode := fmt.Sprintf("IT-MS-S-%d", nano)
+	date := "2099-02-03"
+
+	empID := seedManualSyncEmployee(t, gdb, code)
+	patID := seedManualSyncPattern(t, gdb, patCode)
+	shiftID := seedManualSyncShift(t, gdb, shiftCode, false, "08:00:00", "17:00:00")
+	seedManualSyncRoster(t, gdb, empID, &shiftID, &patID, date, shiftCode, "FIXED", "P", "scheduled")
+	// A second roster row for the same employee+date: the duplicate this test
+	// is about. It has no shift, so pickRoster must drop it.
+	seedManualSyncRoster(t, gdb, empID, nil, nil, date, "", "FIXED", "L", "holiday")
+
+	if err := gdb.Exec(`INSERT INTO att_raw_logs
+		(employee_code, scan_datetime, machine_name, created_at, updated_at)
+		VALUES (?, ?, 'IT', NOW(), NOW())`, code, date+" 07:52:00").Error; err != nil {
+		t.Fatalf("insert raw log: %v", err)
+	}
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_raw_logs WHERE employee_code = ?`, code) })
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ?`, empID) })
+
+	stats := h.fetchManualSync(date, date, []int64{empID}, false, 0)
+	if stats["inserted"] != 1 || stats["failed"] != 0 {
+		t.Fatalf("stats = %+v, want inserted=1 failed=0", stats)
+	}
+
+	var count int
+	gdb.Raw(`SELECT COUNT(*) FROM att_manual_detect WHERE employee_id = ? AND date = ?`, empID, date).Scan(&count)
+	if count != 1 {
+		t.Fatalf("att_manual_detect rows = %d, want 1", count)
+	}
+
+	var checkIn sql.NullTime
+	gdb.Raw(`SELECT check_in FROM att_manual_detect WHERE employee_id = ? AND date = ?`, empID, date).Scan(&checkIn)
+	if !checkIn.Valid || checkIn.Time.Format("15:04") != "07:52" {
+		t.Fatalf("check_in = %v, want 07:52", checkIn)
+	}
+
+	// The detection window used by fetch must be persisted so the display
+	// screen does not have to guess it (and drop next-day overnight logs).
+	var tsrRaw string
+	gdb.Raw(`SELECT time_scan_result FROM att_manual_detect WHERE employee_id = ? AND date = ?`, empID, date).Scan(&tsrRaw)
+	tsr := jsonBytesToMap([]byte(tsrRaw))
+	dw, ok := tsr["detection_window"].(map[string]any)
+	if !ok {
+		t.Fatalf("time_scan_result missing detection_window: %s", tsrRaw)
+	}
+	if _, ok := dw["overnight"].(bool); !ok {
+		t.Fatalf("detection_window.overnight missing: %+v", dw)
+	}
+	if s, _ := dw["start"].(string); s == "" {
+		t.Fatalf("detection_window.start missing: %+v", dw)
+	}
+	if e, _ := dw["end"].(string); e == "" {
+		t.Fatalf("detection_window.end missing: %+v", dw)
+	}
+}
+
+func TestFetchManualSyncKeepsNextDayLogForOvernightShift(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+
+	nano := time.Now().UnixNano()
+	code := fmt.Sprintf("IT-MS-N-%d", nano)
+	patCode := fmt.Sprintf("IT-MS-NP-%d", nano)
+	shiftCode := fmt.Sprintf("IT-MS-NSH-%d", nano)
+	date := "2099-02-07"
+
+	empID := seedManualSyncEmployee(t, gdb, code)
+	patID := seedManualSyncPattern(t, gdb, patCode)
+	shiftID := seedManualSyncOvernightShift(t, gdb, shiftCode)
+	seedManualSyncRoster(t, gdb, empID, &shiftID, &patID, date, shiftCode, "FIXED", "ML", "scheduled")
+
+	if err := gdb.Exec(`INSERT INTO att_raw_logs
+		(employee_code, scan_datetime, machine_name, created_at, updated_at)
+		VALUES (?, ?, 'IT', NOW(), NOW()), (?, ?, 'IT', NOW(), NOW())`,
+		code, date+" 22:05:00", code, "2099-02-08 02:00:00").Error; err != nil {
+		t.Fatalf("insert raw logs: %v", err)
+	}
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_raw_logs WHERE employee_code = ?`, code) })
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ?`, empID) })
+
+	stats := h.fetchManualSync(date, date, []int64{empID}, false, 0)
+	if stats["inserted"] != 1 || stats["failed"] != 0 {
+		t.Fatalf("stats = %+v, want inserted=1 failed=0", stats)
+	}
+
+	var tsrRaw string
+	gdb.Raw(`SELECT time_scan_result FROM att_manual_detect WHERE employee_id = ? AND date = ?`, empID, date).Scan(&tsrRaw)
+	tsr := jsonBytesToMap([]byte(tsrRaw))
+
+	dw, _ := tsr["detection_window"].(map[string]any)
+	if dw == nil || dw["overnight"] != true {
+		t.Fatalf("detection_window = %+v, want overnight=true", dw)
+	}
+	logs, _ := tsr["all_logs"].([]any)
+	if len(logs) != 2 {
+		t.Fatalf("all_logs = %d, want 2 (22:05 and next-day 02:00): %s", len(logs), tsrRaw)
+	}
+	auto, _ := tsr["auto_detect"].(map[string]any)
+	if out, _ := auto["check_out_time"].(string); out != "2099-02-08 02:00:00" {
+		t.Fatalf("check_out_time = %q, want 2099-02-08 02:00:00", out)
+	}
+}
+
+func TestManualSyncSaveManualAndLogID(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+
+	nano := time.Now().UnixNano()
+	empID := seedManualSyncEmployee(t, gdb, fmt.Sprintf("IT-MS-SAVE-%d", nano))
+	date := "2099-02-04"
+	recID := seedManualDetect(t, gdb, empID, date, nil)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ?`, empID) })
+
+	code, status, body := postManualSyncSave(t, h, map[string]any{
+		"mode": "single",
+		"items": []map[string]any{{
+			"id":               recID,
+			"check_in_log_id":  "manual:08:00",
+			"check_out_log_id": "manual:17:00",
+		}},
+	})
+	if code != http.StatusOK || status != true {
+		t.Fatalf("manual save: http=%d body=%s", code, body)
+	}
+	var got struct {
+		CheckIn  sql.NullTime `gorm:"column:check_in"`
+		CheckOut sql.NullTime `gorm:"column:check_out"`
+		Status   string       `gorm:"column:status"`
+	}
+	gdb.Raw(`SELECT check_in, check_out, status FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	if !got.CheckIn.Valid || !got.CheckOut.Valid || got.Status != "lengkap" {
+		t.Fatalf("manual save row = %+v, want both times + lengkap", got)
+	}
+
+	// Numeric log id: the scan datetime must be used as-is.
+	logCode := fmt.Sprintf("IT-MS-LOG-%d", nano)
+	if err := gdb.Exec(`INSERT INTO att_raw_logs
+		(employee_code, scan_datetime, machine_name, created_at, updated_at)
+		VALUES (?, ?, 'IT', NOW(), NOW())`, logCode, date+" 06:45:00").Error; err != nil {
+		t.Fatalf("insert raw log: %v", err)
+	}
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_raw_logs WHERE employee_code = ?`, logCode) })
+	var logID int64
+	gdb.Raw(`SELECT id FROM att_raw_logs WHERE employee_code = ?`, logCode).Scan(&logID)
+
+	code, status, body = postManualSyncSave(t, h, map[string]any{
+		"mode": "single",
+		"items": []map[string]any{{
+			"id":               recID,
+			"check_in_log_id":  logID,
+			"check_out_log_id": nil,
+		}},
+	})
+	if code != http.StatusOK || status != true {
+		t.Fatalf("log-id save: http=%d body=%s", code, body)
+	}
+	gdb.Raw(`SELECT check_in, check_out, status FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	if !got.CheckIn.Valid || got.CheckIn.Time.Format("15:04") != "06:45" {
+		t.Fatalf("log-id check_in = %v, want 06:45", got.CheckIn)
+	}
+	if got.CheckOut.Valid {
+		t.Fatalf("log-id check_out = %v, want NULL", got.CheckOut)
+	}
+}
+
+func TestManualSyncSaveOvernightManualCheckOut(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+
+	nano := time.Now().UnixNano()
+	empID := seedManualSyncEmployee(t, gdb, fmt.Sprintf("IT-MS-NIGHT-%d", nano))
+	shiftID := seedManualSyncShift(t, gdb, fmt.Sprintf("IT-MS-NS-%d", nano), true, "22:00:00", "06:00:00")
+	date := "2099-02-05"
+	recID := seedManualDetect(t, gdb, empID, date, &shiftID)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ?`, empID) })
+
+	code, status, body := postManualSyncSave(t, h, map[string]any{
+		"mode": "single",
+		"items": []map[string]any{{
+			"id":               recID,
+			"check_in_log_id":  "manual:22:00",
+			"check_out_log_id": "manual:02:00",
+		}},
+	})
+	if code != http.StatusOK || status != true {
+		t.Fatalf("overnight save: http=%d body=%s", code, body)
+	}
+	var got struct {
+		CheckIn  sql.NullTime `gorm:"column:check_in"`
+		CheckOut sql.NullTime `gorm:"column:check_out"`
+	}
+	gdb.Raw(`SELECT check_in, check_out FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	if !got.CheckOut.Valid || got.CheckOut.Time.Format("2006-01-02 15:04") != "2099-02-06 02:00" {
+		t.Fatalf("overnight check_out = %v, want 2099-02-06 02:00", got.CheckOut)
+	}
+}
+
+// ─── scratch helpers ────────────────────────────────────────────────
+
+func seedManualSyncEmployee(t *testing.T, gdb *gorm.DB, code string) int64 {
+	t.Helper()
+	if err := gdb.Exec(`INSERT INTO employees
+		(uuid, employee_code, name, is_active, created_at, updated_at)
+		VALUES (?, ?, 'IT Manual Sync', 1, NOW(), NOW())`, randomUUID(), code).Error; err != nil {
+		t.Fatalf("insert employee: %v", err)
+	}
+	var id int64
+	gdb.Raw(`SELECT id FROM employees WHERE employee_code = ?`, code).Scan(&id)
+	if id == 0 {
+		t.Fatal("employee id not found")
+	}
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM employees WHERE id = ?`, id) })
+	return id
+}
+
+func seedManualSyncPattern(t *testing.T, gdb *gorm.DB, code string) int64 {
+	t.Helper()
+	if err := gdb.Exec(`INSERT INTO sch_work_patterns
+		(uuid, code, name, employee_type, sat_type, created_at, updated_at)
+		VALUES (?, ?, 'IT Pattern', 'FIXED', 'off', NOW(), NOW())`, randomUUID(), code).Error; err != nil {
+		t.Fatalf("insert pattern: %v", err)
+	}
+	var id int64
+	gdb.Raw(`SELECT id FROM sch_work_patterns WHERE code = ?`, code).Scan(&id)
+	if id == 0 {
+		t.Fatal("pattern id not found")
+	}
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM sch_work_patterns WHERE id = ?`, id) })
+	return id
+}
+
+func seedManualSyncShift(t *testing.T, gdb *gorm.DB, code string, overnight bool, start, end string) int64 {
+	t.Helper()
+	if err := gdb.Exec(`INSERT INTO sch_shifts
+		(uuid, code, name, external_code, work_hour_start, work_hour_end,
+		 check_in_start, check_in_end, check_out_start, check_out_end,
+		 is_overnight, tolerance_minutes, has_modifier, is_dayoff, is_active, created_at, updated_at)
+		VALUES (?, ?, 'IT Shift', 'P', ?, ?, '06:00:00', '10:00:00', '16:00:00', '20:00:00',
+		 ?, 0, 0, 0, 1, NOW(), NOW())`, randomUUID(), code, start, end, overnight).Error; err != nil {
+		t.Fatalf("insert shift: %v", err)
+	}
+	var id int64
+	gdb.Raw(`SELECT id FROM sch_shifts WHERE code = ?`, code).Scan(&id)
+	if id == 0 {
+		t.Fatal("shift id not found")
+	}
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM sch_shifts WHERE id = ?`, id) })
+	return id
+}
+
+func seedManualSyncOvernightShift(t *testing.T, gdb *gorm.DB, code string) int64 {
+	t.Helper()
+	if err := gdb.Exec(`INSERT INTO sch_shifts
+		(uuid, code, name, external_code, work_hour_start, work_hour_end,
+		 check_in_start, check_in_end, check_out_start, check_out_end,
+		 is_overnight, check_out_overnight_start, check_out_overnight_end,
+		 tolerance_minutes, has_modifier, is_dayoff, is_active, created_at, updated_at)
+		VALUES (?, ?, 'IT Overnight', 'ML', '22:00:00', '06:00:00',
+		 '20:00:00', '23:59:00', '22:00:00', '23:59:00',
+		 1, '00:00:00', '08:00:00', 0, 0, 0, 1, NOW(), NOW())`, randomUUID(), code).Error; err != nil {
+		t.Fatalf("insert overnight shift: %v", err)
+	}
+	var id int64
+	gdb.Raw(`SELECT id FROM sch_shifts WHERE code = ?`, code).Scan(&id)
+	if id == 0 {
+		t.Fatal("overnight shift id not found")
+	}
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM sch_shifts WHERE id = ?`, id) })
+	return id
+}
+
+func seedManualSyncRoster(t *testing.T, gdb *gorm.DB, empID int64, shiftID *int64, patID *int64, date, shiftCode, patternType, external, status string) {
+	t.Helper()
+	var sc any
+	if shiftCode != "" {
+		sc = shiftCode
+	}
+	if err := gdb.Exec(`INSERT INTO sch_employee_shift_rosters
+		(uuid, employee_id, shift_id, work_pattern_id, date, shift_code, work_pattern_type,
+		 external_code, is_holiday, is_sat, is_sun, status, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, NOW(), NOW())`,
+		randomUUID(), empID, shiftID, patID, date, sc, patternType,
+		external, status == "holiday", status).Error; err != nil {
+		t.Fatalf("insert roster: %v", err)
+	}
+	t.Cleanup(func() {
+		gdb.Exec(`DELETE FROM sch_employee_shift_rosters WHERE employee_id = ? AND date = ?`, empID, date)
+	})
+}
+
+func seedManualDetect(t *testing.T, gdb *gorm.DB, empID int64, date string, shiftID *int64) int64 {
+	t.Helper()
+	if err := gdb.Exec(`INSERT INTO att_manual_detect
+		(uuid, employee_id, date, shift_id, status, time_scan_result, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 'perhatian', '{"all_logs":[],"auto_detect":null}', NOW(), NOW())`,
+		randomUUID(), empID, date, shiftID).Error; err != nil {
+		t.Fatalf("insert manual detect: %v", err)
+	}
+	var id int64
+	gdb.Raw(`SELECT id FROM att_manual_detect WHERE employee_id = ? AND date = ?`, empID, date).Scan(&id)
+	if id == 0 {
+		t.Fatal("manual detect id not found")
+	}
+	return id
+}
+
+func postManualSyncSave(t *testing.T, h *handler, body map[string]any) (int, bool, string) {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/attendance/manual-sync/save", bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.manualSyncSave(w, req)
+	var resp struct {
+		Success bool `json:"success"`
+	}
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	return w.Code, resp.Success, w.Body.String()
+}

@@ -759,11 +759,6 @@ func (h *handler) findClosestToTarget(logs []rawLog, dateStr, targetTime string)
 	return &best
 }
 
-// detectForManualSync is the public wrapper used by Manual Sync.
-func (h *handler) detectForManualSync(logs []rawLog, shift *rosterRow, dateStr string, isHoliday, isSunday bool, pattern, external string) (*time.Time, *time.Time) {
-	return h.detectForPattern(logs, shift, dateStr, isHoliday, isSunday, pattern, external)
-}
-
 // ─── Small helpers ──────────────────────────────────────────────────
 
 func uniqueInt64(in []int64) []int64 {

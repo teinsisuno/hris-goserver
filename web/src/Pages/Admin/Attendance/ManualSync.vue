@@ -21,8 +21,12 @@
       </div>
     </div>
 
+    <p v-if="!canSync" class="text-xs font-medium text-(--warning)">
+      Butuh izin <b>sync attendances</b> untuk Fetch Data, Save, dan Push Prepare.
+    </p>
+
     <!-- Status Banner -->
-    <div v-if="resultBanner" class="p-3 rounded-md text-sm font-medium"
+    <div v-if="resultBanner" ref="bannerRef" class="p-3 rounded-md text-sm font-medium"
       :class="resultBanner.success
         ? 'bg-(--success)/10 border border-(--success)/30 text-(--success)'
         : 'bg-(--danger)/10 border border-(--danger)/30 text-(--danger)'">
@@ -36,7 +40,7 @@
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div class="ui-field">
           <label class="ui-label">Periode</label>
-          <select v-model="selectedPeriod" :disabled="isLoading" class="ui-select">
+          <select v-model="selectedPeriod" :disabled="isLoadingDisplay" class="ui-select">
             <option value="">-- Pilih Periode --</option>
             <option v-for="p in payPeriods" :key="p.id" :value="p.id">{{ p.label }}</option>
           </select>
@@ -55,7 +59,7 @@
 
       <!-- Buttons + Search -->
       <div class="mt-4 pt-4 border-t border-(--border-soft) flex flex-wrap items-center gap-3">
-        <BaseButton variant="primary" :disabled="!selectedPeriod || !activeWorkBaseId" @click="openFetchModal">
+        <BaseButton variant="primary" :disabled="!selectedPeriod || !activeWorkBaseId || !canSync" @click="openFetchModal">
           <template #icon-left>
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <polyline points="23 4 23 10 17 10" /><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
@@ -121,7 +125,7 @@
           </template>
           Tampilkan Data
         </BaseButton>
-        <BaseButton variant="secondary" :loading="isPushing" :disabled="!selectedPeriod" @click="pushPrepare">
+        <BaseButton variant="secondary" :loading="isPushing" :disabled="!selectedPeriod || !canSync" @click="pushPrepare">
           <template #icon-left>
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <path d="M22 2L11 13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
@@ -155,7 +159,7 @@
             <option :value="50">50</option>
             <option :value="100">100</option>
           </select>
-          <BaseButton variant="primary" size="sm" :loading="isSavingAll" @click="saveAll">
+          <BaseButton variant="primary" size="sm" :loading="isSavingAll" :disabled="!canSync" @click="saveAll">
             <template #icon-left>
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
@@ -288,7 +292,7 @@
               <!-- Action -->
               <td>
                 <div class="flex flex-col gap-1">
-                  <BaseButton variant="secondary" size="xs" :loading="getSel(row.id)._saving" @click="saveRow(row, idx)">
+                  <BaseButton variant="secondary" size="xs" :loading="getSel(row.id)._saving" :disabled="!canSync" @click="saveRow(row, idx)">
                     <template #icon-left>
                       <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                         <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
@@ -324,7 +328,7 @@
     </BaseCard>
 
     <!-- Empty -->
-    <BaseCard v-if="!isLoading && syncData.length === 0 && hasLoaded">
+    <BaseCard v-if="!isLoadingDisplay && syncData.length === 0 && hasLoaded">
       <div class="ui-empty">
         <i class="bx bx-calendar-x"></i>
         <p>Tidak ada data roster untuk rentang ini.</p>
@@ -364,8 +368,8 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
-import { useRoute, onBeforeRouteLeave } from 'vue-router'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import BaseButton from '../../../Components/BaseButton.vue'
 import BaseCard from '../../../Components/BaseCard.vue'
 import ConfirmDialog from '../../../Components/ConfirmDialog.vue'
@@ -374,11 +378,14 @@ import Pagination from '../../../Components/Table/Pagination.vue'
 import ManualSyncSettingsOffcanvas from './Components/ManualSyncSettingsOffcanvas.vue'
 import FetchEmployeesModal from './Components/FetchEmployeesModal.vue'
 import { useWorkBaseStore } from '../../../Stores/workBase'
+import { usePermissionStore } from '../../../Stores/permission'
 import { useApi } from '../../../composables/useApi'
 
 const { get, post } = useApi()
 const route = useRoute()
 const workBase = useWorkBaseStore()
+const permission = usePermissionStore()
+const canSync = computed(() => permission.can('sync attendances'))
 const ready = ref(false)
 
 // ── Konteks work_base ──
@@ -404,12 +411,12 @@ const activeKey = computed(() => {
 const activeWorkBaseId = computed(() => workBase.findByCode(activeKey.value)?.id ?? null)
 
 // ── State ──
-const isLoading = ref(false)
 const isLoadingDisplay = ref(false)
 const isSavingAll = ref(false)
 const isPushing = ref(false)
 const hasLoaded = ref(false)
 const resultBanner = ref(null)
+const bannerRef = ref(null)
 
 const selectedPeriod = ref('')
 const startDate = ref('')
@@ -491,6 +498,14 @@ function unsavedMessage(action) {
   return `Ada ${dirtyCount.value} baris jam scan yang belum disimpan. ${action} akan membuangnya.`
 }
 
+// Tampilkan pesan di atas halaman dan pastikan terlihat walau pengguna
+// sedang scroll di tabel.
+async function showBanner(banner) {
+  resultBanner.value = banner
+  await nextTick()
+  bannerRef.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+}
+
 // Cegat pindah halaman (route) bila ada yang belum disimpan.
 onBeforeRouteLeave(() => {
   if (!isDirty.value) return true
@@ -498,6 +513,18 @@ onBeforeRouteLeave(() => {
     title: 'Buang perubahan?',
     message: unsavedMessage('Pindah halaman'),
     confirmText: 'Ya, Pindah',
+    cancelText: 'Tetap di Sini',
+  })
+})
+
+// Cegat ganti tab buku kerja (`?tab=`) bila ada yang belum disimpan.
+onBeforeRouteUpdate(async (to, from) => {
+  if (!isDirty.value) return true
+  if (String(to.query.tab ?? '') === String(from.query.tab ?? '')) return true
+  return askConfirm({
+    title: 'Buang perubahan?',
+    message: unsavedMessage('Ganti buku kerja'),
+    confirmText: 'Ya, Ganti',
     cancelText: 'Tetap di Sini',
   })
 })
@@ -585,13 +612,13 @@ async function confirmDiscardUnsaved(action = 'Pindah halaman') {
 async function goToPage(page) {
   if (page < 1 || page > lastPage.value || page === currentPage.value) return
   if (!(await confirmDiscardUnsaved())) return
-  loadDataInternal('display', page)
+  loadDataInternal(page)
 }
 
 async function onPerPageChange() {
   if (!(await confirmDiscardUnsaved())) return
   currentPage.value = 1
-  loadDataInternal('display', 1)
+  loadDataInternal(1)
 }
 
 // ── Employee Dropdown ──
@@ -670,18 +697,14 @@ async function fetchPayPeriods() {
   }
 }
 
-async function loadDataInternal(mode, page = 1) {
+async function loadDataInternal(page = 1) {
   if (!selectedPeriod.value) return false
   if (!startDate.value || !endDate.value) {
-    resultBanner.value = { success: false, message: 'Pilih rentang tanggal terlebih dahulu.' }
+    await showBanner({ success: false, message: 'Pilih rentang tanggal terlebih dahulu.' })
     return false
   }
 
-  if (mode === 'fetch') {
-    isLoading.value = true
-  } else {
-    isLoadingDisplay.value = true
-  }
+  isLoadingDisplay.value = true
   resultBanner.value = null
 
   try {
@@ -689,7 +712,6 @@ async function loadDataInternal(mode, page = 1) {
       period_id: selectedPeriod.value,
       start_date: startDate.value,
       end_date: endDate.value,
-      mode: mode,
       page: String(page),
       per_page: String(perPage.value),
     })
@@ -723,39 +745,29 @@ async function loadDataInternal(mode, page = 1) {
       return item
     })
 
-    // Tampilkan fetch stats kalau ada
-    if (res.message && mode === 'fetch') {
-      resultBanner.value = { success: true, message: res.message }
-    } else if (mode === 'display') {
-      resultBanner.value = null
-    }
-
     hasLoaded.value = true
     return true
   } catch (e) {
     console.error('Gagal load data:', e)
-    resultBanner.value = { success: false, message: 'Gagal memuat data: ' + (e.message || 'Unknown error') }
+    await showBanner({ success: false, message: 'Gagal memuat data: ' + (e.message || 'Unknown error') })
     hasLoaded.value = true
     return false
   } finally {
-    if (mode === 'fetch') {
-      isLoading.value = false
-    } else {
-      isLoadingDisplay.value = false
-    }
+    isLoadingDisplay.value = false
   }
 }
 
-function openFetchModal() {
+async function openFetchModal() {
   if (!selectedPeriod.value) return
   if (!startDate.value || !endDate.value) {
-    resultBanner.value = { success: false, message: 'Pilih rentang tanggal terlebih dahulu.' }
+    await showBanner({ success: false, message: 'Pilih rentang tanggal terlebih dahulu.' })
     return
   }
   if (!activeWorkBaseId.value) {
-    resultBanner.value = { success: false, message: 'Pilih work base terlebih dahulu.' }
+    await showBanner({ success: false, message: 'Pilih work base terlebih dahulu.' })
     return
   }
+  if (!(await confirmDiscardUnsaved('Fetch Data'))) return
   isFetchModalOpen.value = true
 }
 
@@ -764,14 +776,15 @@ async function onFetchProcessed(payload) {
   currentPage.value = 1
   // Muat ulang dulu: `loadDataInternal` mengosongkan banner, jadi pesan hasil
   // fetch baru dipasang setelah tabel selesai dimuat.
-  const loaded = await loadDataInternal('display', 1)
+  const loaded = await loadDataInternal(1)
   if (loaded) {
-    resultBanner.value = { success: true, message: payload.message }
+    await showBanner({ success: true, message: payload.message })
   }
 }
 
 async function displayData() {
-  await loadDataInternal('display', currentPage.value)
+  if (!(await confirmDiscardUnsaved('Menampilkan data ulang'))) return
+  await loadDataInternal(currentPage.value)
 }
 
 function buildCheckId(selected, manualTime) {
@@ -805,9 +818,9 @@ async function saveRow(row, idx) {
       sel._initial = snapSel(sel)
     }
 
-    resultBanner.value = { success: res.success !== false, message: res.message || 'Tersimpan.' }
+    await showBanner({ success: res.success !== false, message: res.message || 'Tersimpan.' })
   } catch (e) {
-    resultBanner.value = { success: false, message: 'Gagal: ' + (e.message || 'Unknown error') }
+    await showBanner({ success: false, message: 'Gagal: ' + (e.message || 'Unknown error') })
   } finally {
     sel._saving = false
   }
@@ -844,9 +857,9 @@ async function saveAll() {
       })
     }
 
-    resultBanner.value = { success: res.success !== false, message: res.message || 'Save All berhasil.' }
+    await showBanner({ success: res.success !== false, message: res.message || 'Save All berhasil.' })
   } catch (e) {
-    resultBanner.value = { success: false, message: 'Gagal: ' + (e.message || 'Unknown error') }
+    await showBanner({ success: false, message: 'Gagal: ' + (e.message || 'Unknown error') })
   } finally {
     isSavingAll.value = false
   }
@@ -867,12 +880,12 @@ async function pushPrepare() {
       work_base_id: activeWorkBaseId.value || undefined,
     })
 
-    resultBanner.value = {
+    await showBanner({
       success: res.success !== false,
       message: res.message || 'Push Prepare selesai.',
-    }
+    })
   } catch (e) {
-    resultBanner.value = { success: false, message: 'Gagal: ' + (e.message || 'Unknown error') }
+    await showBanner({ success: false, message: 'Gagal: ' + (e.message || 'Unknown error') })
   } finally {
     isPushing.value = false
   }
@@ -971,17 +984,27 @@ function onSettingsSaved(cfg) {
   }
 }
 
-// Ganti tab tampilan → muat ulang dari halaman pertama.
-watch(viewTab, () => {
+// Ganti tab tampilan → muat ulang dari halaman pertama. Bila ada koreksi
+// yang belum disimpan dan pengguna membatalkan, kembalikan tab semula.
+let viewTabReverting = false
+watch(viewTab, async (val, prev) => {
+  if (viewTabReverting) return
   if (!hasLoaded.value || !selectedPeriod.value) return
+  if (!(await confirmDiscardUnsaved('Ganti tab tampilan'))) {
+    viewTabReverting = true
+    viewTab.value = prev
+    await nextTick()
+    viewTabReverting = false
+    return
+  }
   currentPage.value = 1
-  loadDataInternal('display', 1)
+  loadDataInternal(1)
 })
 
 // Ganti buku → muat ulang tampilan bila data sudah pernah dimuat.
 watch(activeWorkBaseId, () => {
   if (!ready.value || !hasLoaded.value) return
   currentPage.value = 1
-  loadDataInternal('display', 1)
+  loadDataInternal(1)
 })
 </script>

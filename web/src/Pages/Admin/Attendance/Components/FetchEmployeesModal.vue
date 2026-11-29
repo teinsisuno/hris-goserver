@@ -99,6 +99,9 @@ const isProcessing = ref(false)
 const errorMessage = ref('')
 
 let searchTimer = null
+// Penanda request terakhir: respons dari pencarian lama tidak boleh menimpa
+// hasil pencarian yang lebih baru.
+let loadSeq = 0
 
 const selectedCount = computed(() =>
   Object.values(selected.value).filter(Boolean).length,
@@ -126,8 +129,13 @@ function buildQuery() {
 }
 
 async function load({ resetSelection = false } = {}) {
+  const seq = ++loadSeq
+
   if (!props.periodId || !props.workBaseId || !props.startDate || !props.endDate) {
-    errorMessage.value = 'Periode, rentang tanggal, dan work base harus terisi.'
+    if (seq === loadSeq) {
+      isLoading.value = false
+      errorMessage.value = 'Periode, rentang tanggal, dan work base harus terisi.'
+    }
     return
   }
 
@@ -136,15 +144,16 @@ async function load({ resetSelection = false } = {}) {
 
   try {
     const res = await get(`/api/v1/attendance/manual-sync/employees?${buildQuery()}`)
+    if (seq !== loadSeq) return
     rows.value = res.data || []
 
     if (resetSelection) {
       selected.value = Object.fromEntries(rows.value.map((row) => [row.id, true]))
     }
   } catch (e) {
-    errorMessage.value = e.message || 'Gagal memuat daftar karyawan.'
+    if (seq === loadSeq) errorMessage.value = e.message || 'Gagal memuat daftar karyawan.'
   } finally {
-    isLoading.value = false
+    if (seq === loadSeq) isLoading.value = false
   }
 }
 
@@ -182,6 +191,13 @@ async function process() {
       overwrite: overwrite.value,
     })
 
+    // Beberapa baris bisa gagal disimpan (mis. error DB). Jangan tutup modal
+    // dengan pesan sukses; tampilkan kegagalannya di dalam modal.
+    if (res.success === false) {
+      errorMessage.value = res.message || 'Sebagian record gagal diproses.'
+      return
+    }
+
     emit('processed', { message: res.message, stats: res.stats })
     emit('close')
   } catch (e) {
@@ -206,6 +222,10 @@ watch(
       load({ resetSelection: true })
     } else {
       clearTimeout(searchTimer)
+      // Batalkan respons yang masih berjalan supaya tidak mengubah state
+      // modal yang sudah ditutup.
+      loadSeq++
+      isLoading.value = false
     }
   },
 )
