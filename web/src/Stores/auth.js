@@ -20,6 +20,15 @@ export const useAuthStore = defineStore('auth', () => {
     return role || null
   })
 
+  // Role `superadmin` membuka beberapa jalur perbaikan data (mis. mengakhiri
+  // karyawan nonaktif yang periode/terminasinya tertinggal tidak sinkron dari
+  // impor). Ini bukan pengganti permission: endpoint tetap memeriksa izin.
+  const isSuperadmin = computed(() => {
+    const roles = user.value?.roles
+    if (!Array.isArray(roles)) return false
+    return roles.some((role) => (typeof role === 'object' ? role.name : role) === 'superadmin')
+  })
+
   // Daftar permission dibaca dari /api/user. TIDAK ada daftar role→permission di
   // frontend (dokumen 02 K4, dokumen 03 M2/M3/M11).
   const permissions = computed(() => {
@@ -124,6 +133,7 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     userRole,
     userName,
+    isSuperadmin,
     permissions,
     can,
     canAny,

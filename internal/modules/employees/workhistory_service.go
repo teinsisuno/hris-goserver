@@ -393,14 +393,19 @@ func intValue(v any) int64 {
 // recordTermination
 // ---------------------------------------------------------------------------
 
-func (h *handler) recordTermination(employeeID int64, data map[string]any, actor int64) (int64, error) {
+// recordTermination closes the employee's latest work period and writes the
+// termination record. `bypass` is set for a superadmin repair: the employee may
+// already be inactive, and when a live termination row exists (imports can
+// leave it pointing at an older period) that row is re-pointed at the period
+// being closed instead of inserting a duplicate.
+func (h *handler) recordTermination(employeeID int64, data map[string]any, actor int64, bypass bool) (int64, error) {
 	var terminationID int64
 	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
 		employee, err := lockEmployee(tx, employeeID)
 		if err != nil {
 			return err
 		}
-		if !employee.IsActive {
+		if !employee.IsActive && !bypass {
 			return reject("employee", "Karyawan sudah nonaktif. Pengakhiran tidak dapat dilakukan.")
 		}
 
@@ -424,8 +429,13 @@ func (h *handler) recordTermination(employeeID int64, data map[string]any, actor
 		if period.ID == 0 {
 			return reject("effective_date", "Karyawan belum memiliki periode kerja untuk diakhiri.")
 		}
-		if err := assertEffectiveDateFits(period, effective, true); err != nil {
-			return err
+		// An import can leave the latest period open after the employee was
+		// already deactivated. The ordinary flow requires the effective date to
+		// fit that period; the superadmin repair does not.
+		if !bypass {
+			if err := assertEffectiveDateFits(period, effective, true); err != nil {
+				return err
+			}
 		}
 
 		previousStatus := sql.NullString{String: period.EmploymentStatus, Valid: period.EmploymentStatus != ""}
@@ -435,33 +445,55 @@ func (h *handler) recordTermination(employeeID int64, data map[string]any, actor
 			updated_by = ?, updated_at = NOW() WHERE id = ?`,
 			endDate, effective, terminationType, actor, period.ID)
 
-		cols := []string{"uuid", "employee_id", "work_history_id", "termination_type",
-			"termination_date", "effective_date", "reason", "settlement_amount", "settlement_notes",
-			"is_eligible_for_rehire", "clearance_asset", "clearance_finance", "clearance_it",
-			"clearance_notes", "approval_status", "approved_by", "approved_at",
-			"created_by", "updated_by", "created_at", "updated_at"}
-		args := []any{uuid4(), employee.ID, period.ID, terminationType,
-			terminationDate, effective, nilIfEmpty(stringValue(data["reason"])),
-			nilIfEmpty(stringValue(data["settlement_amount"])), nilIfEmpty(stringValue(data["settlement_notes"])),
-			boolValue(data["is_eligible_for_rehire"]), boolValue(data["clearance_asset"]),
-			boolValue(data["clearance_finance"]), boolValue(data["clearance_it"]),
-			nilIfEmpty(stringValue(data["clearance_notes"])), "approved", actor, nowTime(),
-			actor, actor, nowTime(), nowTime()}
+		var existingID int64
+		if bypass {
+			tx.Raw(`SELECT id FROM employee_terminations WHERE employee_id = ? AND deleted_at IS NULL
+				ORDER BY effective_date DESC, id DESC LIMIT 1 FOR UPDATE`, employee.ID).Scan(&existingID)
+		}
 
-		if h.prevStatusCol {
-			cols = append(cols, "previous_employment_status")
-			args = append(args, nullString(previousStatus))
-		}
-		placeholders := make([]string, len(cols))
-		for i := range cols {
-			placeholders[i] = "?"
-		}
-		if err := tx.Exec("INSERT INTO employee_terminations ("+strings.Join(cols, ", ")+
-			") VALUES ("+strings.Join(placeholders, ", ")+")", args...).Error; err != nil {
-			return err
-		}
-		if err := tx.Raw("SELECT LAST_INSERT_ID()").Scan(&terminationID).Error; err != nil {
-			return err
+		if existingID != 0 {
+			terminationID = existingID
+			if err := tx.Exec(`UPDATE employee_terminations SET work_history_id = ?, termination_type = ?,
+				termination_date = ?, effective_date = ?, reason = ?, settlement_amount = ?,
+				settlement_notes = ?, is_eligible_for_rehire = ?, clearance_asset = ?, clearance_finance = ?,
+				clearance_it = ?, clearance_notes = ?, approval_status = 'approved', approved_by = ?,
+				approved_at = NOW(), updated_by = ?, updated_at = NOW() WHERE id = ?`,
+				period.ID, terminationType, terminationDate, effective, nilIfEmpty(stringValue(data["reason"])),
+				nilIfEmpty(stringValue(data["settlement_amount"])), nilIfEmpty(stringValue(data["settlement_notes"])),
+				boolValue(data["is_eligible_for_rehire"]), boolValue(data["clearance_asset"]),
+				boolValue(data["clearance_finance"]), boolValue(data["clearance_it"]),
+				nilIfEmpty(stringValue(data["clearance_notes"])), actor, actor, existingID).Error; err != nil {
+				return err
+			}
+		} else {
+			cols := []string{"uuid", "employee_id", "work_history_id", "termination_type",
+				"termination_date", "effective_date", "reason", "settlement_amount", "settlement_notes",
+				"is_eligible_for_rehire", "clearance_asset", "clearance_finance", "clearance_it",
+				"clearance_notes", "approval_status", "approved_by", "approved_at",
+				"created_by", "updated_by", "created_at", "updated_at"}
+			args := []any{uuid4(), employee.ID, period.ID, terminationType,
+				terminationDate, effective, nilIfEmpty(stringValue(data["reason"])),
+				nilIfEmpty(stringValue(data["settlement_amount"])), nilIfEmpty(stringValue(data["settlement_notes"])),
+				boolValue(data["is_eligible_for_rehire"]), boolValue(data["clearance_asset"]),
+				boolValue(data["clearance_finance"]), boolValue(data["clearance_it"]),
+				nilIfEmpty(stringValue(data["clearance_notes"])), "approved", actor, nowTime(),
+				actor, actor, nowTime(), nowTime()}
+
+			if h.prevStatusCol {
+				cols = append(cols, "previous_employment_status")
+				args = append(args, nullString(previousStatus))
+			}
+			placeholders := make([]string, len(cols))
+			for i := range cols {
+				placeholders[i] = "?"
+			}
+			if err := tx.Exec("INSERT INTO employee_terminations ("+strings.Join(cols, ", ")+
+				") VALUES ("+strings.Join(placeholders, ", ")+")", args...).Error; err != nil {
+				return err
+			}
+			if err := tx.Raw("SELECT LAST_INSERT_ID()").Scan(&terminationID).Error; err != nil {
+				return err
+			}
 		}
 
 		tx.Exec(`UPDATE employees SET is_active = 0, updated_by = ?, updated_at = NOW() WHERE id = ?`, actor, employee.ID)

@@ -69,6 +69,23 @@ const formEmployee = computed(() => ({
   latest_contract: items.value.find((item) => item.is_latest) ?? null,
 }))
 
+/**
+ * Badge status membaca kolom `status` kontrak (`active`, `expired`, …), bukan
+ * `is_latest`. `is_latest` hanya menandai kontrak terakhir, sehingga kontrak
+ * yang sudah berakhir pun tampil "Berlaku" — itu yang menyesatkan.
+ */
+function contractStatusLabel(item) {
+  if (item.status_label) return item.status_label
+  if (item.days_left !== null && item.days_left !== undefined && item.days_left < 0) return 'Berakhir'
+  return item.is_latest ? 'Berlaku' : 'Riwayat'
+}
+
+function contractStatusVariant(item) {
+  if (item.status_warna) return item.status_warna
+  if (item.days_left !== null && item.days_left !== undefined && item.days_left < 0) return 'danger'
+  return item.is_latest ? 'success' : 'neutral'
+}
+
 async function fetchItems() {
   loading.value = true
 
@@ -160,11 +177,14 @@ defineExpose({ refresh: fetchItems })
 
       <template #item.status="{ item }">
         <div class="flex items-center justify-end gap-2">
-          <span v-if="item.days_left !== null && item.days_left <= 90" class="text-xs text-(--warning)">
+          <span
+            v-if="item.days_left !== null && item.days_left !== undefined && item.days_left >= 0 && item.days_left <= 90"
+            class="text-xs text-(--warning)"
+          >
             {{ item.days_left }} hari lagi
           </span>
-          <Badge :variant="item.is_latest ? 'success' : 'neutral'">
-            {{ item.is_latest ? 'Berlaku' : 'Riwayat' }}
+          <Badge :variant="contractStatusVariant(item)">
+            {{ contractStatusLabel(item) }}
           </Badge>
 
           <button

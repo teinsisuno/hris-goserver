@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../../../composables/useApi'
 import { useDate } from '../../../../composables/useDate'
+import { useAuthStore } from '../../../../Stores/auth'
 import { usePermissionStore } from '../../../../Stores/permission'
 import { useNotificationStore } from '../../../../Stores/notification'
 import PageTabs from '../../../../Components/PageTabs.vue'
@@ -53,6 +54,7 @@ const route = useRoute()
 const router = useRouter()
 const { get, post, put } = useApi()
 const { format: formatDate } = useDate()
+const auth = useAuthStore()
 const permission = usePermissionStore()
 const notification = useNotificationStore()
 
@@ -465,6 +467,9 @@ const AKSI_PENGAKHIRAN = [
 const termination = ref({ show: false, type: '' })
 
 const canTerminate = computed(() => permission.can('terminate employees'))
+// Superadmin boleh mencatat pengakhiran untuk karyawan yang sudah nonaktif —
+// satu-satunya jalan memperbaiki periode yang tertinggal terbuka akibat impor.
+const canOpenTermination = computed(() => employee.value?.is_active || auth.isSuperadmin)
 
 function openTermination(aksi) {
   termination.value = { show: true, type: aksi.type }
@@ -534,7 +539,7 @@ watch(employeeId, () => {
             </BaseButton>
           </template>
 
-          <Dropdown v-if="!editing && canTerminate && employee.is_active" position="right" width="w-52">
+          <Dropdown v-if="!editing && canTerminate && canOpenTermination" position="right" width="w-52">
             <template #trigger>
               <BaseButton variant="danger">
                 <template #icon-left><i class="bx bx-log-out text-base"></i></template>

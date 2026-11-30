@@ -151,7 +151,7 @@ func (h *handler) terminationStore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	id, err := h.recordTermination(employee.ID, data, h.currentUserID(r))
+	id, err := h.recordTermination(employee.ID, data, h.currentUserID(r), isSuperadmin(r))
 	if err != nil {
 		h.respondWorkError(w, err)
 		return

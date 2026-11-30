@@ -367,6 +367,23 @@ func (h *handler) currentUserID(r *http.Request) int64 {
 	return 0
 }
 
+// isSuperadmin reports whether the request comes from a user with the
+// `superadmin` role. A few destructive repairs (e.g. terminating an employee
+// whose period/termination rows were left inconsistent by an import) are only
+// open to that role; the permission checks on the routes stay in force.
+func isSuperadmin(r *http.Request) bool {
+	u := userFrom(r)
+	if u == nil {
+		return false
+	}
+	for _, role := range u.Roles {
+		if role == "superadmin" {
+			return true
+		}
+	}
+	return false
+}
+
 func addDays(date string, days int) string {
 	t, err := time.ParseInLocation("2006-01-02", date, time.Local)
 	if err != nil {
