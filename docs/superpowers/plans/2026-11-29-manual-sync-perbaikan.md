@@ -192,3 +192,32 @@ Semua item A–C sudah dikerjakan inline.
 - `npm --prefix web run build` — sukses.
 - Smoke UI (CDP, server baru di `:8092`): Save per baris → POST 200 + banner; guard perubahan belum
   disimpan → dialog muncul, Batal mempertahankan pilihan, Ya membuang dan memuat ulang.
+
+---
+
+## G. Redesign deteksi Manual Sync (2026-11-30)
+
+Perubahan sesuai keputusan pemilik:
+
+1. **Urutan data**: untuk setiap karyawan+tanggal roster, ambil semua scan pada tanggal itu
+   apa adanya dari `att_raw_logs` (tanpa filter jendela, tanpa spill) → `raw_logs`.
+2. **Jendela deteksi dari Pengaturan → Deteksi**: `employee_type` diambil dari
+   `employee → work_patterns`; keluarga shift dari `employee → shift → external_code`
+   (`konstanta`). Tidak lagi memakai jendela `check_in_start/end` milik shift.
+3. **`window_logs`**: subset `raw_logs` yang jatuh di dalam jendela; bila jendela overnight,
+   ikut mengambil scan dini hari tanggal berikutnya.
+4. **Deteksi**: IN = scan di `window_logs` terdekat dengan `work_hour_start`; OUT = scan setelah IN
+   terdekat dengan `work_hour_end` (+1 hari untuk shift overnight). Aturan khusus FLEX-SHIFT
+   hari libur **tidak** dipakai lagi di Manual Sync.
+5. **Penyimpanan**: `time_scan_result` berisi `raw_logs`, `window_logs`, `auto_detect`, dan
+   `detection_window`. Baris baru tidak menulis `all_logs`; layar tampil memakai `window_logs`
+   dan jatuh ke `all_logs` hanya untuk baris lama.
+6. **Tabel**: radio jam scan memakai `window_logs`; `raw_logs` tersedia di API dan ditampilkan
+   sebagai detail "Raw scan (N)" untuk audit.
+
+**Catatan data lama**: baris `att_manual_detect` yang sudah ada tetap memakai `all_logs` sampai
+di-fetch ulang. Fetch ulang pada rentang tersebut akan menulis `raw_logs`/`window_logs`.
+
+**Verifikasi**: `TestDetectWithinWindow`, `TestFetchManualSyncCollapsesDuplicateRosters`,
+`TestFetchManualSyncKeepsNextDayLogForOvernightShift` (termasuk cek endpoint tampil), dan
+seluruh suite attendance lolos; `npm run build` sukses.

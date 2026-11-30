@@ -31,6 +31,52 @@ func TestCollapseRostersByEmployeeDate(t *testing.T) {
 	}
 }
 
+func TestDetectWithinWindow(t *testing.T) {
+	at := func(s string) time.Time {
+		v, err := time.ParseInLocation("2006-01-02 15:04:05", s, time.Local)
+		if err != nil {
+			t.Fatalf("parse %s: %v", s, err)
+		}
+		return v
+	}
+	ns := func(s string) sql.NullString { return sql.NullString{String: s, Valid: true} }
+
+	day := &rosterRow{ShiftWorkStart: ns("08:00:00"), ShiftWorkEnd: ns("17:00:00")}
+	logs := []rawLog{
+		{ID: 1, ScanDatetime: at("2099-03-01 04:00:00")}, // outside the window
+		{ID: 2, ScanDatetime: at("2099-03-01 07:52:00")},
+		{ID: 3, ScanDatetime: at("2099-03-01 12:00:00")},
+		{ID: 4, ScanDatetime: at("2099-03-01 17:05:00")},
+	}
+	in, out := detectWithinWindow(logs, day, "2099-03-01", detectWindow{Start: "05:00:00", End: "23:00:00"})
+	if in == nil || in.Format("15:04") != "07:52" {
+		t.Fatalf("day shift IN = %v, want 07:52", in)
+	}
+	if out == nil || out.Format("15:04") != "17:05" {
+		t.Fatalf("day shift OUT = %v, want 17:05", out)
+	}
+
+	night := &rosterRow{
+		ShiftWorkStart: ns("22:00:00"), ShiftWorkEnd: ns("06:00:00"), IsOvernight: true,
+	}
+	nightLogs := []rawLog{
+		{ID: 5, ScanDatetime: at("2099-03-01 22:05:00")},
+		{ID: 6, ScanDatetime: at("2099-03-02 02:00:00")},
+	}
+	in, out = detectWithinWindow(nightLogs, night, "2099-03-01", detectWindow{Start: "21:30:00", End: "06:30:00"})
+	if in == nil || in.Format("2006-01-02 15:04") != "2099-03-01 22:05" {
+		t.Fatalf("night shift IN = %v, want 2099-03-01 22:05", in)
+	}
+	if out == nil || out.Format("2006-01-02 15:04") != "2099-03-02 02:00" {
+		t.Fatalf("night shift OUT = %v, want 2099-03-02 02:00", out)
+	}
+
+	in, out = detectWithinWindow(logs, nil, "2099-03-01", detectWindow{Start: "05:00:00", End: "23:00:00"})
+	if in != nil || out != nil {
+		t.Fatalf("no shift = %v / %v, want nil / nil", in, out)
+	}
+}
+
 func TestAdjustOvernightManualCheckOut(t *testing.T) {
 	at := func(s string) *time.Time {
 		v, err := time.ParseInLocation("2006-01-02 15:04:05", s, time.Local)

@@ -140,6 +140,116 @@ func (h *handler) manualSyncData(w http.ResponseWriter, r *http.Request) {
 	h.returnManualRecords(w, startDate, endDate, page, perPage, filters)
 }
 
+// rosterShiftExternal prefers the shift's external code (employee -> shift)
+// over the roster's copy when resolving the Settings → Deteksi window.
+func rosterShiftExternal(r rosterRow) string {
+	if r.ShiftExternal.Valid && strings.TrimSpace(r.ShiftExternal.String) != "" {
+		return strings.ToUpper(strings.TrimSpace(r.ShiftExternal.String))
+	}
+	return r.external()
+}
+
+// rawLogsForDate returns every scan on that calendar date for the employee,
+// matched through both NIP and employee_code, deduplicated and sorted.
+func rawLogsForDate(index map[string]map[string][]rawLog, emp employeeRow, date string) []rawLog {
+	out := []rawLog{}
+	seen := map[int64]bool{}
+	for _, code := range uniqueStrings([]string{emp.NIP.String, emp.EmployeeCode}) {
+		for _, log := range index[code][date] {
+			if seen[log.ID] {
+				continue
+			}
+			seen[log.ID] = true
+			out = append(out, log)
+		}
+	}
+	sortRawLogs(out)
+	return out
+}
+
+// logsWithinWindow keeps only scans inside the configured detection window.
+// An overnight window includes the early hours of the next date.
+func logsWithinWindow(logs []rawLog, date string, win detectWindow) []rawLog {
+	from, to := detectionRangeForDate(date, win.Start, win.End)
+	out := []rawLog{}
+	for _, log := range logs {
+		if !log.ScanDatetime.Before(from) && !log.ScanDatetime.After(to) {
+			out = append(out, log)
+		}
+	}
+	return out
+}
+
+// detectWithinWindow picks check-in/check-out from the scans that already
+// passed the detection window: IN is nearest to work_hour_start, OUT is the
+// nearest scan after IN to work_hour_end (next day for an overnight shift).
+func detectWithinWindow(logs []rawLog, shift *rosterRow, date string, win detectWindow) (*time.Time, *time.Time) {
+	if shift == nil || len(logs) == 0 {
+		return nil, nil
+	}
+	workStart := shift.workStart()
+	workEnd := shift.workEnd()
+	if workStart == nil || workEnd == nil {
+		return nil, nil
+	}
+	candidates := logsWithinWindow(logs, date, win)
+	if len(candidates) == 0 {
+		return nil, nil
+	}
+	targetIn, err := time.ParseInLocation("2006-01-02 15:04:05", date+" "+*workStart, time.Local)
+	if err != nil {
+		return nil, nil
+	}
+	targetOut, err := time.ParseInLocation("2006-01-02 15:04:05", date+" "+*workEnd, time.Local)
+	if err != nil {
+		return nil, nil
+	}
+	if shift.IsOvernight || targetOut.Before(targetIn) {
+		targetOut = targetOut.AddDate(0, 0, 1)
+	}
+
+	bestIn := candidates[0]
+	bestInDiff := absDuration(bestIn.ScanDatetime.Sub(targetIn))
+	for _, c := range candidates[1:] {
+		if d := absDuration(c.ScanDatetime.Sub(targetIn)); d < bestInDiff {
+			bestIn, bestInDiff = c, d
+		}
+	}
+
+	var bestOut *rawLog
+	var bestOutDiff time.Duration
+	for i := range candidates {
+		c := candidates[i]
+		if !c.ScanDatetime.After(bestIn.ScanDatetime) {
+			continue
+		}
+		d := absDuration(c.ScanDatetime.Sub(targetOut))
+		if bestOut == nil || d < bestOutDiff {
+			bestOut = &candidates[i]
+			bestOutDiff = d
+		}
+	}
+
+	in := bestIn.ScanDatetime
+	var out *time.Time
+	if bestOut != nil {
+		v := bestOut.ScanDatetime
+		out = &v
+	}
+	return &in, out
+}
+
+func rawLogMaps(logs []rawLog) []map[string]any {
+	out := make([]map[string]any, 0, len(logs))
+	for _, log := range logs {
+		out = append(out, map[string]any{
+			"raw_log_id": log.ID, "scan_datetime": log.ScanDatetime.Format("2006-01-02 15:04:05"),
+			"scan_time": log.ScanDatetime.Format("15:04:05"), "machine_name": nullableString(log.MachineName),
+		})
+	}
+	return out
+}
+
 func findLogID(logs []rawLog, t *time.Time) any {
 	if t == nil {
 		return nil
@@ -247,11 +357,16 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 			ORDER BY employee_id, date`, recordArgs...).Scan(&records)
 	}
 
-	// Raw log refresh map.
+	// Raw log refresh map. New records carry raw_logs + window_logs; older
+	// records only have all_logs.
 	rawIDs := []int64{}
 	for _, rec := range records {
 		tsr := jsonBytesToMap(rec.TimeScanResult)
-		if logs, ok := tsr["all_logs"].([]any); ok {
+		for _, key := range []string{"raw_logs", "window_logs", "all_logs"} {
+			logs, ok := tsr[key].([]any)
+			if !ok {
+				continue
+			}
 			for _, item := range logs {
 				m, _ := item.(map[string]any)
 				if id := int64(toInt(m["raw_log_id"])); id > 0 {
@@ -348,9 +463,10 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 			showNextDay = detectionIsOvernight(win.Start, win.End) || h.shiftIsOvernight(rec.ShiftID)
 		}
 
-		logs := []map[string]any{}
-		if rawLogs, ok := tsr["all_logs"].([]any); ok {
-			for _, item := range rawLogs {
+		buildLogs := func(items any) []map[string]any {
+			out := []map[string]any{}
+			arr, _ := items.([]any)
+			for _, item := range arr {
 				m, _ := item.(map[string]any)
 				if m == nil {
 					continue
@@ -366,9 +482,17 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 						continue
 					}
 				}
-				logs = append(logs, m)
+				out = append(out, m)
 			}
+			return out
 		}
+
+		logSource := tsr["window_logs"]
+		if _, ok := tsr["window_logs"]; !ok {
+			logSource = tsr["all_logs"]
+		}
+		logs := buildLogs(logSource)
+		rawLogs := buildLogs(tsr["raw_logs"])
 
 		excp := ""
 		if rec.LeaveID.Valid {
@@ -466,6 +590,7 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 			"shift":            shiftInfo,
 			"leave_id":         nullableInt(rec.LeaveID),
 			"logs":             logs,
+			"raw_logs":         rawLogs,
 			"auto_detect":      autoDetect,
 			"check_in":         nullableDateTime(rec.CheckIn),
 			"check_out":        nullableDateTime(rec.CheckOut),
@@ -711,7 +836,10 @@ func minInt(a, b int) int {
 func (h *handler) fetchManualSync(startDate, endDate string, employeeIDs []int64, overwrite bool, uid int64) map[string]int {
 	rosters := h.rostersInRange(employeeIDs, startDate, endDate)
 
-	windowEnd := addDays(endDate, 1) + " 12:00:00"
+	// The next day is needed for overnight detection windows. Raw scans are
+	// still stored per calendar date; only the window filter may reach into
+	// the next date.
+	windowEnd := addDays(endDate, 1) + " 23:59:59"
 	logs := h.rawLogsBetween(startDate+" 00:00:00", windowEnd)
 	index := map[string]map[string][]rawLog{}
 	for _, log := range logs {
@@ -724,13 +852,6 @@ func (h *handler) fetchManualSync(startDate, endDate string, employeeIDs []int64
 			index[code] = map[string][]rawLog{}
 		}
 		index[code][scanDate] = append(index[code][scanDate], log)
-		if log.ScanDatetime.Format("15:04:05") <= "12:00:00" {
-			prev := addDays(scanDate, -1)
-			if index[code][prev] == nil {
-				index[code][prev] = []rawLog{}
-			}
-			index[code][prev] = append(index[code][prev], log)
-		}
 	}
 
 	existing := map[string]manualDetectRow{}
@@ -739,7 +860,6 @@ func (h *handler) fetchManualSync(startDate, endDate string, employeeIDs []int64
 	}
 	config := h.pageConfig("manual-sync")
 	emps := h.employeesByIDs(employeeIDs)
-	holidays := h.holidaySet(startDate, endDate)
 
 	inserted, updated, skipped, failed := 0, 0, 0, 0
 	for _, roster := range collapseRostersByEmployeeDate(rosters) {
@@ -754,67 +874,39 @@ func (h *handler) fetchManualSync(startDate, endDate string, employeeIDs []int64
 			skipped++
 			continue
 		}
-		candidates := []rawLog{}
-		seen := map[int64]bool{}
-		for _, code := range uniqueStrings([]string{emp.NIP.String, emp.EmployeeCode}) {
-			for _, log := range index[code][dateStr] {
-				if !seen[log.ID] {
-					seen[log.ID] = true
-					candidates = append(candidates, log)
-				}
-			}
-		}
-		sortRawLogs(candidates)
+		// Scans exactly as recorded on the roster date, then the subset that
+		// falls inside the detection window from Settings → Deteksi.
+		rawLogs := rawLogsForDate(index, emp, dateStr)
 
 		pattern := roster.pattern()
-		rangeWin := h.detectionWindow(config, strOr(roster.WPEmployeeType.String, pattern), roster.external())
-		// Keep next-day scans whenever either the configured window or the
-		// shift itself crosses midnight.
-		overnightWindow := detectionIsOvernight(rangeWin.Start, rangeWin.End) || roster.IsOvernight
-		logCandidates := candidates
-		if !overnightWindow {
-			logCandidates = []rawLog{}
-			for _, log := range candidates {
-				if log.ScanDatetime.Format(dateLayout) == dateStr {
-					logCandidates = append(logCandidates, log)
-				}
-			}
+		rangeWin := h.detectionWindow(config, strOr(roster.WPEmployeeType.String, pattern), rosterShiftExternal(roster))
+		overnightWindow := detectionIsOvernight(rangeWin.Start, rangeWin.End)
+
+		windowCandidates := rawLogs
+		if overnightWindow {
+			windowCandidates = append([]rawLog{}, rawLogs...)
+			windowCandidates = append(windowCandidates, rawLogsForDate(index, emp, addDays(dateStr, 1))...)
+			sortRawLogs(windowCandidates)
 		}
+		windowLogs := logsWithinWindow(windowCandidates, dateStr, rangeWin)
 
 		var detectIn, detectOut *time.Time
 		if roster.ShiftID.Valid {
-			detectIn, detectOut = h.detectForPattern(
-				candidates, &roster, dateStr, holidays[dateStr], isSundayStr(dateStr), pattern, roster.external())
-			// Shifts with incomplete check-in/check-out windows fall back to the
-			// simpler nearest-to-work-hours detector, which only needs work_hour_*.
-			if detectIn == nil || detectOut == nil {
-				fbIn, fbOut := h.detectionServiceDetect(candidates, &roster, dateStr, rangeWin)
-				if detectIn == nil {
-					detectIn = fbIn
-				}
-				if detectOut == nil {
-					detectOut = fbOut
-				}
-			}
-		}
-		allLogs := make([]map[string]any, 0, len(logCandidates))
-		for _, log := range logCandidates {
-			allLogs = append(allLogs, map[string]any{
-				"raw_log_id": log.ID, "scan_datetime": log.ScanDatetime.Format("2006-01-02 15:04:05"),
-				"scan_time": log.ScanDatetime.Format("15:04:05"), "machine_name": nullableString(log.MachineName),
-			})
+			detectIn, detectOut = detectWithinWindow(windowLogs, &roster, dateStr, rangeWin)
 		}
 		var autoDetect any
-		if len(logCandidates) > 0 {
+		if len(windowLogs) > 0 {
 			autoDetect = map[string]any{
-				"check_in_log_id": findLogID(logCandidates, detectIn), "check_in_time": nullableTimeValue(detectIn),
-				"check_out_log_id": findLogID(logCandidates, detectOut), "check_out_time": nullableTimeValue(detectOut),
+				"check_in_log_id": findLogID(windowLogs, detectIn), "check_in_time": nullableTimeValue(detectIn),
+				"check_out_log_id": findLogID(windowLogs, detectOut), "check_out_time": nullableTimeValue(detectOut),
 				"method": pattern,
 			}
 		}
 
 		tsr := map[string]any{
-			"all_logs": allLogs, "auto_detect": autoDetect,
+			"raw_logs":    rawLogMaps(rawLogs),
+			"window_logs": rawLogMaps(windowLogs),
+			"auto_detect": autoDetect,
 			"detection_window": map[string]any{
 				"start": rangeWin.Start, "end": rangeWin.End,
 				"overnight": overnightWindow,
@@ -957,58 +1049,6 @@ func sameOptionalTime(t *time.Time, n sql.NullTime) bool {
 		return !n.Valid
 	}
 	return n.Valid && t.Equal(n.Time)
-}
-
-// detectionServiceDetect mirrors ManualSync\DetectionService.
-func (h *handler) detectionServiceDetect(logs []rawLog, shift *rosterRow, date string, win detectWindow) (*time.Time, *time.Time) {
-	workStart := shift.workStart()
-	workEnd := shift.workEnd()
-	if workStart == nil || workEnd == nil {
-		return nil, nil
-	}
-	from, to := detectionRangeForDate(date, win.Start, win.End)
-	candidates := []rawLog{}
-	for _, log := range logs {
-		if !log.ScanDatetime.Before(from) && !log.ScanDatetime.After(to) {
-			candidates = append(candidates, log)
-		}
-	}
-	if len(candidates) == 0 {
-		return nil, nil
-	}
-	targetIn, _ := time.ParseInLocation("2006-01-02 15:04:05", date+" "+*workStart, time.Local)
-	targetOut, _ := time.ParseInLocation("2006-01-02 15:04:05", date+" "+*workEnd, time.Local)
-	if shift.IsOvernight {
-		targetOut = targetOut.AddDate(0, 0, 1)
-	}
-	bestIn := candidates[0]
-	bestDiff := absDuration(bestIn.ScanDatetime.Sub(targetIn))
-	for _, c := range candidates[1:] {
-		if d := absDuration(c.ScanDatetime.Sub(targetIn)); d < bestDiff {
-			bestIn, bestDiff = c, d
-		}
-	}
-	var bestOut *rawLog
-	for i := range candidates {
-		c := candidates[i]
-		if !c.ScanDatetime.After(bestIn.ScanDatetime) {
-			continue
-		}
-		if bestOut == nil {
-			bestOut = &candidates[i]
-			continue
-		}
-		if absDuration(c.ScanDatetime.Sub(targetOut)) < absDuration(bestOut.ScanDatetime.Sub(targetOut)) {
-			bestOut = &candidates[i]
-		}
-	}
-	in := bestIn.ScanDatetime
-	var out *time.Time
-	if bestOut != nil {
-		v := bestOut.ScanDatetime
-		out = &v
-	}
-	return &in, out
 }
 
 // ─── POST /attendance/manual-sync/save ──────────────────────────────

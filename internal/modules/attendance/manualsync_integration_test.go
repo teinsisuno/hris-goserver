@@ -45,7 +45,7 @@ func TestFetchManualSyncCollapsesDuplicateRosters(t *testing.T) {
 	date := "2099-02-03"
 
 	empID := seedManualSyncEmployee(t, gdb, code)
-	patID := seedManualSyncPattern(t, gdb, patCode)
+	patID := seedManualSyncPattern(t, gdb, patCode, "FIXED")
 	shiftID := seedManualSyncShift(t, gdb, shiftCode, false, "08:00:00", "17:00:00")
 	seedManualSyncRoster(t, gdb, empID, &shiftID, &patID, date, shiftCode, "FIXED", "P", "scheduled")
 	// A second roster row for the same employee+date: the duplicate this test
@@ -107,9 +107,9 @@ func TestFetchManualSyncKeepsNextDayLogForOvernightShift(t *testing.T) {
 	date := "2099-02-07"
 
 	empID := seedManualSyncEmployee(t, gdb, code)
-	patID := seedManualSyncPattern(t, gdb, patCode)
+	patID := seedManualSyncPattern(t, gdb, patCode, "FLEX-SHIFT")
 	shiftID := seedManualSyncOvernightShift(t, gdb, shiftCode)
-	seedManualSyncRoster(t, gdb, empID, &shiftID, &patID, date, shiftCode, "FIXED", "ML", "scheduled")
+	seedManualSyncRoster(t, gdb, empID, &shiftID, &patID, date, shiftCode, "FLEX-SHIFT", "ML", "scheduled")
 
 	if err := gdb.Exec(`INSERT INTO att_raw_logs
 		(employee_code, scan_datetime, machine_name, created_at, updated_at)
@@ -133,13 +133,43 @@ func TestFetchManualSyncKeepsNextDayLogForOvernightShift(t *testing.T) {
 	if dw == nil || dw["overnight"] != true {
 		t.Fatalf("detection_window = %+v, want overnight=true", dw)
 	}
-	logs, _ := tsr["all_logs"].([]any)
-	if len(logs) != 2 {
-		t.Fatalf("all_logs = %d, want 2 (22:05 and next-day 02:00): %s", len(logs), tsrRaw)
+	rawLogs, _ := tsr["raw_logs"].([]any)
+	if len(rawLogs) != 1 {
+		t.Fatalf("raw_logs = %d, want 1 (22:05 only): %s", len(rawLogs), tsrRaw)
+	}
+	windowLogs, _ := tsr["window_logs"].([]any)
+	if len(windowLogs) != 2 {
+		t.Fatalf("window_logs = %d, want 2 (22:05 and next-day 02:00): %s", len(windowLogs), tsrRaw)
+	}
+	if _, ok := tsr["all_logs"]; ok {
+		t.Fatalf("new records must not write all_logs: %s", tsrRaw)
 	}
 	auto, _ := tsr["auto_detect"].(map[string]any)
 	if out, _ := auto["check_out_time"].(string); out != "2099-02-08 02:00:00" {
 		t.Fatalf("check_out_time = %q, want 2099-02-08 02:00:00", out)
+	}
+
+	// The display endpoint must expose window_logs as the radio list and keep
+	// raw_logs separately for audit.
+	w := httptest.NewRecorder()
+	h.returnManualRecords(w, date, date, 1, 10, map[string]any{})
+	var payload struct {
+		Data []struct {
+			Logs    []map[string]any `json:"logs"`
+			RawLogs []map[string]any `json:"raw_logs"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode display: %v (%s)", err, w.Body.String())
+	}
+	if len(payload.Data) != 1 {
+		t.Fatalf("display rows = %d, want 1: %s", len(payload.Data), w.Body.String())
+	}
+	if len(payload.Data[0].Logs) != 2 {
+		t.Fatalf("display logs = %d, want 2 window logs", len(payload.Data[0].Logs))
+	}
+	if len(payload.Data[0].RawLogs) != 1 {
+		t.Fatalf("display raw_logs = %d, want 1", len(payload.Data[0].RawLogs))
 	}
 }
 
@@ -253,11 +283,11 @@ func seedManualSyncEmployee(t *testing.T, gdb *gorm.DB, code string) int64 {
 	return id
 }
 
-func seedManualSyncPattern(t *testing.T, gdb *gorm.DB, code string) int64 {
+func seedManualSyncPattern(t *testing.T, gdb *gorm.DB, code, employeeType string) int64 {
 	t.Helper()
 	if err := gdb.Exec(`INSERT INTO sch_work_patterns
 		(uuid, code, name, employee_type, sat_type, created_at, updated_at)
-		VALUES (?, ?, 'IT Pattern', 'FIXED', 'off', NOW(), NOW())`, randomUUID(), code).Error; err != nil {
+		VALUES (?, ?, 'IT Pattern', ?, 'off', NOW(), NOW())`, randomUUID(), code, employeeType).Error; err != nil {
 		t.Fatalf("insert pattern: %v", err)
 	}
 	var id int64
