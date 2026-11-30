@@ -67,6 +67,12 @@
           </template>
           Fetch Data
         </BaseButton>
+        <BaseButton variant="secondary" :disabled="!selectedPeriod || !activeWorkBaseId || !canSync" @click="openLengkapiModal">
+          <template #icon-left>
+            <i class="bx bx-check-double text-base"></i>
+          </template>
+          Lengkapi
+        </BaseButton>
         <div class="relative flex-1 max-w-xs" ref="dropdownRef">
           <div class="relative">
             <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-(--text-soft) pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -362,6 +368,18 @@
       @processed="onFetchProcessed"
     />
 
+    <!-- Modal pilih karyawan untuk Lengkapi -->
+    <LengkapiModal
+      :show="isLengkapiOpen"
+      :period-id="selectedPeriod"
+      :start-date="startDate"
+      :end-date="endDate"
+      :work-base-id="activeWorkBaseId"
+      :group-codes="lengkapiGroupCodes"
+      @close="isLengkapiOpen = false"
+      @processed="onLengkapiProcessed"
+    />
+
     <!-- Konfirmasi buang perubahan (pengganti window.confirm) -->
     <ConfirmDialog
       :show="!!confirmState"
@@ -386,6 +404,7 @@ import PageTabs from '../../../Components/PageTabs.vue'
 import Pagination from '../../../Components/Table/Pagination.vue'
 import ManualSyncSettingsOffcanvas from './Components/ManualSyncSettingsOffcanvas.vue'
 import FetchEmployeesModal from './Components/FetchEmployeesModal.vue'
+import LengkapiModal from './Components/LengkapiModal.vue'
 import { useWorkBaseStore } from '../../../Stores/workBase'
 import { usePermissionStore } from '../../../Stores/permission'
 import { useApi } from '../../../composables/useApi'
@@ -437,6 +456,7 @@ const payPeriods = ref([])
 const syncData = ref([])
 const isSettingsOpen = ref(false)
 const isFetchModalOpen = ref(false)
+const isLengkapiOpen = ref(false)
 
 // ── Pagination State ──
 const currentPage = ref(1)
@@ -791,6 +811,31 @@ async function onFetchProcessed(payload) {
   }
 }
 
+async function openLengkapiModal() {
+  if (!selectedPeriod.value) return
+  if (!startDate.value || !endDate.value) {
+    await showBanner({ success: false, message: 'Pilih rentang tanggal terlebih dahulu.' })
+    return
+  }
+  if (!activeWorkBaseId.value) {
+    await showBanner({ success: false, message: 'Pilih work base terlebih dahulu.' })
+    return
+  }
+  if (!(await confirmDiscardUnsaved('Lengkapi'))) return
+  isLengkapiOpen.value = true
+}
+
+async function onLengkapiProcessed(payload) {
+  isLengkapiOpen.value = false
+  // Muat ulang dulu (bila tabel sudah pernah dimuat): `loadDataInternal`
+  // mengosongkan banner, jadi pesan hasil baru dipasang setelah data dimuat.
+  if (hasLoaded.value) {
+    const loaded = await loadDataInternal(currentPage.value)
+    if (!loaded) return
+  }
+  await showBanner({ success: true, message: payload.message })
+}
+
 async function displayData() {
   if (!(await confirmDiscardUnsaved('Menampilkan data ulang'))) return
   await loadDataInternal(currentPage.value)
@@ -959,6 +1004,13 @@ const viewTabItems = computed(() =>
 
 const activeViewTab = computed(() =>
   displayTabs.value.find((t) => t.id === viewTab.value) || null,
+)
+
+// Tab tampilan hanya men-scope modal bila pitanya memang tampil.
+const lengkapiGroupCodes = computed(() =>
+  hasLoaded.value && viewTabItems.value.length > 0
+    ? (activeViewTab.value?.codes || [])
+    : [],
 )
 
 function syncViewTab() {
