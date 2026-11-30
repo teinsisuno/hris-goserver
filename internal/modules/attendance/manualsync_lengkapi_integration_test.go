@@ -89,6 +89,37 @@ func TestLengkapiManualSyncSkipsLengkapRows(t *testing.T) {
 	}
 }
 
+func TestLengkapiManualSyncStatusOnlySurvivesOverwrite(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	nano := time.Now().UnixNano()
+	code := fmt.Sprintf("IT-MS-LKSO-%d", nano)
+	date := "2099-03-06"
+
+	empID := seedManualSyncEmployee(t, gdb, code)
+	patID := seedManualSyncPattern(t, gdb, fmt.Sprintf("IT-MS-LKSOP-%d", nano), "FIXED")
+	shiftID := seedManualSyncShift(t, gdb, fmt.Sprintf("IT-MS-LKSOS-%d", nano), false, "08:00:00", "17:00:00")
+	seedManualSyncRoster(t, gdb, empID, &shiftID, &patID, date, "L", "FIXED", "L", "holiday")
+
+	recID := seedManualDetect(t, gdb, empID, date, &shiftID)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ?`, empID) })
+	gdb.Exec(`UPDATE att_manual_detect SET work_pattern_type = 'FIXED' WHERE id = ?`, recID)
+
+	// Hari libur (L) tanpa scan menjadi lengkap tanpa jam dan tanpa marker
+	// manual di time_scan_result.
+	stats := h.lengkapiManualSync(date, date, []int64{empID}, false, 0)
+	if stats["lengkap"] != 1 {
+		t.Fatalf("stats = %+v, want lengkap=1", stats)
+	}
+
+	// Fetch ulang "Timpa" tidak boleh mengembalikannya ke perhatian.
+	h.fetchManualSync(date, date, []int64{empID}, true, 0)
+	var status string
+	gdb.Raw(`SELECT status FROM att_manual_detect WHERE id = ?`, recID).Scan(&status)
+	if status != "lengkap" {
+		t.Fatalf("after overwrite status = %q, want lengkap", status)
+	}
+}
+
 func TestLengkapiManualSyncUsesShiftExternalWhenRosterMissing(t *testing.T) {
 	gdb, h := manualSyncTestHandler(t)
 	nano := time.Now().UnixNano()

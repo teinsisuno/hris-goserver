@@ -944,9 +944,16 @@ func (h *handler) fetchManualSync(startDate, endDate string, employeeIDs []int64
 		if checkIn != nil && checkOut != nil {
 			status = "draft"
 		}
-		if status == "draft" && hasOld && old.Status == "lengkap" &&
-			sameOptionalTime(checkIn, old.CheckIn) && sameOptionalTime(checkOut, old.CheckOut) {
-			status = "lengkap"
+		if hasOld && old.Status == "lengkap" {
+			if status == "draft" && sameOptionalTime(checkIn, old.CheckIn) && sameOptionalTime(checkOut, old.CheckOut) {
+				status = "lengkap"
+			}
+			// Status-only completions (M/L days without scans) carry no times and
+			// no manual marker; a plain re-fetch must not undo them. Any raw scan
+			// on the date still lets detection recompute the row.
+			if status == "perhatian" && checkIn == nil && checkOut == nil && len(rawLogs) == 0 {
+				status = "lengkap"
+			}
 		}
 
 		if hasOld {

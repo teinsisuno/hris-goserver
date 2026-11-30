@@ -211,6 +211,23 @@ async function process() {
   }
 }
 
+// Scope (periode/buku/rentang/tab) bisa berubah saat modal terbuka — mis.
+// pita work base berpindah lewat URL. Muat ulang daftar dan kosongkan pilihan
+// agar tidak memproses karyawan dari buku/periode yang lain.
+const scopeKey = computed(() => [
+  props.periodId,
+  props.workBaseId,
+  props.startDate,
+  props.endDate,
+  (props.groupCodes || []).join(','),
+].join('|'))
+
+watch(scopeKey, () => {
+  if (!props.show) return
+  selected.value = {}
+  load({ resetSelection: true })
+})
+
 // Dibuka = state bersih lalu muat ulang; pilihan awal kosong.
 watch(
   () => props.show,
