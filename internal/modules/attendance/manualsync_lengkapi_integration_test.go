@@ -1,10 +1,16 @@
 package attendance
 
 import (
+	"bytes"
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
+
+	"gorm.io/gorm"
 )
 
 func TestLengkapiManualSyncFillsAndSurvivesOverwrite(t *testing.T) {
@@ -109,4 +115,102 @@ func containsManualMarker(tsr, key, value string) bool {
 	m := jsonBytesToMap([]byte(tsr))
 	v, _ := m[key].(string)
 	return v == value
+}
+
+func TestManualSyncLengkapiRejectsNonMember(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	nano := time.Now().UnixNano()
+	periodID, wbID, memberID := seedManualSyncScope(t, gdb, nano)
+	outsiderID := seedManualSyncEmployee(t, gdb, fmt.Sprintf("IT-MS-OUT-%d", nano))
+
+	body := map[string]any{
+		"period_id": periodID, "work_base_id": wbID,
+		"start_date": "2099-03-05", "end_date": "2099-03-05",
+		"employee_ids": []any{float64(memberID), float64(outsiderID)},
+		"lengkapi_absen": false,
+	}
+	code, _ := postManualSyncLengkapi(t, h, body)
+	if code != 422 {
+		t.Fatalf("http = %d, want 422", code)
+	}
+}
+
+func TestManualSyncEmployeesGroupFilter(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	nano := time.Now().UnixNano()
+	periodID, wbID, memberID := seedManualSyncScope(t, gdb, nano)
+	// Anggota kedua di periode/buku yang sama, tetapi bukan anggota group:
+	// tanpa filter group endpoint akan mengembalikan dua baris.
+	otherID := seedManualSyncEmployee(t, gdb, fmt.Sprintf("IT-MS-GRP-O-%d", nano))
+	gdb.Exec(`INSERT INTO employee_period_members
+		(uuid, employee_id, pay_period_id, work_base_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, NOW(), NOW())`, randomUUID(), otherID, periodID, wbID)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM employee_period_members WHERE employee_id = ?`, otherID) })
+
+	code := fmt.Sprintf("IT-MS-GRP-%d", nano)
+	gdb.Exec(`INSERT INTO employee_group_masters
+		(uuid, work_base_id, group_label, name, code, is_active, created_at, updated_at)
+		VALUES (?, ?, 'PERHITUNGAN', 'IT Group', ?, 1, NOW(), NOW())`,
+		randomUUID(), wbID, code)
+	var masterID int64
+	gdb.Raw(`SELECT id FROM employee_group_masters WHERE code = ?`, code).Scan(&masterID)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM employee_group_masters WHERE id = ?`, masterID) })
+	gdb.Exec(`INSERT INTO employee_group_members
+		(uuid, employee_id, employee_group_master_id, work_base_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, NOW(), NOW())`, randomUUID(), memberID, masterID, wbID)
+	// Hapus keanggotaan lebih dulu (t.Cleanup LIFO), baru master.
+	t.Cleanup(func() {
+		gdb.Exec(`DELETE FROM employee_group_members WHERE employee_id = ? AND employee_group_master_id = ?`, memberID, masterID)
+	})
+
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf(
+		"/api/v1/attendance/manual-sync/employees?period_id=%d&work_base_id=%d&start_date=2099-03-05&end_date=2099-03-05&group_codes[]=%s",
+		periodID, wbID, code), nil)
+	w := httptest.NewRecorder()
+	h.manualSyncEmployees(w, req)
+	var resp struct {
+		Data []struct {
+			ID int64 `json:"id"`
+		} `json:"data"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &resp)
+	if len(resp.Data) != 1 || resp.Data[0].ID != memberID {
+		t.Fatalf("group filter rows = %+v, want only %d", resp.Data, memberID)
+	}
+}
+
+func postManualSyncLengkapi(t *testing.T, h *handler, body map[string]any) (int, string) {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/attendance/manual-sync/lengkapi", bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.manualSyncLengkapi(w, req)
+	return w.Code, w.Body.String()
+}
+
+// seedManualSyncScope creates a pay period, work base, and one member employee.
+func seedManualSyncScope(t *testing.T, gdb *gorm.DB, nano int64) (int64, int64, int64) {
+	t.Helper()
+	wbCode := fmt.Sprintf("ITWB-%012d", nano%1_000_000_000_000)
+	gdb.Exec(`INSERT INTO work_bases (uuid, code, name, type, is_active, created_at, updated_at)
+		VALUES (?, ?, 'IT WB', 'plant', 1, NOW(), NOW())`, randomUUID(), wbCode)
+	var wbID int64
+	gdb.Raw(`SELECT id FROM work_bases WHERE code = ?`, wbCode).Scan(&wbID)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM work_bases WHERE id = ?`, wbID) })
+
+	periodUUID := randomUUID()
+	gdb.Exec(`INSERT INTO pay_periods
+		(uuid, name, period_year, period_month, status, start_date, end_date, is_split, created_at, updated_at)
+		VALUES (?, 'IT Period', 2099, 3, 'active', '2099-03-01', '2099-03-31', 0, NOW(), NOW())`, periodUUID)
+	var periodID int64
+	gdb.Raw(`SELECT id FROM pay_periods WHERE uuid = ?`, periodUUID).Scan(&periodID)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM pay_periods WHERE id = ?`, periodID) })
+
+	empID := seedManualSyncEmployee(t, gdb, fmt.Sprintf("IT-MS-MEM-%d", nano))
+	gdb.Exec(`INSERT INTO employee_period_members
+		(uuid, employee_id, pay_period_id, work_base_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, NOW(), NOW())`, randomUUID(), empID, periodID, wbID)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM employee_period_members WHERE employee_id = ?`, empID) })
+	return periodID, wbID, empID
 }

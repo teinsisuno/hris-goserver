@@ -2,9 +2,13 @@ package attendance
 
 import (
 	"database/sql"
+	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"hris/internal/httpx"
 )
 
 type manualLengkapiPlan struct {
@@ -182,4 +186,93 @@ func (h *handler) shiftExternalCodes(records []manualDetectRow) map[int64]string
 		out[row.ID] = strings.ToUpper(strings.TrimSpace(row.ExternalCode.String))
 	}
 	return out
+}
+
+func (h *handler) manualSyncLengkapi(w http.ResponseWriter, r *http.Request) {
+	var body map[string]any
+	if err := decodeJSON(r, &body); err != nil {
+		httpx.Validation(w, map[string][]string{"period_id": {"The period id field is required."}})
+		return
+	}
+	periodID := int64(toInt(body["period_id"]))
+	wb := int64(toInt(body["work_base_id"]))
+	startDate := toString(body["start_date"])
+	endDate := toString(body["end_date"])
+	employeeIDs := toIntSlice(body["employee_ids"])
+	fillAbsen := toBool(body["lengkapi_absen"])
+
+	errors := map[string][]string{}
+	if periodID == 0 {
+		errors["period_id"] = []string{"The period id field is required."}
+	}
+	if wb == 0 {
+		errors["work_base_id"] = []string{"The work base id field is required."}
+	}
+	if startDate == "" {
+		errors["start_date"] = []string{"The start date field is required."}
+	}
+	if endDate == "" || endDate < startDate {
+		errors["end_date"] = []string{"The end date field must be a date after or equal to start date."}
+	}
+	if len(employeeIDs) == 0 {
+		errors["employee_ids"] = []string{"The employee ids field is required."}
+	}
+	if len(errors) > 0 {
+		httpx.Validation(w, errors)
+		return
+	}
+	pb := h.periodBounds(periodID)
+	if pb == nil {
+		httpx.Validation(w, map[string][]string{"period_id": {"The selected period id is invalid."}})
+		return
+	}
+	if startDate < pb.Start || endDate > pb.End {
+		httpx.Err(w, http.StatusUnprocessableEntity, sprintf("Rentang tanggal harus di dalam periode %s.", h.periodName(periodID)))
+		return
+	}
+	if msg := h.manualSyncMissingMembers(periodID, employeeIDs, wb); msg != "" {
+		httpx.Err(w, http.StatusUnprocessableEntity, msg)
+		return
+	}
+
+	stats := h.lengkapiManualSync(startDate, endDate, employeeIDs, fillAbsen, currentUserID(r))
+	msg := sprintf("%d record dilengkapi, %d absen diisi, %d dilewati.",
+		stats["lengkap"], stats["diisi"], stats["dilewati"])
+	if stats["gagal"] > 0 {
+		msg += sprintf(" %d gagal.", stats["gagal"])
+	}
+	httpx.JSON(w, http.StatusOK, httpx.H{
+		"success": stats["gagal"] == 0, "message": msg, "stats": stats,
+	})
+}
+
+// manualSyncMissingMembers returns the 422 message for employees outside the
+// period membership, or "" when every id is a member.
+func (h *handler) manualSyncMissingMembers(periodID int64, employeeIDs []int64, workBaseID int64) string {
+	members := h.employeeIDsInPeriodMembership(periodID, workBaseID)
+	missing := []int64{}
+	for _, id := range employeeIDs {
+		if !containsID(members, id) {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) == 0 {
+		return ""
+	}
+	emps := h.employeesByIDs(missing)
+	labels := []string{}
+	for _, id := range missing {
+		if e, ok := emps[id]; ok {
+			labels = append(labels, e.Name)
+		} else {
+			labels = append(labels, "#"+strconv.FormatInt(id, 10))
+		}
+	}
+	sort.Strings(labels)
+	listed := strings.Join(labels[:minInt(len(labels), 10)], ", ")
+	if len(labels) > 10 {
+		listed += sprintf(" dan %d lainnya", len(labels)-10)
+	}
+	return sprintf("Karyawan berikut bukan anggota Karyawan Periode %s di buku ini: %s.",
+		h.periodName(periodID), listed)
 }

@@ -716,6 +716,16 @@ func (h *handler) manualSyncEmployees(w http.ResponseWriter, r *http.Request) {
 		s := "%" + search + "%"
 		args = append(args, s, s, s)
 	}
+	groupCodes := q["group_codes[]"]
+	if len(groupCodes) > 0 {
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(groupCodes)), ",")
+		where = append(where, `EXISTS (SELECT 1 FROM employee_group_members gm
+			JOIN employee_group_masters g ON g.id = gm.employee_group_master_id
+			WHERE gm.employee_id = e.id AND gm.deleted_at IS NULL AND g.code IN (`+placeholders+`))`)
+		for _, c := range groupCodes {
+			args = append(args, c)
+		}
+	}
 	var employees []employeeRow
 	h.deps.DB.Raw(`SELECT e.id, e.name, e.nip, e.employee_code, e.no_urut FROM employees e
 		WHERE `+strings.Join(where, " AND ")+` ORDER BY e.name`, args...).Scan(&employees)
@@ -785,31 +795,8 @@ func (h *handler) manualSyncFetch(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusUnprocessableEntity, sprintf("Rentang tanggal harus di dalam periode %s.", h.periodName(periodID)))
 		return
 	}
-	members := h.employeeIDsInPeriodMembership(periodID, wb)
-	missing := []int64{}
-	for _, id := range employeeIDs {
-		if !containsID(members, id) {
-			missing = append(missing, id)
-		}
-	}
-	if len(missing) > 0 {
-		emps := h.employeesByIDs(missing)
-		labels := []string{}
-		for _, id := range missing {
-			if e, ok := emps[id]; ok {
-				labels = append(labels, e.Name)
-			} else {
-				labels = append(labels, "#"+strconv.FormatInt(id, 10))
-			}
-		}
-		sort.Strings(labels)
-		listed := strings.Join(labels[:minInt(len(labels), 10)], ", ")
-		if len(labels) > 10 {
-			listed += sprintf(" dan %d lainnya", len(labels)-10)
-		}
-		httpx.Err(w, http.StatusUnprocessableEntity,
-			sprintf("Karyawan berikut bukan anggota Karyawan Periode %s di buku ini: %s.",
-				h.periodName(periodID), listed))
+	if msg := h.manualSyncMissingMembers(periodID, employeeIDs, wb); msg != "" {
+		httpx.Err(w, http.StatusUnprocessableEntity, msg)
 		return
 	}
 
