@@ -7,10 +7,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 
 	"gorm.io/gorm"
+
+	"hris/internal/config"
+	"hris/internal/core"
+	"hris/internal/db"
 )
 
 func TestPrepareLengkapiJKTScopesAndSkips(t *testing.T) {
@@ -70,7 +75,10 @@ func TestPrepareLengkapiJKTScopesAndSkips(t *testing.T) {
 	}
 	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_prepares WHERE employee_id = ?`, memberID) })
 
-	stats := h.lengkapiJKTPrepare(periodID, wbID, "PERHITUNGAN", []string{kodeA, kodeB}, "2099-03-01", "2099-03-06")
+	stats, err := h.lengkapiJKTPrepare(periodID, wbID, "PERHITUNGAN", []string{kodeA, kodeB}, "2099-03-01", "2099-03-06")
+	if err != nil {
+		t.Fatalf("lengkapiJKTPrepare: %v", err)
+	}
 	if stats["dilengkapi"] != 1 || stats["diisi_in"] != 1 || stats["diisi_out"] != 1 ||
 		stats["terkunci"] != 1 || stats["gagal"] != 0 {
 		t.Fatalf("stats = %+v, want dilengkapi=1 diisi_in=1 diisi_out=1 terkunci=1 gagal=0", stats)
@@ -138,7 +146,10 @@ func TestLengkapiJKTNoMatchingCodes(t *testing.T) {
 	seedManualSyncRoster(t, gdb, memberID, &shiftID, &patID, "2099-03-02", "", "FIXED", "P", "scheduled")
 	seedJKTPrepare(t, gdb, memberID, "2099-03-02", false)
 
-	stats := h.lengkapiJKTPrepare(periodID, wbID, "PERHITUNGAN", []string{"TIDAK-ADA"}, "2099-03-02", "2099-03-02")
+	stats, err := h.lengkapiJKTPrepare(periodID, wbID, "PERHITUNGAN", []string{"TIDAK-ADA"}, "2099-03-02", "2099-03-02")
+	if err != nil {
+		t.Fatalf("lengkapiJKTPrepare: %v", err)
+	}
 	for key, value := range stats {
 		if value != 0 {
 			t.Fatalf("stats[%s] = %d, want 0 (stats=%+v)", key, value, stats)
@@ -240,6 +251,29 @@ func TestPrepareLengkapiJKTClampsFuture(t *testing.T) {
 	gdb.Raw(`SELECT check_in FROM att_prepares WHERE employee_id = ? AND date = ? AND deleted_at IS NULL`, empID, tomorrow).Scan(&checkIn)
 	if checkIn.Valid {
 		t.Fatalf("future row filled: check_in=%v, want NULL", checkIn)
+	}
+}
+
+func TestLengkapiJKTPrepareReturnsErrorOnDBFailure(t *testing.T) {
+	if os.Getenv("HRIS_ATT_IT") != "1" {
+		t.Skip("set HRIS_ATT_IT=1 to run against the development database")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatalf("close db: %v", err)
+	}
+	h := &handler{deps: &core.Deps{DB: gdb, Cfg: cfg}}
+
+	if _, err := h.lengkapiJKTPrepare(1, 1, "PERHITUNGAN", []string{"X"}, "2099-03-01", "2099-03-02"); err == nil {
+		t.Fatal("lengkapiJKTPrepare returned nil error with a closed database")
 	}
 }
 

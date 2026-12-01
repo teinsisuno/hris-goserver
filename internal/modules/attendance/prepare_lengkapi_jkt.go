@@ -104,56 +104,77 @@ func evaluateLengkapiJKT(in jktFillInput) jktFillPlan {
 	return plan
 }
 
-func (h *handler) jktGroupMemberIDs(periodID, workBaseID int64, label string, codes []string) []int64 {
+func (h *handler) jktGroupMemberIDs(periodID, workBaseID int64, label string, codes []string) ([]int64, error) {
 	ids := []int64{}
 	if label == "" || len(codes) == 0 {
-		return ids
+		return ids, nil
 	}
-	h.deps.DB.Raw(`SELECT DISTINCT m.employee_id
+	if err := h.deps.DB.Raw(`SELECT DISTINCT m.employee_id
 		FROM employee_period_members m
 		JOIN employees e ON e.id = m.employee_id AND e.deleted_at IS NULL
 		JOIN employee_group_members gm ON gm.employee_id = m.employee_id AND gm.deleted_at IS NULL
 		JOIN employee_group_masters g ON g.id = gm.employee_group_master_id
 		WHERE m.pay_period_id = ? AND m.work_base_id = ?
 		  AND g.group_label = ? AND g.code IN ?`,
-		periodID, workBaseID, label, codes).Scan(&ids)
+		periodID, workBaseID, label, codes).Scan(&ids).Error; err != nil {
+		return nil, err
+	}
 	if ids == nil {
 		ids = []int64{}
 	}
-	return ids
+	return ids, nil
 }
 
 var jktStatsKeys = []string{"dilengkapi", "diisi_in", "diisi_out", "dilewati", "terkunci", "gagal"}
 
-func (h *handler) lengkapiJKTPrepare(periodID, workBaseID int64, label string, codes []string, start, end string) map[string]int {
+func (h *handler) lengkapiJKTPrepare(periodID, workBaseID int64, label string, codes []string, start, end string) (map[string]int, error) {
 	stats := map[string]int{}
 	for _, key := range jktStatsKeys {
 		stats[key] = 0
 	}
-	ids := h.jktGroupMemberIDs(periodID, workBaseID, label, codes)
+	ids, err := h.jktGroupMemberIDs(periodID, workBaseID, label, codes)
+	if err != nil {
+		return stats, err
+	}
 	if len(ids) == 0 {
-		return stats
+		return stats, nil
 	}
 
-	rosters := collapseRostersByEmployeeDate(h.rostersInRange(ids, start, end))
+	rosterRows, err := h.rostersInRangeStrict(ids, start, end)
+	if err != nil {
+		return stats, err
+	}
+	rosters := collapseRostersByEmployeeDate(rosterRows)
 	rosterByKey := map[string]*rosterRow{}
 	for i := range rosters {
 		rosterByKey[strconv.FormatInt(rosters[i].EmployeeID, 10)+"|"+rosters[i].Date] = &rosters[i]
 	}
 
 	var rows []prepareRow
-	h.deps.DB.Raw(`SELECT `+prepareSelectColumns()+` FROM att_prepares
+	if err := h.deps.DB.Raw(`SELECT `+prepareSelectColumns()+` FROM att_prepares
 		WHERE employee_id IN ? AND date >= ? AND date <= ? AND deleted_at IS NULL
-		ORDER BY employee_id, date`, ids, start, end).Scan(&rows)
+		ORDER BY employee_id, date`, ids, start, end).Scan(&rows).Error; err != nil {
+		return stats, err
+	}
 
-	holidays := h.holidaySet(start, end)
+	holidays, err := h.holidaySetStrict(start, end)
+	if err != nil {
+		return stats, err
+	}
+	leaveRows, err := h.leaveDaysInRangeStrict(ids, start, end)
+	if err != nil {
+		return stats, err
+	}
 	leaveByKey := map[string]leaveDay{}
-	for _, d := range h.leaveDaysInRange(ids, start, end) {
+	for _, d := range leaveRows {
 		if d.Portion > 0 {
 			leaveByKey[strconv.FormatInt(d.EmployeeID, 10)+"|"+d.Date] = d
 		}
 	}
-	leaveCodes := h.leaveCodeSet()
+	leaveCodes, err := h.leaveCodeSetStrict()
+	if err != nil {
+		return stats, err
+	}
 
 	for _, row := range rows {
 		key := strconv.FormatInt(row.EmployeeID, 10) + "|" + row.Date
@@ -198,7 +219,7 @@ func (h *handler) lengkapiJKTPrepare(periodID, workBaseID int64, label string, c
 			stats["diisi_out"]++
 		}
 	}
-	return stats
+	return stats, nil
 }
 
 func (h *handler) prepareLengkapiJKT(w http.ResponseWriter, r *http.Request) {
@@ -248,13 +269,22 @@ func (h *handler) prepareLengkapiJKT(w http.ResponseWriter, r *http.Request) {
 		endDate = todayStr
 	}
 
-	label, codes := jktGroupPointing(h.pageConfig("sync-kehadiran"))
+	cfg, err := h.pageConfigStrict("sync-kehadiran")
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat pengaturan Lengkapi JKT.")
+		return
+	}
+	label, codes := jktGroupPointing(cfg)
 	if label == "" || len(codes) == 0 {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Group Jakarta belum diatur di Pengaturan → Lengkapi JKT.")
 		return
 	}
 
-	stats := h.lengkapiJKTPrepare(periodID, wb, label, codes, startDate, endDate)
+	stats, err := h.lengkapiJKTPrepare(periodID, wb, label, codes, startDate, endDate)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data kehadiran: "+err.Error())
+		return
+	}
 	msg := sprintf("%d baris dilengkapi (%d check-in, %d check-out), %d dilewati.",
 		stats["dilengkapi"], stats["diisi_in"], stats["diisi_out"], stats["dilewati"])
 	if stats["terkunci"] > 0 {

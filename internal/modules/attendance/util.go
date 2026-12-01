@@ -846,34 +846,52 @@ type leaveDay struct {
 }
 
 func (h *handler) leaveDaysInRange(employeeIDs []int64, start, end string) []leaveDay {
+	rows, _ := h.leaveDaysInRangeStrict(employeeIDs, start, end)
+	return rows
+}
+
+// leaveDaysInRangeStrict is the error-returning variant used by the destructive
+// jobs.
+func (h *handler) leaveDaysInRangeStrict(employeeIDs []int64, start, end string) ([]leaveDay, error) {
 	if len(employeeIDs) == 0 {
-		return []leaveDay{}
+		return []leaveDay{}, nil
 	}
 	var rows []leaveDay
-	h.deps.DB.Raw(`SELECT d.employee_id, DATE_FORMAT(d.date,'%Y-%m-%d') AS date,
+	if err := h.deps.DB.Raw(`SELECT d.employee_id, DATE_FORMAT(d.date,'%Y-%m-%d') AS date,
 		LOWER(lt.code) AS code, lt.category, d.portion
 		FROM leave_request_days d
 		JOIN leave_requests r ON r.id = d.leave_request_id AND r.deleted_at IS NULL
 		JOIN leave_types lt ON lt.id = r.leave_type_id
 		WHERE d.employee_id IN ? AND d.date >= ? AND d.date <= ?
-		  AND r.status = 'approved'`, employeeIDs, start, end).Scan(&rows)
+		  AND r.status = 'approved'`, employeeIDs, start, end).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
 	if rows == nil {
 		rows = []leaveDay{}
 	}
-	return rows
+	return rows, nil
 }
 
 func (h *handler) leaveCodeSet() map[string]bool {
+	out, _ := h.leaveCodeSetStrict()
+	return out
+}
+
+// leaveCodeSetStrict is the error-returning variant used by the destructive
+// jobs.
+func (h *handler) leaveCodeSetStrict() (map[string]bool, error) {
 	out := map[string]bool{}
 	var codes []string
-	h.deps.DB.Raw(`SELECT LOWER(code) FROM leave_types`).Scan(&codes)
+	if err := h.deps.DB.Raw(`SELECT LOWER(code) FROM leave_types`).Scan(&codes).Error; err != nil {
+		return nil, err
+	}
 	for _, c := range codes {
 		out[c] = true
 	}
 	out["cuti"] = true
 	out["izin"] = true
 	out["sakit"] = true
-	return out
+	return out, nil
 }
 
 func (h *handler) leaveTypeName(code string) (string, bool) {
