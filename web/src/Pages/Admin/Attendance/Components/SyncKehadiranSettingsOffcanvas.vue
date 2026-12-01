@@ -53,6 +53,9 @@ const auditTolerance = ref(0)
 const auditMaxWorkHours = ref(0)
 const auditGroupLabel = ref('PERHITUNGAN')
 const auditExcludedCodes = ref([])
+// Lengkapi JKT: pointing group karyawan Jakarta untuk aksi bulk di halaman Sync.
+const jktGroupLabel = ref('PERHITUNGAN')
+const jktGroupCodes = ref([])
 // Key config lain yang tidak dikelola form ini — dikembalikan utuh saat
 // menyimpan supaya tidak hilang (PUT menimpa seluruh config halaman).
 const passthrough = ref({})
@@ -64,6 +67,8 @@ const MANAGED_KEYS = [
   'audit_max_work_hours',
   'audit_group_label',
   'audit_excluded_group_codes',
+  'lengkapi_jkt_group_label',
+  'lengkapi_jkt_group_codes',
 ]
 
 // Nilai menit dari config lama/ kosong dinormalkan ke bilangan bulat >= 0.
@@ -108,6 +113,14 @@ async function fetchConfig() {
       ? [...new Set(cfg.audit_excluded_group_codes.map((c) => String(c ?? '')).filter(Boolean))]
       : []
 
+    // Lengkapi JKT: pointing group karyawan Jakarta.
+    jktGroupLabel.value = typeof cfg.lengkapi_jkt_group_label === 'string' && cfg.lengkapi_jkt_group_label.trim()
+      ? cfg.lengkapi_jkt_group_label.trim()
+      : 'PERHITUNGAN'
+    jktGroupCodes.value = Array.isArray(cfg.lengkapi_jkt_group_codes)
+      ? [...new Set(cfg.lengkapi_jkt_group_codes.map((c) => String(c ?? '')).filter(Boolean))]
+      : []
+
     // Master group untuk dropdown sumber kode tab tampilan.
     try {
       groupLabels.value = grpRes?.labels || []
@@ -149,6 +162,8 @@ async function saveConfig() {
       audit_max_work_hours: toHours(auditMaxWorkHours.value, 0),
       audit_group_label: auditGroupLabel.value || 'PERHITUNGAN',
       audit_excluded_group_codes: [...new Set(auditExcludedCodes.value.map(String).filter(Boolean))],
+      lengkapi_jkt_group_label: jktGroupLabel.value || 'PERHITUNGAN',
+      lengkapi_jkt_group_codes: [...new Set(jktGroupCodes.value.map(String).filter(Boolean))],
     }
     const res = await put(`/api/v1/attendance/configs/${PAGE}`, { config: payload })
     saveMsg.value = { success: true, message: res.message || 'Pengaturan tersimpan.' }
@@ -224,6 +239,26 @@ const auditSelectedCount = computed(
   () => auditGroupOptions.value.filter((m) => auditExcludedCodes.value.includes(m.code)).length,
 )
 
+// ── Lengkapi JKT: pointing group Jakarta ──
+
+const jktLabelOptions = computed(() => {
+  const labels = [...groupLabels.value]
+  if (jktGroupLabel.value && !labels.includes(jktGroupLabel.value)) {
+    labels.unshift(jktGroupLabel.value)
+  }
+  return labels
+})
+
+const jktGroupOptions = computed(() =>
+  groupMasters.value
+    .filter((m) => m.group_label === jktGroupLabel.value)
+    .sort((a, b) => String(a.code).localeCompare(String(b.code))),
+)
+
+const jktSelectedCount = computed(
+  () => jktGroupOptions.value.filter((m) => jktGroupCodes.value.includes(m.code)).length,
+)
+
 // Dibuka ulang = muat ulang dari server, supaya tidak menyisakan state sesi sebelumnya.
 watch(
   () => props.show,
@@ -261,8 +296,8 @@ watch(
           {{ saveMsg.message }}
         </div>
 
-        <!-- Tab: Tab Group (tampilan tabel) | Audit Kehadiran -->
-        <div class="grid grid-cols-2 gap-1 p-1 rounded-md bg-(--bg-elevated)" role="tablist">
+        <!-- Tab: Tab Group (tampilan tabel) | Audit Kehadiran | Lengkapi JKT -->
+        <div class="grid grid-cols-3 gap-1 p-1 rounded-md bg-(--bg-elevated)" role="tablist">
           <button type="button" role="tab" :aria-selected="activeTab === 'display'"
             class="ui-btn ui-btn-sm"
             :class="activeTab === 'display' ? 'ui-btn-primary' : 'ui-btn-ghost'"
@@ -274,6 +309,12 @@ watch(
             :class="activeTab === 'audit' ? 'ui-btn-primary' : 'ui-btn-ghost'"
             @click="activeTab = 'audit'">
             Audit Kehadiran
+          </button>
+          <button type="button" role="tab" :aria-selected="activeTab === 'jkt'"
+            class="ui-btn ui-btn-sm"
+            :class="activeTab === 'jkt' ? 'ui-btn-primary' : 'ui-btn-ghost'"
+            @click="activeTab = 'jkt'">
+            Lengkapi JKT
           </button>
         </div>
 
@@ -362,7 +403,7 @@ watch(
         </template>
 
         <!-- Tab Audit Kehadiran -->
-        <template v-else>
+        <template v-else-if="activeTab === 'audit'">
           <p class="text-xs text-(--text-muted)">
             Setelan ini berlaku untuk <span class="font-medium text-(--text-main)">semua work base</span>
             dan memengaruhi dua pemeriksaan saat audit kehadiran dijalankan:
@@ -424,6 +465,43 @@ watch(
                 </span>
               </label>
             </div>
+          </div>
+        </template>
+
+        <!-- Tab Lengkapi JKT -->
+        <template v-else>
+          <p class="text-xs text-(--text-muted)">
+            Tombol <span class="font-medium text-(--text-main)">Lengkapi JKT</span> di halaman Sync
+            mengisi jam check-in/check-out karyawan dari jadwal shift. Hanya hari kerja &amp; Sabtu,
+            tanpa cuti/izin/sakit dan bukan holiday. Karyawan di luar kode yang dicentang tidak disentuh.
+          </p>
+
+          <div class="ui-field">
+            <label class="ui-label" for="sk-jkt-group-label">Label group (sumber kode)</label>
+            <select id="sk-jkt-group-label" v-model="jktGroupLabel" class="ui-select" :disabled="!canEdit">
+              <option v-for="label in jktLabelOptions" :key="label" :value="label">{{ label }}</option>
+            </select>
+          </div>
+
+          <div class="space-y-1">
+            <p class="text-sm font-medium text-(--text-main)">
+              Group Jakarta
+              <span class="text-xs font-normal text-(--text-muted)">
+                ({{ jktSelectedCount }} group dipilih)
+              </span>
+            </p>
+            <div v-if="jktGroupOptions.length === 0" class="text-xs text-(--text-muted) italic">
+              Tidak ada grup pada label ini.
+            </div>
+            <label v-for="m in jktGroupOptions" :key="m.id"
+              class="flex items-center gap-2 text-sm text-(--text-main) cursor-pointer">
+              <input v-model="jktGroupCodes" type="checkbox" :value="m.code"
+                class="ui-checkbox" :disabled="!canEdit" />
+              <span>
+                {{ m.code }}
+                <span class="text-(--text-muted)">· {{ m.name }}</span>
+              </span>
+            </label>
           </div>
         </template>
 
