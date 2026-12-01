@@ -9,6 +9,12 @@
         </p>
       </div>
       <div class="flex items-center gap-2">
+        <BaseButton variant="secondary" @click="openImportModal" :disabled="auth.isReadOnly">
+          <template #icon-left>
+            <i class="bx bx-upload text-base"></i>
+          </template>
+          Import Excel
+        </BaseButton>
         <BaseButton variant="secondary" @click="openExportModal" :disabled="auth.isReadOnly">
           <template #icon-left>
             <i class="bx bx-spreadsheet text-base"></i>
@@ -200,6 +206,104 @@
       </template>
     </BaseModal>
 
+    <!-- Import Modal -->
+    <BaseModal :show="showImportModal" title="Import Consecutive Day" size="md" @close="closeImportModal">
+      <div class="space-y-4">
+        <div class="p-3 rounded-md bg-(--bg-elevated) border border-(--border-soft)">
+          <p class="text-xs text-(--text-muted) leading-relaxed">
+            Format kolom sama dengan hasil <strong>Export Excel</strong>:
+            <strong>No, NIP, Nama Karyawan, Tipe (Hadir/Absen), Dari, Sampai, Hari, Catatan</strong>.
+            Baris judul di atas header dilewati otomatis. Kolom <strong>NIP</strong> harus berisi
+            <strong>NIP karyawan</strong> (bukan kode karyawan); pencocokan hanya lewat NIP, dan NIP yang
+            tidak terdaftar dilaporkan sebagai error. Kolom Hari dihitung ulang dari tanggal.
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center gap-4">
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" v-model="importMode" value="create" class="text-(--primary)" />
+              <span class="text-sm">Create (tambah, data kembar dilewati)</span>
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer">
+              <input type="radio" v-model="importMode" value="replace" class="text-(--primary)" />
+              <span class="text-sm">Replace (perbarui data kembar)</span>
+            </label>
+          </div>
+          <p class="text-xs text-(--text-muted)">
+            Data kembar = <strong>karyawan yang sama</strong> (berdasarkan NIP) dengan
+            <strong>tanggal Dari dan Sampai yang sama</strong>, apa pun Tipenya.
+          </p>
+        </div>
+
+        <div
+          class="border-2 border-dashed rounded-md p-6 text-center transition-colors cursor-pointer"
+          :class="dragOver ? 'border-(--primary) bg-(--primary)/5' : 'border-(--border-soft) hover:border-(--primary)/50 hover:bg-(--primary)/5'"
+          @click="triggerImportInput"
+          @dragover.prevent="dragOver = true"
+          @dragleave.prevent="dragOver = false"
+          @drop.prevent="onImportDrop($event)"
+        >
+          <input ref="importInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" @change="onImportFileSelect" />
+          <i class="bx bx-cloud-upload text-3xl text-(--text-muted)"></i>
+          <p class="text-sm mt-2">
+            Seret &amp; lepas file di sini, atau
+            <span class="text-(--primary) font-medium">klik untuk memilih</span>
+          </p>
+          <p class="text-xs text-(--text-muted) mt-1">Format: .xlsx, .xls, .csv (maks. 20MB)</p>
+        </div>
+
+        <div v-if="importFile" class="flex items-center gap-3 p-3 rounded-md bg-(--bg-elevated)">
+          <div class="flex-1">
+            <p class="text-sm font-medium">{{ importFile.name }}</p>
+            <p class="text-xs text-(--text-muted)">{{ (importFile.size / 1024).toFixed(1) }} KB</p>
+          </div>
+          <button class="p-1 rounded hover:bg-(--bg-card)" title="Buang file" @click="clearImportFile">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div v-if="importResult" class="p-3 rounded-md text-sm"
+          :class="importResult.success ? 'bg-green-50 border border-green-200 text-green-800' : 'bg-red-50 border border-red-200 text-red-700'">
+          <p class="font-medium">{{ importResult.message }}</p>
+          <div v-if="importResult.status === 'processing'" class="mt-2 flex items-center gap-2 text-xs text-(--text-muted)">
+            <span class="animate-spin w-3.5 h-3.5 border-2 border-(--primary) border-t-transparent rounded-full"></span>
+            Memproses...
+          </div>
+          <div v-if="importResult.inserted !== undefined" class="mt-1 text-xs">
+            {{ importResult.inserted }} ditambahkan · {{ importResult.replaced }} diperbarui ·
+            {{ importResult.skipped }} dilewati · {{ importResult.total_errors }} error ·
+            {{ importResult.total_warnings }} peringatan
+          </div>
+          <details v-if="importResult.errors?.length" class="mt-2">
+            <summary class="cursor-pointer text-xs font-medium">Error ({{ importResult.total_errors }})</summary>
+            <ul class="mt-1 max-h-40 overflow-auto text-xs list-disc pl-5 space-y-0.5">
+              <li v-for="(e, i) in importResult.errors" :key="'e' + i">{{ e }}</li>
+            </ul>
+          </details>
+          <details v-if="importResult.warnings?.length" class="mt-2">
+            <summary class="cursor-pointer text-xs font-medium">Peringatan ({{ importResult.total_warnings }})</summary>
+            <ul class="mt-1 max-h-40 overflow-auto text-xs list-disc pl-5 space-y-0.5">
+              <li v-for="(w, i) in importResult.warnings" :key="'w' + i">{{ w }}</li>
+            </ul>
+          </details>
+        </div>
+      </div>
+      <template #footer>
+        <div class="flex gap-3 w-full">
+          <BaseButton variant="secondary" @click="closeImportModal">Tutup</BaseButton>
+          <span class="flex-1"></span>
+          <BaseButton variant="primary" :loading="importing" :disabled="!importFile || importing" @click="handleImport">
+            <template #icon-left><i class="bx bx-upload text-base"></i></template>
+            Import
+          </BaseButton>
+        </div>
+      </template>
+    </BaseModal>
+
     <!-- Export Modal -->
     <BaseModal :show="showExportModal" title="Export Consecutive Day" size="md" @close="showExportModal = false">
       <div class="space-y-4">
@@ -284,7 +388,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import BaseButton from '@/Components/BaseButton.vue'
 import BaseModal from '@/Components/BaseModal.vue'
 import SearchableSelect from '@/Components/SearchableSelect.vue'
@@ -315,6 +419,100 @@ const exportPayPeriodId = ref('')
 const leavePeriods = ref([])
 const loadingLeavePeriods = ref(false)
 const exporting = ref(false)
+
+// ── Import modal state ──
+const showImportModal = ref(false)
+const importInput = ref(null)
+const importFile = ref(null)
+const importMode = ref('create')
+const importResult = ref(null)
+const importing = ref(false)
+const dragOver = ref(false)
+let importPollTimer = null
+
+function openImportModal() {
+  importFile.value = null
+  importMode.value = 'create'
+  importResult.value = null
+  dragOver.value = false
+  showImportModal.value = true
+}
+
+function closeImportModal() {
+  clearImportPolling()
+  showImportModal.value = false
+  importing.value = false
+}
+
+function triggerImportInput() { importInput.value?.click() }
+
+function onImportFileSelect(e) {
+  const file = e.target.files?.[0]
+  if (file) {
+    importFile.value = file
+    importResult.value = null
+  }
+}
+
+function onImportDrop(e) {
+  dragOver.value = false
+  const file = e.dataTransfer?.files?.[0]
+  if (file) {
+    importFile.value = file
+    importResult.value = null
+  }
+}
+
+function clearImportFile() {
+  importFile.value = null
+  importResult.value = null
+  if (importInput.value) importInput.value.value = ''
+}
+
+async function handleImport() {
+  if (!importFile.value || importing.value) return
+  importing.value = true
+  importResult.value = null
+  try {
+    const formData = new FormData()
+    formData.append('file', importFile.value)
+    formData.append('mode', importMode.value)
+    const res = await post('/api/v1/attendance/consecutive/import', formData)
+    importResult.value = { status: 'processing', message: res.message }
+    startImportPolling(res.batch)
+  } catch (e) {
+    importResult.value = { success: false, message: e.message || 'Gagal mengimport file.' }
+    importing.value = false
+  }
+}
+
+function startImportPolling(batch) {
+  clearImportPolling()
+  importPollTimer = setInterval(async () => {
+    try {
+      const result = await get(`/api/v1/attendance/consecutive/import/status/${batch}`)
+      if (result.status === 'completed' || result.status === 'failed') {
+        importResult.value = result
+        importing.value = false
+        clearImportPolling()
+        importFile.value = null
+        if (importInput.value) importInput.value.value = ''
+        if (result.status === 'completed') await fetchList()
+      }
+    } catch {
+      // keep polling
+    }
+  }, 1500)
+}
+
+function clearImportPolling() {
+  if (importPollTimer) {
+    clearInterval(importPollTimer)
+    importPollTimer = null
+  }
+}
+
+onUnmounted(() => clearImportPolling())
 
 // ── Watch filterEmployeeId → fetchList
 watch(filterEmployeeId, () => fetchList())

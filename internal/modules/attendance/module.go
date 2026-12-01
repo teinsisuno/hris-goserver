@@ -70,6 +70,8 @@ func Mount(r chi.Router, d *core.Deps) {
 		// ========== CONSECUTIVE DAYS ==========
 		r.With(auth.RequirePermission("view attendances")).Get("/api/v1/attendance/consecutive", h.consecutiveList)
 		r.With(auth.RequirePermission("export attendances")).Get("/api/v1/attendance/consecutive/export", h.consecutiveExport)
+		r.With(auth.RequirePermission("manage consecutive days")).Get("/api/v1/attendance/consecutive/import/status/{batch}", h.consecutiveImportStatus)
+		r.With(auth.RequirePermission("manage consecutive days")).Post("/api/v1/attendance/consecutive/import", h.consecutiveImportStore)
 		r.With(auth.RequirePermission("manage consecutive days")).Post("/api/v1/attendance/consecutive", h.consecutiveStore)
 		r.With(auth.RequirePermission("manage consecutive days")).Put("/api/v1/attendance/consecutive/{id}", h.consecutiveUpdate)
 		r.With(auth.RequirePermission("manage consecutive days")).Delete("/api/v1/attendance/consecutive/{id}", h.consecutiveDestroy)
