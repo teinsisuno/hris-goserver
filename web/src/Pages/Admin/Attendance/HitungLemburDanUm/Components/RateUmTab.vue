@@ -3,6 +3,8 @@
  * Tab Rate UM — nominal per bucket dan per jenis hari, plus pemilih karyawan
  * KABAG/KASHIFT. Karyawan di luar dua bucket itu otomatis ALLIN.
  */
+import { computed } from 'vue'
+import SearchableMultiSelect from '@/Components/SearchableMultiSelect.vue'
 import { RATE_DAYS, RATE_ROWS, TECHNICIAN_RATE_KEYS } from '../composables/settingsDefaults.js'
 
 const props = defineProps({
@@ -28,6 +30,25 @@ const TECHNICIAN_LABELS = {
 }
 
 const BUCKETS = ['KABAG', 'KASHIFT']
+
+const employeeOptions = computed(() =>
+  props.employees.map((employee) => ({
+    value: employee.id,
+    label: `${employee.employee_code} · ${employee.name}`,
+  })),
+)
+
+// KABAG menang di engine bila ID ada di dua bucket; pindahkan agar tidak dobel.
+function setMembers(bucket, ids) {
+  const clean = [...new Set((ids || []).map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+  props.draft.bucket_members[bucket] = clean
+  for (const other of BUCKETS) {
+    if (other === bucket) continue
+    props.draft.bucket_members[other] = (props.draft.bucket_members[other] || []).filter(
+      (id) => !clean.includes(id),
+    )
+  }
+}
 </script>
 
 <template>
@@ -114,17 +135,13 @@ const BUCKETS = ['KABAG', 'KASHIFT']
           {{ bucket }}
           <span class="text-(--text-muted)">· {{ (draft.bucket_members[bucket] || []).length }} karyawan</span>
         </label>
-        <select
-          v-model="draft.bucket_members[bucket]"
-          multiple
-          size="5"
-          class="w-full rounded-md border border-(--border-soft) bg-(--bg-card) p-1 text-xs text-(--text-main)"
+        <SearchableMultiSelect
+          :model-value="draft.bucket_members[bucket] || []"
+          :options="employeeOptions"
+          placeholder="Cari nama atau kode…"
           :disabled="disabled"
-        >
-          <option v-for="employee in employees" :key="employee.id" :value="employee.id">
-            {{ employee.employee_code }} · {{ employee.name }}
-          </option>
-        </select>
+          @update:model-value="setMembers(bucket, $event)"
+        />
       </div>
     </div>
   </div>

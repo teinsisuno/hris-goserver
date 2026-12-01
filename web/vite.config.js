@@ -6,6 +6,10 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
   resolve: {
+    // Satu salinan saja untuk paket runtime. Rolldown/Vite 8 dapat memasukkan
+    // pinia dua kali (dua `activePinia`), sehingga store yang dibuat di entry
+    // tidak terlihat oleh chunk lain — useAuthStore() lalu crash pada `_s`.
+    dedupe: ['pinia', 'vue', 'vue-router'],
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
