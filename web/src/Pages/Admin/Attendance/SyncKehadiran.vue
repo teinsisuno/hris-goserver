@@ -36,6 +36,17 @@
         </BaseButton>
         <BaseButton
           variant="secondary"
+          :disabled="auth.isReadOnly || !canLengkapiJkt || !activeWorkBaseId || !selectedPeriod"
+          title="Lengkapi jam kehadiran karyawan group Jakarta dari jadwal shift"
+          @click="openLengkapiJkt"
+        >
+          <template #icon-left>
+            <i class="bx bx-check-double text-base"></i>
+          </template>
+          Lengkapi JKT
+        </BaseButton>
+        <BaseButton
+          variant="secondary"
           :loading="isAuditing"
           @click="auth.isReadOnly ? null : handleAudit()"
           :disabled="auth.isReadOnly"
@@ -549,6 +560,18 @@
       </template>
     </BaseModal>
 
+    <!-- Modal rentang tanggal Lengkapi JKT -->
+    <LengkapiJktModal
+      :show="isLengkapiJktOpen"
+      :period-id="selectedPeriod"
+      :work-base-id="activeWorkBaseId"
+      :period-start="getPeriodDates().start"
+      :period-end="getPeriodDates().end"
+      :today="todayIso"
+      @close="isLengkapiJktOpen = false"
+      @processed="onLengkapiJktProcessed"
+    />
+
     <!-- Offcanvas pengaturan tab group -->
     <SyncKehadiranSettingsOffcanvas
       :show="isSettingsOpen"
@@ -567,7 +590,9 @@ import BaseCard from '@/Components/BaseCard.vue'
 import BaseModal from '@/Components/BaseModal.vue'
 import PageTabs from '@/Components/PageTabs.vue'
 import SyncKehadiranSettingsOffcanvas from './Components/SyncKehadiranSettingsOffcanvas.vue'
+import LengkapiJktModal from './Components/LengkapiJktModal.vue'
 import { useWorkBaseStore } from '@/Stores/workBase'
+import { usePermissionStore } from '@/Stores/permission'
 import { useApi } from '../../../composables/useApi'
 import { useAuth } from '../../../composables/useAuth'
 
@@ -638,6 +663,10 @@ const syncEmployeeId = ref('')
 const editError = ref(null)
 const editNotice = ref(null)
 const isSettingsOpen = ref(false)
+const permission = usePermissionStore()
+const canLengkapiJkt = computed(() => permission.can('edit attendances'))
+const isLengkapiJktOpen = ref(false)
+const jktGroupCodes = ref([])
 
 // ── Audit Kehadiran ──
 // Audit berjalan sebagai job latar belakang; halaman memantau progres lewat
@@ -705,9 +734,11 @@ async function fetchDisplayConfig() {
     const res = await get('/api/v1/attendance/configs/sync-kehadiran')
     const cfg = res.data?.config || res.config || {}
     displayTabs.value = Array.isArray(cfg.display_tabs) ? cfg.display_tabs : []
+    jktGroupCodes.value = Array.isArray(cfg.lengkapi_jkt_group_codes) ? cfg.lengkapi_jkt_group_codes : []
     syncViewTab()
   } catch {
     displayTabs.value = []
+    jktGroupCodes.value = []
   }
 }
 
@@ -716,6 +747,9 @@ function onSettingsSaved(cfg) {
   if (Array.isArray(cfg?.display_tabs)) {
     displayTabs.value = cfg.display_tabs
     syncViewTab()
+  }
+  if (Array.isArray(cfg?.lengkapi_jkt_group_codes)) {
+    jktGroupCodes.value = cfg.lengkapi_jkt_group_codes
   }
 }
 
@@ -1022,6 +1056,28 @@ async function handleSync() {
   // R8: jangan pernah menawarkan tanggal setelah hari ini.
   processEndDate.value = end < todayIso ? end : todayIso
   showSyncModal.value = true
+}
+
+// ── Lengkapi JKT ──
+
+function openLengkapiJkt() {
+  if (auth.isReadOnly || !canLengkapiJkt.value) return
+  if (!activeWorkBaseId.value || !selectedPeriod.value) return
+  if (jktGroupCodes.value.length === 0) {
+    syncResult.value = {
+      success: false,
+      message: 'Group Jakarta belum diatur. Buka Pengaturan → Lengkapi JKT.',
+    }
+    return
+  }
+  syncResult.value = null
+  isLengkapiJktOpen.value = true
+}
+
+async function onLengkapiJktProcessed(payload) {
+  isLengkapiJktOpen.value = false
+  await fetchData(true)
+  syncResult.value = { success: true, message: payload.message }
 }
 
 async function handleProceedSync() {
