@@ -91,6 +91,24 @@ func TestEvaluateLengkapiJKT(t *testing.T) {
 	}
 }
 
+func TestJKTGroupPointing(t *testing.T) {
+	label, codes := jktGroupPointing(map[string]any{})
+	if label != "" || len(codes) != 0 {
+		t.Fatalf("empty config = %q/%v, want empty", label, codes)
+	}
+
+	label, codes = jktGroupPointing(map[string]any{
+		"lengkapi_jkt_group_label": "  PERHITUNGAN  ",
+		"lengkapi_jkt_group_codes": []any{nil, " JAKARTA ", "JAKARTA", "", "PRODUKSI"},
+	})
+	if label != "PERHITUNGAN" {
+		t.Fatalf("label = %q, want PERHITUNGAN", label)
+	}
+	if len(codes) != 2 || codes[0] != "JAKARTA" || codes[1] != "PRODUKSI" {
+		t.Fatalf("codes = %v, want [JAKARTA PRODUKSI]", codes)
+	}
+}
+
 func TestEvaluateLengkapiJKTValues(t *testing.T) {
 	const date = "2099-03-02"
 

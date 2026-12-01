@@ -49,6 +49,7 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequirePermission("export attendances")).Get("/api/v1/attendance/prepare/overtime-detail/export", h.prepareOvertimeDetailExport)
 		r.With(auth.RequirePermission("export attendances")).Get("/api/v1/attendance/prepare/overtime-roster/export", h.prepareRosterExport)
 		r.With(auth.RequirePermission("edit attendances")).Post("/api/v1/attendance/prepare/lengkapi", h.prepareLengkapi)
+		r.With(auth.RequirePermission("edit attendances")).Post("/api/v1/attendance/prepare/lengkapi-jkt", h.prepareLengkapiJKT)
 		r.With(auth.RequirePermission("calculate overtime")).Post("/api/v1/attendance/prepare/hitung-lembur", h.prepareHitungLembur)
 		r.With(auth.RequirePermission("calculate overtime")).Post("/api/v1/attendance/prepare/hitung-uang-lembur", h.prepareHitungUangLembur)
 		r.With(auth.RequirePermission("calculate overtime")).Post("/api/v1/attendance/prepare/manual-overtime", h.prepareManualOvertime)
@@ -69,6 +70,8 @@ func Mount(r chi.Router, d *core.Deps) {
 		// ========== CONSECUTIVE DAYS ==========
 		r.With(auth.RequirePermission("view attendances")).Get("/api/v1/attendance/consecutive", h.consecutiveList)
 		r.With(auth.RequirePermission("export attendances")).Get("/api/v1/attendance/consecutive/export", h.consecutiveExport)
+		r.With(auth.RequirePermission("manage consecutive days")).Get("/api/v1/attendance/consecutive/import/status/{batch}", h.consecutiveImportStatus)
+		r.With(auth.RequirePermission("manage consecutive days")).Post("/api/v1/attendance/consecutive/import", h.consecutiveImportStore)
 		r.With(auth.RequirePermission("manage consecutive days")).Post("/api/v1/attendance/consecutive", h.consecutiveStore)
 		r.With(auth.RequirePermission("manage consecutive days")).Put("/api/v1/attendance/consecutive/{id}", h.consecutiveUpdate)
 		r.With(auth.RequirePermission("manage consecutive days")).Delete("/api/v1/attendance/consecutive/{id}", h.consecutiveDestroy)

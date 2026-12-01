@@ -1,8 +1,12 @@
 package attendance
 
 import (
+	"net/http"
+	"strconv"
 	"strings"
 	"time"
+
+	"hris/internal/httpx"
 )
 
 type jktFillInput struct {
@@ -23,6 +27,20 @@ type jktFillPlan struct {
 	FilledOut  bool
 	Status     string
 	SkipReason string
+}
+
+func jktGroupPointing(cfg map[string]any) (label string, codes []string) {
+	label = strings.TrimSpace(toString(cfg["lengkapi_jkt_group_label"]))
+	seen := map[string]bool{}
+	for _, raw := range toStringSlice(cfg["lengkapi_jkt_group_codes"]) {
+		code := strings.TrimSpace(raw)
+		if code == "" || seen[code] {
+			continue
+		}
+		seen[code] = true
+		codes = append(codes, code)
+	}
+	return label, codes
 }
 
 func evaluateLengkapiJKT(in jktFillInput) jktFillPlan {
@@ -84,4 +102,166 @@ func evaluateLengkapiJKT(in jktFillInput) jktFillPlan {
 		plan.Status = "hadir"
 	}
 	return plan
+}
+
+func (h *handler) jktGroupMemberIDs(periodID, workBaseID int64, label string, codes []string) []int64 {
+	ids := []int64{}
+	if label == "" || len(codes) == 0 {
+		return ids
+	}
+	h.deps.DB.Raw(`SELECT DISTINCT m.employee_id
+		FROM employee_period_members m
+		JOIN employees e ON e.id = m.employee_id AND e.deleted_at IS NULL
+		JOIN employee_group_members gm ON gm.employee_id = m.employee_id AND gm.deleted_at IS NULL
+		JOIN employee_group_masters g ON g.id = gm.employee_group_master_id
+		WHERE m.pay_period_id = ? AND m.work_base_id = ?
+		  AND g.group_label = ? AND g.code IN ?`,
+		periodID, workBaseID, label, codes).Scan(&ids)
+	if ids == nil {
+		ids = []int64{}
+	}
+	return ids
+}
+
+var jktStatsKeys = []string{"dilengkapi", "diisi_in", "diisi_out", "dilewati", "terkunci", "gagal"}
+
+func (h *handler) lengkapiJKTPrepare(periodID, workBaseID int64, label string, codes []string, start, end string) map[string]int {
+	stats := map[string]int{}
+	for _, key := range jktStatsKeys {
+		stats[key] = 0
+	}
+	ids := h.jktGroupMemberIDs(periodID, workBaseID, label, codes)
+	if len(ids) == 0 {
+		return stats
+	}
+
+	rosters := collapseRostersByEmployeeDate(h.rostersInRange(ids, start, end))
+	rosterByKey := map[string]*rosterRow{}
+	for i := range rosters {
+		rosterByKey[strconv.FormatInt(rosters[i].EmployeeID, 10)+"|"+rosters[i].Date] = &rosters[i]
+	}
+
+	var rows []prepareRow
+	h.deps.DB.Raw(`SELECT `+prepareSelectColumns()+` FROM att_prepares
+		WHERE employee_id IN ? AND date >= ? AND date <= ? AND deleted_at IS NULL
+		ORDER BY employee_id, date`, ids, start, end).Scan(&rows)
+
+	holidays := h.holidaySet(start, end)
+	leaveByKey := map[string]leaveDay{}
+	for _, d := range h.leaveDaysInRange(ids, start, end) {
+		if d.Portion > 0 {
+			leaveByKey[strconv.FormatInt(d.EmployeeID, 10)+"|"+d.Date] = d
+		}
+	}
+	leaveCodes := h.leaveCodeSet()
+
+	for _, row := range rows {
+		key := strconv.FormatInt(row.EmployeeID, 10) + "|" + row.Date
+		roster := rosterByKey[key]
+		_, hasLeave := leaveByKey[key]
+		isSunday := isSundayStr(row.Date) || (roster != nil && roster.IsSun)
+		isHoliday := holidays[row.Date] || (roster != nil && roster.IsHoliday)
+
+		plan := evaluateLengkapiJKT(jktFillInput{
+			Date: row.Date, Row: row, Roster: roster,
+			IsSunday: isSunday, IsHoliday: isHoliday, IsLeave: hasLeave,
+			IsLocked: row.IsLocked, LeaveCodes: leaveCodes,
+		})
+		if plan.SkipReason == "locked" {
+			stats["terkunci"]++
+			continue
+		}
+		if !plan.FilledIn && !plan.FilledOut {
+			stats["dilewati"]++
+			continue
+		}
+
+		sets := map[string]any{"review_status": "cek"}
+		if plan.FilledIn {
+			sets["check_in"] = nullableTimeValue(plan.CheckIn)
+		}
+		if plan.FilledOut {
+			sets["check_out"] = nullableTimeValue(plan.CheckOut)
+		}
+		if plan.Status != "" {
+			sets["status"] = plan.Status
+		}
+		if err := updatePreparedRow(h.deps.DB, row.ID, sets); err != nil {
+			stats["gagal"]++
+			continue
+		}
+		stats["dilengkapi"]++
+		if plan.FilledIn {
+			stats["diisi_in"]++
+		}
+		if plan.FilledOut {
+			stats["diisi_out"]++
+		}
+	}
+	return stats
+}
+
+func (h *handler) prepareLengkapiJKT(w http.ResponseWriter, r *http.Request) {
+	var body map[string]any
+	if err := decodeJSON(r, &body); err != nil {
+		httpx.Validation(w, map[string][]string{"period_id": {"The period id field is required."}})
+		return
+	}
+	periodID := int64(toInt(body["period_id"]))
+	wb := int64(toInt(body["work_base_id"]))
+	startDate := toString(body["start_date"])
+	endDate := toString(body["end_date"])
+
+	errors := map[string][]string{}
+	if periodID == 0 {
+		errors["period_id"] = []string{"The period id field is required."}
+	}
+	if wb == 0 {
+		errors["work_base_id"] = []string{"The work base id field is required."}
+	}
+	if startDate == "" {
+		errors["start_date"] = []string{"The start date field is required."}
+	}
+	if endDate == "" || endDate < startDate {
+		errors["end_date"] = []string{"The end date field must be a date after or equal to start date."}
+	}
+	if len(errors) > 0 {
+		httpx.Validation(w, errors)
+		return
+	}
+
+	pb := h.periodBounds(periodID)
+	if pb == nil {
+		httpx.Validation(w, map[string][]string{"period_id": {"The selected period id is invalid."}})
+		return
+	}
+	if startDate < pb.Start || endDate > pb.End {
+		httpx.Err(w, http.StatusUnprocessableEntity, sprintf("Rentang tanggal harus di dalam periode %s.", h.periodName(periodID)))
+		return
+	}
+	todayStr := today()
+	if startDate > todayStr {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Rentang tanggal belum berjalan.")
+		return
+	}
+	if endDate > todayStr {
+		endDate = todayStr
+	}
+
+	label, codes := jktGroupPointing(h.pageConfig("sync-kehadiran"))
+	if label == "" || len(codes) == 0 {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Group Jakarta belum diatur di Pengaturan → Lengkapi JKT.")
+		return
+	}
+
+	stats := h.lengkapiJKTPrepare(periodID, wb, label, codes, startDate, endDate)
+	msg := sprintf("%d baris dilengkapi (%d check-in, %d check-out), %d dilewati.",
+		stats["dilengkapi"], stats["diisi_in"], stats["diisi_out"], stats["dilewati"])
+	if stats["terkunci"] > 0 {
+		msg += sprintf(" %d terkunci.", stats["terkunci"])
+	}
+	if stats["gagal"] > 0 {
+		msg += sprintf(" %d gagal.", stats["gagal"])
+	}
+	httpx.JSON(w, http.StatusOK, httpx.H{"success": stats["gagal"] == 0, "message": msg, "stats": stats})
 }

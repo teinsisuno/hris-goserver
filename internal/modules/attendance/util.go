@@ -386,6 +386,8 @@ func defaultsFor(page string) map[string]any {
 			"audit_max_work_hours":       0,
 			"audit_excluded_group_codes": []any{},
 			"audit_group_label":          "PERHITUNGAN",
+			"lengkapi_jkt_group_label":   "",
+			"lengkapi_jkt_group_codes":   []any{},
 		}
 	case "import":
 		return map[string]any{
