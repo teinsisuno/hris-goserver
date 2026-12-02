@@ -402,6 +402,125 @@ func TestComputeDayTimeMaxCap(t *testing.T) {
 	}
 }
 
+func TestComputeDayTimeRounding(t *testing.T) {
+	cases := []struct {
+		name string
+		in   timeInput
+		want timeResult
+	}{
+		{
+			name: "24 minutes rounds down to zero",
+			in: timeInput{
+				CheckIn: clockPtr(8, 0), CheckOut: clockPtr(17, 24), ScheduleIn: clockPtr(8, 0),
+				WorkDayMinutes: 540, HalfDayMinutes: 360,
+				RoundingInterval: 30, RoundingThreshold: 5,
+				Rule: rule1, Day: dayWorkday,
+			},
+			want: timeResult{},
+		},
+		{
+			name: "25 minutes rounds up to 30",
+			in: timeInput{
+				CheckIn: clockPtr(8, 0), CheckOut: clockPtr(17, 25), ScheduleIn: clockPtr(8, 0),
+				WorkDayMinutes: 540, HalfDayMinutes: 360,
+				RoundingInterval: 30, RoundingThreshold: 5,
+				Rule: rule1, Day: dayWorkday,
+			},
+			want: timeResult{Overtime: 30},
+		},
+		{
+			name: "54 minutes stays at 30",
+			in: timeInput{
+				CheckIn: clockPtr(8, 0), CheckOut: clockPtr(17, 54), ScheduleIn: clockPtr(8, 0),
+				WorkDayMinutes: 540, HalfDayMinutes: 360,
+				RoundingInterval: 30, RoundingThreshold: 5,
+				Rule: rule1, Day: dayWorkday,
+			},
+			want: timeResult{Overtime: 30},
+		},
+		{
+			name: "55 minutes rounds up to 60",
+			in: timeInput{
+				CheckIn: clockPtr(8, 0), CheckOut: clockPtr(17, 55), ScheduleIn: clockPtr(8, 0),
+				WorkDayMinutes: 540, HalfDayMinutes: 360,
+				RoundingInterval: 30, RoundingThreshold: 5,
+				Rule: rule1, Day: dayWorkday,
+			},
+			want: timeResult{Overtime: 60},
+		},
+		{
+			name: "84 minutes stays at 60",
+			in: timeInput{
+				CheckIn: clockPtr(8, 0), CheckOut: clockPtr(18, 24), ScheduleIn: clockPtr(8, 0),
+				WorkDayMinutes: 540, HalfDayMinutes: 360,
+				RoundingInterval: 30, RoundingThreshold: 5,
+				Rule: rule1, Day: dayWorkday,
+			},
+			want: timeResult{Overtime: 60},
+		},
+		{
+			name: "85 minutes rounds up to 90",
+			in: timeInput{
+				CheckIn: clockPtr(8, 0), CheckOut: clockPtr(18, 25), ScheduleIn: clockPtr(8, 0),
+				WorkDayMinutes: 540, HalfDayMinutes: 360,
+				RoundingInterval: 30, RoundingThreshold: 5,
+				Rule: rule1, Day: dayWorkday,
+			},
+			want: timeResult{Overtime: 90},
+		},
+		{
+			name: "sunday LM 24 minutes rounds down to zero",
+			in: timeInput{
+				CheckIn: clockPtr(8, 0), CheckOut: clockPtr(8, 24), ScheduleIn: clockPtr(8, 0),
+				WorkDayMinutes: 540, HalfDayMinutes: 360,
+				RoundingInterval: 30, RoundingThreshold: 5,
+				Rule: rule1, Day: daySunday,
+			},
+			want: timeResult{},
+		},
+		{
+			name: "sunday LM 25 minutes rounds up to 30",
+			in: timeInput{
+				CheckIn: clockPtr(8, 0), CheckOut: clockPtr(8, 25), ScheduleIn: clockPtr(8, 0),
+				WorkDayMinutes: 540, HalfDayMinutes: 360,
+				RoundingInterval: 30, RoundingThreshold: 5,
+				Rule: rule1, Day: daySunday,
+			},
+			want: timeResult{LM: 30},
+		},
+		{
+			name: "zero interval leaves minutes raw",
+			in: timeInput{
+				CheckIn: clockPtr(8, 0), CheckOut: clockPtr(17, 25), ScheduleIn: clockPtr(8, 0),
+				WorkDayMinutes: 540, HalfDayMinutes: 360,
+				Rule: rule1, Day: dayWorkday,
+			},
+			want: timeResult{Overtime: 25},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := computeDayTime(tc.in); got != tc.want {
+				t.Errorf("computeDayTime() = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestComputeDayTimeRoundingBeforeCap(t *testing.T) {
+	in := timeInput{
+		CheckIn: clockPtr(8, 0), CheckOut: clockPtr(12, 5), ScheduleIn: clockPtr(8, 0),
+		WorkDayMinutes: 540, HalfDayMinutes: 360, MaxMinutes: 180,
+		RoundingInterval: 30, RoundingThreshold: 5,
+		Rule: rule1, Day: daySunday,
+	}
+	// Raw LM is 245 -> rounded 240 -> capped 180.
+	if got := computeDayTime(in); got.LM != 180 {
+		t.Errorf("LM = %d, want 180 (rounded then capped)", got.LM)
+	}
+}
+
 func TestComputeDayTimeOvernight(t *testing.T) {
 	cases := []struct {
 		name string

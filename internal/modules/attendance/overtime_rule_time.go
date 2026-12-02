@@ -29,6 +29,7 @@ const logshiftFixedMinutes = 480
 type timeInput struct {
 	CheckIn, CheckOut, ScheduleIn                             *time.Time
 	WorkDayMinutes, HalfDayMinutes, LateTolerance, MaxMinutes int
+	RoundingInterval, RoundingThreshold                       int
 	Rule                                                      timeRule
 	Day                                                       timeDayKind
 }
@@ -123,6 +124,13 @@ func computeDayTime(in timeInput) timeResult {
 		default: // rule_1, rule_2, rule_shift
 			res.LM = elapsedMinutes(checkIn, checkOut)
 		}
+	}
+
+	if in.RoundingInterval > 0 {
+		// Rounding happens before the cap so a capped result is always a
+		// rounded value and never exceeds maks_lembur.
+		res.Overtime = roundUpInterval(res.Overtime, in.RoundingInterval, in.RoundingThreshold)
+		res.LM = roundUpInterval(res.LM, in.RoundingInterval, in.RoundingThreshold)
 	}
 
 	if in.MaxMinutes > 0 {

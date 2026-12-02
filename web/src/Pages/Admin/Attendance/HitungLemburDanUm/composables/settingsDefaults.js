@@ -35,6 +35,7 @@ export const SETTINGS_DEFAULTS = {
   'hitung-lembur-general': {
     late_tolerance_minutes: 0,
     max_overtime_minutes: { workday: 0, saturday: 0, sunday_holiday: 0 },
+    sunday_holiday_exempt_employee_ids: [],
     incentive_group_label: 'MANAJEMEN GAJI',
     incentive_by_label: {},
   },
@@ -130,6 +131,11 @@ function uniqueStrings(value) {
   return [...new Set(value.map((v) => String(v ?? '').trim()).filter(Boolean))]
 }
 
+function uniqueIds(value) {
+  if (!Array.isArray(value)) return []
+  return [...new Set(value.map(Number).filter((id) => Number.isFinite(id) && id > 0))]
+}
+
 const UM_OV_LEGACY_TEMPLATES = {
   um: 'umakan_general',
   ov: 'ulembur_general',
@@ -186,6 +192,7 @@ export function prepareForSave(page, draft, ctx = {}) {
         saturday: minutes(max.saturday),
         sunday_holiday: minutes(max.sunday_holiday),
       },
+      sunday_holiday_exempt_employee_ids: uniqueIds(d.sunday_holiday_exempt_employee_ids),
       incentive_group_label: String(d.incentive_group_label ?? ''),
       incentive_by_label: byLabel,
     }

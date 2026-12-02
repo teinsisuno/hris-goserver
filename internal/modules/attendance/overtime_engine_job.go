@@ -81,6 +81,15 @@ func hitungLemburMaxMinutes(maxByDay map[string]any, day timeDayKind) int {
 	return toInt(maxByDay[key])
 }
 
+// hitungLemburEffectiveMax returns the cap for a day. Employees marked exempt
+// get no cap on Sunday/holiday; every other day keeps its configured cap.
+func hitungLemburEffectiveMax(maxByDay map[string]any, day timeDayKind, exempt bool) int {
+	if exempt && (day == daySunday || day == dayHoliday) {
+		return 0
+	}
+	return hitungLemburMaxMinutes(maxByDay, day)
+}
+
 // hitungLemburScheduleIn parses roster.workStart() onto the row date.
 func hitungLemburScheduleIn(roster *rosterRow, date string) *time.Time {
 	if roster == nil {
@@ -165,6 +174,10 @@ func (h *handler) runHitungLemburJob(jobID, startDate, endDate string, workBaseI
 
 	generalTolerance := toInt(general["late_tolerance_minutes"])
 	maxByDay := configMap(general["max_overtime_minutes"])
+	sundayHolidayExempt := map[int64]bool{}
+	for _, id := range toIntSlice(general["sunday_holiday_exempt_employee_ids"]) {
+		sundayHolidayExempt[id] = true
+	}
 	familyCache := map[string]string{}
 
 	updates := make([]prepareUpdate, 0, total)
@@ -215,21 +228,26 @@ func (h *handler) runHitungLemburJob(jobID, startDate, endDate string, workBaseI
 		rule := pickRule(rc.Rules, patternCode, family)
 
 		workDayMinutes, halfDayMinutes := hitungLemburMinutes(engine, wpID)
+		cfg := engine.config(wpID)
+		roundingInterval := roundingValue(engine.setting, cfg, "rounding_interval", 30)
+		roundingThreshold := roundingValue(engine.setting, cfg, "rounding_threshold", 5)
 		tolerance := generalTolerance
 		if tolerance <= 0 {
 			tolerance = roster.Tolerance
 		}
 
 		res := computeDayTime(timeInput{
-			CheckIn:        &p.CheckIn.Time,
-			CheckOut:       &p.CheckOut.Time,
-			ScheduleIn:     scheduleIn,
-			WorkDayMinutes: workDayMinutes,
-			HalfDayMinutes: halfDayMinutes,
-			LateTolerance:  tolerance,
-			MaxMinutes:     hitungLemburMaxMinutes(maxByDay, day),
-			Rule:           rule,
-			Day:            day,
+			CheckIn:           &p.CheckIn.Time,
+			CheckOut:          &p.CheckOut.Time,
+			ScheduleIn:        scheduleIn,
+			WorkDayMinutes:    workDayMinutes,
+			HalfDayMinutes:    halfDayMinutes,
+			LateTolerance:     tolerance,
+			MaxMinutes:        hitungLemburEffectiveMax(maxByDay, day, sundayHolidayExempt[p.EmployeeID]),
+			RoundingInterval:  roundingInterval,
+			RoundingThreshold: roundingThreshold,
+			Rule:              rule,
+			Day:               day,
 		})
 
 		update := prepareUpdate{ID: p.ID}

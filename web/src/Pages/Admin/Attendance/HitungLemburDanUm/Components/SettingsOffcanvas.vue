@@ -250,6 +250,9 @@ watch(
           :draft="drafts.general"
           :group-labels="groupLabels"
           :group-masters="groupMasters"
+          :employees="employees"
+          :loading="employeesLoading"
+          :error="employeesError"
           :disabled="!canEdit"
         />
 

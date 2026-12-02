@@ -416,10 +416,11 @@ func defaultsFor(page string) map[string]any {
 		return map[string]any{"max_days_threshold": 7, "auto_approve": false}
 	case "hitung-lembur-general":
 		return map[string]any{
-			"late_tolerance_minutes": 0,
-			"max_overtime_minutes":   map[string]any{"workday": 0, "saturday": 0, "sunday_holiday": 0},
-			"incentive_group_label":  "MANAJEMEN GAJI",
-			"incentive_by_label":     map[string]any{},
+			"late_tolerance_minutes":             0,
+			"max_overtime_minutes":               map[string]any{"workday": 0, "saturday": 0, "sunday_holiday": 0},
+			"sunday_holiday_exempt_employee_ids": []any{},
+			"incentive_group_label":              "MANAJEMEN GAJI",
+			"incentive_by_label":                 map[string]any{},
 		}
 	case "hitung-lembur-group":
 		return map[string]any{"source_group_label": "MANAJEMEN GAJI", "by_label": map[string]any{}}

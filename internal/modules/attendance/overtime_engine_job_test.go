@@ -194,6 +194,33 @@ func readHitungPrepare(t *testing.T, gdb *gorm.DB, prepareID int64) hitungPrepar
 	return p
 }
 
+func TestHitungLemburEffectiveMax(t *testing.T) {
+	maxByDay := map[string]any{"workday": 120, "saturday": 90, "sunday_holiday": 60}
+
+	cases := []struct {
+		name   string
+		day    timeDayKind
+		exempt bool
+		want   int
+	}{
+		{name: "workday keeps cap even when exempt", day: dayWorkday, exempt: true, want: 120},
+		{name: "saturday keeps cap even when exempt", day: daySaturday, exempt: true, want: 90},
+		{name: "sunday exempt gets no cap", day: daySunday, exempt: true, want: 0},
+		{name: "holiday exempt gets no cap", day: dayHoliday, exempt: true, want: 0},
+		{name: "sunday non-exempt gets cap", day: daySunday, exempt: false, want: 60},
+		{name: "holiday non-exempt gets cap", day: dayHoliday, exempt: false, want: 60},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := hitungLemburEffectiveMax(maxByDay, tc.day, tc.exempt); got != tc.want {
+				t.Errorf("hitungLemburEffectiveMax(%v, exempt=%v) = %d, want %d",
+					tc.day, tc.exempt, got, tc.want)
+			}
+		})
+	}
+}
+
 // HRIS_ATT_IT=1 go test ./internal/modules/attendance -run TestHitungLemburJobAtomic -v
 func TestHitungLemburJobAtomic(t *testing.T) {
 	gdb, h := jobTestDB(t)
@@ -355,10 +382,15 @@ func TestHitungLemburJobRuleSelection(t *testing.T) {
 	if late < 0 {
 		late = 0
 	}
+	wpID := s.patternID
+	calcCfg := h.calculatorConfig(&wpID)
+	overtimeSetting := h.settingConfig("attendance_overtime_setting")
+	interval := roundingValue(overtimeSetting, calcCfg, "rounding_interval", 30)
+	threshold := roundingValue(overtimeSetting, calcCfg, "rounding_threshold", 5)
 	// rule_1: total = (schedule_in -> check_out) - late = 600 - late.
-	wantOvertime := (600 - late) - 540
+	wantOvertime := roundUpInterval((600-late)-540, interval, threshold)
 	// rule_2 would ignore lateness and use check_in -> check_out = 585.
-	const rule2Overtime = 585 - 540
+	rule2Overtime := roundUpInterval(585-540, interval, threshold)
 
 	ids := h.employeeIDsInWorkBasePeriod(s.workBaseID, date, date)
 	total := h.countHitungLemburPrepares(ids, date, date)

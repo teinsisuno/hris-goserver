@@ -10,12 +10,30 @@
  * supaya perubahan antar-tab tetap hidup sampai Simpan.
  */
 import { computed } from 'vue'
+import SearchableMultiSelect from '@/Components/SearchableMultiSelect.vue'
 
 const props = defineProps({
   draft: { type: Object, required: true },
   groupLabels: { type: Array, default: () => [] },
   groupMasters: { type: Array, default: () => [] },
+  employees: { type: Array, default: () => [] },
+  loading: { type: Boolean, default: false },
+  error: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
+})
+
+const employeeOptions = computed(() =>
+  props.employees.map((employee) => ({
+    value: employee.id,
+    label: `${employee.employee_code} · ${employee.name}`,
+  })),
+)
+
+const exemptIds = computed({
+  get: () => props.draft.sunday_holiday_exempt_employee_ids || [],
+  set: (value) => {
+    props.draft.sunday_holiday_exempt_employee_ids = value
+  },
 })
 
 // Label tersimpan tetap bisa dipilih walau sudah tidak ada di master group,
@@ -101,6 +119,23 @@ const incentiveCodes = computed({
         </div>
       </div>
       <p class="ui-help">0 = tanpa batas. Satuan menit.</p>
+
+      <div class="space-y-1 border-t border-(--border-soft) pt-3">
+        <label class="ui-label">Karyawan dikecualikan — Maks lembur Minggu/Libur</label>
+        <SearchableMultiSelect
+          v-model="exemptIds"
+          :options="employeeOptions"
+          placeholder="Cari nama atau kode…"
+          :disabled="disabled"
+        />
+        <div v-if="loading" class="text-xs text-(--text-muted)">Memuat daftar karyawan…</div>
+        <div v-else-if="error" class="rounded-md bg-(--accent-soft) p-2 text-xs text-(--accent)">
+          {{ error }}
+        </div>
+        <p v-else class="ui-help">
+          Karyawan terpilih tidak dikenai batas Maks lembur Minggu/Libur. Batas Workday dan Sabtu tetap berlaku.
+        </p>
+      </div>
     </div>
 
     <div class="rounded-md border border-(--border-soft) p-3 space-y-3">
