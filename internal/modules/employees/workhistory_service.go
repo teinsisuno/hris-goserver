@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
+
+	"hris/internal/domain"
 )
 
 type validationError struct {
@@ -141,6 +143,9 @@ func (h *handler) recordMovement(employeeID int64, data map[string]any, actor in
 			if err := insertWorkHistory(tx, employee.ID, values, actor); err != nil {
 				return err
 			}
+			if err := syncActivePeriod(tx, employee.ID); err != nil {
+				return err
+			}
 			if err := tx.Raw("SELECT LAST_INSERT_ID()").Scan(&newID).Error; err != nil {
 				return err
 			}
@@ -171,6 +176,9 @@ func (h *handler) recordMovement(employeeID int64, data map[string]any, actor in
 		values["change_reason"] = reason
 		values["notes"] = nilIfEmpty(stringValue(data["notes"]))
 		if err := insertWorkHistory(tx, employee.ID, values, actor); err != nil {
+			return err
+		}
+		if err := syncActivePeriod(tx, employee.ID); err != nil {
 			return err
 		}
 		if err := tx.Raw("SELECT LAST_INSERT_ID()").Scan(&newID).Error; err != nil {
@@ -241,6 +249,56 @@ func resolveTenureStart(previous workRow, reason, effective string) string {
 func closePeriod(tx *gorm.DB, id int64, endDate string, actor int64) error {
 	return tx.Exec(`UPDATE employee_work_histories SET end_date = ?, updated_by = ?, updated_at = NOW() WHERE id = ?`,
 		endDate, actor, id).Error
+}
+
+// syncActivePeriod activates the newest period after a new period is created.
+// Manual switches stay untouched by later edits.
+func syncActivePeriod(tx *gorm.DB, employeeID int64) error {
+	return domain.SyncActivePeriod(tx, employeeID)
+}
+
+// setActivePeriod is the manual override behind the Periode Aktif switch. At
+// most one period per employee may be active: turning a second one on is
+// rejected until the active period is turned off first.
+func (h *handler) setActivePeriod(employeeID, periodID int64, active bool, actor int64) (workRow, error) {
+	var row workRow
+	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		// Serialize switches per employee so two requests cannot both see
+		// "no active period" and both turn theirs on.
+		if _, err := lockEmployee(tx, employeeID); err != nil {
+			return err
+		}
+		period, err := periodByID(tx, periodID)
+		if err != nil {
+			return err
+		}
+		if period.ID == 0 || period.EmployeeID != employeeID {
+			return reject("period", "Periode kerja tidak ditemukan.")
+		}
+
+		if active {
+			var activeIDs []int64
+			if err := tx.Raw(`SELECT id FROM employee_work_histories
+				WHERE employee_id = ? AND deleted_at IS NULL AND periode_aktif = 1 AND id <> ?
+				FOR UPDATE`, employeeID, period.ID).Scan(&activeIDs).Error; err != nil {
+				return err
+			}
+			if len(activeIDs) > 0 {
+				return reject("periode_aktif", "Masih ada periode aktif. Nonaktifkan periode itu dulu.")
+			}
+		}
+
+		flag := 0
+		if active {
+			flag = 1
+		}
+		if err := tx.Exec(`UPDATE employee_work_histories SET periode_aktif = ?, updated_by = ?, updated_at = NOW()
+			WHERE id = ?`, flag, actor, period.ID).Error; err != nil {
+			return err
+		}
+		return tx.Raw(fmt.Sprintf(`SELECT %s FROM employee_work_histories wh WHERE wh.id = ?`, workColumns), period.ID).Scan(&row).Error
+	})
+	return row, err
 }
 
 func assertNoOverlap(tx *gorm.DB, employeeID int64, start, end string, ignoreID int64, field string) error {
@@ -364,6 +422,9 @@ func (h *handler) recordInitial(employeeID int64, data map[string]any, actor int
 			"notes":             nilIfEmpty(stringValue(data["notes"])),
 		}
 		if err := insertWorkHistory(tx, employee.ID, values, actor); err != nil {
+			return err
+		}
+		if err := syncActivePeriod(tx, employee.ID); err != nil {
 			return err
 		}
 		return tx.Raw("SELECT LAST_INSERT_ID()").Scan(&newID).Error

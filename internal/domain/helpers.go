@@ -78,6 +78,20 @@ func InWorkBasePeriod(db *gorm.DB, workBaseID int64, start, end string) []int64 
 	return ids
 }
 
+// SyncActivePeriod marks exactly the newest work period of an employee
+// (greatest start_date/id) as active and every other period as inactive,
+// regardless of end_date. It is the default applied when a period is created;
+// manual switches go through the employees handler instead.
+func SyncActivePeriod(tx *gorm.DB, employeeID int64) error {
+	if err := tx.Exec(`UPDATE employee_work_histories SET periode_aktif = 0
+		WHERE employee_id = ? AND deleted_at IS NULL AND periode_aktif <> 0`, employeeID).Error; err != nil {
+		return err
+	}
+	return tx.Exec(`UPDATE employee_work_histories SET periode_aktif = 1
+		WHERE employee_id = ? AND deleted_at IS NULL
+		ORDER BY start_date DESC, id DESC LIMIT 1`, employeeID).Error
+}
+
 // ActivePlacement is the employee's current placement projection used by
 // list views: department/position come from the latest work history row.
 type ActivePlacement struct {

@@ -112,6 +112,7 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.Patch("/api/v1/employees/{employee}/work-histories/{history}", h.workHistoryUpdate)
 			r.Put("/api/v1/employees/{employee}/work-histories/{history}", h.workHistoryUpdate)
 			r.Delete("/api/v1/employees/{employee}/work-histories/{history}", h.workHistoryDestroy)
+			r.Patch("/api/v1/employees/{employee}/work-histories/{history}/periode-aktif", h.workHistorySetActive)
 
 			// Nama lama halaman Riwayat Pekerjaan — alias ke mesin yang sama.
 			r.Post("/api/v1/employees/{employee}/position-histories", h.positionHistoryStore)

@@ -233,6 +233,9 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 		}, actor); err != nil {
 			return err
 		}
+		if err := syncActivePeriod(tx, employeeID); err != nil {
+			return err
+		}
 
 		for _, fam := range p.families {
 			if err := insertFamily(tx, employeeID, fam, actor); err != nil {
@@ -844,11 +847,16 @@ func (h *handler) applyPlacement(employeeID int64, target any, actor int64) http
 		}
 
 		start := today()
-		tx.Exec(`INSERT INTO employee_work_histories
+		if err := tx.Exec(`INSERT INTO employee_work_histories
 			(uuid, employee_id, work_base_id, employment_status, start_date, end_date,
 			 tenure_start_date, change_reason, created_by, updated_by, created_at, updated_at)
 			VALUES (?, ?, ?, 'contract', ?, NULL, ?, 'initial', ?, ?, NOW(), NOW())`,
-			uuid4(), employeeID, target, start, start, actor, actor)
+			uuid4(), employeeID, target, start, start, actor, actor).Error; err != nil {
+			return err
+		}
+		if err := syncActivePeriod(tx, employeeID); err != nil {
+			return err
+		}
 		result["status"] = "created"
 		result["work_base_id"] = target
 		return nil

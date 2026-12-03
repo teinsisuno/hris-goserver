@@ -54,7 +54,7 @@ const props = defineProps({
 
 const emit = defineEmits(['termination-cancelled'])
 
-const { get, destroy } = useApi()
+const { get, patch, destroy } = useApi()
 const { format: formatDate } = useDate()
 const permission = usePermissionStore()
 const notification = useNotificationStore()
@@ -65,6 +65,7 @@ const loading = ref(true)
 const modal = ref({ kind: null, action: null, period: null })
 const deleteTarget = ref(null)
 const deleting = ref(false)
+const togglingId = ref(null)
 
 // Pengakhiran yang masih berlaku — dibaca terpisah dari riwayat periode karena
 // izinnya berbeda (`view employee movements` vs `manage employee movements`).
@@ -75,6 +76,46 @@ const cancelling = ref(false)
 const canMove = computed(() => permission.can('manage employee movements'))
 const canViewTerminations = computed(() => permission.can('view employee movements'))
 const canTerminate = computed(() => permission.can('terminate employees'))
+
+/** Hanya satu periode boleh aktif — server menolak menyalakan yang kedua. */
+const activeRow = computed(() => items.value.find((row) => row.periode_aktif) ?? null)
+
+function switchDisabled(item) {
+  if (!canMove.value || togglingId.value !== null) return true
+  // Periode yang sedang aktif boleh dimatikan; periode lain hanya bisa
+  // dinyalakan setelah tidak ada periode aktif lain.
+  return !item.periode_aktif && !!activeRow.value
+}
+
+function switchTitle(item) {
+  if (!canMove.value) return 'Anda tidak memiliki izin mengubah periode aktif.'
+  if (togglingId.value !== null) return 'Menyimpan…'
+  if (item.periode_aktif) return 'Nonaktifkan periode ini.'
+  if (activeRow.value) {
+    const start = formatDate(activeRow.value.start_date)
+    return `Periode ${start} masih aktif. Nonaktifkan periode itu dulu untuk memilih periode ini.`
+  }
+  return 'Jadikan periode ini aktif.'
+}
+
+async function toggleActive(item, event) {
+  const desired = event.target.checked
+  togglingId.value = item.id
+
+  try {
+    const res = await patch(
+      `/api/v1/employees/${props.employeeId}/work-histories/${item.id}/periode-aktif`,
+      { periode_aktif: desired },
+    )
+    notification.success(res.message || 'Status periode aktif diperbarui.')
+    await fetchItems()
+  } catch (e) {
+    event.target.checked = !!item.periode_aktif
+    notification.error(e.message || 'Gagal mengubah periode aktif.')
+  } finally {
+    togglingId.value = null
+  }
+}
 
 /** Tombol pergerakan — semuanya menulis periode kerja baru. */
 const AKSI_PERGERAKAN = [
@@ -132,6 +173,7 @@ const headers = [
   { key: 'end_date', label: 'Berakhir' },
   { key: 'tenure_start_date', label: 'Acuan Masa Kerja' },
   { key: 'change_reason_label', label: 'Alasan' },
+  { key: 'periode_aktif', label: 'Periode Aktif', sortable: false, width: '130px' },
   { key: 'aksi', label: '', align: 'right', sortable: false, width: '90px' },
 ]
 
@@ -366,6 +408,32 @@ defineExpose({ refresh: fetchItems })
 
       <template #item.change_reason_label="{ item }">
         {{ item.change_reason_label || '-' }}
+      </template>
+
+      <template #item.periode_aktif="{ item }">
+        <label
+          class="inline-flex items-center gap-2"
+          :class="switchDisabled(item) ? 'cursor-not-allowed' : 'cursor-pointer'"
+          :title="switchTitle(item)"
+        >
+          <span class="relative inline-flex items-center">
+            <input
+              type="checkbox"
+              class="sr-only peer"
+              :checked="!!item.periode_aktif"
+              :disabled="switchDisabled(item)"
+              @change="toggleActive(item, $event)"
+            />
+            <span class="ui-switch peer-checked:bg-(--primary)"></span>
+            <span class="ui-switch-knob peer-checked:translate-x-4"></span>
+          </span>
+          <span
+            class="text-xs"
+            :class="item.periode_aktif ? 'font-medium text-(--text-main)' : 'text-(--text-muted)'"
+          >
+            {{ item.periode_aktif ? 'Aktif' : 'Nonaktif' }}
+          </span>
+        </label>
       </template>
 
       <template #item.aksi="{ item }">

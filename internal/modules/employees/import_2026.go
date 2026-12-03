@@ -389,6 +389,9 @@ func (h *handler) writeImportedEmployee2026(emp *importedEmployee2026, deptIDs, 
 			"Impor Excel: "+sourceName).Error; err != nil {
 			return err
 		}
+		if err := syncActivePeriod(tx, employeeID); err != nil {
+			return err
+		}
 
 		if emp.Family != nil {
 			if err := tx.Exec(`INSERT INTO employee_families

@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"hris/internal/auth"
+	"hris/internal/domain"
 	"hris/internal/httpx"
 )
 
@@ -429,7 +430,7 @@ func (h *handler) recordMovement(employeeID int64, reason, effective string, cha
 				return err
 			}
 			tx.Table("employee_work_histories").Select("id").Where("uuid = ?", newUUID).Scan(&newID)
-			return nil
+			return domain.SyncActivePeriod(tx, employeeID)
 		}
 
 		if effective <= prev.StartDate {
@@ -487,7 +488,7 @@ func (h *handler) recordMovement(employeeID int64, reason, effective string, cha
 			return err
 		}
 		tx.Table("employee_work_histories").Select("id").Where("uuid = ?", newUUID).Scan(&newID)
-		return nil
+		return domain.SyncActivePeriod(tx, employeeID)
 	})
 	return newID, err
 }

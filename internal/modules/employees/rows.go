@@ -45,6 +45,7 @@ type workRow struct {
 	StartDate        string        `gorm:"column:start_date"`
 	EndDate          string        `gorm:"column:end_date"`
 	ActualEnd        string        `gorm:"column:actual_end"`
+	PeriodeAktif     int64         `gorm:"column:periode_aktif"`
 	TenureStartDate  string        `gorm:"column:tenure_start_date"`
 	ChangeReason     string        `gorm:"column:change_reason"`
 	Notes            string        `gorm:"column:notes"`
@@ -56,6 +57,7 @@ const workColumns = `wh.id, wh.employee_id, wh.company_id, wh.work_base_id, wh.d
 	DATE_FORMAT(wh.start_date,'%Y-%m-%d') AS start_date,
 	COALESCE(DATE_FORMAT(wh.end_date,'%Y-%m-%d'),'') AS end_date,
 	COALESCE(DATE_FORMAT(wh.actual_end,'%Y-%m-%d'),'') AS actual_end,
+	wh.periode_aktif,
 	COALESCE(DATE_FORMAT(wh.tenure_start_date,'%Y-%m-%d'),'') AS tenure_start_date,
 	COALESCE(wh.change_reason,'') AS change_reason, COALESCE(wh.notes,'') AS notes`
 

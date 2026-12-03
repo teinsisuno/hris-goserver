@@ -32,6 +32,7 @@ func historyResource(row workRow, k allKonstanta, departments, positions map[int
 		"payroll_cycle":           strOrNil(row.PayrollCycle),
 		"salary_grade_id":         nullInt(row.SalaryGradeID),
 		"is_current":              row.EndDate == "",
+		"periode_aktif":           row.PeriodeAktif == 1,
 		"notes":                   strOrNil(row.Notes),
 	}
 }
@@ -119,6 +120,37 @@ func workHistoryData(p *payload) map[string]any {
 		}
 	}
 	return data
+}
+
+// workHistorySetActive is the manual override behind the Periode Aktif switch.
+// At most one period per employee may be active: turning a second one on is
+// rejected until the active period is turned off first.
+func (h *handler) workHistorySetActive(w http.ResponseWriter, r *http.Request) {
+	employee, ok := h.employeeOr404(w, r)
+	if !ok {
+		return
+	}
+	periodID := parseInt(chi.URLParam(r, "history"))
+	p, err := readPayload(r)
+	if err != nil || !p.has("periode_aktif") {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Berkas permintaan tidak bisa dibaca.")
+		return
+	}
+	active := p.boolean("periode_aktif")
+	row, err := h.setActivePeriod(employee.ID, periodID, active, h.currentUserID(r))
+	if err != nil {
+		h.respondWorkError(w, err)
+		return
+	}
+
+	message := "Periode kerja dinonaktifkan."
+	if active {
+		message = "Periode kerja dijadikan aktif."
+	}
+	httpx.JSON(w, http.StatusOK, httpx.H{
+		"data":    h.historyOne(row),
+		"message": message,
+	})
 }
 
 func (h *handler) workHistoryStore(w http.ResponseWriter, r *http.Request) {

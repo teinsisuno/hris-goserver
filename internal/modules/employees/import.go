@@ -1192,6 +1192,9 @@ func (h *handler) writeImportedEmployee(row importRow, departmentIDs, positionID
 				start, start, "Impor Excel: "+sourceName).Error; err != nil {
 				return err
 			}
+			if err := syncActivePeriod(tx, employeeID); err != nil {
+				return err
+			}
 		}
 
 		if family, ok := row.Payload["family"].(map[string]any); ok && family != nil {
