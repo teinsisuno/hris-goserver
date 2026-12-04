@@ -11,6 +11,7 @@ import (
 // contracts, compensation, grouping, working groups) under /api/v1/employees.
 // Static segments are always registered before {employee}/{salary}/{contract}.
 func Mount(r chi.Router, d *core.Deps) {
+	startContractNotifier(d)
 	h := &handler{deps: d}
 
 	r.Group(func(r chi.Router) {

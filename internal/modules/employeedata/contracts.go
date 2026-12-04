@@ -273,8 +273,13 @@ func (h *handler) contractsExpired(w http.ResponseWriter, r *http.Request) {
 		wbID = &v
 	}
 	todayStr := today()
+	overdueDays := 7
+	if v, ok := inputInt64(r.URL.Query().Get("overdue_days")); ok && v >= 0 {
+		overdueDays = int(v)
+	}
+	cutoff := addDays(todayStr, -overdueDays)
 	b := strings.Builder{}
-	args := []any{todayStr}
+	args := []any{cutoff}
 	b.WriteString(`c.is_latest = 1 AND c.end_date IS NOT NULL AND c.end_date < ? AND c.deleted_at IS NULL
 		AND EXISTS (SELECT 1 FROM employee_work_histories aw
 			WHERE aw.employee_id = c.employee_id AND aw.deleted_at IS NULL AND aw.end_date IS NULL
