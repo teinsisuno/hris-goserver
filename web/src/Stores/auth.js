@@ -1,6 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { api } from '../composables/useApi'
+import {
+  SCOPE_VIEW,
+  SCOPE_CREATE,
+  SCOPE_UPDATE,
+  SCOPE_DELETE,
+  hasScope,
+} from '../utils/permissionScopes'
 
 // Aksi yang hanya membaca. Permission dengan aksi lain dianggap mengubah data,
 // jadi pemegangnya bukan user "baca saja" (dokumen 02 §4.5, dokumen 03 M1/M11).
@@ -24,6 +31,7 @@ export const useAuthStore = defineStore('auth', () => {
   // karyawan nonaktif yang periode/terminasinya tertinggal tidak sinkron dari
   // impor). Ini bukan pengganti permission: endpoint tetap memeriksa izin.
   const isSuperadmin = computed(() => {
+    if (user.value?.is_superadmin === true) return true
     const roles = user.value?.roles
     if (!Array.isArray(roles)) return false
     return roles.some((role) => (typeof role === 'object' ? role.name : role) === 'superadmin')
@@ -38,6 +46,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   function can(permission) {
     if (!permission) return true
+    if (isSuperadmin.value) return true
     return permissions.value.includes(permission)
   }
 
@@ -45,18 +54,39 @@ export const useAuthStore = defineStore('auth', () => {
     return list.some((permission) => can(permission))
   }
 
+  // Scope V/C/U/D per resource, dikirim backend di /api/user.
+  const scopes = computed(() => {
+    const map = user.value?.scopes
+    return map && typeof map === 'object' ? map : {}
+  })
+
+  function canScope(resource, scope) {
+    if (isSuperadmin.value) return true
+    return hasScope(scopes.value, resource, scope)
+  }
+
+  const canView = (resource) => canScope(resource, SCOPE_VIEW)
+  const canCreate = (resource) => canScope(resource, SCOPE_CREATE)
+  const canUpdate = (resource) => canScope(resource, SCOPE_UPDATE)
+  const canDelete = (resource) => canScope(resource, SCOPE_DELETE)
+  const canProcess = (resource) => canScope(resource, SCOPE_CREATE) || canScope(resource, SCOPE_UPDATE)
+
   // "Baca saja" = tidak punya satu pun permission yang mengubah data.
   // Menggantikan flag baca-saja lama yang diturunkan dari nama role.
-  const isReadOnly = computed(() => !permissions.value.some((permission) => {
-    const action = String(permission).split(' ')[0]
-    return !READ_ONLY_ACTIONS.includes(action)
-  }))
+  const isReadOnly = computed(() => {
+    if (isSuperadmin.value) return false
+    return !permissions.value.some((permission) => {
+      const action = String(permission).split(' ')[0]
+      return !READ_ONLY_ACTIONS.includes(action)
+    })
+  })
 
-  const canAccessAdmin = computed(() => can('view admin dashboard'))
-  const canAccessSupervisor = computed(() => can('view supervisor dashboard'))
+  const canAccessAdmin = computed(() => isSuperadmin.value || canView('admin.dashboard'))
+  const canAccessSupervisor = computed(() => isSuperadmin.value || canView('supervisor.dashboard'))
 
-  // Pemilih aplikasi Admin ⇄ Supervisor (dokumen 02 §4.7, K1).
-  const canSwitchApplication = computed(() => can('switch application'))
+  // Tombol pindah dashboard. Superadmin selalu bisa; user lain mengikuti
+  // checkbox dashboard.switch di User Management.
+  const canSwitchApplication = computed(() => isSuperadmin.value || canView('dashboard.switch'))
 
   // Rumah user (dokumen 02 §4.5). Null = belum diberi akses dashboard apa pun.
   const homeDashboard = computed(() => {
@@ -135,8 +165,15 @@ export const useAuthStore = defineStore('auth', () => {
     userName,
     isSuperadmin,
     permissions,
+    scopes,
     can,
     canAny,
+    canScope,
+    canView,
+    canCreate,
+    canUpdate,
+    canDelete,
+    canProcess,
     isReadOnly,
     canAccessAdmin,
     canAccessSupervisor,

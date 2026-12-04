@@ -84,21 +84,13 @@ func (h *handler) companyProfileShow(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, httpx.H{"data": httpx.H{"company": nil, "branch": nil}})
 		return
 	}
-	var branches []branchRow
-	h.deps.DB.Table("branches").Where("company_id = ? AND deleted_at IS NULL", company.ID).Order("id").Find(&branches)
-
-	cm := company.mapValue()
-	list := make([]any, 0, len(branches))
-	for _, b := range branches {
-		list = append(list, b.mapValue())
-	}
-	cm["branches"] = list
-
+	var branchRow branchRow
 	var branch any
-	if len(branches) > 0 {
-		branch = branches[0].mapValue()
+	if err := h.deps.DB.Table("branches").Where("company_id = ? AND deleted_at IS NULL", company.ID).
+		Order("id").Take(&branchRow).Error; err == nil {
+		branch = branchRow.mapValue()
 	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"data": httpx.H{"company": cm, "branch": branch}})
+	httpx.JSON(w, http.StatusOK, httpx.H{"data": httpx.H{"company": company.mapValue(), "branch": branch}})
 }
 
 func (h *handler) companyProfileUpdate(w http.ResponseWriter, r *http.Request) {

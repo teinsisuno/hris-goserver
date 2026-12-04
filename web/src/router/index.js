@@ -153,7 +153,9 @@ const routes = [
         children: [
           { path: '', name: 'admin.dashboard', component: AdminDashboard, meta: { title: 'Dashboard' } },
       { path: 'organization/company-profile', name: 'company-profile', component: CompanyProfile, meta: { title: 'Profil Perusahaan' } },
-      { path: 'organization/admins', name: 'admins', component: AdminsIndex, meta: { title: 'Pengaturan Admin', permission: 'manage admins' } },
+      { path: 'user-management', name: 'user-management', component: AdminsIndex, meta: { title: 'User Management' } },
+      // Path lama tetap hidup sebagai redirect; sunset 30 Juni 2027.
+      { path: 'organization/admins', redirect: '/admin/user-management' },
       { path: 'organization/departments', name: 'departments', component: DepartmentsIndex, meta: { title: 'Departemen' } },
       { path: 'organization/positions', name: 'positions', component: PositionsIndex, meta: { title: 'Jabatan' } },
       { path: 'organization/salary-grades', name: 'salary-grades', component: SalaryGradesIndex, meta: { title: 'Grade Gaji' } },
@@ -361,13 +363,13 @@ const routes = [
 // sini — penentu akses hanya permission, dan penetapannya dari halaman Admin.
 // `php artisan permission:sync` memindai tabel ini untuk mengisi katalog.
 const ROUTE_PERMISSIONS = {
-  'admin.dashboard': { permission: 'view admin dashboard' },
-  'company-profile': { permission: 'manage company profile' },
-  'admins': { permission: 'manage admins' },
-  'departments': { permission: 'view departments' },
-  'positions': { permission: 'view positions' },
-  'salary-grades': { permission: 'view salary_grades' },
-  'work-bases': { permission: 'view work bases' },
+  'admin.dashboard': { permission: 'view admin dashboard', resource: 'admin.dashboard' },
+  'company-profile': { permission: 'manage company profile', resource: 'company_profile' },
+  'user-management': { permission: 'manage admins', resource: 'admins' },
+  'departments': { permission: 'view departments', resource: 'departments' },
+  'positions': { permission: 'view positions', resource: 'positions' },
+  'salary-grades': { permission: 'view salary_grades', resource: 'salary_grades' },
+  'work-bases': { permission: 'view work bases', resource: 'work_bases' },
   'employees': { permission: 'view employees' },
   // Halaman tempat periode kerja dipecah & ditutup — izinnya terpisah dari
   // sekadar melihat data karyawan (dokumen 03 §5).
@@ -459,12 +461,12 @@ const ROUTE_PERMISSIONS = {
   'reports.rekap-pph-kompensasi': { permission: 'view payroll reports' },
   'reports.karyawan-titipan': { permission: 'view karyawan titipan' },
   'reports.cuti': { permission: 'view leave' },
-  'master.konstanta': { permission: 'view konstanta' },
-  'master.konstanta-sistem': { permission: 'view konstanta' },
-  'settings': { permission: 'manage page settings' },
+  'master.konstanta': { permission: 'view konstanta', resource: 'konstanta' },
+  'master.konstanta-sistem': { permission: 'view konstanta', resource: 'konstanta' },
+  'settings': { permission: 'manage page settings', resource: 'settings' },
   'file-manager': { permission: 'manage file manager' },
 
-  'supervisor.dashboard': { permission: 'view supervisor dashboard' },
+  'supervisor.dashboard': { permission: 'view supervisor dashboard', resource: 'supervisor.dashboard' },
   'supervisor.attendance': { permission: 'view supervisor attendance' },
   'supervisor.attendance.autolog': { permission: 'view supervisor attendance' },
   'supervisor.attendance.import': { permission: 'import supervisor attendance' },
@@ -564,8 +566,14 @@ router.beforeEach(async (to) => {
     return auth.homePath
   }
 
-  // Izin per halaman. Halaman tanpa `meta.permission` bebas dari aturan ini.
-  if (to.meta.permission && auth.isAuthenticated && !auth.can(to.meta.permission)) {
+  // Scope V/C/U/D per resource (M1+). Halaman tanpa `meta.resource` memakai
+  // permission string lama agar route lain tidak berubah.
+  if (to.meta.resource && auth.isAuthenticated && !auth.canView(to.meta.resource)) {
+    return auth.homePath
+  }
+
+  // Izin per halaman lama. Dilewati bila route sudah memakai `meta.resource`.
+  if (!to.meta.resource && to.meta.permission && auth.isAuthenticated && !auth.can(to.meta.permission)) {
     return auth.homePath
   }
 

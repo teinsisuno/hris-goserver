@@ -1,0 +1,125 @@
+package dbpolicy
+
+import (
+	"errors"
+	"testing"
+)
+
+func TestDefaultRegistryOwners(t *testing.T) {
+	r := DefaultRegistry()
+	cases := []struct {
+		table string
+		owner Owner
+	}{
+		{"konstanta", OwnerMasterData},
+		{"salary_grades", OwnerMasterData},
+		{"system_settings", OwnerMasterData},
+		{"page_settings", OwnerPlatform},
+	}
+	for _, c := range cases {
+		rule, ok := r.Rule(c.table)
+		if !ok {
+			t.Fatalf("table %s tidak terdaftar", c.table)
+		}
+		if rule.Owner != c.owner {
+			t.Errorf("%s owner = %s, want %s", c.table, rule.Owner, c.owner)
+		}
+	}
+}
+
+func TestDefaultRegistryOrgTables(t *testing.T) {
+	r := DefaultRegistry()
+	for _, table := range []string{
+		"companies", "branches", "work_bases", "work_base_points",
+		"departments", "positions", "users", "roles", "permissions",
+		"model_has_roles", "role_has_permissions", "model_has_permissions",
+		"permission_scopes",
+	} {
+		rule, ok := r.Rule(table)
+		if !ok {
+			t.Fatalf("table %s tidak terdaftar", table)
+		}
+		if rule.Owner != OwnerOrg {
+			t.Errorf("%s owner = %s, want %s", table, rule.Owner, OwnerOrg)
+		}
+		if err := r.CheckWrite(OwnerEmployee, table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("employee tidak boleh menulis %s, err = %v", table, err)
+		}
+	}
+}
+
+func TestCheckWriteAllowsOwnerOnly(t *testing.T) {
+	r := DefaultRegistry()
+
+	if err := r.CheckWrite(OwnerMasterData, "konstanta", nil); err != nil {
+		t.Fatalf("masterdata harus boleh menulis konstanta: %v", err)
+	}
+	if err := r.CheckWrite(OwnerEmployee, "konstanta", nil); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("employee tidak boleh menulis konstanta, err = %v", err)
+	}
+}
+
+func TestCheckWriteRowOwner(t *testing.T) {
+	r := DefaultRegistry()
+
+	if err := r.CheckWrite(OwnerEmployee, "system_settings", map[string]any{"group": "employee"}); err != nil {
+		t.Fatalf("employee harus boleh menulis grup employee: %v", err)
+	}
+	if err := r.CheckWrite(OwnerPayroll, "system_settings", map[string]any{"group": "payroll"}); err != nil {
+		t.Fatalf("payroll harus boleh menulis grup payroll: %v", err)
+	}
+	if err := r.CheckWrite(OwnerEmployee, "system_settings", map[string]any{"group": "general"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("employee tidak boleh menulis grup general, err = %v", err)
+	}
+}
+
+func TestCheckWriteUnknownRowUsesDefaultOwner(t *testing.T) {
+	r := DefaultRegistry()
+
+	if err := r.CheckWrite(OwnerMasterData, "system_settings", map[string]any{"group": "baru"}); err != nil {
+		t.Fatalf("default owner masterdata harus boleh: %v", err)
+	}
+	if err := r.CheckWrite(OwnerEmployee, "system_settings", map[string]any{"group": "baru"}); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("employee tidak boleh menulis grup default, err = %v", err)
+	}
+}
+
+func TestCheckReadAll(t *testing.T) {
+	r := DefaultRegistry()
+
+	for _, table := range []string{"konstanta", "salary_grades", "system_settings", "page_settings"} {
+		if err := r.CheckRead(OwnerEmployee, table, nil); err != nil {
+			t.Errorf("%s harus bisa dibaca semua modul: %v", table, err)
+		}
+	}
+}
+
+func TestCheckReadNonReadAll(t *testing.T) {
+	r := NewRegistry()
+	if err := r.Register(Rule{Table: "secret", Owner: OwnerPayroll}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.CheckRead(OwnerPayroll, "secret", nil); err != nil {
+		t.Fatalf("owner harus boleh membaca: %v", err)
+	}
+	if err := r.CheckRead(OwnerEmployee, "secret", nil); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("non-owner tidak boleh membaca, err = %v", err)
+	}
+}
+
+func TestRegisterRejectsDuplicateTable(t *testing.T) {
+	r := NewRegistry()
+	if err := r.Register(Rule{Table: "konstanta", Owner: OwnerMasterData}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Register(Rule{Table: "konstanta", Owner: OwnerPlatform}); err == nil {
+		t.Fatal("duplikat tabel harus ditolak")
+	}
+}
+
+func TestUnknownTable(t *testing.T) {
+	r := DefaultRegistry()
+	if err := r.CheckWrite(OwnerMasterData, "tidak_ada", nil); !errors.Is(err, ErrUnknownTable) {
+		t.Fatalf("err = %v, want ErrUnknownTable", err)
+	}
+}

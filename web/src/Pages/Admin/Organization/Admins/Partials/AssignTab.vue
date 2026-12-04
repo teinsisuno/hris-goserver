@@ -2,8 +2,10 @@
   <div class="space-y-4">
     <div class="flex items-center justify-between">
       <div>
-        <h2 class="text-lg font-semibold text-(--text-main)">Assign Role & Permission</h2>
-        <p class="text-sm text-(--text-muted)">Berikan role atau permission spesifik kepada user</p>
+        <h2 class="text-lg font-semibold text-(--text-main)">Assign Role</h2>
+        <p class="text-sm text-(--text-muted)">
+          Berikan role kepada user. Permission detail diatur lewat tombol Hak Akses di tab Users atau Roles.
+        </p>
       </div>
     </div>
 
@@ -36,17 +38,11 @@
           <span v-if="!value || value.length === 0" class="text-xs text-(--text-muted)">-</span>
         </div>
       </template>
-      <template #item.permissions="{ value }">
-        <div class="flex gap-1 flex-wrap max-w-xs">
-          <Badge v-for="perm in value" :key="perm.id" variant="secondary" class="text-xs">
-            {{ perm.name }}
-          </Badge>
-          <span v-if="!value || value.length === 0" class="text-xs text-(--text-muted)">-</span>
-        </div>
-      </template>
       <template #item.aksi="{ item }">
         <div class="flex items-center gap-1 justify-center">
-          <BaseButton variant="secondary" class="!py-1 !px-2 !text-xs" @click="openAssignModal(item)">Ubah Akses</BaseButton>
+          <BaseButton variant="secondary" class="!py-1 !px-2 !text-xs" :disabled="!canEditItem(item)" @click="openAssignModal(item)">
+            Ubah Role
+          </BaseButton>
         </div>
       </template>
     </DataTable>
@@ -55,37 +51,28 @@
       <Pagination :current-page="currentPage" :total-pages="totalPages" @page-change="fetchUsers" />
     </div>
 
-    <!-- Assign Modal -->
-    <BaseModal :show="modalOpen" :title="'Ubah Akses: ' + selectedUser?.name" @close="closeModal">
-      <form @submit.prevent="handleSave" class="space-y-6">
-        <div>
-          <h3 class="font-semibold text-(--text-main) mb-2">Roles</h3>
-          <div v-if="loadingOptions" class="text-sm text-(--text-muted)">Memuat roles...</div>
-          <div v-else class="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2 border border-(--border-soft) rounded-md bg-(--bg-elevated)">
-            <label v-for="role in allRoles" :key="role.id" class="flex items-center gap-2 cursor-pointer p-1 hover:bg-(--bg-card) rounded">
-              <input type="checkbox" :value="role.name" v-model="form.roles" class="rounded text-(--primary) focus:ring-(--primary) border-(--border-soft)" />
-              <span class="text-sm text-(--text-main)">{{ role.name }}</span>
-            </label>
-          </div>
+    <BaseModal :show="modalOpen" :title="'Ubah Role: ' + (selectedUser?.name || '')" @close="closeModal">
+      <div class="space-y-4">
+        <p class="text-sm text-(--text-muted)">Centang role yang diberikan kepada user ini.</p>
+        <div v-if="loadingOptions" class="text-sm text-(--text-muted)">Memuat roles...</div>
+        <div v-else class="grid grid-cols-2 gap-2 max-h-52 overflow-y-auto p-2 border border-(--border-soft) rounded-md bg-(--bg-elevated)">
+          <label v-for="role in allRoles" :key="role.id" class="flex items-center gap-2 cursor-pointer p-1 hover:bg-(--bg-card) rounded">
+            <input
+              type="checkbox"
+              :value="role.name"
+              v-model="form.roles"
+              :disabled="!auth.isSuperadmin && role.name === 'superadmin'"
+              class="rounded text-(--primary) focus:ring-(--primary) border-(--border-soft) disabled:opacity-40"
+            />
+            <span class="text-sm text-(--text-main)">{{ role.name }}</span>
+          </label>
         </div>
-
-        <div>
-          <h3 class="font-semibold text-(--text-main) mb-2">Direct Permissions</h3>
-          <div v-if="loadingOptions" class="text-sm text-(--text-muted)">Memuat permissions...</div>
-          <div v-else class="grid grid-cols-2 gap-2 max-h-40 overflow-y-auto p-2 border border-(--border-soft) rounded-md bg-(--bg-elevated)">
-            <label v-for="perm in allPermissions" :key="perm.id" class="flex items-center gap-2 cursor-pointer p-1 hover:bg-(--bg-card) rounded">
-              <input type="checkbox" :value="perm.name" v-model="form.permissions" class="rounded text-(--primary) focus:ring-(--primary) border-(--border-soft)" />
-              <span class="text-sm text-(--text-main)">{{ perm.name }}</span>
-            </label>
-          </div>
-          <p class="text-xs text-(--text-muted) mt-1">Permission tambahan di luar role (spesifik untuk user ini).</p>
-        </div>
-      </form>
+      </div>
       <template #footer>
         <BaseButton variant="ghost" @click="closeModal">Batal</BaseButton>
-        <BaseButton variant="primary" @click="handleSave" :disabled="saving">
+        <BaseButton variant="primary" @click="handleSave" :disabled="saving || !canUpdate">
           <span v-if="saving" class="loading loading-spinner loading-sm mr-2"></span>
-          Simpan Akses
+          Simpan Role
         </BaseButton>
       </template>
     </BaseModal>
@@ -93,8 +80,10 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useApi } from '../../../../../composables/useApi'
+import { usePermission } from '../../../../../composables/usePermission'
+import { useAuthStore } from '../../../../../Stores/auth'
 import { useNotificationStore } from '../../../../../Stores/notification'
 
 import BaseButton from '../../../../../Components/BaseButton.vue'
@@ -105,36 +94,35 @@ import Pagination from '../../../../../Components/Table/Pagination.vue'
 import { IconSearch } from '../../../../../Components/Icons/index.js'
 
 const { get, post } = useApi()
+const permission = usePermission()
+const auth = useAuthStore()
 const notificationStore = useNotificationStore()
+const canUpdate = computed(() => permission.canUpdate('admins'))
+
+function canEditItem(item) {
+  const targetSuper = (item?.roles || []).some((role) => (typeof role === 'object' ? role.name : role) === 'superadmin')
+  return canUpdate.value && (auth.isSuperadmin || !targetSuper)
+}
 
 const searchQuery = ref('')
 const loading = ref(true)
 const saving = ref(false)
 const loadingOptions = ref(false)
 const users = ref([])
-
 const allRoles = ref([])
-const allPermissions = ref([])
-
 const currentPage = ref(1)
 const totalPages = ref(1)
-
 const modalOpen = ref(false)
 const selectedUser = ref(null)
-const errors = ref({})
 
 const headers = [
   { key: 'name', label: 'User' },
   { key: 'email', label: 'Email' },
   { key: 'roles', label: 'Roles' },
-  { key: 'permissions', label: 'Direct Permissions' },
   { key: 'aksi', label: 'Aksi', sortable: false, align: 'center' },
 ]
 
-const form = ref({
-  roles: [],
-  permissions: [],
-})
+const form = ref({ roles: [] })
 
 const fetchUsers = async (page = 1) => {
   loading.value = true
@@ -143,7 +131,7 @@ const fetchUsers = async (page = 1) => {
     users.value = response.data
     currentPage.value = response.current_page || 1
     totalPages.value = response.last_page || 1
-  } catch (error) {
+  } catch {
     notificationStore.addNotification('Gagal mengambil data user', 'error')
   } finally {
     loading.value = false
@@ -151,18 +139,13 @@ const fetchUsers = async (page = 1) => {
 }
 
 const fetchOptions = async () => {
-  if (allRoles.value.length > 0 && allPermissions.value.length > 0) return
-  
+  if (allRoles.value.length > 0) return
   loadingOptions.value = true
   try {
-    const [rolesRes, permsRes] = await Promise.all([
-      get('/api/roles?all=1'),
-      get('/api/permissions?all=1')
-    ])
-    allRoles.value = rolesRes.data
-    allPermissions.value = permsRes.data
-  } catch (error) {
-    notificationStore.addNotification('Gagal memuat roles & permissions', 'error')
+    const response = await get('/api/roles?all=1')
+    allRoles.value = response.data || []
+  } catch {
+    notificationStore.addNotification('Gagal memuat roles', 'error')
   } finally {
     loadingOptions.value = false
   }
@@ -170,10 +153,8 @@ const fetchOptions = async () => {
 
 async function openAssignModal(user) {
   selectedUser.value = user
-  form.value.roles = user.roles ? user.roles.map(r => r.name) : []
-  form.value.permissions = user.permissions ? user.permissions.map(p => p.name) : []
+  form.value.roles = user.roles ? user.roles.map((role) => role.name) : []
   modalOpen.value = true
-  
   await fetchOptions()
 }
 
@@ -181,18 +162,17 @@ function closeModal() {
   modalOpen.value = false
   selectedUser.value = null
   form.value.roles = []
-  form.value.permissions = []
 }
 
 async function handleSave() {
   saving.value = true
   try {
-    await post(`/api/admins/${selectedUser.value.id}/sync-roles`, form.value)
-    notificationStore.addNotification('Akses berhasil diperbarui', 'success')
+    await post(`/api/admins/${selectedUser.value.id}/sync-roles`, { roles: form.value.roles })
+    notificationStore.addNotification('Role berhasil diperbarui', 'success')
     closeModal()
     fetchUsers(currentPage.value)
-  } catch (error) {
-    notificationStore.addNotification('Gagal memperbarui akses', 'error')
+  } catch {
+    notificationStore.addNotification('Gagal memperbarui role', 'error')
   } finally {
     saving.value = false
   }

@@ -9,10 +9,10 @@ import AssignTab from './Partials/AssignTab.vue'
 const activeTab = ref('users')
 
 const tabs = [
-  { id: 'users', name: 'User Baru', icon: 'bx-user-plus' },
+  { id: 'users', name: 'Users', icon: 'bx-user-plus' },
   { id: 'roles', name: 'Roles', icon: 'bx-shield-quarter' },
   { id: 'permissions', name: 'Permissions', icon: 'bx-key' },
-  { id: 'assign', name: 'Assign Role & Permission', icon: 'bx-link-alt' },
+  { id: 'assign', name: 'Assign Role', icon: 'bx-link-alt' },
 ]
 </script>
 
@@ -25,8 +25,8 @@ const tabs = [
           <i class="bx bx-user-pin text-2xl"></i>
         </div>
         <div>
-          <h1 class="text-2xl font-bold text-(--text-main)">Pengaturan Admin</h1>
-          <p class="text-sm text-(--text-muted) mt-1">Kelola user baru, role, permission, dan alokasi hak akses sistem</p>
+          <h1 class="text-2xl font-bold text-(--text-main)">User Management</h1>
+          <p class="text-sm text-(--text-muted) mt-1">Kelola user, role, katalog permission, dan hak akses V/C/U/D per user.</p>
         </div>
       </div>
     </div>

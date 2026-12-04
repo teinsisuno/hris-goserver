@@ -140,9 +140,9 @@ func (m *Manager) HandleLogoutAll(w http.ResponseWriter, r *http.Request) {
 
 func AuthResource(u *User) httpx.H {
 	home := any(nil)
-	if u.Can("view admin dashboard") {
+	if u.IsSuperadmin || u.CanScope("admin.dashboard", ScopeView) {
 		home = "admin"
-	} else if u.Can("view supervisor dashboard") {
+	} else if u.CanScope("supervisor.dashboard", ScopeView) {
 		home = "supervisor"
 	}
 	perms := u.Permissions
@@ -161,9 +161,11 @@ func AuthResource(u *User) httpx.H {
 		"phone":           u.Phone,
 		"roles":           roles,
 		"permissions":     perms,
+		"scopes":          scopeMapJSON(u.Scopes),
 		"home_dashboard":  home,
+		"is_superadmin":   u.IsSuperadmin,
 		"can": httpx.H{
-			"switch_application": u.Can("switch application"),
+			"switch_application": u.CanScope("dashboard.switch", ScopeView),
 		},
 		"is_active": u.IsActive,
 	}

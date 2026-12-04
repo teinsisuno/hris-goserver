@@ -22,7 +22,7 @@ func Mount(r chi.Router, d *core.Deps) {
 
 	r.Route("/api/v1/dashboard", func(r chi.Router) {
 		r.Use(d.Auth.RequireAuth)
-		r.With(auth.RequirePermission("view admin dashboard")).Get("/", h.index)
+		r.With(auth.RequireView("admin.dashboard")).Get("/", h.index)
 	})
 
 	r.Route("/api/v1/statistik", func(r chi.Router) {

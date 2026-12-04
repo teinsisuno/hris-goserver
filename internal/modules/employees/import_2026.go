@@ -11,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"hris/internal/httpx"
+	orgmodule "hris/internal/modules/org"
 )
 
 // ---------------------------------------------------------------------------
@@ -211,6 +212,7 @@ func (h *handler) ensureOrganization2026(req *importRequirements2026) (map[strin
 	if req == nil {
 		return deptIDs, posIDs, created, nil
 	}
+	service := orgmodule.NewService(h.deps.DB)
 
 	var parentID sql.NullInt64
 	h.deps.DB.Raw(`SELECT id FROM departments WHERE code = 'BOD' AND deleted_at IS NULL LIMIT 1`).Scan(&parentID)
@@ -227,25 +229,20 @@ func (h *handler) ensureOrganization2026(req *importRequirements2026) (map[strin
 		h.deps.DB.Raw(`SELECT id, deleted_at FROM departments
 			WHERE LOWER(TRIM(name)) = ? ORDER BY id LIMIT 1`, key).Scan(&row)
 		if row.ID == 0 {
-			var parent any
-			if parentID.Valid {
-				parent = parentID.Int64
-			}
-			if err := h.deps.DB.Exec(`INSERT INTO departments
-				(uuid, code, name, parent_id, level, is_active, created_at, updated_at)
-				VALUES (?, ?, ?, ?, 2, 1, NOW(), NOW())`,
-				uuid4(), h.departmentCode(name), name, parent).Error; err != nil {
+			id, err := service.CreateDepartment(uuid4(), h.departmentCode(name), name, parentID)
+			if err != nil {
 				return nil, nil, nil, err
 			}
-			if err := h.deps.DB.Raw("SELECT LAST_INSERT_ID()").Scan(&row.ID).Error; err != nil {
-				return nil, nil, nil, err
-			}
+			row.ID = id
 			created["departments"]++
 		} else {
 			if row.DeletedAt.Valid {
-				h.deps.DB.Exec(`UPDATE departments SET deleted_at = NULL WHERE id = ?`, row.ID)
+				if err := service.RestoreDepartmentOnly(row.ID); err != nil {
+					return nil, nil, nil, err
+				}
+			} else if err := service.TouchDepartment(row.ID); err != nil {
+				return nil, nil, nil, err
 			}
-			h.deps.DB.Exec(`UPDATE departments SET is_active = 1, updated_at = NOW() WHERE id = ?`, row.ID)
 		}
 		deptIDs[key] = row.ID
 	}
@@ -265,21 +262,16 @@ func (h *handler) ensureOrganization2026(req *importRequirements2026) (map[strin
 			WHERE department_id = ? AND LOWER(TRIM(name)) = ? ORDER BY id LIMIT 1`,
 			deptID, orgKey(item.Name)).Scan(&row)
 		if row.ID == 0 {
-			if err := h.deps.DB.Exec(`INSERT INTO positions
-				(uuid, department_id, code, name, is_active, created_at, updated_at)
-				VALUES (?, ?, ?, ?, 1, NOW(), NOW())`,
-				uuid4(), deptID, h.positionCode(item.Name, item.Department), item.Name).Error; err != nil {
+			id, err := service.CreatePosition(uuid4(), deptID, h.positionCode(item.Name, item.Department), item.Name)
+			if err != nil {
 				return nil, nil, nil, err
 			}
-			if err := h.deps.DB.Raw("SELECT LAST_INSERT_ID()").Scan(&row.ID).Error; err != nil {
-				return nil, nil, nil, err
-			}
+			row.ID = id
 			created["positions"]++
 		} else {
-			if row.DeletedAt.Valid {
-				h.deps.DB.Exec(`UPDATE positions SET deleted_at = NULL WHERE id = ?`, row.ID)
+			if err := service.RestorePosition(row.ID); err != nil {
+				return nil, nil, nil, err
 			}
-			h.deps.DB.Exec(`UPDATE positions SET is_active = 1, updated_at = NOW() WHERE id = ?`, row.ID)
 		}
 		posIDs[posKey] = row.ID
 	}

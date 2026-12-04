@@ -1,14 +1,17 @@
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
 import SelectInput from '../../../../Components/SelectInput.vue'
 import { IconPencil } from '../../../../Components/Icons/index.js'
 import { useNotification } from '../../../../composables/useNotification'
 import { useApi } from '../../../../composables/useApi'
+import { usePermission } from '../../../../composables/usePermission'
 
 const notification = useNotification()
 const api = useApi()
+const permission = usePermission()
+const canUpdate = computed(() => permission.canUpdate('settings'))
 const isEditing = ref(false)
 
 const generalSettings = reactive({
@@ -41,6 +44,7 @@ onMounted(() => {
 })
 
 function toggleEdit() {
+  if (!canUpdate.value) return
   if (isEditing.value) {
     isEditing.value = false
   } else {
@@ -50,6 +54,7 @@ function toggleEdit() {
 }
 
 async function save() {
+  if (!canUpdate.value) return
   try {
     await api.post('/api/v1/settings/general', form)
     Object.assign(generalSettings, form)
@@ -70,7 +75,7 @@ async function save() {
 
     <BaseCard>
       <template #actions>
-        <BaseButton variant="secondary" size="sm" @click="toggleEdit">
+        <BaseButton variant="secondary" size="sm" :disabled="!canUpdate" @click="toggleEdit">
           <template #icon-left>
             <IconPencil class="w-4 h-4" />
           </template>
@@ -137,7 +142,7 @@ async function save() {
           />
         </div>
         <div class="pt-2">
-          <BaseButton variant="primary" size="sm" @click="save" icon="bx bx-save">Simpan Perubahan</BaseButton>
+          <BaseButton variant="primary" size="sm" :disabled="!canUpdate" @click="save" icon="bx bx-save">Simpan Perubahan</BaseButton>
         </div>
       </div>
     </BaseCard>

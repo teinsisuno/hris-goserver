@@ -11,6 +11,7 @@ import (
 	"hris/internal/auth"
 	"hris/internal/domain"
 	"hris/internal/httpx"
+	orgmodule "hris/internal/modules/org"
 )
 
 func (h *handler) workingGroupsIndex(w http.ResponseWriter, r *http.Request) {
@@ -203,9 +204,9 @@ func (h *handler) moveOnePosition(positionID, departmentID int64, actorID any) h
 	if row.DepartmentID == departmentID {
 		return httpx.H{"position_id": positionID, "status": "unchanged", "department_id": departmentID}
 	}
-	h.db().Table("positions").Where("id = ?", positionID).Updates(map[string]any{
-		"department_id": departmentID, "updated_by": actorID, "updated_at": nowTS(),
-	})
+	if err := orgmodule.NewService(h.db()).MovePosition(positionID, departmentID, actorID); err != nil {
+		return httpx.H{"position_id": positionID, "status": "failed", "message": "Pekerjaan gagal dipindahkan."}
+	}
 	return httpx.H{"position_id": positionID, "status": "updated", "department_id": departmentID}
 }
 
@@ -352,6 +353,7 @@ func (h *handler) workingGroupsRename(w http.ResponseWriter, r *http.Request) {
 		validationErr(w, "name", "The name field is required.")
 		return
 	}
+	service := orgmodule.NewService(h.db())
 	switch body.Type {
 	case "department":
 		var exists int64
@@ -360,7 +362,10 @@ func (h *handler) workingGroupsRename(w http.ResponseWriter, r *http.Request) {
 			validationErr(w, "id", "The selected id is invalid.")
 			return
 		}
-		h.db().Table("departments").Where("id = ?", id).Updates(map[string]any{"name": name, "updated_at": nowTS()})
+		if err := service.RenameDepartment(id, name); err != nil {
+			validationErr(w, "name", "Nama bagian gagal disimpan.")
+			return
+		}
 		httpx.JSON(w, http.StatusOK, httpx.H{"message": "Nama bagian diperbarui.", "data": httpx.H{"id": id, "name": name}})
 	case "position":
 		var exists int64
@@ -369,7 +374,10 @@ func (h *handler) workingGroupsRename(w http.ResponseWriter, r *http.Request) {
 			validationErr(w, "id", "The selected id is invalid.")
 			return
 		}
-		h.db().Table("positions").Where("id = ?", id).Updates(map[string]any{"name": name, "updated_at": nowTS()})
+		if err := service.RenamePosition(id, name); err != nil {
+			validationErr(w, "name", "Nama pekerjaan gagal disimpan.")
+			return
+		}
 		httpx.JSON(w, http.StatusOK, httpx.H{"message": "Nama pekerjaan diperbarui.", "data": httpx.H{"id": id, "name": name}})
 	default:
 		validationErr(w, "type", "The selected type is invalid.")

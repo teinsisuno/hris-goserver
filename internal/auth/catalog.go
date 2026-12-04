@@ -1,0 +1,157 @@
+package auth
+
+// Resource is one RBAC resource shown in the User Management matrix.
+// AllowCreate/AllowUpdate/AllowDelete are false for read-only resources
+// (dashboards) and for resources that never expose that action.
+type Resource struct {
+	Key         string
+	Label       string
+	Module      string
+	AllowCreate bool
+	AllowUpdate bool
+	AllowDelete bool
+}
+
+func (r Resource) ScopeMask() Scope {
+	mask := ScopeView
+	if r.AllowCreate {
+		mask |= ScopeCreate
+	}
+	if r.AllowUpdate {
+		mask |= ScopeUpdate
+	}
+	if r.AllowDelete {
+		mask |= ScopeDelete
+	}
+	return mask
+}
+
+var resourceCatalog = []Resource{
+	{Key: "konstanta", Label: "Konstanta", Module: "masterdata", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
+	{Key: "salary_grades", Label: "Grade Gaji", Module: "masterdata", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
+	{Key: "settings", Label: "Pengaturan", Module: "masterdata", AllowCreate: false, AllowUpdate: true, AllowDelete: true},
+	{Key: "company_profile", Label: "Profil Perusahaan & Cabang", Module: "org", AllowCreate: true, AllowUpdate: true, AllowDelete: false},
+	{Key: "work_bases", Label: "Work Base & Lokasi", Module: "org", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
+	{Key: "departments", Label: "Departemen", Module: "org", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
+	{Key: "positions", Label: "Jabatan", Module: "org", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
+	{Key: "admins", Label: "User Management", Module: "org", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
+	{Key: "admin.dashboard", Label: "Dashboard Admin", Module: "dashboard"},
+	{Key: "supervisor.dashboard", Label: "Dashboard Supervisor", Module: "dashboard"},
+	{Key: "dashboard.switch", Label: "Pindah Dashboard", Module: "dashboard"},
+}
+
+// Resources returns a copy of the resource catalog.
+func Resources() []Resource {
+	out := make([]Resource, len(resourceCatalog))
+	copy(out, resourceCatalog)
+	return out
+}
+
+// LookupResource finds a catalog entry by key.
+func LookupResource(key string) (Resource, bool) {
+	for _, resource := range resourceCatalog {
+		if resource.Key == key {
+			return resource, true
+		}
+	}
+	return Resource{}, false
+}
+
+// CatalogAllScopes returns the maximum supported scope for every resource.
+func CatalogAllScopes() map[string]Scope {
+	out := make(map[string]Scope, len(resourceCatalog))
+	for _, resource := range resourceCatalog {
+		out[resource.Key] = resource.ScopeMask()
+	}
+	return out
+}
+
+// LegacyScopes converts legacy permission strings into scopes for migration.
+// Unlike NormalizeScopes, it grants View when a legacy write action exists
+// without an explicit view action, preserving existing access while the
+// migration report flags the anomaly.
+func LegacyScopes(permissions []string) map[string]Scope {
+	scopes := map[string]Scope{}
+	for _, permission := range permissions {
+		resource, scope, ok := PermissionScope(permission)
+		if !ok {
+			continue
+		}
+		scopes[resource] |= scope
+	}
+	for resource, scope := range scopes {
+		if scope != 0 && !scope.Has(ScopeView) {
+			scopes[resource] = scope | ScopeView
+		}
+	}
+	return scopes
+}
+
+// ApplyScopePolicy computes the effective scopes for a user:
+//   - roleScopes are the default template;
+//   - userScopes replace the role default for the same resource (0 revokes);
+//   - superadmin always gets the full catalog;
+//   - management is always view-only.
+func ApplyScopePolicy(roles []string, roleScopes, userScopes map[string]Scope) map[string]Scope {
+	out := map[string]Scope{}
+	for resource, scope := range roleScopes {
+		if scope.Has(ScopeView) {
+			out[resource] = scope & ScopeAll
+		}
+	}
+	for resource, scope := range userScopes {
+		if scope.Has(ScopeView) {
+			out[resource] = scope & ScopeAll
+		} else {
+			delete(out, resource)
+		}
+	}
+	if hasRole(roles, "superadmin") {
+		return CatalogAllScopes()
+	}
+	if hasRole(roles, "management") {
+		for resource, scope := range out {
+			out[resource] = scope & ScopeView
+		}
+	}
+	return out
+}
+
+// CatalogOnlyScopes filters a migration map down to resources this build
+// knows about. Modules M3–M12 keep using their legacy guards until they add
+// their resources to the catalog.
+func CatalogOnlyScopes(scopes map[string]Scope) map[string]Scope {
+	out := map[string]Scope{}
+	for resource, scope := range scopes {
+		if _, ok := LookupResource(resource); ok {
+			out[resource] = scope
+		}
+	}
+	return out
+}
+
+// UserMigrationOverrides computes the user rows that must be written during
+// migration to preserve the old additive semantics. A user row is written only
+// when direct permissions add something beyond the role default; the row holds
+// the union so a lower direct permission never narrows a role grant.
+func UserMigrationOverrides(roleScopes, directScopes map[string]Scope) map[string]Scope {
+	roleScopes = CatalogOnlyScopes(roleScopes)
+	directScopes = CatalogOnlyScopes(directScopes)
+	out := map[string]Scope{}
+	for resource, direct := range directScopes {
+		merged := roleScopes[resource] | direct
+		if merged != roleScopes[resource] {
+			out[resource] = merged
+		}
+	}
+	return out
+}
+
+func hasRole(roles []string, want string) bool {
+	for _, role := range roles {
+		if role == want {
+			return true
+		}
+	}
+	return false
+}

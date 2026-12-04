@@ -65,23 +65,26 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.Get("/api/v1/instance/show", h.instanceShow)
 
 		// --- Konstanta ---
-		r.Group(func(r chi.Router) {
-			r.Use(auth.RequirePermission("view konstanta"))
-			r.Get("/api/v1/konstanta", h.konstantaIndex)
-			r.Get("/api/v1/konstanta/options", h.konstantaOptions)
-			r.Get("/api/v1/konstanta/shift-external-codes", h.konstantaShiftCodes)
-			r.Get("/api/v1/konstanta/groups", h.konstantaGroupsIndex)
-			r.Get("/api/v1/konstanta/groups/{grup}", h.konstantaGroupRows)
-		})
-		r.Group(func(r chi.Router) {
-			r.Use(auth.RequirePermission("manage konstanta"))
-			r.Post("/api/v1/konstanta/shift-external-codes", h.konstantaStoreShiftCode)
-			r.Put("/api/v1/konstanta/shift-external-codes/{id}", h.konstantaUpdateShiftCode)
-			r.Delete("/api/v1/konstanta/shift-external-codes/{id}", h.konstantaDestroyShiftCode)
-			r.Post("/api/v1/konstanta/groups/{grup}", h.konstantaGroupStore)
-			r.Put("/api/v1/konstanta/groups/{grup}/{id}", h.konstantaGroupUpdate)
-			r.Delete("/api/v1/konstanta/groups/{grup}/{id}", h.konstantaGroupDestroy)
-		})
+		r.With(auth.RequireView("konstanta")).
+			Get("/api/v1/konstanta/options", h.konstantaOptions)
+		r.With(auth.RequireView("konstanta")).
+			Get("/api/v1/konstanta/shift-external-codes", h.konstantaShiftCodes)
+		r.With(auth.RequireView("konstanta")).
+			Get("/api/v1/konstanta/groups", h.konstantaGroupsIndex)
+		r.With(auth.RequireView("konstanta")).
+			Get("/api/v1/konstanta/groups/{grup}", h.konstantaGroupRows)
+		r.With(auth.RequireCreate("konstanta")).
+			Post("/api/v1/konstanta/shift-external-codes", h.konstantaStoreShiftCode)
+		r.With(auth.RequireUpdate("konstanta")).
+			Put("/api/v1/konstanta/shift-external-codes/{id}", h.konstantaUpdateShiftCode)
+		r.With(auth.RequireDelete("konstanta")).
+			Delete("/api/v1/konstanta/shift-external-codes/{id}", h.konstantaDestroyShiftCode)
+		r.With(auth.RequireCreate("konstanta")).
+			Post("/api/v1/konstanta/groups/{grup}", h.konstantaGroupStore)
+		r.With(auth.RequireUpdate("konstanta")).
+			Put("/api/v1/konstanta/groups/{grup}/{id}", h.konstantaGroupUpdate)
+		r.With(auth.RequireDelete("konstanta")).
+			Delete("/api/v1/konstanta/groups/{grup}/{id}", h.konstantaGroupDestroy)
 
 		// --- Karyawan titipan ---
 		r.With(auth.RequirePermission("view karyawan titipan")).
@@ -111,24 +114,28 @@ func Mount(r chi.Router, d *core.Deps) {
 
 		// --- Admin / roles / permissions (platform routes not mounted elsewhere) ---
 		r.Group(func(r chi.Router) {
-			r.Use(auth.RequirePermission("manage admins"))
-			r.Get("/api/admins", h.adminsIndex)
-			r.Post("/api/admins", h.adminsStore)
-			r.Get("/api/admins/{id}", h.adminsShow)
-			r.Put("/api/admins/{id}", h.adminsUpdate)
-			r.Patch("/api/admins/{id}", h.adminsUpdate)
-			r.Delete("/api/admins/{id}", h.adminsDestroy)
-			r.Post("/api/admins/{id}/sync-roles", h.adminsSyncRoles)
+			r.Use(auth.RequireManagementReadOnly)
 
-			r.Get("/api/roles", h.rolesIndex)
-			r.Post("/api/roles", h.rolesStore)
-			r.Put("/api/roles/{id}", h.rolesUpdate)
-			r.Delete("/api/roles/{id}", h.rolesDestroy)
+			r.With(auth.RequireView("admins")).Get("/api/admins", h.adminsIndex)
+			r.With(auth.RequireCreate("admins")).Post("/api/admins", h.adminsStore)
+			r.With(auth.RequireUpdate("admins")).Put("/api/admins/{id}", h.adminsUpdate)
+			r.With(auth.RequireDelete("admins")).Delete("/api/admins/{id}", h.adminsDestroy)
+			r.With(auth.RequireUpdate("admins")).Post("/api/admins/{id}/sync-roles", h.adminsSyncRoles)
 
-			r.Get("/api/permissions", h.permissionsIndex)
-			r.Post("/api/permissions", h.permissionsStore)
-			r.Put("/api/permissions/{id}", h.permissionsUpdate)
-			r.Delete("/api/permissions/{id}", h.permissionsDestroy)
+			r.With(auth.RequireView("admins")).Get("/api/roles", h.rolesIndex)
+			r.With(auth.RequireCreate("admins")).Post("/api/roles", h.rolesStore)
+			r.With(auth.RequireUpdate("admins")).Put("/api/roles/{id}", h.rolesUpdate)
+			r.With(auth.RequireDelete("admins")).Delete("/api/roles/{id}", h.rolesDestroy)
+
+			// Katalog permission bersifat read-only; mutasi dihapus.
+			r.With(auth.RequireView("admins")).Get("/api/permissions", h.permissionsIndex)
+
+			// Matriks V/C/U/D — superadmin only.
+			r.With(auth.RequireRole("superadmin")).Get("/api/rbac/resources", h.rbacResources)
+			r.With(auth.RequireRole("superadmin")).Get("/api/roles/{id}/scopes", h.roleScopesShow)
+			r.With(auth.RequireRole("superadmin")).Put("/api/roles/{id}/scopes", h.roleScopesUpdate)
+			r.With(auth.RequireRole("superadmin")).Get("/api/users/{id}/scopes", h.userScopesShow)
+			r.With(auth.RequireRole("superadmin")).Put("/api/users/{id}/scopes", h.userScopesUpdate)
 		})
 	})
 }

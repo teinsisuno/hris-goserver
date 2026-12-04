@@ -137,20 +137,6 @@ func (h *handler) positionsStore(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusCreated, httpx.H{"data": h.positionMap(row)})
 }
 
-func (h *handler) positionsShow(w http.ResponseWriter, r *http.Request) {
-	id, ok := idParam(r, "id")
-	if !ok {
-		httpx.Err(w, http.StatusNotFound, "Jabatan tidak ditemukan.")
-		return
-	}
-	var row positionRow
-	if err := h.deps.DB.Table("positions").Where("id = ? AND deleted_at IS NULL", id).Take(&row).Error; err != nil {
-		httpx.Err(w, http.StatusNotFound, "Jabatan tidak ditemukan.")
-		return
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"data": h.positionMap(row)})
-}
-
 func (h *handler) positionsUpdate(w http.ResponseWriter, r *http.Request) {
 	id, ok := idParam(r, "id")
 	if !ok {
@@ -198,11 +184,43 @@ func (h *handler) positionsDestroy(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Jabatan tidak ditemukan.")
 		return
 	}
+	var incumbents, reports int64
+	h.deps.DB.Raw(`SELECT COUNT(*) FROM employee_work_histories
+		WHERE position_id = ? AND deleted_at IS NULL AND end_date IS NULL`, id).Scan(&incumbents)
+	h.deps.DB.Raw(`SELECT COUNT(*) FROM positions
+		WHERE reports_to_position_id = ? AND deleted_at IS NULL`, id).Scan(&reports)
+	fields := map[string][]string{}
+	if incumbents > 0 {
+		fields["position"] = append(fields["position"], "Jabatan masih ditempati karyawan aktif. Pindahkan karyawan terlebih dulu.")
+	}
+	if reports > 0 {
+		fields["position"] = append(fields["position"], "Jabatan masih menjadi atasan jabatan lain. Ubah relasi atasan terlebih dulu.")
+	}
+	if len(fields) > 0 {
+		httpx.Validation(w, fields)
+		return
+	}
+
 	h.deps.DB.Table("positions").Where("id = ?", id).Updates(map[string]any{
 		"deleted_at": now(),
 		"updated_at": now(),
 	})
 	httpx.OK(w, "Position deleted successfully")
+}
+
+func (h *handler) positionParentMap() map[int64]int64 {
+	rows := []struct {
+		ID       int64         `gorm:"column:id"`
+		ParentID sql.NullInt64 `gorm:"column:reports_to_position_id"`
+	}{}
+	h.deps.DB.Raw("SELECT id, reports_to_position_id FROM positions WHERE deleted_at IS NULL").Scan(&rows)
+	out := make(map[int64]int64, len(rows))
+	for _, row := range rows {
+		if row.ParentID.Valid {
+			out[row.ID] = row.ParentID.Int64
+		}
+	}
+	return out
 }
 
 func (h *handler) validatePosition(body map[string]any, current *positionRow) (*validation, map[string]any, bool) {
@@ -286,6 +304,8 @@ func (h *handler) validatePosition(body map[string]any, current *positionRow) (*
 				h.deps.DB.Raw("SELECT COUNT(*) FROM positions WHERE id = ? AND deleted_at IS NULL", val).Scan(&n)
 				if n == 0 {
 					v.add("reports_to_position_id", "Jabatan atasan tidak ditemukan.")
+				} else if current != nil && cycleInParentChain(current.ID, val, h.positionParentMap()) {
+					v.add("reports_to_position_id", "Jabatan atasan tidak boleh turunan dari jabatan ini.")
 				}
 			}
 			data["reports_to_position_id"] = val

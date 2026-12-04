@@ -16,56 +16,49 @@ func Mount(r chi.Router, d *core.Deps) {
 
 	r.Group(func(r chi.Router) {
 		r.Use(d.Auth.RequireAuth)
+		r.Use(auth.RequireManagementReadOnly)
 		r.Route("/api/organization", func(r chi.Router) {
-			r.With(auth.RequirePermission("view work bases")).
+			r.With(auth.RequireView("work_bases")).
 				Get("/work-bases/options", h.workBasesOptions)
-			r.With(auth.RequirePermission("view work bases")).
+			r.With(auth.RequireView("work_bases")).
 				Get("/work-bases", h.workBasesIndex)
-			r.With(auth.RequirePermission("manage work bases")).
+			r.With(auth.RequireCreate("work_bases")).
 				Post("/work-bases", h.workBasesStore)
-			r.With(auth.RequirePermission("manage work bases")).
+			r.With(auth.RequireUpdate("work_bases")).
 				Put("/work-bases/{id}", h.workBasesUpdate)
-			r.With(auth.RequirePermission("manage work bases")).
-				Delete("/work-bases/{id}", h.workBasesDestroy)
 
-			r.With(auth.RequirePermission("view work bases")).
-				Get("/work-bases/{id}/points", h.workBasePointsIndex)
-			r.With(auth.RequirePermission("manage work bases")).
+			r.With(auth.RequireCreate("work_bases")).
 				Post("/work-bases/{id}/points", h.workBasePointsStore)
-			r.With(auth.RequirePermission("manage work bases")).
+			r.With(auth.RequireUpdate("work_bases")).
 				Put("/work-bases/{id}/points/{point_id}", h.workBasePointsUpdate)
-			r.With(auth.RequirePermission("manage work bases")).
+			r.With(auth.RequireDelete("work_bases")).
 				Delete("/work-bases/{id}/points/{point_id}", h.workBasePointsDestroy)
 
-			r.With(auth.RequirePermission("view departments")).
+			r.With(auth.RequireView("departments")).
 				Get("/departments/options", h.departmentsOptions)
-			r.With(auth.RequirePermission("view departments")).
+			r.With(auth.RequireView("departments")).
 				Get("/departments", h.departmentsIndex)
-			r.With(auth.RequirePermission("create departments")).
+			r.With(auth.RequireCreate("departments")).
 				Post("/departments", h.departmentsStore)
-			r.With(auth.RequirePermission("view departments")).
-				Get("/departments/{id}", h.departmentsShow)
-			r.With(auth.RequirePermission("edit departments")).
+			r.With(auth.RequireUpdate("departments")).
 				Put("/departments/{id}", h.departmentsUpdate)
-			r.With(auth.RequirePermission("delete departments")).
+			r.With(auth.RequireDelete("departments")).
 				Delete("/departments/{id}", h.departmentsDestroy)
 
-			r.With(auth.RequirePermission("view positions")).
+			r.With(auth.RequireView("positions")).
 				Get("/positions/options", h.positionsOptions)
-			r.With(auth.RequirePermission("view positions")).
+			r.With(auth.RequireView("positions")).
 				Get("/positions", h.positionsIndex)
-			r.With(auth.RequirePermission("create positions")).
+			r.With(auth.RequireCreate("positions")).
 				Post("/positions", h.positionsStore)
-			r.With(auth.RequirePermission("view positions")).
-				Get("/positions/{id}", h.positionsShow)
-			r.With(auth.RequirePermission("edit positions")).
+			r.With(auth.RequireUpdate("positions")).
 				Put("/positions/{id}", h.positionsUpdate)
-			r.With(auth.RequirePermission("delete positions")).
+			r.With(auth.RequireDelete("positions")).
 				Delete("/positions/{id}", h.positionsDestroy)
 
-			r.With(auth.RequirePermission("view companies")).
+			r.With(auth.RequireView("company_profile")).
 				Get("/company-profile", h.companyProfileShow)
-			r.With(auth.RequirePermission("manage company profile")).
+			r.With(auth.RequireUpdate("company_profile")).
 				Post("/company-profile", h.companyProfileUpdate)
 		})
 	})

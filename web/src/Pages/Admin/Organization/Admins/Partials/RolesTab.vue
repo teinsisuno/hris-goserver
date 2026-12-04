@@ -5,7 +5,7 @@
         <h2 class="text-lg font-semibold text-(--text-main)">Daftar Roles</h2>
         <p class="text-sm text-(--text-muted)">Kelola group level akses (misal: superadmin, hrmanager)</p>
       </div>
-      <BaseButton variant="primary" @click="openCreateModal">
+      <BaseButton variant="primary" :disabled="!canCreate" @click="openCreateModal">
         <template #icon-left>
           <IconPlus class="w-4 h-4" />
         </template>
@@ -36,10 +36,18 @@
     <DataTable v-else :headers="headers" :items="roles">
       <template #item.aksi="{ item }">
         <div class="flex items-center gap-1 justify-center">
-          <button @click="openEditModal(item)" class="p-1.5 rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors">
+          <button
+            v-if="auth.isSuperadmin"
+            @click="openMatrix(item)"
+            class="p-1.5 rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors"
+            title="Hak Akses"
+          >
+            <IconCog class="w-4 h-4" />
+          </button>
+          <button :disabled="!canEditItem(item)" @click="openEditModal(item)" class="p-1.5 rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
             <IconPencil class="w-4 h-4" />
           </button>
-          <button @click="openDeleteConfirm(item)" class="p-1.5 rounded-md text-(--text-muted) hover:text-red-600 hover:bg-red-600/10 transition-colors">
+          <button :disabled="!canDeleteItem(item)" @click="openDeleteConfirm(item)" class="p-1.5 rounded-md text-(--text-muted) hover:text-red-600 hover:bg-red-600/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
             <IconTrash class="w-4 h-4" />
           </button>
         </div>
@@ -58,7 +66,7 @@
       </form>
       <template #footer>
         <BaseButton variant="ghost" @click="closeModal">Batal</BaseButton>
-        <BaseButton variant="primary" @click="handleSave" :disabled="saving">
+        <BaseButton variant="primary" @click="handleSave" :disabled="saving || (isEditing ? !canUpdate : !canCreate)">
           <span v-if="saving" class="loading loading-spinner loading-sm mr-2"></span>
           {{ isEditing ? 'Simpan' : 'Tambah' }}
         </BaseButton>
@@ -75,13 +83,24 @@
       @confirm="handleDelete"
       @cancel="deleteDialogOpen = false"
     />
+
+    <PermissionMatrixModal
+      :show="matrixOpen"
+      mode="role"
+      :target="matrixRole"
+      @close="matrixOpen = false"
+      @saved="fetchRoles(currentPage)"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useApi } from '../../../../../composables/useApi'
+import { usePermission } from '../../../../../composables/usePermission'
+import { useAuthStore } from '../../../../../Stores/auth'
 import { useNotificationStore } from '../../../../../Stores/notification'
+import PermissionMatrixModal from '../../../../../Components/PermissionMatrixModal.vue'
 
 import BaseButton from '../../../../../Components/BaseButton.vue'
 import BaseModal from '../../../../../Components/BaseModal.vue'
@@ -89,10 +108,26 @@ import ConfirmDialog from '../../../../../Components/ConfirmDialog.vue'
 import TextInput from '../../../../../Components/TextInput.vue'
 import DataTable from '../../../../../Components/Table/DataTable.vue'
 import Pagination from '../../../../../Components/Table/Pagination.vue'
-import { IconPlus, IconSearch, IconPencil, IconTrash } from '../../../../../Components/Icons/index.js'
+import { IconPlus, IconSearch, IconPencil, IconTrash, IconCog } from '../../../../../Components/Icons/index.js'
 
 const { get, post, put, destroy } = useApi()
+const permission = usePermission()
+const auth = useAuthStore()
 const notificationStore = useNotificationStore()
+const canCreate = computed(() => permission.canCreate('admins'))
+const canUpdate = computed(() => permission.canUpdate('admins'))
+const canDelete = computed(() => permission.canDelete('admins'))
+
+function canEditItem(item) {
+  return canUpdate.value && (auth.isSuperadmin || item.name !== 'superadmin')
+}
+
+function canDeleteItem(item) {
+  return canDelete.value && item.name !== 'superadmin'
+}
+
+const matrixOpen = ref(false)
+const matrixRole = ref(null)
 
 const searchQuery = ref('')
 const loading = ref(true)
@@ -111,7 +146,7 @@ const errors = ref({})
 const headers = [
   { key: 'name', label: 'Nama Role' },
   { key: 'guard_name', label: 'Guard' },
-  { key: 'permissions_count', label: 'Jml Permission', align: 'center' },
+  { key: 'scopes_count', label: 'Jml Resource', align: 'center' },
   { key: 'aksi', label: 'Aksi', sortable: false, align: 'center' },
 ]
 
@@ -186,6 +221,11 @@ async function handleSave() {
   } finally {
     saving.value = false
   }
+}
+
+function openMatrix(item) {
+  matrixRole.value = { id: item.id, name: item.name }
+  matrixOpen.value = true
 }
 
 function openDeleteConfirm(item) {

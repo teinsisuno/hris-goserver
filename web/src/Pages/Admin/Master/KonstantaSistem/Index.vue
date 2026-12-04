@@ -57,7 +57,9 @@ const form = reactive({
   is_active: true,
 })
 
-const canManage = computed(() => permission.can('manage konstanta'))
+const canCreate = computed(() => permission.canCreate('konstanta'))
+const canUpdate = computed(() => permission.canUpdate('konstanta'))
+const canDelete = computed(() => permission.canDelete('konstanta'))
 
 const headers = [
   { key: 'kode', label: 'Kode', width: '180px' },
@@ -133,12 +135,14 @@ function resetForm() {
 }
 
 function bukaTambah() {
+  if (!canCreate.value) return
   editingId.value = null
   resetForm()
   showForm.value = true
 }
 
 function bukaUbah(item) {
+  if (!canUpdate.value) return
   editingId.value = item.id
   errors.value = {}
   form.kode = item.kode
@@ -158,6 +162,7 @@ function tutupForm() {
 }
 
 async function simpan() {
+  if (editingId.value ? !canUpdate.value : !canCreate.value) return
   saving.value = true
   errors.value = {}
 
@@ -192,6 +197,7 @@ async function simpan() {
 }
 
 async function hapus() {
+  if (!canDelete.value) return
   const target = hapusTarget.value
   if (!target) return
 
@@ -224,7 +230,7 @@ onMounted(async () => {
         </p>
       </div>
       <div class="ui-toolbar">
-        <BaseButton v-if="canManage" variant="primary" @click="bukaTambah">
+        <BaseButton variant="primary" :disabled="!canCreate" @click="bukaTambah">
           <template #icon-left><i class="bx bx-plus text-lg"></i></template>
           Tambah
         </BaseButton>
@@ -299,23 +305,24 @@ onMounted(async () => {
         </template>
 
         <template #item.aksi="{ item }">
-          <div v-if="canManage" class="flex items-center justify-end gap-2">
+          <div class="flex items-center justify-end gap-2">
             <button
-              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors"
+              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-(--text-muted) disabled:hover:bg-transparent"
               title="Ubah"
+              :disabled="!canUpdate"
               @click="bukaUbah(item)"
             >
               <i class="bx bx-edit-alt text-lg"></i>
             </button>
             <button
-              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-red-600 hover:bg-red-600/10 transition-colors"
+              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-red-600 hover:bg-red-600/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-(--text-muted) disabled:hover:bg-transparent"
               title="Hapus"
+              :disabled="!canDelete"
               @click="hapusTarget = item"
             >
               <i class="bx bx-trash text-lg"></i>
             </button>
           </div>
-          <span v-else class="text-xs text-(--text-soft)">—</span>
         </template>
       </DataTable>
     </BaseCard>
@@ -366,7 +373,7 @@ onMounted(async () => {
 
       <template #footer>
         <BaseButton variant="ghost" @click="tutupForm">Batal</BaseButton>
-        <BaseButton variant="primary" :disabled="saving" @click="simpan">
+        <BaseButton variant="primary" :disabled="saving || (editingId ? !canUpdate : !canCreate)" @click="simpan">
           <span v-if="saving" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span>
           {{ editingId ? 'Simpan Perubahan' : 'Simpan' }}
         </BaseButton>

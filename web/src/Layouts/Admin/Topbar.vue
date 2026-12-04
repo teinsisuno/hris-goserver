@@ -18,7 +18,7 @@ const router = useRouter()
 const route = useRoute()
 const auth = useAuth()
 const pageSetting = usePageSettingStore()
-const { user, userName, userRole, canSwitchApplication, logout, logoutAll } = auth
+const { user, userName, userRole, canSwitchApplication, canAccessSupervisor, logout, logoutAll } = auth
 
 // Halaman terakhir per aplikasi diingat supaya pemilih aplikasi kembali ke sana
 // (dokumen 02 §4.7 & §7.2). Disimpan di browser, bukan di server.
@@ -56,7 +56,7 @@ async function handleLogout(all = false) {
 
     <div class="flex items-center gap-2 shrink-0">
       <!-- Pemilih aplikasi di kanan (dokumen 00 §5) -->
-      <div v-if="canSwitchApplication" class="md:flex hidden rounded-md bg-(--bg-elevated) p-0.5">
+      <div v-if="canSwitchApplication && canAccessSupervisor" class="md:flex hidden rounded-md bg-(--bg-elevated) p-0.5">
         <div class="px-2.5 py-1 rounded-md text-xs font-medium bg-(--primary) text-white shadow">
           Admin
         </div>
@@ -75,7 +75,7 @@ async function handleLogout(all = false) {
            menampilkan gerigi di sini supaya tidak ada dua tombol untuk panel yang
            sama. -->
       <button
-        v-if="pageSetting.hasPanel && !route.meta?.pageSettingButtonInPage"
+        v-if="pageSetting.hasPanel && pageSetting.canRead && !route.meta?.pageSettingButtonInPage"
         @click="pageSetting.open()"
         class="w-9 h-9 rounded-md bg-(--bg-elevated) text-(--text-muted) hover:text-(--primary) flex items-center justify-center transition-colors"
         title="Pengaturan halaman"

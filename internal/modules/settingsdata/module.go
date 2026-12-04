@@ -110,36 +110,20 @@ func Mount(r chi.Router, d *core.Deps) {
 				Delete("/employee-reserves/{id}", h.reservesDestroy)
 		})
 
-		// Backend gap found in audit: the Vue Salary Grades page calls
-		// /api/organization/salary-grades, which Laravel never routed. The
-		// handlers are registered on the parent router (not Route/Mount) so
-		// they can coexist with the organization module's subrouter.
-		r.With(auth.RequirePermission("view salary_grades")).
-			Get("/api/organization/salary-grades", h.salaryGradesIndex)
-		r.With(auth.RequirePermission("create salary_grades")).
-			Post("/api/organization/salary-grades", h.salaryGradesStore)
-		r.With(auth.RequirePermission("view salary_grades")).
-			Get("/api/organization/salary-grades/{id}", h.salaryGradesShow)
-		r.With(auth.RequirePermission("edit salary_grades")).
-			Put("/api/organization/salary-grades/{id}", h.salaryGradesUpdate)
-		r.With(auth.RequirePermission("edit salary_grades")).
-			Patch("/api/organization/salary-grades/{id}", h.salaryGradesUpdate)
-		r.With(auth.RequirePermission("delete salary_grades")).
-			Delete("/api/organization/salary-grades/{id}", h.salaryGradesDestroy)
 	})
 }
 
 func (h *handler) mountSalaryGrades(r chi.Router, prefix string) {
-	r.With(auth.RequirePermission("view salary_grades")).
+	r.With(auth.RequireView("salary_grades")).
 		Get(prefix, h.salaryGradesIndex)
-	r.With(auth.RequirePermission("create salary_grades")).
+	r.With(auth.RequireCreate("salary_grades")).
 		Post(prefix, h.salaryGradesStore)
-	r.With(auth.RequirePermission("view salary_grades")).
+	r.With(auth.RequireView("salary_grades")).
 		Get(prefix+"/{id}", h.salaryGradesShow)
-	r.With(auth.RequirePermission("edit salary_grades")).
+	r.With(auth.RequireUpdate("salary_grades")).
 		Put(prefix+"/{id}", h.salaryGradesUpdate)
-	r.With(auth.RequirePermission("edit salary_grades")).
+	r.With(auth.RequireUpdate("salary_grades")).
 		Patch(prefix+"/{id}", h.salaryGradesUpdate)
-	r.With(auth.RequirePermission("delete salary_grades")).
+	r.With(auth.RequireDelete("salary_grades")).
 		Delete(prefix+"/{id}", h.salaryGradesDestroy)
 }

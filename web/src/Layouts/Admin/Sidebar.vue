@@ -26,24 +26,30 @@ const allMenus = [
     title: 'Data Master',
     icon: 'bx bx-data',
     children: [
-      { title: 'Bagian', icon: 'bx bx-folder-open', route: '/admin/organization/departments', permission: 'view departments' },
-      { title: 'Pekerjaan', icon: 'bx bx-briefcase', route: '/admin/organization/positions', permission: 'view positions' },
       { title: 'Kalender', icon: 'bx bx-calendar', route: '/admin/schedule/calendars', permission: 'view calendars' },
       { title: 'Gaji & LTHR', icon: 'bx bx-money', route: '/admin/payroll/configs', permission: 'manage payroll configs' },
       { title: 'Penggajian', icon: 'bx bx-time', route: '/admin/payroll/periods/crud', permission: 'manage payroll periods' },
       { title: 'Pengaturan Cuti', icon: 'bx bx-cog', route: '/admin/leave/settings', permission: 'manage leave settings' },
-      { title: 'Konstanta', icon: 'bx bx-list-ul', route: '/admin/master/konstanta', permission: 'view konstanta' },
-      { title: 'Konstanta Sistem', icon: 'bx bx-list-check', route: '/admin/master/konstanta-sistem', permission: 'view konstanta' },
+      { title: 'Konstanta', icon: 'bx bx-list-ul', route: '/admin/master/konstanta', permission: 'view konstanta', resource: 'konstanta' },
+      { title: 'Konstanta Sistem', icon: 'bx bx-list-check', route: '/admin/master/konstanta-sistem', permission: 'view konstanta', resource: 'konstanta' },
     ],
   },
   {
     title: 'Perusahaan',
     icon: 'bx bx-building-house',
     children: [
-      { title: 'Profil Perusahaan', icon: 'bx bx-building', route: '/admin/organization/company-profile', permission: 'manage company profile' },
-      { title: 'Work Base', icon: 'bx bx-buildings', route: '/admin/organization/work-bases', permission: 'view work bases' },
-      { title: 'Admin', icon: 'bx bx-user-pin', route: '/admin/organization/admins', permission: 'manage admins' },
+      { title: 'Profil Perusahaan', icon: 'bx bx-building', route: '/admin/organization/company-profile', permission: 'manage company profile', resource: 'company_profile' },
+      { title: 'Work Base', icon: 'bx bx-buildings', route: '/admin/organization/work-bases', permission: 'view work bases', resource: 'work_bases' },
+      { title: 'Departemen', icon: 'bx bx-folder-open', route: '/admin/organization/departments', permission: 'view departments', resource: 'departments' },
+      { title: 'Jabatan', icon: 'bx bx-briefcase', route: '/admin/organization/positions', permission: 'view positions', resource: 'positions' },
     ],
+  },
+  {
+    title: 'User Management',
+    icon: 'bx bx-user-gear',
+    route: '/admin/user-management',
+    permission: 'manage admins',
+    resource: 'admins',
   },
   {
     title: 'Data Karyawan',
@@ -162,6 +168,7 @@ const allMenus = [
     icon: 'bx bx-cog',
     route: '/admin/settings',
     permission: 'manage page settings',
+    resource: 'settings',
   },
   {
     title: 'File Manager',
@@ -171,6 +178,12 @@ const allMenus = [
   },
 ]
 
+function canOpen(item) {
+  if (item.resource) return permission.canView(item.resource)
+  if (item.permission) return permission.can(item.permission)
+  return true
+}
+
 const menuItems = computed(() => {
   return allMenus
     .filter(parent => parent.visible !== false)
@@ -178,13 +191,12 @@ const menuItems = computed(() => {
       if (parent.children) {
         const filteredChildren = parent.children.filter(child => {
           if (child.visible === false) return false
-          if (child.permission && !permission.can(child.permission)) return false
-          return true
+          return canOpen(child)
         })
         if (filteredChildren.length === 0) return null
         return { ...parent, children: filteredChildren }
       }
-      if (parent.permission && !permission.can(parent.permission)) return null
+      if (!canOpen(parent)) return null
       return parent
     })
     .filter(parent => parent !== null)
