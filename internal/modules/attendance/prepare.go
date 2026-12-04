@@ -304,14 +304,25 @@ func (h *handler) prepareList(w http.ResponseWriter, r *http.Request) {
 			args = append(args, 0)
 		}
 	}
+	periodID, ok := h.queryPeriodID(w, q.Get("period_id"))
+	if !ok {
+		return
+	}
+	var workBaseID int64
 	if v := q.Get("work_base_id"); v != "" {
 		if wb, err := strconv.ParseInt(v, 10, 64); err == nil && wb > 0 {
-			where = append(where, `EXISTS (SELECT 1 FROM employee_work_histories wh
-				WHERE wh.employee_id = p.employee_id AND wh.deleted_at IS NULL
-				  AND wh.work_base_id = ? AND wh.start_date <= ?
-				  AND (wh.end_date IS NULL OR wh.end_date >= ?))`)
-			args = append(args, wb, endDate, startDate)
+			workBaseID = wb
 		}
+	}
+	if pred, pargs := preparePeriodScope(periodID, workBaseID); pred != "" {
+		where = append(where, pred)
+		args = append(args, pargs...)
+	} else if workBaseID > 0 {
+		where = append(where, `EXISTS (SELECT 1 FROM employee_work_histories wh
+			WHERE wh.employee_id = p.employee_id AND wh.deleted_at IS NULL
+			  AND wh.work_base_id = ? AND wh.start_date <= ?
+			  AND (wh.end_date IS NULL OR wh.end_date >= ?))`)
+		args = append(args, workBaseID, endDate, startDate)
 	}
 	if codes := q["group_codes[]"]; len(codes) > 0 {
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(codes)), ",")
@@ -405,6 +416,38 @@ func intQuery(r *http.Request, key string, fallback int) int {
 	return n
 }
 
+// preparePeriodScope returns the membership predicate for a payroll period.
+// When it returns a non-empty predicate the caller must skip the
+// work-history work-base predicate; membership already carries the work base.
+func preparePeriodScope(periodID, workBaseID int64) (string, []any) {
+	if periodID <= 0 {
+		return "", nil
+	}
+	pred := `EXISTS (SELECT 1 FROM employee_period_members m
+		WHERE m.employee_id = p.employee_id AND m.pay_period_id = ?`
+	args := []any{periodID}
+	if workBaseID > 0 {
+		pred += " AND m.work_base_id = ?"
+		args = append(args, workBaseID)
+	}
+	return pred + ")", args
+}
+
+// queryPeriodID parses and validates the optional period_id query parameter.
+// ok=false means the caller already wrote a 422 response.
+func (h *handler) queryPeriodID(w http.ResponseWriter, raw string) (periodID int64, ok bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return 0, true
+	}
+	n, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || n <= 0 || h.periodBounds(n) == nil {
+		httpx.Validation(w, map[string][]string{"period_id": {"The selected period id is invalid."}})
+		return 0, false
+	}
+	return n, true
+}
+
 // ─── GET /attendance/prepare/stats ───────────────────────────────────
 
 func (h *handler) prepareStats(w http.ResponseWriter, r *http.Request) {
@@ -421,14 +464,25 @@ func (h *handler) prepareStats(w http.ResponseWriter, r *http.Request) {
 	where := []string{"p.deleted_at IS NULL", "p.date >= ?", "p.date <= ?"}
 	args := []any{startDate, endDate}
 
+	periodID, ok := h.queryPeriodID(w, q.Get("period_id"))
+	if !ok {
+		return
+	}
+	var workBaseID int64
 	if v := q.Get("work_base_id"); v != "" {
 		if wb, err := strconv.ParseInt(v, 10, 64); err == nil && wb > 0 {
-			where = append(where, `EXISTS (SELECT 1 FROM employee_work_histories wh
-				WHERE wh.employee_id = p.employee_id AND wh.deleted_at IS NULL
-				  AND wh.work_base_id = ? AND wh.start_date <= ?
-				  AND (wh.end_date IS NULL OR wh.end_date >= ?))`)
-			args = append(args, wb, endDate, startDate)
+			workBaseID = wb
 		}
+	}
+	if pred, pargs := preparePeriodScope(periodID, workBaseID); pred != "" {
+		where = append(where, pred)
+		args = append(args, pargs...)
+	} else if workBaseID > 0 {
+		where = append(where, `EXISTS (SELECT 1 FROM employee_work_histories wh
+			WHERE wh.employee_id = p.employee_id AND wh.deleted_at IS NULL
+			  AND wh.work_base_id = ? AND wh.start_date <= ?
+			  AND (wh.end_date IS NULL OR wh.end_date >= ?))`)
+		args = append(args, workBaseID, endDate, startDate)
 	}
 	if codes := q["group_codes[]"]; len(codes) > 0 {
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(codes)), ",")
