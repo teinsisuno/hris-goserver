@@ -1,10 +1,10 @@
 # Inventaris Baseline M3 — Employee
 
-**Tanggal:** 5 Desember 2026
+**Tanggal:** 5 Desember 2026 (revisi 2)
 **Paket kerja:** M3-01 (baseline inventory)
-**Status:** baseline awal — belum ada perubahan kode M3; verifikasi runtime (`cmd/routedump`, log akses) masih diperlukan.
-**Dasar:** `docs/rencana_pengerjaan_upgrade_v2.md` §10A dan pola `docs/inventaris-m2-org.md`.
-**Cakupan:** `internal/modules/employees`, `internal/modules/employeedata`, bagian employee pada `internal/modules/settingsdata`; frontend `web/src/Pages/Admin/Employees/**`.
+**Status:** baseline terverifikasi — keputusan final 5 Des 2026 sudah dimasukkan; verifikasi runtime (`cmd/routedump`, log akses) tetap dijalankan saat verifikasi akhir G-CORE.
+**Dasar:** `docs/rencana_pengerjaan_upgrade_v2.md` §10A, `docs/rencana-modul-m3-employee.md`, dan pola `docs/inventaris-m2-org.md`.
+**Cakupan:** `internal/modules/employees`, `internal/modules/employeedata`, bagian employee pada `internal/modules/settingsdata`, route Karyawan Titipan di `internal/modules/misc`; frontend `web/src/Pages/Admin/Employees/**`, halaman Karyawan Titipan (Reports), dan tab Extra EMP (Settings).
 
 ---
 
@@ -12,12 +12,12 @@
 
 | Ukuran | Nilai |
 |--------|-------|
-| Route backend M3 (method+path) | **137** |
-| Halaman/route frontend M3 | **21** |
-| Permission string lama | **24** |
-| Tabel milik M3 | **13+** |
-| Penulis tabel M3 dari luar | **4** titik |
-| Kandidat dead/duplicate/orphan | **9** kelompok |
+| Route backend M3 (method+path) | **149 registrasi (147 unik)** = 137 awal + 12 route Karyawan Titipan |
+| Halaman/route frontend M3 | **21 halaman Employee + 2 halaman pindahan** (Karyawan Titipan, Karyawan Extra) |
+| Permission string lama | **24** (ditambah permission titipan/extra yang sudah ada) |
+| Tabel milik M3 | **15+** (termasuk `karyawan_titipan`, `karyawan_titipan_rosters`) |
+| Penulis tabel M3 dari luar | **6 titik** (Payroll, Schedule, misc/titipan, settingsdata/extraemployees) |
+| Kandidat dead/duplicate/orphan | **12** kelompok (2 koreksi: bukan dead) |
 
 ---
 
@@ -42,10 +42,11 @@ Mount: `internal/router/router.go:53-55` (settingsdata, employees, employeedata)
 | Compensation | 10 | `GET /compensation`, `/periods`, `/export`, `/print`, `/{employee}/compensations`; group CRUD; `PATCH mark-paid/mark-unpaid` | `view/manage compensations` |
 | Grouping + working groups | 14 | grouping board, groups, tab-settings; working-groups, positions, employees, rename | `manage employee grouping` |
 | Employee-data (settingsdata) | 14 | categories, groups, group-settings, `by-group/{code}`, `pay-periods` | `view employees`, `manage employee grouping` |
-| Extra employees | 6 | `GET/POST /settings/extra-employees`; `GET/PUT/PATCH/DELETE /{id}` | `view/manage karyawan titipan` |
-| Employee reserves | 5 | `GET/POST /settings/employee-reserves`; `GET/PUT/DELETE /{id}` | `manage employee reserves` |
+| Extra employees (Karyawan Extra) | 6 | `GET/POST /settings/extra-employees`; `GET/PUT/PATCH/DELETE /{id}` — **pindah ke `/api/v1/employees/karyawan-extra`** | `view/manage karyawan titipan` → resource `karyawan_extra` |
+| Employee reserves | 5 | `GET/POST /settings/employee-reserves`; `GET/PUT/DELETE /{id}` — **dihapus** | `manage employee reserves` (retired) |
+| Karyawan Titipan | 12 registrasi (10 unik) | `GET /api/v1/karyawan-titipan/periods`, `/roster`, `/`, `/{id}`; `POST /roster/generate`, `/roster/regenerate`, `/`; `PUT /roster/{id}`, `/{id}`; `DELETE /{id}` | `view/manage karyawan titipan` → resource `karyawan_titipan` |
 
-Bukti utama: `internal/modules/employees/module.go:30-136`, `internal/modules/employeedata/module.go:13-135`, `internal/modules/settingsdata/module.go:51-111`.
+Bukti utama: `internal/modules/employees/module.go:30-136`, `internal/modules/employeedata/module.go:13-135`, `internal/modules/settingsdata/module.go:51-111`, `internal/modules/misc/module.go:89-113`.
 
 ---
 
@@ -62,7 +63,9 @@ Bukti utama: `internal/modules/employees/module.go:30-136`, `internal/modules/em
 | `employee_period_members` | M3/employeedata | `period.go:372-400` |
 | `employee_compensations` | M3/employeedata | `compensation.go:351,669` |
 | `employee_group_masters`, `employee_group_members`, `employee_group_settings` | M3/employeedata + settingsdata | `grouping.go:419,533`; `settingsdata/employeedata.go` |
-| `extra_employees`, `employee_reserves` | M3/settingsdata | `extraemployees.go`, `reserves.go:99+` |
+| `extra_employees` | M3/Employee (Karyawan Extra) | `extraemployees.go`, `payroll/gaji.go:623` (baca) |
+| `karyawan_titipan`, `karyawan_titipan_rosters` | M3/Employee (Karyawan Titipan) | `misc/titipan.go` |
+| `employee_reserves` | M3 legacy; route dihapus | `reserves.go:99+` (akan dihapus) |
 | `employee_groups` (legacy) | tidak jelas; hanya dibaca | `settingsdata/employeedata.go:454`; `attendance/prepare.go:892` |
 | `pay_periods` | Payroll (M11) | M3 read-only |
 | `pay_records` | Payroll (M11) | M3 read-only (lock check) |
@@ -79,6 +82,8 @@ Bukti utama: `internal/modules/employees/module.go:30-136`, `internal/modules/em
 `import employees`, `view employee movements`, `manage employee movements`, `manage employee grouping`, `export employees`, `view employees`, `create employees`, `edit employees`, `delete employees`, `terminate employees`, `view employee salaries`, `edit employee salaries`, `import employee salaries`, `view employee contracts`, `export employee contracts`, `import employee contracts`, `create employee contracts`, `edit employee contracts`, `delete employee contracts`, `view compensations`, `manage compensations`, `view karyawan titipan`, `manage karyawan titipan`, `manage employee reserves`.
 
 Di luar cakupan employee, `settingsdata` juga memakai `view bpjs`, `manage bpjs configs`, `view reports`, `manage report configs`, dan resource `salary_grades` — milik modul lain.
+
+**Pemetaan final M3:** 8 resource (`employees`, `employee_movements`, `employee_salaries`, `employee_contracts`, `employee_compensations`, `employee_grouping`, `karyawan_titipan`, `karyawan_extra`). `view/manage karyawan titipan` memetakan ke **dua** resource (titipan dan extra). `view employee data` dan `manage employee reserves` retired. Rincian di `docs/rencana-modul-m3-employee.md` §6.
 
 ---
 
@@ -103,12 +108,15 @@ Di luar cakupan employee, `settingsdata` juga memakai `view bpjs`, `manage bpjs 
 | GajiKaryawan/Index | `/employees/gaji-karyawan` | salary-records, catalog, employees, entitlements | `view employee salaries` |
 | GajiKaryawan/Detail | `/employees/gaji-karyawan/:id` | salary-records/{id} | `view employee salaries` |
 | GajiKaryawan/Import | `/employees/gaji-karyawan/import` | salary import | `import employee salaries` |
-| PositionHistories | `/employees/position-histories` | position-histories | `view employee data` (**tidak ada di backend**) |
-| Families | `/employees/families` | families | `view employee data` (**tidak ada**) |
-| Documents | `/employees/documents` | documents, verify, download | `view employee data` (**tidak ada**) |
-| Terminations | `/employees/terminations` | terminations, approve, reject | `terminate employees` |
+| Karyawan Titipan (pindah dari Reports) | `/admin/employees/karyawan-titipan` (lama `/admin/reports/karyawan-titipan`) | `/api/v1/karyawan-titipan` | `karyawan_titipan` |
+| Karyawan Extra (pindah dari Settings) | `/admin/employees/karyawan-extra` | `/api/v1/employees/karyawan-extra` | `karyawan_extra` |
+| ~~PositionHistories~~ | `/employees/position-histories` | position-histories | **dihapus** (M3) |
+| ~~Families~~ | `/employees/families` | families | **dihapus** (M3) |
+| ~~Documents~~ | `/employees/documents` | documents, verify, download | **dihapus** (M3) |
+| ~~Terminations~~ | `/employees/terminations` | terminations, approve, reject | **dihapus** (M3) |
+| ~~Ordering~~ | `/employees/ordering` | ordering, auto-number, reorder | **dihapus** (M3) |
 
-Bukti: `web/src/router/index.js:168-202,373-399`; sidebar hanya 8 item (`web/src/Layouts/Admin/Sidebar.vue:47-60`).
+Bukti: `web/src/router/index.js:168-202,373-399`; sidebar Data Karyawan 8 item (`web/src/Layouts/Admin/Sidebar.vue:47-60`), ditambah Karyawan Titipan dan Karyawan Extra di M3.
 
 ---
 
@@ -145,34 +153,40 @@ Tidak ditemukan tulisan dari modul lain ke `employees`, `employee_salaries`, `em
 
 ## 7. Kandidat Dead/Duplicate/Orphan
 
-| Temuan | Bukti | Catatan |
-|--------|-------|---------|
-| `GET /employees/salary-grid/catalog` | `employeedata/module.go:24`; `salary.go:849` | 0 referensi frontend |
-| `GET /employees/grouping/period/files` | `employeedata/module.go:36`; `period.go:598` | 0 referensi frontend |
-| `POST /employees/grouping/bulk-update` | `employeedata/module.go:119`; `grouping.go:260` | 0 referensi frontend |
-| 5 route `/settings/employee-reserves` | `settingsdata/module.go:101-110` | 0 referensi frontend; tidak ada halaman |
-| 4 route `/settings/employee-data/categories` | `settingsdata/module.go:53-60` | 0 referensi frontend |
-| `GET /settings/employee-data/by-group/{code}` | `settingsdata/module.go:80-81` | 0 referensi frontend |
-| Alias `position-histories` vs `work-histories` | `employees/module.go:117-121`; `workhistory_handlers.go:70,406-409` | Mesin sama; alias lama dipakai halaman PositionHistories |
-| Duplikasi method multipart | `employees/module.go:82-84,90-91,95-96,130-131` | Sengaja untuk `_method=PUT`; kandidat konsolidasi |
-| Halaman orphan | `router/index.js:183,199-202`; `Sidebar.vue:47-60` | Ordering, PositionHistories, Families, Documents, Terminations tanpa link sidebar |
-| Permission route fiktif | `router/index.js:396-398` | `view employee data` tidak dipakai backend; backend memakai `view employees` |
+| Temuan | Bukti | Status / tindakan |
+|--------|-------|-------------------|
+| `GET /employees/salary-grid/catalog` | `employeedata/module.go:24`; `salary.go:849` | **Dead** — 0 referensi frontend; hapus |
+| `GET /employees/grouping/period/files` | `employeedata/module.go:36`; `period.go:598` | **Bukan dead** — dipakai `Salaries/Components/PeriodFileUpdateModal.vue:88`; pertahankan |
+| `POST /employees/grouping/bulk-update` | `employeedata/module.go:119`; `grouping.go:260` | **Bukan dead** — dipakai `Grouping/Index.vue:292`; pertahankan |
+| 5 route `/settings/employee-reserves` | `settingsdata/module.go:101-110` | **Dead** — hapus route + handler; tabel legacy |
+| 4 route `/settings/employee-data/categories` | `settingsdata/module.go:53-60` | **Dead** — hapus |
+| `GET /settings/employee-data/by-group/{code}` | `settingsdata/module.go:80-81` | **Dead** — hapus |
+| Alias `position-histories` vs `work-histories` | `employees/module.go:117-121`; `workhistory_handlers.go:70,406-409` | **Hapus** bersama halaman PositionHistories |
+| Duplikasi method multipart | `employees/module.go:82-84,90-91,95-96,130-131` | Sengaja untuk `_method=PUT`; dipertahankan |
+| Halaman orphan | `router/index.js:183,199-202`; `Sidebar.vue:47-60` | **Hapus** Ordering, PositionHistories, Families, Documents, Terminations |
+| Permission route fiktif | `router/index.js:396-398` | `view employee data` tidak dipakai backend; ganti resource `employees` |
 | Dua konsep gaji | Salaries (salary-grid) vs GajiKaryawan (salary-records) | Saling tertaut; bukan duplikat route |
 | Import preview vs store | employees/contracts/salary-records | Keduanya dipakai; pola token preview→store |
 
-**Aturan:** status “kandidat” belum final; verifikasi runtime/log akses dan grep seluruh repo diperlukan sebelum penghapusan.
+**Aturan:** verifikasi grep final dan route test tetap dijalankan sebelum penghapusan; koreksi di atas berasal dari grep 5 Des 2026.
 
 ---
 
-## 8. Pertanyaan/Keputusan Awal untuk Rencana M3
+## 8. Keputusan Final M3 (5 Des 2026)
 
-1. **Karyawan titipan & employee reserves**: masuk M3 atau M9 Non-Employee? Saat ini route berada di `settingsdata` dan permission-nya `karyawan titipan`/`employee reserves`.
-2. **`employee_salary_components`**: milik M3 atau M11 Payroll? Tabel dipakai salary grid/period dan payroll.
-3. **Alias `position-histories` vs `work-histories`**: pertahankan alias sampai halaman PositionHistories dimigrasikan, atau konsolidasikan di M3?
-4. **Halaman orphan** (Ordering, PositionHistories, Families, Documents, Terminations): tambah ke sidebar, atau hapus route/halaman yang tidak dipakai?
-5. **`employee_groups` legacy**: pemilik dan nasibnya.
-6. **Definisi karyawan aktif** tetap tidak diubah di M3 (SCH-01).
+1. **Karyawan Titipan** (`karyawan_titipan` + `karyawan_titipan_rosters`): bukan karyawan cabang, gaji dititipkan, tidak masuk payroll, muncul di laporan, punya kehadiran sendiri. Pindah dari menu Reports ke submenu Employee; resource `karyawan_titipan`.
+2. **Karyawan Extra** (`extra_employees`, tab Extra EMP): pindah dari Settings ke submenu Employee; tetap dipakai payroll; resource `karyawan_extra`.
+3. **`employee_salary_components`** milik M3.
+4. **Halaman orphan** PositionHistories, Families, Documents, Terminations, dan **Ordering** dihapus.
+5. **Alias `position-histories`** dihapus.
+6. **`employee_reserves`** dihapus; tabel legacy.
+7. **Import `contract_type`** memakai kolom opsional + fallback status.
+8. **Kontrak dari Pengangkatan/Demosi**: nomor diurus sistem; `end_date` = start + durasi bulan; record berikutnya mulai `end_date + 1`.
+9. **Notifikasi kontrak** dikirim ke semua role aktif.
+10. **Transfer mid-period** mempertahankan membership periode berjalan di work base asal.
+11. **Reference key** `employees.nip` → fallback `employees.employee_code`.
+12. **Definisi karyawan aktif** tetap tidak diubah di M3 (SCH-01).
 
 ---
 
-**Status:** baseline M3-01. Rencana teknis M3 disusun pada sesi berikutnya setelah user menulis “kita lanjutkan M3”.
+**Status:** baseline M3-01 selesai; rencana teknis ada di `docs/rencana-modul-m3-employee.md`. Eksekusi dimulai pada branch `m3-employee`.
