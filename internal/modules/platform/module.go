@@ -2,6 +2,7 @@ package platform
 
 import (
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -103,6 +104,20 @@ func (h *handler) markAllRead(w http.ResponseWriter, r *http.Request) {
 }
 
 func normalizeNotification(row map[string]any) {
+	// Laravel casts the payload column to an array. GORM returns the raw JSON
+	// string, so the bell and the desktop client would see `data` as text.
+	switch raw := row["data"].(type) {
+	case string:
+		var parsed map[string]any
+		if json.Unmarshal([]byte(raw), &parsed) == nil {
+			row["data"] = parsed
+		}
+	case []byte:
+		var parsed map[string]any
+		if json.Unmarshal(raw, &parsed) == nil {
+			row["data"] = parsed
+		}
+	}
 	if v, ok := row["read_at"]; ok && v == nil {
 		row["read"] = false
 	} else if v, ok := row["read_at"]; ok && v != nil {

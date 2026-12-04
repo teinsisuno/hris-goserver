@@ -141,8 +141,8 @@
           Tolak
         </BaseButton>
 
-        <!-- Create button -->
-        <BaseButton variant="primary" size="sm" @click="openCreateModal">
+        <!-- Create button — pengajuan hanya dibuat pemegang `manage leave`. -->
+        <BaseButton v-if="isHrOrAdmin" variant="primary" size="sm" @click="openCreateModal">
           <template #icon-left><i class="bx bx-plus text-base"></i></template>
           Ajukan Cuti
         </BaseButton>
@@ -250,20 +250,15 @@
     <!-- Create Modal -->
     <BaseModal :show="showCreateModal" title="Ajukan Cuti" size="md" @close="showCreateModal = false">
       <div class="space-y-4">
-        <div v-if="isHrOrAdmin">
-          <SearchableSelect
-            v-model="createForm.employee_id"
-            label="Karyawan"
-            :options="employeeOptions"
-            placeholder="Cari nama atau NIP..."
-            :required="true"
-            :error="errors.employee_id"
-          />
-        </div>
-        <div v-else class="p-3 bg-(--bg-elevated) rounded-md text-sm text-(--text-main)">
-          <span class="text-xs text-(--text-muted)">Mengajukan cuti untuk:</span>
-          <p class="font-semibold mt-0.5">{{ auth.userName }}</p>
-        </div>
+        <!-- Tidak ada pengajuan mandiri karyawan: karyawan selalu dipilih di sini. -->
+        <SearchableSelect
+          v-model="createForm.employee_id"
+          label="Karyawan"
+          :options="employeeOptions"
+          placeholder="Cari nama atau NIP..."
+          :required="true"
+          :error="errors.employee_id"
+        />
         <SelectInput
           v-model="createForm.leave_type_id"
           label="Tipe Cuti"
@@ -566,7 +561,7 @@ function handlePageChange(page) {
 // --- Create ---
 function openCreateModal() {
   errors.value = {}
-  createForm.employee_id = isHrOrAdmin.value ? '' : (auth.user?.employee_id || '')
+  createForm.employee_id = ''
   createForm.leave_type_id = ''
   createForm.start_date = ''
   createForm.end_date = ''
@@ -589,7 +584,7 @@ function calculateDays() {
 
 async function submitRequest() {
   errors.value = {}
-  if (isHrOrAdmin.value && !createForm.employee_id) errors.value.employee_id = 'Karyawan wajib dipilih.'
+  if (!createForm.employee_id) errors.value.employee_id = 'Karyawan wajib dipilih.'
   if (!createForm.leave_type_id) errors.value.leave_type_id = 'Tipe cuti wajib dipilih.'
   if (!createForm.start_date) errors.value.start_date = 'Tanggal mulai wajib dipilih.'
   if (!createForm.end_date) errors.value.end_date = 'Tanggal selesai wajib dipilih.'

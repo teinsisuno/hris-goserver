@@ -10,6 +10,7 @@ import (
 // Mount registers every /api/v1/leave route (ported from the Laravel module).
 func Mount(r chi.Router, d *core.Deps) {
 	h := newHandler(d)
+	startAnniversaryNotifier(d)
 
 	r.Group(func(r chi.Router) {
 		r.Use(d.Auth.RequireAuth)

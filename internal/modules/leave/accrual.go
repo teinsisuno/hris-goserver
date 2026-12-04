@@ -30,7 +30,7 @@ func (a *AccrualService) Preview(period *LeavePeriod, policy *LeavePolicy, workB
 		}
 		already := false
 		if typ != nil {
-			already = a.ledger.Balance(employees[i].ID, typ.ID, period.ID) != 0
+			already = a.hasAccrual(employees[i].ID, typ.ID, period.ID)
 		}
 		rows = append(rows, map[string]any{
 			"employee_id":    employees[i].ID,
@@ -42,11 +42,33 @@ func (a *AccrualService) Preview(period *LeavePeriod, policy *LeavePolicy, workB
 		totalDays += days
 	}
 
+	anniversaries := a.Anniversaries(period, policy, workBaseID)
+	anniversaryRows := make([]map[string]any, 0, len(anniversaries))
+	due := 0
+	for _, an := range anniversaries {
+		if an.Due {
+			due++
+		}
+		anniversaryRows = append(anniversaryRows, map[string]any{
+			"employee_id":       an.EmployeeID,
+			"name":              an.Name,
+			"nip":               an.Nip,
+			"tenure_start_date": an.TenureStart,
+			"eligible_date":     an.EligibleDate,
+			"days":              an.Days,
+			"due":               an.Due,
+			"status":            an.Status(),
+		})
+	}
+
 	return map[string]any{
-		"scope": a.scopeSummary(period, workBaseID),
-		"rows":  rows,
-		"total": len(rows),
-		"days":  round2(totalDays),
+		"scope":               a.scopeSummary(period, workBaseID),
+		"rows":                rows,
+		"total":               len(rows),
+		"days":                round2(totalDays),
+		"anniversaries":       anniversaryRows,
+		"anniversary_pending": len(anniversaryRows),
+		"anniversary_due":     due,
 	}
 }
 
@@ -90,6 +112,12 @@ func seedFor(db *gorm.DB, ledger *Ledger, emp *Employee, period *LeavePeriod, po
 		ID int64 `gorm:"column:id"`
 	}
 	if err := db.Table("leave_types").Select("id").Where("id = ? AND deleted_at IS NULL", policy.LeaveTypeID).Take(&typ).Error; err != nil {
+		return false, 0
+	}
+	// "Generate ulang" hanya boleh memberi kuota kepada karyawan yang belum
+	// pernah menerima jatah untuk jenis & periode ini, bukan hanya yang
+	// saldonya masih bukan nol.
+	if hasAccrualFor(db, emp.ID, typ.ID, period.ID) {
 		return false, 0
 	}
 	svc := &AccrualService{db: db}
@@ -171,7 +199,7 @@ func (a *AccrualService) tenureStart(employeeID int64) *time.Time {
 	}
 	if err := a.db.Table("employee_work_histories").
 		Select("start_date, tenure_start_date").
-		Where("employee_id = ? AND deleted_at IS NULL", employeeID).
+		Where("employee_id = ? AND deleted_at IS NULL AND periode_aktif = 1", employeeID).
 		Order("start_date DESC").Limit(1).Take(&row).Error; err != nil {
 		return nil
 	}
@@ -187,9 +215,37 @@ func (a *AccrualService) tenureStart(employeeID int64) *time.Time {
 }
 
 func (a *AccrualService) eligibleEmployees(period *LeavePeriod, policy *LeavePolicy, workBaseID *int64) []Employee {
+	typ := a.typeFor(policy.LeaveTypeID)
+	on := a.eligibilityDate(period)
+
+	out := make([]Employee, 0)
+	for _, emp := range a.scopedEmployees(period, workBaseID) {
+		if a.rules.ServiceMonths(emp.ID, &on) < policy.MinServiceMonths {
+			continue
+		}
+		if !a.appliesToEmployee(typ, emp.ID) {
+			continue
+		}
+		out = append(out, emp)
+	}
+	return out
+}
+
+// eligibilityDate is the date tenure is measured on. Generating a period that
+// already ended must not count tenure gained after that period finished.
+func (a *AccrualService) eligibilityDate(period *LeavePeriod) time.Time {
+	on := time.Now()
+	if end := period.EndDate.Time; !end.IsZero() && end.Before(on) {
+		on = end
+	}
+	return time.Date(on.Year(), on.Month(), on.Day(), 0, 0, 0, 0, time.Local)
+}
+
+// scopedEmployees applies the standard order: work base → Karyawan Periode.
+// Policy conditions (tenure, gender, status) are applied by the caller.
+func (a *AccrualService) scopedEmployees(period *LeavePeriod, workBaseID *int64) []Employee {
 	start := period.StartDate.Str()
 	end := period.EndDate.Str()
-	typ := a.typeFor(policy.LeaveTypeID)
 
 	q := a.db.Table("employees").
 		Select("id, employee_code, nip, name").
@@ -208,21 +264,96 @@ func (a *AccrualService) eligibleEmployees(period *LeavePeriod, policy *LeavePol
 
 	var employees []Employee
 	q.Order("name").Scan(&employees)
+	return employees
+}
 
-	out := make([]Employee, 0, len(employees))
-	for _, emp := range employees {
-		if a.rules.ServiceMonths(emp.ID, nil) < policy.MinServiceMonths {
+func (a *AccrualService) appliesToEmployee(typ *LeaveType, employeeID int64) bool {
+	if typ == nil {
+		return true
+	}
+	if typ.ApplicableGender == "all" {
+		return true
+	}
+	gender := a.rules.GenderOf(employeeID)
+	return gender == nil || typ.ApplicableGender == *gender
+}
+
+// Anniversary is one employee whose minimum-service anniversary falls inside
+// the period and who has not received an accrual entry yet.
+type Anniversary struct {
+	EmployeeID   int64
+	Name         string
+	Nip          *string
+	TenureStart  string
+	EligibleDate string
+	Days         float64
+	Due          bool
+}
+
+func (a Anniversary) Status() string {
+	if a.Due {
+		return "due"
+	}
+	return "upcoming"
+}
+
+// Anniversaries lists employees who reach the policy's minimum service inside
+// the period without an accrual entry. "Due" rows can be generated now;
+// "upcoming" rows are the notification HR waits for.
+func (a *AccrualService) Anniversaries(period *LeavePeriod, policy *LeavePolicy, workBaseID *int64) []Anniversary {
+	typ := a.typeFor(policy.LeaveTypeID)
+	if typ == nil || policy.MinServiceMonths <= 0 {
+		return []Anniversary{}
+	}
+
+	todayStr := today()
+	periodStart, periodEnd := period.StartDate.Str(), period.EndDate.Str()
+
+	out := make([]Anniversary, 0)
+	for _, emp := range a.scopedEmployees(period, workBaseID) {
+		if !a.appliesToEmployee(typ, emp.ID) {
 			continue
 		}
-		if typ != nil {
-			gender := a.rules.GenderOf(emp.ID)
-			if typ.ApplicableGender != "all" && gender != nil && typ.ApplicableGender != *gender {
-				continue
-			}
+		tenure := a.tenureStart(emp.ID)
+		if tenure == nil {
+			continue
 		}
-		out = append(out, emp)
+		eligible := addMonths(*tenure, policy.MinServiceMonths)
+		eligibleStr := eligible.Format("2006-01-02")
+		if eligibleStr < periodStart || eligibleStr > periodEnd {
+			continue
+		}
+		if a.hasAccrual(emp.ID, typ.ID, period.ID) {
+			continue
+		}
+		e := emp
+		out = append(out, Anniversary{
+			EmployeeID:   e.ID,
+			Name:         e.Name,
+			Nip:          e.Nip,
+			TenureStart:  tenure.Format("2006-01-02"),
+			EligibleDate: eligibleStr,
+			Days:         a.entitlementFor(&e, period, policy),
+			Due:          eligibleStr <= todayStr,
+		})
 	}
 	return out
+}
+
+func (a *AccrualService) hasAccrual(employeeID, typeID, periodID int64) bool {
+	return hasAccrualFor(a.db, employeeID, typeID, periodID)
+}
+
+// hasAccrualFor answers "has this employee already received a quota entry for
+// this type and period?" regardless of the source key. Regeneration must not
+// credit twice, even when the earlier entry came from a different flow.
+func hasAccrualFor(db *gorm.DB, employeeID, typeID, periodID int64) bool {
+	var found int64
+	db.Table("employee_leaves").Select("id").
+		Where("employee_id = ? AND leave_type_id = ? AND leave_period_id = ? AND transaction_type = ? AND deleted_at IS NULL",
+			employeeID, typeID, periodID, "accrual").
+		Limit(1).Scan(&found)
+	return found != 0
 }
 
 func (a *AccrualService) scopeSummary(period *LeavePeriod, workBaseID *int64) map[string]any {

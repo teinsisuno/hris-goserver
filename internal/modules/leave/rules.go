@@ -48,7 +48,7 @@ func (r *RuleService) ServiceMonths(employeeID int64, on *time.Time) int {
 	}
 	err := r.db.Table("employee_work_histories").
 		Select("start_date, tenure_start_date").
-		Where("employee_id = ? AND deleted_at IS NULL", employeeID).
+		Where("employee_id = ? AND deleted_at IS NULL AND periode_aktif = 1", employeeID).
 		Order("start_date DESC").Limit(1).Take(&row).Error
 	if err != nil {
 		return 0

@@ -21,7 +21,8 @@
           </h4>
           <ul class="list-disc list-inside space-y-1 text-(--text-muted) text-xs">
             <li>Cakupan diambil lewat urutan baku: <strong>work base → Karyawan Periode → syarat kebijakan</strong>. Bukan seluruh tabel karyawan.</li>
-            <li>Hanya karyawan yang sudah memenuhi <strong>masa kerja minimal</strong> kebijakannya yang disemai.</li>
+            <li>Hanya karyawan dengan masa kerja <strong>1 tahun atau lebih</strong> — dihitung dari <code>tenure_start_date</code> riwayat kerja yang <strong>periode aktif</strong> — yang mendapat cuti tahunan.</li>
+            <li>Karyawan yang genap 1 tahun di tengah periode muncul di notifikasi; HR cukup menekan generate ulang setelah tanggalnya tiba.</li>
             <li>Jatah boleh diberikan penuh, <strong>prorata</strong>, atau <strong>akrual bulanan</strong> — diatur di kebijakannya.</li>
             <li>Karyawan yang sudah punya jatah di periode itu <strong>dilewati</strong>, jadi tombol ini aman ditekan berulang.</li>
           </ul>
@@ -57,6 +58,55 @@
               @update:model-value="resetPreview"
             />
           </div>
+        </div>
+
+        <!-- Notifikasi masa kerja: karyawan yang genap memenuhi syarat di tengah periode. -->
+        <div
+          v-if="preview && preview.anniversaries?.length"
+          class="p-4 rounded-md bg-(--warning)/10 border border-(--warning)/30 text-sm space-y-2"
+        >
+          <h4 class="font-semibold flex items-center gap-2">
+            <i class="bx bx-bell text-lg text-(--warning)"></i>
+            Notifikasi Masa Kerja 1 Tahun
+          </h4>
+          <p class="text-xs text-(--text-muted)">
+            <strong class="text-(--text-main)">{{ preview.anniversaries.length }}</strong> karyawan belum mendapat kuota dan mencapai masa kerja 1 tahun di dalam periode ini.
+            <span v-if="preview.anniversary_due > 0">
+              <strong class="text-(--text-main)">{{ preview.anniversary_due }}</strong> sudah bisa digenerate sekarang;
+            </span>
+            <span v-if="preview.anniversary_pending > preview.anniversary_due">
+              <strong class="text-(--text-main)">{{ preview.anniversary_pending - preview.anniversary_due }}</strong> menunggu tanggalnya.
+            </span>
+          </p>
+          <div class="max-h-48 overflow-y-auto">
+            <table class="w-full text-xs">
+              <thead class="bg-(--bg-card) text-(--text-muted) sticky top-0">
+                <tr>
+                  <th class="text-left px-3 py-1.5 font-medium">Nama</th>
+                  <th class="text-left px-3 py-1.5 font-medium">NIP</th>
+                  <th class="text-left px-3 py-1.5 font-medium">Genap 1 Tahun</th>
+                  <th class="text-right px-3 py-1.5 font-medium">Kuota</th>
+                  <th class="text-left px-3 py-1.5 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in preview.anniversaries" :key="row.employee_id" class="border-t border-(--border-soft)">
+                  <td class="px-3 py-1.5 text-(--text-main)">{{ row.name }}</td>
+                  <td class="px-3 py-1.5 font-mono text-(--text-muted)">{{ row.nip }}</td>
+                  <td class="px-3 py-1.5">{{ row.eligible_date }}</td>
+                  <td class="px-3 py-1.5 text-right font-semibold">{{ formatDays(row.days) }}</td>
+                  <td class="px-3 py-1.5">
+                    <Badge :variant="row.due ? 'warning' : 'neutral'">
+                      {{ row.due ? 'Siap digenerate' : 'Menunggu tanggal' }}
+                    </Badge>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="text-[11px] text-(--text-muted)">
+            Karyawan yang sudah mendapat kuota tidak muncul di sini. Tombol <strong>Proses Generate Kuota</strong> hanya menyemai yang belum punya jatah.
+          </p>
         </div>
 
         <!-- Hasil pratinjau -->
@@ -246,7 +296,7 @@
     <ConfirmDialog
       :show="showConfirmGenerate"
       title="Generate Kuota Cuti"
-      :message="`Semai jatah untuk ${preview?.total ?? 0} karyawan (${formatDays(preview?.days ?? 0)} hari) pada periode '${selectedPeriodName}'? Karyawan yang sudah punya jatah akan dilewati.`"
+      :message="generateConfirmMessage"
       variant="primary"
       @confirm="executeGenerate"
       @cancel="showConfirmGenerate = false"
@@ -331,6 +381,14 @@ const closeMessage = computed(() => {
     + (carry
       ? 'Sisa cuti akan dipindahkan ke periode berikutnya sebatas yang diizinkan kebijakan tiap jenis cuti; selebihnya dihanguskan.'
       : 'Karena periode ini tidak membawa sisa, seluruh saldo yang tersisa akan DIHANGUSKAN.')
+})
+
+const generateConfirmMessage = computed(() => {
+  const total = preview.value?.total ?? 0
+  const days = formatDays(preview.value?.days ?? 0)
+  const due = preview.value?.anniversary_due ?? 0
+  const dueNote = due > 0 ? ` ${due} karyawan yang baru genap masa kerja ikut disemai.` : ''
+  return `Semai jatah untuk ${total} karyawan (${days} hari) pada periode '${selectedPeriodName.value}'?${dueNote} Karyawan yang sudah punya jatah akan dilewati.`
 })
 
 function formatDays(value) {

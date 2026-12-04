@@ -85,6 +85,9 @@ func (h *handler) generateQuota(w http.ResponseWriter, r *http.Request) {
 	}
 
 	result := h.accrual().Seed(period, policy, wb, h.userID(r))
+	// A scoped generate can leave employees in other work bases due. Refresh
+	// the notification list immediately instead of waiting for the daily scan.
+	h.notifyAnniversaries()
 	seeded := result["seeded"].(int)
 	days := result["days"].(float64)
 	skipped := result["skipped"].(int)
