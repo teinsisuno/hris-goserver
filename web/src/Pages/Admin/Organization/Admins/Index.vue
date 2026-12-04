@@ -14,7 +14,7 @@ const activeTab = ref('users')
 const allTabs = [
   { id: 'users', name: 'Users', icon: 'bx-user-plus' },
   { id: 'roles', name: 'Roles', icon: 'bx-shield-quarter' },
-  { id: 'role-permissions', name: 'Assign Permission', icon: 'bx-key', superadminOnly: true },
+  { id: 'role-permissions', name: 'Role & Izin', icon: 'bx-key', superadminOnly: true },
   { id: 'permissions', name: 'Permissions', icon: 'bx-list-check' },
   { id: 'assign', name: 'Assign Role', icon: 'bx-link-alt' },
 ]

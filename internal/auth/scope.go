@@ -45,6 +45,13 @@ var explicitScopes = map[string]explicitScope{
 	"view admin dashboard":      {"admin.dashboard", ScopeView},
 	"view supervisor dashboard": {"supervisor.dashboard", ScopeView},
 	"switch application":        {"dashboard.switch", ScopeView},
+
+	// Legacy process verbs whose resource is not the literal rest of the string.
+	"adjust supervisor attendance": {"supervisor_attendance", ScopeUpdate},
+	"disburse kasbon":              {"kasbon", ScopeUpdate},
+	"pay kasbon installments":      {"kasbon", ScopeUpdate},
+	"pay supervisor contracts":     {"supervisor_contracts", ScopeUpdate},
+	"push kasbon to payroll":       {"kasbon", ScopeUpdate},
 }
 
 // PermissionScope maps a legacy Spatie permission string to resource+scope.
@@ -72,7 +79,8 @@ func PermissionScope(permission string) (resource string, scope Scope, ok bool) 
 		return resource, ScopeView, true
 	case "create", "import", "generate", "sync", "calculate", "process":
 		return resource, ScopeCreate, true
-	case "edit", "update", "approve", "close", "lock", "unlock", "terminate", "cancel":
+	case "edit", "update", "approve", "close", "lock", "unlock", "terminate", "cancel",
+		"adjust", "disburse", "pay", "push":
 		return resource, ScopeUpdate, true
 	case "delete":
 		return resource, ScopeDelete, true

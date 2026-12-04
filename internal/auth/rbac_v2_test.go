@@ -28,6 +28,11 @@ func TestPermissionScopeOrgAndDashboard(t *testing.T) {
 		{"view admin dashboard", "admin.dashboard", ScopeView, true},
 		{"view supervisor dashboard", "supervisor.dashboard", ScopeView, true},
 		{"switch application", "dashboard.switch", ScopeView, true},
+		{"adjust supervisor attendance", "supervisor_attendance", ScopeUpdate, true},
+		{"disburse kasbon", "kasbon", ScopeUpdate, true},
+		{"pay kasbon installments", "kasbon", ScopeUpdate, true},
+		{"pay supervisor contracts", "supervisor_contracts", ScopeUpdate, true},
+		{"push kasbon to payroll", "kasbon", ScopeUpdate, true},
 	}
 	for _, c := range cases {
 		resource, scope, ok := PermissionScope(c.permission)

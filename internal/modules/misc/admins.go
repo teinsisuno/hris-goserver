@@ -452,6 +452,7 @@ type roleRow struct {
 	GuardName        string       `gorm:"column:guard_name"`
 	PermissionsCount int64        `gorm:"column:permissions_count"`
 	ScopesCount      int64        `gorm:"column:scopes_count"`
+	UsersCount       int64        `gorm:"column:users_count"`
 	CreatedAt        sql.NullTime `gorm:"column:created_at"`
 	UpdatedAt        sql.NullTime `gorm:"column:updated_at"`
 }
@@ -459,13 +460,20 @@ type roleRow struct {
 const roleColumns = "r.id, r.name, r.guard_name, " +
 	"(SELECT COUNT(*) FROM role_has_permissions rp WHERE rp.role_id = r.id) AS permissions_count, " +
 	"(SELECT COUNT(*) FROM permission_scopes ps WHERE ps.subject_type = 'role' AND ps.subject_id = r.id AND ps.scope > 0) AS scopes_count, " +
+	"(SELECT COUNT(*) FROM model_has_roles mr WHERE mr.role_id = r.id) AS users_count, " +
 	"r.created_at, r.updated_at"
 
 func (row roleRow) mapValue() httpx.H {
+	scopesCount := row.ScopesCount
+	if row.Name == "superadmin" {
+		// Superadmin has no scope rows; report the catalog size instead of 0.
+		scopesCount = int64(len(auth.Resources()))
+	}
 	return httpx.H{
 		"id": row.ID, "name": row.Name, "guard_name": row.GuardName,
 		"permissions_count": row.PermissionsCount,
-		"scopes_count":      row.ScopesCount,
+		"scopes_count":      scopesCount,
+		"users_count":       row.UsersCount,
 		"created_at":        nullTime(row.CreatedAt), "updated_at": nullTime(row.UpdatedAt),
 	}
 }
