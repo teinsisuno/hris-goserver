@@ -39,7 +39,7 @@ func Mount(r chi.Router, d *core.Deps) {
 
 		// ── edit employee salaries ────────────────────────────────────────
 		r.Group(func(r chi.Router) {
-			r.Use(auth.RequireAnyScope("employee_salaries", auth.ScopeCreate, auth.ScopeUpdate))
+			r.Use(auth.RequireUpdate("employee_salaries"))
 
 			r.Post("/api/v1/employees/salary-grid/toggle", h.salaryGridToggle)
 			r.Post("/api/v1/employees/salary-grid/bulk", h.salaryGridBulk)

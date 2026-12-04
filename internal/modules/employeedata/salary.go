@@ -1497,13 +1497,7 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 		var list []employeeLite
 		h.db().Table("employees").Select("id, employee_code, nip, nik, name, photo, is_active, no_urut").
 			Where("(nip IN ? OR employee_code IN ?) AND deleted_at IS NULL", refs, refs).Scan(&list)
-		for _, e := range list {
-			if e.Nip.Valid && e.Nip.String != "" {
-				employees[e.Nip.String] = e
-			}
-			// Fallback reference: NIP kosong/tidak cocok, kode karyawan dipakai.
-			employees[e.EmployeeCode] = e
-		}
+		employees = salaryReferenceMap(list)
 	}
 
 	// Existing records per employee: effective_date → gaji pokok. The amounts are
@@ -1734,6 +1728,30 @@ func (a *salaryAnalysis) summary() httpx.H {
 		"siap": siap, "dilewati": dilewati, "gagal": gagal,
 		"total": len(a.Rows), "belum_jadi_hak": a.WithoutEntitlement,
 	}
+}
+
+// salaryReferenceMap resolves import references NIP-first, then employee_code.
+// It builds both indexes first so a NIP that happens to equal another
+// employee's code cannot win by scan order.
+func salaryReferenceMap(list []employeeLite) map[string]employeeLite {
+	byNip := map[string]employeeLite{}
+	byCode := map[string]employeeLite{}
+	for _, e := range list {
+		if e.Nip.Valid && e.Nip.String != "" {
+			byNip[e.Nip.String] = e
+		}
+		byCode[e.EmployeeCode] = e
+	}
+	out := map[string]employeeLite{}
+	for key, e := range byNip {
+		out[key] = e
+	}
+	for key, e := range byCode {
+		if _, exists := out[key]; !exists {
+			out[key] = e
+		}
+	}
+	return out
 }
 
 func (h *handler) salaryImportPreview(w http.ResponseWriter, r *http.Request) {

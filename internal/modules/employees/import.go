@@ -94,7 +94,7 @@ var templateHeaders = map[string]string{
 	"S": "NAMA DI REKENING", "T": "NOMOR KONTRAK", "U": "MULAI KONTRAK", "V": "DURASI",
 	"W": "HUBUNGAN KELUARGA", "X": "NAMA KONTAK DARURAT", "Y": "L/P KONTAK",
 	"Z": "NO TELP DARURAT", "AA": "SHIFT", "AB": "BPJS TK", "AC": "BPJS KS", "AD": "PTKP",
-	"AE": "TIPE KONTRAK (PKWT/PKWTT/HARIAN LEPAS)",
+	"AE": "TIPE KONTRAK",
 }
 
 var templateHeaderOrder = []string{
@@ -791,7 +791,10 @@ func analyseImportRow(sheetRow int, data []string, cols importColumns,
 		}
 	}
 	if contractType == "" {
-		contractType = defaultContractType(employmentStatus)
+		if derived := defaultContractType(employmentStatus); derived != "" {
+			contractType = derived
+			messages = append(messages, "Tipe kontrak kosong; diturunkan dari status kepegawaian: "+derived+".")
+		}
 	}
 
 	family := importFamily(data, cols, warn, status)

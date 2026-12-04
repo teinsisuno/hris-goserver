@@ -392,7 +392,7 @@ func replaceContract(tx *gorm.DB, employee *employeeRow, historyID int64, effect
 			expectedStart = addDays(c.EndDate, 1)
 		}
 	}
-	if expectedStart != "" && effective != expectedStart {
+	if expectedStart != "" && effective != expectedStart && !boolValue(data["_bypass_contract_date"]) {
 		return reject("effective_date", fmt.Sprintf(
 			"Tanggal berlaku harus %s (sehari setelah kontrak terakhir berakhir).",
 			humanDate(expectedStart)))

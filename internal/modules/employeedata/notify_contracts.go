@@ -71,26 +71,27 @@ func contractAlertKind(endDate, today string) (string, int) {
 }
 
 type contractAlertRow struct {
-	ID             int64  `gorm:"column:id"`
-	EmployeeID     int64  `gorm:"column:employee_id"`
-	ContractNumber string `gorm:"column:contract_number"`
-	EndDate        string `gorm:"column:end_date"`
-	Name           string `gorm:"column:name"`
-	EmployeeCode   string `gorm:"column:employee_code"`
+	ID               int64  `gorm:"column:id"`
+	EmployeeID       int64  `gorm:"column:employee_id"`
+	ContractNumber   string `gorm:"column:contract_number"`
+	EndDate          string `gorm:"column:end_date"`
+	Name             string `gorm:"column:name"`
+	EmployeeCode     string `gorm:"column:employee_code"`
+	EmploymentStatus string `gorm:"column:employment_status"`
 }
 
 func (h *handler) notifyContracts() int {
 	today := today()
 	var rows []contractAlertRow
 	if err := h.db().Raw(`SELECT c.id, c.employee_id, c.contract_number,
-		DATE_FORMAT(c.end_date,'%Y-%m-%d') AS end_date, e.name, e.employee_code
+		DATE_FORMAT(c.end_date,'%Y-%m-%d') AS end_date, e.name, e.employee_code,
+		wh.employment_status
 		FROM employee_contracts c
 		JOIN employees e ON e.id = c.employee_id AND e.deleted_at IS NULL
+		JOIN employee_work_histories wh ON wh.employee_id = c.employee_id
+			AND wh.deleted_at IS NULL AND wh.end_date IS NULL
 		WHERE c.deleted_at IS NULL AND c.is_latest = 1 AND c.end_date IS NOT NULL
 		  AND c.end_date BETWEEN ? AND ?
-		  AND EXISTS (SELECT 1 FROM employee_work_histories wh
-			WHERE wh.employee_id = c.employee_id AND wh.deleted_at IS NULL
-			  AND wh.end_date IS NULL AND wh.employment_status = 'contract')
 		ORDER BY c.end_date, c.id`, addDays(today, -6), addDays(today, 15)).Scan(&rows).Error; err != nil {
 		return 0
 	}
@@ -104,8 +105,13 @@ func (h *handler) notifyContracts() int {
 		kind, _ := contractAlertKind(row.EndDate, today)
 		switch kind {
 		case "expiring":
-			expiring = append(expiring, row)
+			// Kontrak yang belum berakhir hanya relevan untuk karyawan kontrak.
+			if row.EmploymentStatus == "contract" {
+				expiring = append(expiring, row)
+			}
 		case "expired":
+			// Kontrak yang sudah lewat tetap diperingatkan meskipun status
+			// kepegawaiannya sudah berubah, selama riwayat kerjanya terbuka.
 			expired = append(expired, row)
 		}
 	}

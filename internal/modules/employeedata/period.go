@@ -385,6 +385,17 @@ func (h *handler) applyMembership(p *payPeriod, employeeID int64, inPeriod bool,
 			return nil
 		}
 
+		// Payroll yang sudah dikunci membekukan komposisi periode. Menambah
+		// anggota baru akan mengubah komponen gaji periode itu.
+		if h.periodLockedTx(tx, p.ID) {
+			result = httpx.H{
+				"employee_id": employeeID,
+				"status":      "failed",
+				"message":     "Payroll periode ini sudah dikunci — karyawan tidak dapat ditambahkan.",
+			}
+			return nil
+		}
+
 		// Membership must not point at a work base the employee is not in.
 		if !h.employeeOnBoardTx(tx, p, workBaseID, employeeID) {
 			result = httpx.H{
@@ -427,6 +438,17 @@ func (h *handler) payrollLockedTx(tx *gorm.DB, employeeID, periodID int64) bool 
 	var n int64
 	tx.Table("pay_records").
 		Where("employee_id = ? AND pay_period_id = ? AND locked_at IS NOT NULL AND deleted_at IS NULL", employeeID, periodID).
+		Count(&n)
+	return n > 0
+}
+
+// periodLockedTx reports whether any payroll row in the period is locked. A
+// locked period owns its membership; adding a new member would change its
+// salary components.
+func (h *handler) periodLockedTx(tx *gorm.DB, periodID int64) bool {
+	var n int64
+	tx.Table("pay_records").
+		Where("pay_period_id = ? AND locked_at IS NOT NULL AND deleted_at IS NULL", periodID).
 		Count(&n)
 	return n > 0
 }

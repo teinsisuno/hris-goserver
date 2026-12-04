@@ -116,10 +116,12 @@ const confirmMessage = computed(() => {
 })
 
 function onDragStart(positionId) {
+  if (!props.canRename) return
   draggedId.value = positionId
 }
 
 function onDrop(departmentId) {
+  if (!props.canRename) return
   const positionId = draggedId.value
   draggedId.value = null
 

@@ -282,8 +282,7 @@ func (h *handler) contractsExpired(w http.ResponseWriter, r *http.Request) {
 	args := []any{cutoff}
 	b.WriteString(`c.is_latest = 1 AND c.end_date IS NOT NULL AND c.end_date < ? AND c.deleted_at IS NULL
 		AND EXISTS (SELECT 1 FROM employee_work_histories aw
-			WHERE aw.employee_id = c.employee_id AND aw.deleted_at IS NULL AND aw.end_date IS NULL
-			  AND aw.employment_status = 'contract'`)
+			WHERE aw.employee_id = c.employee_id AND aw.deleted_at IS NULL AND aw.end_date IS NULL`)
 	if wbID != nil && *wbID > 0 {
 		b.WriteString(" AND aw.work_base_id = ?")
 		args = append(args, *wbID)

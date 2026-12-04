@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"hris/internal/auth"
 	"hris/internal/httpx"
 )
 
@@ -384,6 +385,20 @@ func (h *handler) movementStore(w http.ResponseWriter, r *http.Request) {
 	if errs.any() {
 		respondErrors(w, errs)
 		return
+	}
+	// Pengangkatan/demosi juga menulis employee_contracts; user harus punya
+	// scope Create kontrak. Ini kombinasi matrix yang sah, jadi diperiksa
+	// eksplisit alih-alih diasumsikan dari scope movement.
+	if reason == "appointment" || reason == "demotion" {
+		user := userFrom(r)
+		if user == nil || !user.CanScope("employee_contracts", auth.ScopeCreate) {
+			httpx.Err(w, http.StatusForbidden, "Anda tidak memiliki izin membuat kontrak untuk pengangkatan/demosi.")
+			return
+		}
+		if user.IsSuperadmin {
+			// Jalur perbaikan superadmin boleh memilih tanggal efektif lain.
+			data["_bypass_contract_date"] = true
+		}
 	}
 
 	historyID, err := h.recordMovement(employee.ID, data, h.currentUserID(r))

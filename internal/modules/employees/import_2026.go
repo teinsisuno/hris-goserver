@@ -614,7 +614,10 @@ func analyseImportRow2026(sheetRow int, data []string, cols importColumns,
 		}
 	}
 	if contractType == "" {
-		contractType = defaultContractType(employmentStatus)
+		if derived := defaultContractType(employmentStatus); derived != "" {
+			contractType = derived
+			messages = append(messages, "Tipe kontrak kosong; diturunkan dari status kepegawaian: "+derived+".")
+		}
 	}
 
 	endDate := importParseDate(fieldValue(data, cols.index("end_date")))

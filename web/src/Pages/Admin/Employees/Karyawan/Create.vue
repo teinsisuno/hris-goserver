@@ -339,7 +339,7 @@ const FIELD_STEP = {
   employee_code: 1, nip: 1, nik: 1, name: 1, gender: 1, photo: 1,
   place_of_birth: 1, date_of_birth: 1, email: 1, phone: 1, address: 1,
   department_id: 2, position_id: 2, work_base_id: 2, employment_status: 2,
-  payroll_cycle: 2, join_date: 2, tenure_start_date: 2, ptkp: 2,
+  contract_type: 2, payroll_cycle: 2, join_date: 2, tenure_start_date: 2, ptkp: 2,
   bank_name: 2, bank_account_number: 2, bank_account_name: 2, bank_cabang: 2,
 }
 

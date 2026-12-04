@@ -75,11 +75,10 @@ const cancelTarget = ref(null)
 const cancelling = ref(false)
 
 const auth = useAuthStore()
-const canMove = computed(() =>
-  permission.canCreate('employee_movements') || permission.canUpdate('employee_movements'),
-)
+const canMove = computed(() => permission.canCreate('employee_movements'))
 const canViewTerminations = computed(() => permission.canView('employee_movements'))
-const canTerminate = computed(() => permission.canCreate('employee_movements'))
+// Membatalkan pengakhiran adalah Update, bukan Create.
+const canTerminate = computed(() => permission.canUpdate('employee_movements'))
 // CRUD manual (rekrutmen, periode lampau, koreksi, hapus, switch periode)
 // adalah jalur perbaikan superadmin — tombol pergerakan tetap milik HR.
 const canManual = computed(() => auth.isSuperadmin)

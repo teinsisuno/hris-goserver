@@ -187,8 +187,11 @@ func main() {
 
 	fmt.Printf("roles=%d role_scope_rows=%d users_with_overrides=%d user_scope_rows=%d\n",
 		len(roles), roleRowsToWrite, len(userOverrides), userRowsToWrite)
-	fmt.Printf("preserve_existing=%v new_scope_rows=%d skipped_existing_rows=%d\n",
-		*preserveExisting, newRows, skippedRows)
+	mode := "preserve_existing"
+	if !*preserveExisting {
+		mode = "overwrite"
+	}
+	fmt.Printf("mode=%s new_scope_rows=%d existing_rows=%d\n", mode, newRows, skippedRows)
 	fmt.Printf("unknown_permissions=%d deferred_permissions=%d retired_permissions=%d\n",
 		len(unknown), len(deferred), len(retired))
 	if *report {
