@@ -9,6 +9,7 @@ import (
 	"gorm.io/gorm"
 
 	"hris/internal/httpx"
+	employeedata "hris/internal/modules/employeedata"
 )
 
 type groupPattern struct {
@@ -356,77 +357,9 @@ func groupForPattern(tx *gorm.DB, workBaseID int64, patternID int64, actor any) 
 		Where("id = ?", patternID).Take(&pattern).Error; err != nil {
 		return 0, errors.New("Pola kerja tidak ditemukan.")
 	}
-
-	var existing struct {
-		ID        int64   `gorm:"column:id"`
-		DeletedAt *string `gorm:"column:deleted_at"`
-	}
-	err := tx.Raw(`SELECT id, deleted_at FROM employee_group_masters
-		WHERE work_base_id = ? AND work_pattern_id = ? LIMIT 1`, workBaseID, patternID).Scan(&existing).Error
-	if err == nil && existing.ID != 0 {
-		if existing.DeletedAt != nil {
-			tx.Table("employee_group_masters").Where("id = ?", existing.ID).
-				Updates(map[string]any{"deleted_at": nil, "updated_at": gorm.Expr("NOW()"), "updated_by": actor})
-		}
-		return existing.ID, nil
-	}
-
-	base := limitText("POLA-"+pattern.Code, 40)
-	var taken int64
-	tx.Table("employee_group_masters").
-		Where("work_base_id = ? AND code = ?", workBaseID, base).Count(&taken)
-	if taken > 0 {
-		base = base + "-" + strconv.FormatInt(pattern.ID, 10)
-	}
-
-	uid := uuidV4()
-	row := map[string]any{
-		"uuid":            uid,
-		"work_base_id":    workBaseID,
-		"work_pattern_id": patternID,
-		"group_label":     "POLA KERJA",
-		"name":            pattern.Name,
-		"code":            base,
-		"description":     "Grup sistem modul Jadwal — dibuat otomatis dari pola kerja.",
-		"is_active":       true,
-		"created_by":      actor,
-		"updated_by":      actor,
-		"created_at":      gorm.Expr("NOW()"),
-		"updated_at":      gorm.Expr("NOW()"),
-	}
-	if err := tx.Table("employee_group_masters").Create(row).Error; err != nil {
-		return 0, err
-	}
-	var id int64
-	tx.Raw("SELECT id FROM employee_group_masters WHERE uuid = ?", uid).Scan(&id)
-	return id, nil
+	return employeedata.NewService(tx).EnsureWorkPatternGroup(workBaseID, patternID, pattern.Code, pattern.Name, actor)
 }
 
 func openGroupMembership(tx *gorm.DB, employeeID, groupID, workBaseID int64, actor any) error {
-	var existing struct {
-		ID        int64   `gorm:"column:id"`
-		DeletedAt *string `gorm:"column:deleted_at"`
-	}
-	tx.Raw(`SELECT id, deleted_at FROM employee_group_members
-		WHERE employee_id = ? AND employee_group_master_id = ? LIMIT 1`,
-		employeeID, groupID).Scan(&existing)
-	if existing.ID != 0 {
-		tx.Table("employee_group_members").Where("id = ?", existing.ID).
-			Updates(map[string]any{
-				"deleted_at":   nil,
-				"work_base_id": workBaseID,
-				"updated_by":   actor,
-				"updated_at":   gorm.Expr("NOW()"),
-			})
-		return nil
-	}
-	return tx.Table("employee_group_members").Create(map[string]any{
-		"uuid":                     uuidV4(),
-		"employee_id":              employeeID,
-		"employee_group_master_id": groupID,
-		"work_base_id":             workBaseID,
-		"created_by":               actor,
-		"created_at":               gorm.Expr("NOW()"),
-		"updated_at":               gorm.Expr("NOW()"),
-	}).Error
+	return employeedata.NewService(tx).EnsureGroupMember(employeeID, groupID, workBaseID, actor)
 }

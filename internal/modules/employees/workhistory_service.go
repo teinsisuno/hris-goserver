@@ -107,9 +107,11 @@ func valueOf(row workRow, field string) any {
 // recordMovement
 // ---------------------------------------------------------------------------
 
-func (h *handler) recordMovement(employeeID int64, data map[string]any, actor int64) (int64, error) {
+// RecordMovement is the single movement engine. Other packages call this
+// exported function instead of writing employee_work_histories directly.
+func RecordMovement(db *gorm.DB, employeeID int64, data map[string]any, actor int64) (int64, error) {
 	var newID int64
-	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+	err := db.Transaction(func(tx *gorm.DB) error {
 		employee, err := lockEmployee(tx, employeeID)
 		if err != nil {
 			return err
@@ -188,6 +190,10 @@ func (h *handler) recordMovement(employeeID int64, data map[string]any, actor in
 		return nil
 	})
 	return newID, err
+}
+
+func (h *handler) recordMovement(employeeID int64, data map[string]any, actor int64) (int64, error) {
+	return RecordMovement(h.deps.DB, employeeID, data, actor)
 }
 
 func stringValue(v any) string {

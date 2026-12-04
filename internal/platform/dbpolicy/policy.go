@@ -180,6 +180,22 @@ func DefaultRegistry() *Registry {
 	} {
 		mustRegister(r, Rule{Table: table, Owner: OwnerOrg, ReadAll: true})
 	}
+	// M3 Employee: the module owns every employee-domain table. Other modules
+	// may read them, but writes must go through the Employee service.
+	for _, table := range []string{
+		"employees", "employee_profiles", "employee_families", "employee_documents",
+		"employee_work_histories", "employee_terminations", "employee_contracts",
+		"employee_salaries", "employee_salary_components", "employee_period_members",
+		"employee_compensations", "employee_group_masters", "employee_group_members",
+		"employee_group_settings", "extra_employees", "karyawan_titipan",
+		"karyawan_titipan_rosters", "employee_reserves", "employee_groups",
+	} {
+		mustRegister(r, Rule{Table: table, Owner: OwnerEmployee, ReadAll: true})
+	}
+	// Payroll-owned tables Employee reads but never writes.
+	for _, table := range []string{"pay_periods", "pay_records", "salary_components"} {
+		mustRegister(r, Rule{Table: table, Owner: OwnerPayroll, ReadAll: true})
+	}
 	return r
 }
 

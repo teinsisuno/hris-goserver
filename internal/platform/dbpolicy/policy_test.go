@@ -48,6 +48,51 @@ func TestDefaultRegistryOrgTables(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryEmployeeTables(t *testing.T) {
+	r := DefaultRegistry()
+	for _, table := range []string{
+		"employees", "employee_profiles", "employee_families", "employee_documents",
+		"employee_work_histories", "employee_terminations", "employee_contracts",
+		"employee_salaries", "employee_salary_components", "employee_period_members",
+		"employee_compensations", "employee_group_masters", "employee_group_members",
+		"employee_group_settings", "extra_employees", "karyawan_titipan",
+		"karyawan_titipan_rosters", "employee_reserves", "employee_groups",
+	} {
+		rule, ok := r.Rule(table)
+		if !ok {
+			t.Fatalf("table %s tidak terdaftar", table)
+		}
+		if rule.Owner != OwnerEmployee {
+			t.Errorf("%s owner = %s, want %s", table, rule.Owner, OwnerEmployee)
+		}
+		if err := r.CheckWrite(OwnerPayroll, table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("payroll tidak boleh menulis %s, err = %v", table, err)
+		}
+		if err := r.CheckRead(OwnerPayroll, table, nil); err != nil {
+			t.Errorf("payroll harus boleh membaca %s: %v", table, err)
+		}
+	}
+}
+
+func TestDefaultRegistryPayrollTablesReadOnlyForEmployee(t *testing.T) {
+	r := DefaultRegistry()
+	for _, table := range []string{"pay_periods", "pay_records", "salary_components"} {
+		rule, ok := r.Rule(table)
+		if !ok {
+			t.Fatalf("table %s tidak terdaftar", table)
+		}
+		if rule.Owner != OwnerPayroll {
+			t.Errorf("%s owner = %s, want %s", table, rule.Owner, OwnerPayroll)
+		}
+		if err := r.CheckWrite(OwnerEmployee, table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("employee tidak boleh menulis %s, err = %v", table, err)
+		}
+		if err := r.CheckRead(OwnerEmployee, table, nil); err != nil {
+			t.Errorf("employee harus boleh membaca %s: %v", table, err)
+		}
+	}
+}
+
 func TestCheckWriteAllowsOwnerOnly(t *testing.T) {
 	r := DefaultRegistry()
 

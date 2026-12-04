@@ -13,6 +13,7 @@ import (
 
 	"hris/internal/auth"
 	"hris/internal/httpx"
+	employeesmodule "hris/internal/modules/employees"
 )
 
 // ─── Segments & computed rows ─────────────────────────────────────────────
@@ -1422,26 +1423,7 @@ func (h *handler) gajiTransferInfo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) setEmployeeBankCabang(employeeID int64, value string, uid *int64) {
-	var profileID int64
-	err := h.deps.DB.Table("employee_profiles").Select("id").
-		Where("employee_id = ? AND deleted_at IS NULL", employeeID).Limit(1).Scan(&profileID).Error
-	if err != nil || profileID == 0 {
-		row := map[string]any{
-			"uuid": uuid(), "employee_id": employeeID, "bank_cabang": value,
-			"created_at": time.Now(), "updated_at": time.Now(),
-		}
-		if uid != nil {
-			row["created_by"] = *uid
-			row["updated_by"] = *uid
-		}
-		_ = h.deps.DB.Table("employee_profiles").Create(row).Error
-		return
-	}
-	updates := map[string]any{"bank_cabang": value, "updated_at": time.Now()}
-	if uid != nil {
-		updates["updated_by"] = *uid
-	}
-	_ = h.deps.DB.Table("employee_profiles").Where("id = ?", profileID).Updates(updates).Error
+	_ = employeesmodule.NewService(h.deps.DB).UpdateBankCabang(employeeID, value, uid)
 }
 
 func (h *handler) gajiBulkUpdateCabang(w http.ResponseWriter, r *http.Request) {

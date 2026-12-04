@@ -6,11 +6,9 @@ import (
 	"net/http"
 	"strings"
 
-	"gorm.io/gorm"
-
 	"hris/internal/auth"
-	"hris/internal/domain"
 	"hris/internal/httpx"
+	employeesmodule "hris/internal/modules/employees"
 	orgmodule "hris/internal/modules/org"
 )
 
@@ -384,126 +382,26 @@ func (h *handler) workingGroupsRename(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// ── work-history movement engine (subset used by working groups) ───────────
-
-type workHistoryState struct {
-	ID               int64          `gorm:"column:id"`
-	CompanyID        sql.NullInt64  `gorm:"column:company_id"`
-	WorkBaseID       sql.NullInt64  `gorm:"column:work_base_id"`
-	DepartmentID     sql.NullInt64  `gorm:"column:department_id"`
-	PositionID       sql.NullInt64  `gorm:"column:position_id"`
-	SalaryGradeID    sql.NullInt64  `gorm:"column:salary_grade_id"`
-	EmploymentStatus sql.NullString `gorm:"column:employment_status"`
-	ContractType     sql.NullString `gorm:"column:contract_type"`
-	PayrollCycle     sql.NullString `gorm:"column:payroll_cycle"`
-	StartDate        string         `gorm:"column:start_date"`
-	EndDate          sql.NullString `gorm:"column:end_date"`
-	TenureStart      sql.NullString `gorm:"column:tenure_start_date"`
-}
+// ── work-history movement engine (delegated to the Employee module) ────────
 
 func (h *handler) recordMovement(employeeID int64, reason, effective string, changes map[string]any, actorID any) (int64, error) {
-	var newID int64
-	err := h.db().Transaction(func(tx *gorm.DB) error {
-		var emp struct {
-			ID       int64 `gorm:"column:id"`
-			IsActive bool  `gorm:"column:is_active"`
-		}
-		if err := tx.Raw("SELECT id, is_active FROM employees WHERE id = ? AND deleted_at IS NULL FOR UPDATE", employeeID).Scan(&emp).Error; err != nil || emp.ID == 0 {
-			return fmt.Errorf("Karyawan tidak ditemukan.")
-		}
-		if !emp.IsActive {
-			return fmt.Errorf("Karyawan sudah nonaktif. Pergerakan tidak dapat dilakukan.")
-		}
-
-		var prev workHistoryState
-		tx.Raw(`SELECT id, company_id, work_base_id, department_id, position_id, salary_grade_id,
-			employment_status, contract_type, payroll_cycle,
-			DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date, DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date,
-			DATE_FORMAT(tenure_start_date,'%Y-%m-%d') AS tenure_start_date
-			FROM employee_work_histories WHERE employee_id = ? AND deleted_at IS NULL
-			ORDER BY start_date DESC, id DESC LIMIT 1 FOR UPDATE`, employeeID).Scan(&prev)
-
-		newUUID := uuid4()
-		if prev.ID == 0 {
-			if err := tx.Exec(`INSERT INTO employee_work_histories
-				(uuid, employee_id, company_id, work_base_id, department_id, position_id, salary_grade_id,
-				 employment_status, contract_type, payroll_cycle, start_date, end_date, tenure_start_date,
-				 change_reason, created_by, updated_by, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
-				newUUID, employeeID, changeValue(changes, "company_id"), changeValue(changes, "work_base_id"),
-				changeValue(changes, "department_id"), changeValue(changes, "position_id"),
-				changeValue(changes, "salary_grade_id"), changeValue(changes, "employment_status"),
-				changeValue(changes, "contract_type"), changeValue(changes, "payroll_cycle"),
-				effective, effective, reason, actorID, actorID, nowTS(), nowTS()).Error; err != nil {
-				return err
-			}
-			tx.Table("employee_work_histories").Select("id").Where("uuid = ?", newUUID).Scan(&newID)
-			return domain.SyncActivePeriod(tx, employeeID)
-		}
-
-		if effective <= prev.StartDate {
-			return fmt.Errorf("Tanggal berlaku harus setelah tanggal mulai periode berjalan (%s).", prev.StartDate)
-		}
-		if prev.EndDate.Valid && prev.EndDate.String != "" && prev.EndDate.String < effective {
-			return fmt.Errorf("Tanggal berlaku berada setelah periode kerja terakhir berakhir (%s).", prev.EndDate.String)
-		}
-
-		inheritedEnd := ""
-		if prev.EndDate.Valid && prev.EndDate.String >= effective {
-			inheritedEnd = prev.EndDate.String
-		}
-		tx.Table("employee_work_histories").Where("id = ?", prev.ID).Updates(map[string]any{
-			"end_date": addDays(effective, -1), "updated_by": actorID, "updated_at": nowTS(),
-		})
-
-		carried := func(field string, current sql.NullInt64) any {
-			if v, ok := changes[field]; ok && v != nil {
-				return v
-			}
-			if current.Valid {
-				return current.Int64
-			}
-			return nil
-		}
-		carriedStr := func(field string, current sql.NullString) any {
-			if v, ok := changes[field]; ok && v != nil {
-				return v
-			}
-			if current.Valid {
-				return current.String
-			}
-			return nil
-		}
-		tenure := prev.TenureStart.String
-		if tenure == "" {
-			tenure = prev.StartDate
-		}
-		var endVal any
-		if inheritedEnd != "" {
-			endVal = inheritedEnd
-		}
-		newUUID = uuid4()
-		if err := tx.Exec(`INSERT INTO employee_work_histories
-			(uuid, employee_id, company_id, work_base_id, department_id, position_id, salary_grade_id,
-			 employment_status, contract_type, payroll_cycle, start_date, end_date, tenure_start_date,
-			 change_reason, created_by, updated_by, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			newUUID, employeeID, carried("company_id", prev.CompanyID), carried("work_base_id", prev.WorkBaseID),
-			carried("department_id", prev.DepartmentID), carried("position_id", prev.PositionID),
-			carried("salary_grade_id", prev.SalaryGradeID), carriedStr("employment_status", prev.EmploymentStatus),
-			carriedStr("contract_type", prev.ContractType), carriedStr("payroll_cycle", prev.PayrollCycle),
-			effective, endVal, tenure, reason, actorID, actorID, nowTS(), nowTS()).Error; err != nil {
-			return err
-		}
-		tx.Table("employee_work_histories").Select("id").Where("uuid = ?", newUUID).Scan(&newID)
-		return domain.SyncActivePeriod(tx, employeeID)
-	})
-	return newID, err
-}
-
-func changeValue(changes map[string]any, key string) any {
-	if v, ok := changes[key]; ok && v != nil {
-		return v
+	data := map[string]any{
+		"change_reason":  reason,
+		"effective_date": effective,
 	}
-	return nil
+	for key, value := range changes {
+		data[key] = value
+	}
+	var actor int64
+	switch v := actorID.(type) {
+	case int64:
+		actor = v
+	case int:
+		actor = int64(v)
+	case *int64:
+		if v != nil {
+			actor = *v
+		}
+	}
+	return employeesmodule.NewService(h.db()).RecordMovement(employeeID, data, actor)
 }
