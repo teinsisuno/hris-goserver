@@ -690,6 +690,8 @@ node --test src/utils/permissionScopes.test.js
 
 ## 13. Definition of Done M2 (G-M2)
 
+**Keputusan 5 Des 2026:** verifikasi gate M2 (matriks role V-only/no-V/management, Hak Akses per user, dashboard switch, halaman Org lain, integration test) **ditunda dan digabung ke gate G-CORE** di akhir pengerjaan Core. Implementasi M2 tetap selesai dan sudah dipakai; daftar gate di bawah menjadi checklist verifikasi akhir, bukan blocker untuk lanjut M3.
+
 - `go build ./...`, `go vet ./...`, `gofmt` bersih.
 - Route matrix Org 100% terisi: resource, V/C/U/D, status.
 - V-only: GET 200; semua mutasi 403.

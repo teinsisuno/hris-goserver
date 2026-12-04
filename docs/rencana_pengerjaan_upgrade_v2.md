@@ -919,6 +919,8 @@ Setiap modul M1–M12 wajib mengerjakan urutan yang sama:
 | G-M12 | Report read-only lulus; tidak ada write |
 | **G-CORE** | M1–M12 lulus, tidak ada P0/P1, tes Core hijau, tidak ada dead code/dead route dalam lingkup modul |
 
+**Catatan 5 Des 2026:** verifikasi gate per modul (termasuk G-M2) **ditunda dan digabung ke G-CORE** di akhir pengerjaan Core. Implementasi modul tetap diselesaikan dan di-commit; checklist gate dijalankan sekaligus pada verifikasi akhir Core.
+
 ### 10A.8 Helper, Template Hitungan, dan Page Settings
 
 **`page_settings` adalah layanan platform lintas modul.** Setiap halaman di setiap modul akan punya pengaturan, sehingga:
