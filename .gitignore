@@ -14,6 +14,7 @@ tmpx/
 go-routes.txt
 laravel-routes.json
 laravel-routes.err
+/storage/
 
 # Script khusus komputer ini - jangan ikut commit/push ke server
 /local/
