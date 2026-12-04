@@ -16,7 +16,7 @@
       </div>
 
       <div class="ui-toolbar print-hide">
-        <BaseButton variant="secondary" @click="$router.push('/admin/reports/karyawan-titipan')">
+        <BaseButton variant="secondary" @click="$router.push('/admin/employees/karyawan-titipan')">
           <template #icon-left><i class="bx bx-group text-lg"></i></template>
           Karyawan Titipan
         </BaseButton>

@@ -27,6 +27,29 @@ func registeredRoutes(t *testing.T) map[string]bool {
 	return routes
 }
 
+func TestKaryawanExtraMovedToEmployeeRoutes(t *testing.T) {
+	routes := registeredRoutes(t)
+	removed := []string{
+		"GET /api/v1/settings/extra-employees",
+		"POST /api/v1/settings/extra-employees",
+		"GET /api/v1/settings/employee-reserves",
+		"POST /api/v1/settings/employee-reserves",
+		"GET /api/v1/settings/employee-data/categories",
+		"GET /api/v1/settings/employee-data/by-group/{code}",
+	}
+	for _, route := range removed {
+		if routes[route] {
+			t.Errorf("route lama masih terdaftar: %s", route)
+		}
+	}
+	if !routes["GET /api/v1/employees/karyawan-extra"] {
+		t.Error("GET /api/v1/employees/karyawan-extra tidak terdaftar")
+	}
+	if !routes["POST /api/v1/employees/karyawan-extra"] {
+		t.Error("POST /api/v1/employees/karyawan-extra tidak terdaftar")
+	}
+}
+
 func TestSalaryGradesHasSingleCanonicalAPISurface(t *testing.T) {
 	routes := registeredRoutes(t)
 	canonical := []string{

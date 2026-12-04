@@ -12,6 +12,8 @@ const PositionsIndex = () => import('../Pages/Admin/Organization/Positions/Index
 const SalaryGradesIndex = () => import('../Pages/Admin/Organization/SalaryGrades/Index.vue')
 const WorkBasesIndex = () => import('../Pages/Admin/Organization/WorkBases/Index.vue')
 const EmployeesIndex = () => import('../Pages/Admin/Employees/Karyawan/Index.vue')
+const EmployeeTitipanIndex = () => import('../Pages/Admin/Employees/KaryawanTitipan/Index.vue')
+const EmployeeExtraIndex = () => import('../Pages/Admin/Employees/KaryawanExtra/Index.vue')
 const EmployeeGroupingIndex = () => import('../Pages/Admin/Employees/Grouping/Index.vue')
 const WorkingGroupIndex = () => import('../Pages/Admin/Employees/KelompokKerja/Index.vue')
 const EmployeeOrderingIndex = () => import('../Pages/Admin/Employees/Ordering/Index.vue')
@@ -77,7 +79,6 @@ const ReportsIndex = () => import('../Pages/Admin/Reports/Index.vue')
 // Kasbon — satu halaman: daftar karyawan yang punya kasbon per periode.
 // Model pengajuan/persetujuan/pelunasan sudah dibuang (21 Nov 2026).
 const KasbonIndex = () => import('../Pages/Admin/Kasbon/Index.vue')
-const KaryawanTitipanIndex = () => import('../Pages/Admin/Reports/KaryawanTitipan/Index.vue')
 const UangMakanReport = () => import('../Pages/Admin/Reports/UangMakan/Index.vue')
 const LaporanLemburIndex = () => import('../Pages/Admin/Reports/Lembur/Index.vue')
 const LaporanLemburUangMakan = () => import('../Pages/Admin/Reports/LemburUangMakan/Index.vue')
@@ -178,6 +179,8 @@ const routes = [
       { path: 'employees/import', name: 'employees.import', component: EmployeeImport, meta: { title: 'Import Karyawan', pageKey: 'admin.employees.import', pageSettingButtonInPage: true } },
       { path: 'employees/contracts', name: 'employees.contracts', component: EmployeeContractsIndex, meta: { title: 'Kontrak Kerja' } },
       { path: 'employees/contracts/import', name: 'employees.contracts.import', component: EmployeeContractsImport, meta: { title: 'Import Kontrak' } },
+      { path: 'employees/karyawan-titipan', name: 'employees.karyawan-titipan', component: EmployeeTitipanIndex, meta: { title: 'Karyawan Titipan', resource: 'karyawan_titipan' } },
+      { path: 'employees/karyawan-extra', name: 'employees.karyawan-extra', component: EmployeeExtraIndex, meta: { title: 'Karyawan Extra', resource: 'karyawan_extra' } },
       { path: 'employees/kompensasi', name: 'employees.kompensasi', component: () => import('../Pages/Admin/Employees/Kompensasi/Index.vue'), meta: { title: 'Kompensasi Kontrak' } },
       { path: 'employees/grouping', name: 'employees.grouping', component: EmployeeGroupingIndex, meta: { title: 'Grouping Karyawan' } },
       { path: 'employees/kelompok-kerja', name: 'employees.working-groups', component: WorkingGroupIndex, meta: { title: 'Kelompok Kerja' } },
@@ -280,7 +283,7 @@ const routes = [
       { path: 'reports/rekap-gaji', name: 'reports.rekap-gaji', component: RekapGajiIndex, meta: { title: 'Rekap Gaji' } },
       { path: 'reports/rekap-kerja', name: 'reports.rekap-kerja', component: RekapKerjaIndex, meta: { title: 'Rekap Kerja' } },
       { path: 'reports/rekap-pph-kompensasi', name: 'reports.rekap-pph-kompensasi', component: RekapPphKompensasiIndex, meta: { title: 'Rekap PPH & Kompensasi' } },
-      { path: 'reports/karyawan-titipan', name: 'reports.karyawan-titipan', component: KaryawanTitipanIndex, meta: { title: 'Karyawan Titipan' } },
+      { path: 'reports/karyawan-titipan', redirect: '/admin/employees/karyawan-titipan' },
       { path: 'reports/cuti', name: 'reports.cuti', component: LaporanCutiIndex, meta: { title: 'Laporan Cuti' } },
       { path: 'settings', name: 'settings', component: SettingsIndex, meta: { title: 'Pengaturan' } },
       { path: 'file-manager', name: 'file-manager', component: FileManagerIndex, meta: { title: 'File Manager' } },

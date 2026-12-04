@@ -57,7 +57,7 @@ function formatRupiah(val) {
 
 async function fetchRecords() {
   try {
-    const response = await api.get('/api/v1/settings/extra-employees')
+    const response = await api.get('/api/v1/employees/karyawan-extra')
     records.value = response.data || []
   } catch (err) {
     notification.error('Gagal mengambil data karyawan titipan')
@@ -125,10 +125,10 @@ async function saveRecord() {
 
   try {
     if (form.id) {
-      await api.put(`/api/v1/settings/extra-employees/${form.id}`, payload)
+      await api.put(`/api/v1/employees/karyawan-extra/${form.id}`, payload)
       notification.success('Karyawan titipan berhasil diupdate')
     } else {
-      await api.post('/api/v1/settings/extra-employees', payload)
+      await api.post('/api/v1/employees/karyawan-extra', payload)
       notification.success('Karyawan titipan berhasil ditambahkan')
     }
     resetForm()
@@ -142,7 +142,7 @@ async function saveRecord() {
 async function deleteRecord(id) {
   if (confirm('Yakin hapus karyawan titipan ini?')) {
     try {
-      await api.destroy(`/api/v1/settings/extra-employees/${id}`)
+      await api.destroy(`/api/v1/employees/karyawan-extra/${id}`)
       notification.success('Karyawan titipan berhasil dihapus')
       fetchRecords()
     } catch (err) {

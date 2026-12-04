@@ -53,15 +53,6 @@ func Mount(r chi.Router, d *core.Deps) {
 				r.Use(auth.RequireManagementReadOnly)
 
 				r.With(auth.RequireView("employees")).
-					Get("/categories", h.categoriesIndex)
-				r.With(auth.RequireCreate("employee_grouping")).
-					Post("/categories", h.categoriesUnavailable)
-				r.With(auth.RequireUpdate("employee_grouping")).
-					Put("/categories/{id}", h.categoriesUnavailable)
-				r.With(auth.RequireDelete("employee_grouping")).
-					Delete("/categories/{id}", h.categoriesUnavailable)
-
-				r.With(auth.RequireView("employees")).
 					Get("/groups", h.groupsIndex)
 				r.With(auth.RequireCreate("employee_grouping")).
 					Post("/groups", h.groupsStore)
@@ -80,41 +71,26 @@ func Mount(r chi.Router, d *core.Deps) {
 					Delete("/group-settings/{id}", h.groupSettingsDestroy)
 
 				r.With(auth.RequireView("employees")).
-					Get("/by-group/{code}", h.employeesByGroup)
-				r.With(auth.RequireView("employees")).
 					Get("/pay-periods", h.payPeriods)
 			})
-
-			// Karyawan Extra (EXTRA EMP). Pindah ke modul Employee pada M3-09.
-			r.Group(func(r chi.Router) {
-				r.Use(auth.RequireManagementReadOnly)
-				r.With(auth.RequireView("karyawan_extra")).
-					Get("/extra-employees", h.extraEmployeesIndex)
-				r.With(auth.RequireCreate("karyawan_extra")).
-					Post("/extra-employees", h.extraEmployeesStore)
-				r.With(auth.RequireView("karyawan_extra")).
-					Get("/extra-employees/{id}", h.extraEmployeesShow)
-				r.With(auth.RequireUpdate("karyawan_extra")).
-					Put("/extra-employees/{id}", h.extraEmployeesUpdate)
-				r.With(auth.RequireUpdate("karyawan_extra")).
-					Patch("/extra-employees/{id}", h.extraEmployeesUpdate)
-				r.With(auth.RequireDelete("karyawan_extra")).
-					Delete("/extra-employees/{id}", h.extraEmployeesDestroy)
-			})
-
-			// Employee reserves (Data Insentif).
-			r.With(auth.RequirePermission("manage employee reserves")).
-				Get("/employee-reserves", h.reservesIndex)
-			r.With(auth.RequirePermission("manage employee reserves")).
-				Post("/employee-reserves", h.reservesStore)
-			r.With(auth.RequirePermission("manage employee reserves")).
-				Get("/employee-reserves/{id}", h.reservesShow)
-			r.With(auth.RequirePermission("manage employee reserves")).
-				Put("/employee-reserves/{id}", h.reservesUpdate)
-			r.With(auth.RequirePermission("manage employee reserves")).
-				Delete("/employee-reserves/{id}", h.reservesDestroy)
 		})
 
+		// Karyawan Extra (EXTRA EMP) — menu Employee, route modul Employee.
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireManagementReadOnly)
+			r.With(auth.RequireView("karyawan_extra")).
+				Get("/api/v1/employees/karyawan-extra", h.extraEmployeesIndex)
+			r.With(auth.RequireCreate("karyawan_extra")).
+				Post("/api/v1/employees/karyawan-extra", h.extraEmployeesStore)
+			r.With(auth.RequireView("karyawan_extra")).
+				Get("/api/v1/employees/karyawan-extra/{id}", h.extraEmployeesShow)
+			r.With(auth.RequireUpdate("karyawan_extra")).
+				Put("/api/v1/employees/karyawan-extra/{id}", h.extraEmployeesUpdate)
+			r.With(auth.RequireUpdate("karyawan_extra")).
+				Patch("/api/v1/employees/karyawan-extra/{id}", h.extraEmployeesUpdate)
+			r.With(auth.RequireDelete("karyawan_extra")).
+				Delete("/api/v1/employees/karyawan-extra/{id}", h.extraEmployeesDestroy)
+		})
 	})
 }
 
