@@ -241,7 +241,7 @@ func TestHitungLemburJobAtomic(t *testing.T) {
 		t.Fatalf("startJob: %v", err)
 	}
 
-	h.runHitungLemburJob(jobID, date, date, s.workBaseID)
+	h.runHitungLemburJob(jobID, date, date, s.workBaseID, 0)
 
 	job := readHitungJob(t, gdb, jobID)
 	if job.Status != "done" {
@@ -299,7 +299,7 @@ func TestHitungLemburJobRollback(t *testing.T) {
 	hitungLemburBeforeCommit = func() error { return errors.New("forced rollback") }
 	defer func() { hitungLemburBeforeCommit = nil }()
 
-	h.runHitungLemburJob(jobID, date, date, s.workBaseID)
+	h.runHitungLemburJob(jobID, date, date, s.workBaseID, 0)
 
 	job := readHitungJob(t, gdb, jobID)
 	if job.Status != "failed" {
@@ -403,7 +403,7 @@ func TestHitungLemburJobRuleSelection(t *testing.T) {
 		t.Fatalf("startJob: %v", err)
 	}
 
-	h.runHitungLemburJob(jobID, date, date, s.workBaseID)
+	h.runHitungLemburJob(jobID, date, date, s.workBaseID, 0)
 
 	job := readHitungJob(t, gdb, jobID)
 	if job.Status != "done" {

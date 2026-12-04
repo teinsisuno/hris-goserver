@@ -108,8 +108,9 @@ func hitungLemburScheduleIn(roster *rosterRow, date string) *time.Time {
 
 // runHitungLemburJob computes every prepare row in memory and writes the result
 // in one transaction. It is started in a goroutine by prepareHitungLembur and
-// invoked synchronously by the DB tests.
-func (h *handler) runHitungLemburJob(jobID, startDate, endDate string, workBaseID int64) {
+// invoked synchronously by the DB tests. periodID > 0 narrows the employee
+// scope to that period's Karyawan Periode members.
+func (h *handler) runHitungLemburJob(jobID, startDate, endDate string, workBaseID, periodID int64) {
 	var tx *gorm.DB
 	defer func() {
 		if rec := recover(); rec != nil {
@@ -120,7 +121,7 @@ func (h *handler) runHitungLemburJob(jobID, startDate, endDate string, workBaseI
 		}
 	}()
 
-	ids, err := h.employeeIDsInWorkBasePeriodStrict(workBaseID, startDate, endDate)
+	ids, err := h.hitungLemburEmployeeIDs(periodID, workBaseID, startDate, endDate)
 	if err != nil {
 		h.finishJob(jobID, "failed", err.Error())
 		return

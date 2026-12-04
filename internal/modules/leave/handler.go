@@ -168,15 +168,16 @@ func hasDeletedAt(table string) bool {
 
 func userFrom(r *http.Request) *auth.User { return auth.UserFrom(r.Context()) }
 
+// isHrViewer menentukan apakah pemakai boleh membaca data cuti seluruh karyawan.
+// Penentunya permission, bukan setting modul: tidak ada pengajuan mandiri
+// karyawan, sehingga pemegang izin cuti (termasuk yang hanya boleh melihat)
+// adalah pengguna back-office. Fallback `self_service_enabled` sudah dihapus.
 func (h *handler) isHrViewer(r *http.Request) bool {
 	u := userFrom(r)
 	if u == nil {
 		return false
 	}
-	if u.Can("approve leave") || u.Can("manage leave") {
-		return true
-	}
-	return !h.settings().Bool("self_service_enabled")
+	return u.Can("view leave") || u.Can("approve leave") || u.Can("manage leave")
 }
 
 func (h *handler) viewerEmployeeID(r *http.Request) *int64 {

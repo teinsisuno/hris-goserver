@@ -900,6 +900,9 @@ func (h *handler) prepareEmployeeGroups(w http.ResponseWriter, _ *http.Request) 
 		EmployeeID int64  `gorm:"column:employee_id"`
 		Code       string `gorm:"column:code"`
 	}
+	// Baris group tanpa work_base_id adalah penugasan dari papan penempatan;
+	// work base karyawan dibaca dari penempatan/keanggotaan periode, bukan
+	// dari baris group ini.
 	h.deps.DB.Raw(`SELECT gm.employee_id, g.code FROM employee_group_members gm
 		JOIN employee_group_masters g ON g.id = gm.employee_group_master_id
 		WHERE gm.deleted_at IS NULL`).Scan(&memberRows)

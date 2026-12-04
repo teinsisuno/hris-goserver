@@ -34,7 +34,7 @@ Ditemukan **43 temuan**: **16 Tinggi**, **19 Sedang**, **8 Rendah**.
 | 9 | P-02 | Aturan lampiran hanya percaya `has_attachment` dari klien — bisa dilewati | Pengajuan | Tinggi |
 | 10 | C-01 | Daftar Pembatalan memfilter status **setelah** pagination — baris bisa hilang/“kosong” | Pembatalan | Tinggi |
 
-Dua temuan Tinggi lain yang mudah terlewat: **P-01** (pengajuan mandiri karyawan selalu gagal karena `employee_id` tidak pernah tersedia di frontend) dan **K-01** (kalender menandai Sabtu sebagai akhir pekan, padahal resolver dan laporan kehadiran menganggap Sabtu hari kerja).
+Dua temuan Tinggi lain yang mudah terlewat: **P-01** (pengajuan mandiri karyawan selalu gagal karena `employee_id` tidak pernah tersedia di frontend) dan **K-01** (kalender menandai Sabtu sebagai akhir pekan, padahal resolver dan laporan kehadiran menganggap Sabtu hari kerja). Per 4 Desember 2026, **P-01 sudah ditutup** dengan menghapus jalur pengajuan mandiri (lihat catatan status di Bagian 4).
 
 ### 1.2 Peta submenu dan jumlah temuan
 
@@ -142,6 +142,12 @@ Jika `self_service_enabled = false` (default), **semua** pemegang `view leave` d
 **Dampak:** Karyawan yang hanya punya `view leave` dapat melihat seluruh pengajuan, saldo, dan dokumen rekan kerja. Pengaturan “self service mati” seharusnya berarti “pengajuan dibuat HR”, bukan “semua orang boleh melihat semua data”.
 
 **Perbaikan:** Jangan gunakan setting modul sebagai penentu akses data. Tambahkan permission eksplisit, misalnya `view all leave`, atau tetap batasi ke `viewerEmployeeID` kecuali pengguna punya `approve leave`/`manage leave`/`view all leave`.
+
+**Status (4 Desember 2026): selesai — penentu akses dipindah ke permission.**
+- `internal/modules/leave/settings.go:18-20` — setting `self_service_enabled` dihapus dari `settingDefs`. Setting ini tidak lagi tampil di Pengaturan Cuti dan tidak lagi dibaca kode mana pun.
+- `internal/modules/leave/handler.go:170-180` — `isHrViewer` sekarang murni berbasis permission: `view leave` / `approve leave` / `manage leave`.
+- Konsekuensi yang diterima secara sadar: pemegang `view leave` saja tetap melihat data seluruh karyawan — sama seperti perilaku default lama — tetapi penetapnya kini permission, bukan setting modul, sehingga tidak bisa berubah lewat halaman Pengaturan. Scoping `viewerEmployeeID` di `handlers_requests.go:96,260,594` dan `handlers_balances.go:220` dibiarkan tersedia bila nanti dibutuhkan.
+- Baris lama `system_settings` (`group = 'leave'`, `key = 'self_service_enabled'`) pada instance yang sudah berjalan kini diabaikan; boleh dihapus manual.
 
 ---
 
@@ -264,6 +270,13 @@ Submenu dengan alur paling kompleks: pembuatan, validasi aturan, approval, lampi
 **Dampak:** Ketika `self_service_enabled` dinyalakan, karyawan non-HR tidak bisa mengajukan cuti: submit mengirim `employee_id: ""` dan backend menjawab “Karyawan wajib dipilih dan harus valid.” Fitur self-service secara efektif tidak pernah berfungsi.
 
 **Perbaikan:** Tambahkan `employee_id` (hasil join `employees.user_id`) ke `AuthResource`, atau sediakan endpoint `/api/v1/leave/my-employee`. Frontend memakai nilai itu dan menampilkan fallback yang jelas bila akun belum tertaut ke karyawan.
+
+**Status (4 Desember 2026): ditutup dengan menghapus fiturnya, bukan memperbaikinya.**
+Keputusan produk: **tidak ada pengajuan mandiri dari karyawan**; seluruh pengajuan diinput pengguna yang berhak (`manage leave`), sesuai gating API di `internal/modules/leave/module.go:42`.
+- `web/src/Pages/Admin/Leave/Requests.vue` — tombol **Ajukan Cuti** di-gating `isHrOrAdmin` (`:157-163`); blok “Mengajukan cuti untuk: {nama sendiri}” dihapus sehingga selector karyawan selalu tampil (`:283-292`); `openCreateModal` tidak lagi membaca `auth.user?.employee_id` (`:984`); validasi `employee_id` berlaku untuk semua peran (`:1012`, `:1114`).
+- `web/src/Pages/Supervisor/Leave/Requests.vue` — perlakuan sama (`:145`, `:253-261`, `:564`, `:587`).
+- `AuthResource` (`internal/auth/handlers.go:141-169`) dan endpoint `/api/v1/leave/my-employee` tidak diperlukan selama self-service tidak ada. Bila fitur ini dihidupkan kembali (mis. aplikasi absensi online), terapkan opsi perbaikan di atas **dan** longgarkan gating `manage leave` pada `POST /api/v1/leave/requests`.
+- Verifikasi: `go build ./...`, `go vet ./internal/modules/leave/`, `go test ./internal/modules/leave/`, dan `vite build` lulus.
 
 ### P-02 — Aturan lampiran bisa dilewati · **Tinggi · terbukti di kode**
 

@@ -624,14 +624,32 @@ func (h *handler) prepareHitungLembur(w http.ResponseWriter, r *http.Request) {
 	if wb == 0 {
 		validationErrors["work_base_id"] = []string{"The work base id field is required."}
 	}
+	// period_id opsional: bila dikirim, karyawan dibatasi anggota Karyawan
+	// Periode untuk periode × work base itu. Tanpa period_id perilaku lama.
+	var periodID int64
+	if raw := strings.TrimSpace(toString(body["period_id"])); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n <= 0 || h.periodBounds(n) == nil {
+			validationErrors["period_id"] = []string{"The selected period id is invalid."}
+		} else {
+			periodID = n
+		}
+	}
 	if len(validationErrors) > 0 {
 		httpx.Validation(w, validationErrors)
 		return
 	}
 
-	ids := h.employeeIDsInWorkBasePeriod(wb, startDate, endDate)
+	ids, err := h.hitungLemburEmployeeIDs(periodID, wb, startDate, endDate)
+	if err != nil {
+		httpx.JSON(w, http.StatusInternalServerError, httpx.H{
+			"success": false,
+			"message": "Gagal memuat karyawan periode.",
+		})
+		return
+	}
 	total := h.countHitungLemburPrepares(ids, startDate, endDate)
-	jobID, err := h.startJob(jobTypeHitungLembur, wb, 0, startDate, endDate, total)
+	jobID, err := h.startJob(jobTypeHitungLembur, wb, periodID, startDate, endDate, total)
 	if errors.Is(err, errDuplicateJob) {
 		httpx.JSON(w, http.StatusConflict, httpx.H{
 			"success": false,
@@ -647,7 +665,7 @@ func (h *handler) prepareHitungLembur(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	go h.runHitungLemburJob(jobID, startDate, endDate, wb)
+	go h.runHitungLemburJob(jobID, startDate, endDate, wb, periodID)
 	httpx.JSON(w, http.StatusAccepted, httpx.H{
 		"success": true, "job_id": jobID, "message": "Hitung lembur dijadwalkan.",
 	})
@@ -822,13 +840,19 @@ func (h *handler) prepareOvertimeSummary(w http.ResponseWriter, r *http.Request)
 	if page < 1 {
 		page = 1
 	}
-	var periodID int64
-	if v := q.Get("period_id"); v != "" {
-		periodID, _ = strconv.ParseInt(v, 10, 64)
+	periodID, ok := h.queryPeriodID(w, q.Get("period_id"))
+	if !ok {
+		return
 	}
 
-	baseIDs := h.employeeIDsInWorkBasePeriod(wb, startDate, endDate)
-	baseIDs = intersectIDs(baseIDs, h.employeeIDsInPeriodMembershipRange(startDate, endDate, wb))
+	baseIDs, err := h.overtimeEmployeeIDs(periodID, wb, startDate, endDate)
+	if err != nil {
+		httpx.JSON(w, http.StatusInternalServerError, httpx.H{
+			"success": false,
+			"message": "Gagal memuat karyawan periode.",
+		})
+		return
+	}
 
 	where := []string{"e.deleted_at IS NULL"}
 	args := []any{}
@@ -981,8 +1005,18 @@ func (h *handler) prepareOvertimeNavigation(w http.ResponseWriter, r *http.Reque
 	employeeID, _ := strconv.ParseInt(q.Get("employee_id"), 10, 64)
 	search := strings.TrimSpace(q.Get("search"))
 
-	ids := h.employeeIDsInWorkBasePeriod(wb, startDate, endDate)
-	ids = intersectIDs(ids, h.employeeIDsInPeriodMembershipRange(startDate, endDate, wb))
+	periodID, ok := h.queryPeriodID(w, q.Get("period_id"))
+	if !ok {
+		return
+	}
+	ids, err := h.overtimeEmployeeIDs(periodID, wb, startDate, endDate)
+	if err != nil {
+		httpx.JSON(w, http.StatusInternalServerError, httpx.H{
+			"success": false,
+			"message": "Gagal memuat karyawan periode.",
+		})
+		return
+	}
 
 	qry := `SELECT e.id FROM employees e WHERE e.deleted_at IS NULL AND e.id IN ?`
 	args := []any{ids}

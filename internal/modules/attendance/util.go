@@ -538,6 +538,39 @@ func (h *handler) employeeIDsInPeriodMembershipRange(start, end string, workBase
 	return ids
 }
 
+// overtimeEmployeeIDs returns the employee scope of the Hitung Lembur dan UM
+// page (list, navigation, and exports).
+//
+// When a payroll period is selected, membership of that period × work base is
+// the authority — the same rule as /admin/attendance/sync. Placement history is
+// deliberately NOT intersected: an employee can be a period member of a work
+// base without an overlapping employee_work_histories row.
+//
+// Without a period the legacy behaviour is kept: work-base placement overlap
+// intersected with membership of any pay period overlapping the date range.
+func (h *handler) overtimeEmployeeIDs(periodID, workBaseID int64, start, end string) ([]int64, error) {
+	if periodID > 0 {
+		return h.employeeIDsInPeriodMembershipStrict(periodID, workBaseID)
+	}
+	ids, err := h.employeeIDsInWorkBasePeriodStrict(workBaseID, start, end)
+	if err != nil {
+		return nil, err
+	}
+	return intersectIDs(ids, h.employeeIDsInPeriodMembershipRange(start, end, workBaseID)), nil
+}
+
+// hitungLemburEmployeeIDs is the employee scope of the stage 1 job. With a
+// period it is exactly the page scope (membership of that period × work base).
+// Without one it keeps the legacy job scope — work-base placement only — which
+// is wider than the legacy page list on purpose: existing callers that do not
+// send period_id must keep computing the same rows as before.
+func (h *handler) hitungLemburEmployeeIDs(periodID, workBaseID int64, start, end string) ([]int64, error) {
+	if periodID > 0 {
+		return h.employeeIDsInPeriodMembershipStrict(periodID, workBaseID)
+	}
+	return h.employeeIDsInWorkBasePeriodStrict(workBaseID, start, end)
+}
+
 // employeeIDsInGroupCodes returns the employees belonging to any of the group
 // master codes.
 func (h *handler) employeeIDsInGroupCodes(codes []string) []int64 {

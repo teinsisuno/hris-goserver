@@ -3,7 +3,7 @@
     <!-- Header -->
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
       <div class="flex items-start gap-3">
-        <router-link :to="`/admin/attendance/hitung-lembur-dan-um?start_date=${startDate}&end_date=${endDate}&tab=${tab}&work_base_id=${workBaseId}`" class="mt-1 text-(--text-muted) hover:text-(--text-main) transition">
+        <router-link :to="`/admin/attendance/hitung-lembur-dan-um?start_date=${startDate}&end_date=${endDate}&tab=${tab}&work_base_id=${workBaseId}${periodId ? `&period_id=${periodId}` : ''}`" class="mt-1 text-(--text-muted) hover:text-(--text-main) transition">
           <i class="bx bx-arrow-back text-2xl"></i>
         </router-link>
         <div>
@@ -191,9 +191,11 @@ const startDate = ref(route.query.start_date || '')
 const endDate = ref(route.query.end_date || '')
 const tab = ref(route.query.tab || '')
 const workBaseId = ref(route.query.work_base_id || '')
+const periodId = ref(route.query.period_id || '')
 
 function getNavigationUrl(empId) {
-    return `/admin/attendance/hitung-lembur-dan-um/${empId}?start_date=${startDate.value}&end_date=${endDate.value}&tab=${tab.value}&work_base_id=${workBaseId.value}`
+    const period = periodId.value ? `&period_id=${periodId.value}` : ''
+    return `/admin/attendance/hitung-lembur-dan-um/${empId}?start_date=${startDate.value}&end_date=${endDate.value}&tab=${tab.value}&work_base_id=${workBaseId.value}${period}`
 }
 
 function extractTime(datetimeStr) {
@@ -371,6 +373,7 @@ async function fetchData() {
         start_date: startDate.value,
         end_date: endDate.value,
       })
+      if (periodId.value) params.set('period_id', periodId.value)
       const navRes = await get(`/api/v1/attendance/prepare/overtime-navigation?${params}`)
       if (navRes) {
          navigation.value = { prev_id: navRes.prev_id, next_id: navRes.next_id }

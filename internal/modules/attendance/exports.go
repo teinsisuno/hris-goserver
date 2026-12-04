@@ -136,8 +136,18 @@ func (h *handler) prepareOvertimeSummaryExport(w http.ResponseWriter, r *http.Re
 	}
 	search := strings.TrimSpace(q.Get("search"))
 
-	ids := h.employeeIDsInWorkBasePeriod(wb, startDate, endDate)
-	ids = intersectIDs(ids, h.employeeIDsInPeriodMembershipRange(startDate, endDate, wb))
+	periodID, ok := h.queryPeriodID(w, q.Get("period_id"))
+	if !ok {
+		return
+	}
+	ids, err := h.overtimeEmployeeIDs(periodID, wb, startDate, endDate)
+	if err != nil {
+		httpx.JSON(w, http.StatusInternalServerError, httpx.H{
+			"success": false,
+			"message": "Gagal memuat karyawan periode.",
+		})
+		return
+	}
 	where := []string{"e.deleted_at IS NULL"}
 	args := []any{}
 	if len(ids) == 0 {
@@ -333,8 +343,18 @@ func (h *handler) prepareRosterExport(w http.ResponseWriter, r *http.Request) {
 	search := strings.TrimSpace(q.Get("search"))
 	dates := datesBetween(startDate, endDate)
 
-	ids := h.employeeIDsInWorkBasePeriod(wb, startDate, endDate)
-	ids = intersectIDs(ids, h.employeeIDsInPeriodMembershipRange(startDate, endDate, wb))
+	periodID, ok := h.queryPeriodID(w, q.Get("period_id"))
+	if !ok {
+		return
+	}
+	ids, err := h.overtimeEmployeeIDs(periodID, wb, startDate, endDate)
+	if err != nil {
+		httpx.JSON(w, http.StatusInternalServerError, httpx.H{
+			"success": false,
+			"message": "Gagal memuat karyawan periode.",
+		})
+		return
+	}
 	where := []string{"e.deleted_at IS NULL"}
 	args := []any{}
 	if len(ids) == 0 {

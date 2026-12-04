@@ -16,8 +16,9 @@ type settingMeta struct {
 }
 
 // settingDefs mirrors LeaveSettings::DEFAULTS (order matters: forForm returns in this order).
+// `self_service_enabled` sudah dihapus: pengajuan cuti tidak pernah dibuat karyawan
+// sendiri, seluruh input dilakukan pemegang `manage leave`.
 var settingDefs = []settingMeta{
-	{"self_service_enabled", "bool", false, "Karyawan boleh mengajukan sendiri", "Bila dimatikan, seluruh pengajuan dibuat HR (persetujuan tetap satu tingkat, di tangan HR)."},
 	{"approval_mode", "string", "single_hr", "Model persetujuan", "Perusahaan ini memakai satu tingkat di tangan HR. Jangan diubah tanpa keputusan pemilik produk."},
 	{"default_day_count_basis", "string", "working", "Dasar hitung hari bawaan", "Dipakai jenis cuti yang belum diatur. \"working\" = hari kerja saja, \"calendar\" = hari kalender."},
 	{"allow_half_day", "bool", false, "Izinkan setengah hari", "Saklar utama. Jenis cuti tetap harus menyalakan \"Boleh setengah hari\" masing-masing."},

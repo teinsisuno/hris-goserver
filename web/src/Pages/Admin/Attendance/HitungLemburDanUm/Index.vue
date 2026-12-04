@@ -166,7 +166,14 @@
             <i class="bx bx-calendar mr-1"></i>
             Tanggal Mulai
           </label>
-          <input id="overtime-start" v-model="startDate" type="date" class="ui-input" />
+          <input
+            id="overtime-start"
+            v-model="startDate"
+            type="date"
+            class="ui-input"
+            :min="selectedPeriod?.start_date || undefined"
+            :max="selectedPeriod?.end_date || undefined"
+          />
         </div>
 
         <div class="ui-field w-full sm:w-44">
@@ -174,7 +181,14 @@
             <i class="bx bx-calendar mr-1"></i>
             Tanggal Akhir
           </label>
-          <input id="overtime-end" v-model="endDate" type="date" class="ui-input" />
+          <input
+            id="overtime-end"
+            v-model="endDate"
+            type="date"
+            class="ui-input"
+            :min="selectedPeriod?.start_date || undefined"
+            :max="selectedPeriod?.end_date || undefined"
+          />
         </div>
 
         <BaseButton variant="primary" @click="applyPeriod">
@@ -268,7 +282,7 @@
 
         <template #item.actions="{ item }">
           <router-link
-            :to="`/admin/attendance/hitung-lembur-dan-um/${item.id}?start_date=${startDate}&end_date=${endDate}&tab=${activeKey}&work_base_id=${activeWorkBase?.id}`"
+            :to="`/admin/attendance/hitung-lembur-dan-um/${item.id}?start_date=${startDate}&end_date=${endDate}&tab=${activeKey}&work_base_id=${activeWorkBase?.id}&period_id=${selectedPeriodId}`"
             class="ui-btn ui-btn-sm ui-btn-secondary"
           >
             <i class="bx bx-list-ul text-base"></i>
@@ -538,7 +552,11 @@ async function fetchPeriods() {
     const res = await get('/api/v1/payroll/periods')
     periods.value = Array.isArray(res.data) ? res.data : []
 
-    const picked = pickDefaultPeriod(periods.value)
+    // Kembali dari halaman Detail membawa period_id; hormati periode itu.
+    const fromQuery = periods.value.find(
+      (period) => String(period.id) === String(route.query.period_id || ''),
+    )
+    const picked = fromQuery || pickDefaultPeriod(periods.value)
 
     if (picked) {
       selectedPeriodId.value = picked.id
@@ -604,6 +622,7 @@ function applyPeriod() {
       ...route.query,
       start_date: startDate.value,
       end_date: endDate.value,
+      period_id: selectedPeriodId.value || undefined,
       search: searchQuery.value,
     },
   })
@@ -721,6 +740,8 @@ async function handleCalculate() {
       work_base_id: activeWorkBase.value.id,
       start_date: startDate.value,
       end_date: endDate.value,
+      // Scope karyawan: anggota Karyawan Periode untuk periode × buku ini.
+      period_id: selectedPeriodId.value || undefined,
     })
 
     beginJob(res, 'hitung-lembur')
@@ -797,6 +818,8 @@ async function handleExport() {
       end_date: endDate.value,
     })
     if (searchQuery.value) params.set('search', searchQuery.value)
+    // Export harus memakai scope karyawan yang sama dengan tabel.
+    if (selectedPeriodId.value) params.set('period_id', selectedPeriodId.value)
 
     appendGroupParams(params)
 
@@ -834,6 +857,8 @@ async function handleExportRoster() {
       end_date: endDate.value,
     })
     if (searchQuery.value) params.set('search', searchQuery.value)
+    // Roster juga dibatasi anggota Karyawan Periode yang sama.
+    if (selectedPeriodId.value) params.set('period_id', selectedPeriodId.value)
 
     appendGroupParams(params)
 
