@@ -45,13 +45,6 @@ const allMenus = [
     ],
   },
   {
-    title: 'User Management',
-    icon: 'bx bx-user-gear',
-    route: '/admin/user-management',
-    permission: 'manage admins',
-    resource: 'admins',
-  },
-  {
     title: 'Data Karyawan',
     icon: 'bx bx-group',
     children: [
@@ -166,9 +159,10 @@ const allMenus = [
   {
     title: 'Settings',
     icon: 'bx bx-cog',
-    route: '/admin/settings',
-    permission: 'manage page settings',
-    resource: 'settings',
+    children: [
+      { title: 'Pengaturan', icon: 'bx bx-cog', route: '/admin/settings', permission: 'manage page settings', resource: 'settings' },
+      { title: 'User Management', icon: 'bx bx-user-pin', route: '/admin/user-management', permission: 'manage admins', resource: 'admins' },
+    ],
   },
   {
     title: 'File Manager',
