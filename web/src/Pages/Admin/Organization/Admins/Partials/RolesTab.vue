@@ -39,10 +39,10 @@
           <button
             v-if="auth.isSuperadmin"
             @click="openMatrix(item)"
-            class="p-1.5 rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors"
-            title="Hak Akses"
+            class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium text-(--primary) bg-(--primary)/10 hover:bg-(--primary)/20 transition-colors"
+            title="Atur permission role"
           >
-            <IconCog class="w-4 h-4" />
+            <IconCog class="w-3.5 h-3.5" /> Permission
           </button>
           <button :disabled="!canEditItem(item)" @click="openEditModal(item)" class="p-1.5 rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
             <IconPencil class="w-4 h-4" />

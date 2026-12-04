@@ -1,19 +1,40 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
+import { useAuthStore } from '../../../../Stores/auth'
 import UsersTab from './Partials/UsersTab.vue'
 import RolesTab from './Partials/RolesTab.vue'
+import RolePermissionsTab from './Partials/RolePermissionsTab.vue'
 import PermissionsTab from './Partials/PermissionsTab.vue'
 import AssignTab from './Partials/AssignTab.vue'
 
+const auth = useAuthStore()
 const activeTab = ref('users')
 
-const tabs = [
+const allTabs = [
   { id: 'users', name: 'Users', icon: 'bx-user-plus' },
   { id: 'roles', name: 'Roles', icon: 'bx-shield-quarter' },
-  { id: 'permissions', name: 'Permissions', icon: 'bx-key' },
+  { id: 'role-permissions', name: 'Assign Permission', icon: 'bx-key', superadminOnly: true },
+  { id: 'permissions', name: 'Permissions', icon: 'bx-list-check' },
   { id: 'assign', name: 'Assign Role', icon: 'bx-link-alt' },
 ]
+
+const tabs = computed(() => allTabs.filter((tab) => !tab.superadminOnly || auth.isSuperadmin))
+
+const activeComponent = computed(() => {
+  switch (activeTab.value) {
+    case 'roles':
+      return RolesTab
+    case 'role-permissions':
+      return RolePermissionsTab
+    case 'permissions':
+      return PermissionsTab
+    case 'assign':
+      return AssignTab
+    default:
+      return UsersTab
+  }
+})
 </script>
 
 <template>
@@ -54,10 +75,7 @@ const tabs = [
       <div class="p-6 bg-(--bg-card)">
         <Transition name="fade" mode="out-in">
           <KeepAlive>
-            <component :is="activeTab === 'users' ? UsersTab : 
-                          activeTab === 'roles' ? RolesTab : 
-                          activeTab === 'permissions' ? PermissionsTab : 
-                          AssignTab" />
+            <component :is="activeComponent" />
           </KeepAlive>
         </Transition>
       </div>
