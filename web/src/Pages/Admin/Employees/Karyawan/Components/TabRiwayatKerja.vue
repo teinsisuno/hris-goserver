@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useApi } from '../../../../../composables/useApi'
 import { useDate } from '../../../../../composables/useDate'
 import { usePermissionStore } from '../../../../../Stores/permission'
+import { useAuthStore } from '../../../../../Stores/auth'
 import { useNotificationStore } from '../../../../../Stores/notification'
 import BaseCard from '../../../../../Components/BaseCard.vue'
 import BaseButton from '../../../../../Components/BaseButton.vue'
@@ -73,22 +74,28 @@ const terminations = ref([])
 const cancelTarget = ref(null)
 const cancelling = ref(false)
 
-const canMove = computed(() => permission.can('manage employee movements'))
-const canViewTerminations = computed(() => permission.can('view employee movements'))
-const canTerminate = computed(() => permission.can('terminate employees'))
+const auth = useAuthStore()
+const canMove = computed(() =>
+  permission.canCreate('employee_movements') || permission.canUpdate('employee_movements'),
+)
+const canViewTerminations = computed(() => permission.canView('employee_movements'))
+const canTerminate = computed(() => permission.canCreate('employee_movements'))
+// CRUD manual (rekrutmen, periode lampau, koreksi, hapus, switch periode)
+// adalah jalur perbaikan superadmin — tombol pergerakan tetap milik HR.
+const canManual = computed(() => auth.isSuperadmin)
 
 /** Hanya satu periode boleh aktif — server menolak menyalakan yang kedua. */
 const activeRow = computed(() => items.value.find((row) => row.periode_aktif) ?? null)
 
 function switchDisabled(item) {
-  if (!canMove.value || togglingId.value !== null) return true
+  if (!canManual.value || togglingId.value !== null) return true
   // Periode yang sedang aktif boleh dimatikan; periode lain hanya bisa
   // dinyalakan setelah tidak ada periode aktif lain.
   return !item.periode_aktif && !!activeRow.value
 }
 
 function switchTitle(item) {
-  if (!canMove.value) return 'Anda tidak memiliki izin mengubah periode aktif.'
+  if (!canManual.value) return 'Hanya superadmin yang dapat mengubah periode aktif secara manual.'
   if (togglingId.value !== null) return 'Menyimpan…'
   if (item.periode_aktif) return 'Nonaktifkan periode ini.'
   if (activeRow.value) {
@@ -315,15 +322,13 @@ defineExpose({ refresh: fetchItems })
         <p class="text-xs text-(--text-muted)">{{ items.length }} periode</p>
       </div>
 
-      <div v-if="canMove" class="flex flex-wrap gap-2">
+      <div v-if="canMove || canManual" class="flex flex-wrap gap-2">
         <!--
           Karyawan tanpa riwayat sama sekali: periode pertamanya dicatat lewat
-          Rekrutmen Baru. Tombol pergerakan tetap tersedia (permintaan pemilik
-          produk 19 Nov 2026), tetapi rekrutmen adalah pintu yang benar untuk
-          mencatat `change_reason = initial`.
+          Rekrutmen Baru. Ini CRUD manual, jadi hanya superadmin.
         -->
         <BaseButton
-          v-if="items.length === 0"
+          v-if="canManual && items.length === 0"
           variant="primary"
           size="sm"
           :disabled="isNonaktif"
@@ -334,7 +339,7 @@ defineExpose({ refresh: fetchItems })
         </BaseButton>
 
         <BaseButton
-          v-if="items.length > 0"
+          v-if="canManual && items.length > 0"
           variant="primary"
           size="sm"
           @click="modal = { kind: 'historical', action: null, period: null }"
@@ -343,24 +348,26 @@ defineExpose({ refresh: fetchItems })
           Tambah Periode Lampau
         </BaseButton>
 
-        <BaseButton
-          v-for="aksi in AKSI_PERGERAKAN"
-          :key="aksi.key"
-          variant="secondary"
-          size="sm"
-          :disabled="pergerakanDisabled(aksi)"
-          :title="aksi.reason === 'appointment' && sudahTetap
-            ? 'Status karyawan ini sudah Tetap — tidak ada pengangkatan yang tersedia.'
-            : undefined"
-          @click="openMovement(aksi)"
-        >
-          <template #icon-left><i :class="[aksi.icon, 'text-base']"></i></template>
-          {{ aksi.label }}
-        </BaseButton>
+        <template v-if="canMove">
+          <BaseButton
+            v-for="aksi in AKSI_PERGERAKAN"
+            :key="aksi.key"
+            variant="secondary"
+            size="sm"
+            :disabled="pergerakanDisabled(aksi)"
+            :title="aksi.reason === 'appointment' && sudahTetap
+              ? 'Status karyawan ini sudah Tetap — tidak ada pengangkatan yang tersedia.'
+              : undefined"
+            @click="openMovement(aksi)"
+          >
+            <template #icon-left><i :class="[aksi.icon, 'text-base']"></i></template>
+            {{ aksi.label }}
+          </BaseButton>
+        </template>
       </div>
     </div>
 
-    <p v-if="!canMove" class="p-3 text-sm text-(--text-muted) border-b border-(--border-soft)">
+    <p v-if="!canMove && !canManual" class="p-3 text-sm text-(--text-muted) border-b border-(--border-soft)">
       Anda tidak memiliki izin untuk menambah atau mengoreksi periode kerja.
     </p>
 
@@ -437,7 +444,7 @@ defineExpose({ refresh: fetchItems })
       </template>
 
       <template #item.aksi="{ item }">
-        <div v-if="canMove" class="flex items-center justify-end gap-1">
+        <div v-if="canManual" class="flex items-center justify-end gap-1">
           <button
             class="ui-row-action ui-row-action-primary"
             title="Koreksi periode"

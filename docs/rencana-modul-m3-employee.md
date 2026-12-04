@@ -2,7 +2,7 @@
 
 **Tanggal:** 5 Desember 2026
 **Induk:** `docs/rencana_pengerjaan_upgrade_v2.md` §10A
-**Status:** **draft — menunggu review.** Belum ada perubahan kode M3.
+**Status:** **dieksekusi 5 Des 2026** pada branch `m3-employee`. Lihat §16 untuk hasil dan langkah operasional yang tersisa.
 **Prasyarat:** M1 Data Master dan M2 Org selesai; scope engine `permission_scopes`, service Org, dan RBAC V/C/U/D sudah ada.
 **Dasar tambahan:** `docs/inventaris-m3-employee.md`, `docs/rencana-modul-m2-org.md`, dan dokumen pemilik produk `D:\Data & Template\new-krj\karyawan.md` (5 Des 2026).
 **Prinsip:** Core sudah ada. M3 adalah perbaikan, konsolidasi kepemilikan tabel, penerapan RBAC, penutupan celah integritas, dan pembersihan — bukan pembangunan dari nol. Frontend saat ini sudah ±90% benar; tidak ada perombakan UI di luar RBAC dan perbaikan perilaku yang disebut `karyawan.md`.
@@ -792,4 +792,63 @@ node --test src/utils/permissionScopes.test.js
 
 ---
 
-**Status akhir dokumen:** revisi 2 — keputusan final 5 Des 2026 sudah dimasukkan. Menunggu perintah eksekusi dari pemilik produk. Eksekusi dimulai dari M3-01/M3-02 pada branch `m3-employee` (dibuat dari `m2-org`), tanpa mengubah definisi karyawan aktif SCH-01.
+**Status akhir dokumen:** revisi 3 — dieksekusi 5 Des 2026. Lihat §16.
+
+---
+
+## 16. Hasil Implementasi M3
+
+**Branch:** `m3-employee` (dibuat dari `m2-org`). **Commit:** `11c7a6f` .. `c306151` + commit dokumentasi akhir.
+
+### 16.1 RBAC dan kepemilikan
+
+- `internal/auth/catalog.go` — 8 resource M3: `employees`, `employee_movements`, `employee_salaries`, `employee_contracts`, `employee_compensations`, `employee_grouping`, `karyawan_titipan`, `karyawan_extra`.
+- `internal/auth/scope.go` — `PermissionScopes` satu-ke-banyak (`view/manage karyawan titipan` → titipan + extra), explicit mapping `terminate employees`, `compensations`, `view employee data`, retired `manage employee reserves`.
+- `cmd/migrate-scopes` — `-preserve-existing` (default) memakai `INSERT IGNORE`; laporan baris baru/dilewati/retired.
+- `internal/modules/employees/module.go`, `employeedata/module.go`, `settingsdata/module.go`, `misc/module.go` — guard `RequireView/Create/Update/Delete`; `RequireManagementReadOnly`; manual work-history CRUD dan mutasi working group `RequireRole("superadmin")`.
+- `internal/platform/dbpolicy/policy.go` — 19 tabel Employee + 3 tabel Payroll read-only.
+
+### 16.2 Service dan integritas
+
+- `employees.Service` — `RecordMovement`, `UpdateBankCabang`; Payroll memakai service profil.
+- `employeedata.Service` — `EnsureWorkPatternGroup`, `EnsureGroupMember`; Schedule memakai service.
+- `employeedata/workinggroups.go` — mesin pergerakan duplikat dihapus, memakai `employees.RecordMovement`.
+- `employee_contracts` — pengangkatan/demosi membuat kontrak baru; nomor sistem; `duration_months`; `end_date` = start + durasi (clamp akhir bulan); record berikutnya `end_date + 1`.
+- `employee_work_histories` — pengakhiran mengisi `notes` dan `change_reason`; tidak menambah record.
+- `employee_period_members` — eligibility memakai penempatan pada awal periode, sehingga transfer mid-period tetap di base asal.
+- Kontrak: hapus ditolak bila ada kompensasi; record gaji ditolak dihapus bila payroll terkunci.
+- Referensi: `domain.EmployeeByReference` (NIP → employee_code), dipakai contract/salary import.
+- Import/Create: `contract_type` opsional + fallback status; `periode_aktif` lewat `SyncActivePeriod`.
+- Notifikasi kontrak: job harian, lonceng 15/7 hari, penerima semua role aktif; `/contracts/expired?overdue_days=7`.
+
+### 16.3 Frontend
+
+- Route Employee memakai `meta.resource`/`meta.scope`; guard router mendukung `create/update/delete`.
+- Sidebar Data Karyawan 10 item, termasuk Karyawan Titipan dan Karyawan Extra; item Reports/Settings lama dihapus.
+- Tombol mutasi memakai `canCreate/canUpdate/canDelete` dan disabled untuk V-only.
+- Manual CRUD Riwayat Pekerjaan hanya superadmin; tombol pergerakan memakai scope movement.
+- Kelompok Kerja hanya superadmin yang bisa mengubah.
+- Halaman orphan PositionHistories, Families, Documents, Terminations, Ordering dihapus; alias `position-histories` dihapus.
+- Modal Demosi mengirim status/jenis/durasi kontrak; effective date diisi `end_date + 1`.
+- Modal kontrak hanya menampilkan kontrak lewat >7 hari.
+
+### 16.4 Verifikasi yang sudah dijalankan
+
+- `go build ./...` — lulus.
+- `go test ./...` — lulus.
+- `go vet ./...` — lulus.
+- `gofmt` pada file yang diubah — bersih.
+- `npm run build` di `web/` — lulus.
+- Unit test baru: resource mapping M3, retired permission, contract date, contract alert boundary, import contract type, dbpolicy Employee.
+
+### 16.5 Langkah operasional yang belum dijalankan (butuh DB)
+
+1. Backup DB.
+2. Jalankan `scripts/2026-12-05-m3-employee-integrity.sql` setelah query duplikat kosong.
+3. Jalankan `go run ./cmd/migrate-scopes -dry-run -report -preserve-existing`; pastikan `unknown=0`.
+4. Jalankan `go run ./cmd/migrate-scopes -apply -preserve-existing`.
+5. Uji login superadmin, HR, management, dan user V-only; buka Daftar Karyawan, Detail, Kontrak, Gaji, Grouping, Kelompok Kerja, Karyawan Titipan, Karyawan Extra.
+6. Uji job notifikasi kontrak di lingkungan uji.
+7. Verifikasi gate M3 penuh tetap digabung ke G-CORE.
+
+**Catatan:** M3 tidak mengubah definisi karyawan aktif (SCH-01), tidak menambah DSN/pool kedua, dan tidak menyentuh engine Supervisor.

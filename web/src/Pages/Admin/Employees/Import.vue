@@ -362,7 +362,7 @@ watch(mode, () => {
 })
 
 onMounted(() => {
-  if (!permission.can('import employees')) {
+  if (!permission.canCreate('employees')) {
     router.replace(LIST_ROUTE)
     return
   }

@@ -17,7 +17,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useApi } from '../../../../composables/useApi'
 import { useNotificationStore } from '../../../../Stores/notification'
-import { usePermissionStore } from '../../../../Stores/permission'
+import { useAuthStore } from '../../../../Stores/auth'
 import PageTabs from '../../../../Components/PageTabs.vue'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import BagianBoard from './Components/BagianBoard.vue'
@@ -25,7 +25,7 @@ import PekerjaanBoard from './Components/PekerjaanBoard.vue'
 
 const { get } = useApi()
 const notification = useNotificationStore()
-const permission = usePermissionStore()
+const auth = useAuthStore()
 const route = useRoute()
 
 const TABS = [
@@ -39,9 +39,8 @@ const positions = ref([])
 const workBases = ref([])
 const employees = ref([])
 
-// Menu ini dijaga `manage employee grouping`, jadi pemegangnya memang boleh menulis.
-// Pemeriksaan tetap ada supaya halaman tidak menawarkan aksi yang akan ditolak server.
-const canEdit = computed(() => permission.can('manage employee grouping'))
+// Kelompok Kerja boleh dilihat HR, tetapi hanya superadmin yang boleh mengubah.
+const canEdit = computed(() => auth.isSuperadmin)
 
 const activeTab = computed(() => {
   const raw = route.query.tab

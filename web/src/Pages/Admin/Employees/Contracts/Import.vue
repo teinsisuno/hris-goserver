@@ -159,7 +159,7 @@ async function save() {
 }
 
 onMounted(() => {
-  if (!permission.can('import employee contracts')) {
+  if (!permission.canCreate('employee_contracts')) {
     router.replace(LIST_ROUTE)
   }
 })

@@ -54,7 +54,7 @@ const target = ref(null)
 const file = ref(null)
 const fileError = ref('')
 
-const canEdit = computed(() => permission.can('edit employees'))
+const canEdit = computed(() => permission.canUpdate('employees'))
 
 const headers = [
   { key: 'title', label: 'Nama Dokumen' },

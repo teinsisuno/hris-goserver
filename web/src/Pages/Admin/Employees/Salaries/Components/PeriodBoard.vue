@@ -60,7 +60,7 @@ const permission = usePermissionStore()
 // Papan ini menulis keanggotaan periode **sekaligus hak komponennya** (S15), jadi
 // izinnya mengikuti halaman yang kini memilikinya — Pengelolaan Gaji — bukan
 // `manage employee grouping` seperti waktu ia masih menumpang Group Karyawan (S18).
-const canManage = computed(() => permission.can('edit employee salaries'))
+const canManage = computed(() => permission.canUpdate('employee_salaries'))
 
 // ── Periode: hidup di URL ───────────────────────────────────────────────
 

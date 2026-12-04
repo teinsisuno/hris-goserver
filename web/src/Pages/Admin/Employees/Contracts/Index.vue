@@ -248,7 +248,7 @@ onMounted(async () => {
       </div>
       <div class="ui-toolbar">
         <BaseButton
-          v-if="permission.can('import employee contracts')"
+          v-if="permission.canCreate('employee_contracts')"
           variant="secondary"
           @click="router.push('/admin/employees/contracts/import')"
         >
@@ -256,7 +256,7 @@ onMounted(async () => {
           Import Kontrak
         </BaseButton>
         <BaseButton
-          v-if="permission.can('export employee contracts')"
+          v-if="permission.canView('employee_contracts')"
           variant="secondary"
           :loading="exporting"
           @click="exportData"

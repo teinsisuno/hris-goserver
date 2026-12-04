@@ -412,7 +412,7 @@ const submitBatch = () => {
                 </BaseButton>
 
                 <BaseButton
-                    v-if="permission.can('manage employee grouping')"
+                    v-if="permission.canUpdate('employee_grouping')"
                     variant="secondary"
                     @click="isSettingsOpen = true"
                 >
@@ -436,7 +436,7 @@ const submitBatch = () => {
                 minimal satu master, lalu satu tab yang menunjuk labelnya.
             </p>
             <BaseButton
-                v-if="permission.can('manage employee grouping')"
+                v-if="permission.canUpdate('employee_grouping')"
                 variant="primary"
                 @click="isSettingsOpen = true"
             >

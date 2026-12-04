@@ -233,7 +233,7 @@ async function submit() {
 }
 
 onMounted(() => {
-  if (!permission.can('edit employees')) {
+  if (!permission.canUpdate('employees')) {
     router.replace(LIST_ROUTE)
     return
   }

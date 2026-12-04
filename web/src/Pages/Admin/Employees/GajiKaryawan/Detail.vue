@@ -51,7 +51,7 @@ const formErrors = ref({})
 const deleteTarget = ref(null)
 const deleting = ref(false)
 
-const canEdit = computed(() => permission.can('edit employee salaries'))
+const canEdit = computed(() => permission.canUpdate('employee_salaries'))
 
 const latest = computed(() => records.value.find((record) => record.is_latest) || null)
 

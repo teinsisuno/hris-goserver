@@ -23,7 +23,6 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.Use(auth.RequireView("employee_salaries"))
 
 			r.Get("/api/v1/employees/salary-grid", h.salaryGridIndex)
-			r.Get("/api/v1/employees/salary-grid/catalog", h.salaryGridCatalog)
 			r.Get("/api/v1/employees/salary-grid/periods", h.salaryGridPeriods)
 			r.Get("/api/v1/employees/salary-grid/export", h.salaryGridExport)
 

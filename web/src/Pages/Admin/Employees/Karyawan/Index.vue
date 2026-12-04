@@ -189,8 +189,8 @@ onMounted(async () => {
           </select>
         </div>
         <BaseButton
-          v-if="permission.can('import employees')"
           variant="secondary"
+          :disabled="!permission.canCreate('employees')"
           @click="router.push('/admin/employees/import')"
         >
           <template #icon-left>
@@ -199,8 +199,8 @@ onMounted(async () => {
           Import
         </BaseButton>
         <BaseButton
-          v-if="permission.can('export employees')"
           variant="secondary"
+          :disabled="!permission.canView('employees')"
           @click="openExport"
         >
           <template #icon-left>
@@ -209,8 +209,8 @@ onMounted(async () => {
           Export
         </BaseButton>
         <BaseButton
-          v-if="permission.can('create employees')"
           variant="primary"
+          :disabled="!permission.canCreate('employees')"
           @click="router.push('/admin/employees/create')"
         >
           <template #icon-left>

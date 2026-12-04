@@ -549,17 +549,7 @@ func (h *handler) options(w http.ResponseWriter, r *http.Request) {
 }
 
 func wantsEmployeeList(r *http.Request) bool {
-	if httpx.BoolParam(r, "employees") || httpx.BoolParam(r, "active_only") {
-		return true
-	}
-	ref := r.Referer()
-	for _, path := range []string{"/employees/terminations", "/employees/families",
-		"/employees/documents", "/employees/position-histories"} {
-		if strings.Contains(ref, path) {
-			return true
-		}
-	}
-	return false
+	return httpx.BoolParam(r, "employees") || httpx.BoolParam(r, "active_only")
 }
 
 func (h *handler) employeeOptionsArray(w http.ResponseWriter, r *http.Request) {

@@ -46,14 +46,6 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireView("employee_movements")).
 			Get("/api/v1/employees/management", h.managementIndex)
 
-		// ── Urutan karyawan ─────────────────────────────────────────────
-		r.With(auth.RequireView("employee_grouping")).
-			Get("/api/v1/employees/ordering", h.orderingIndex)
-		r.With(auth.RequireAnyScope("employee_grouping", auth.ScopeCreate, auth.ScopeUpdate)).
-			Post("/api/v1/employees/ordering/auto-number", h.orderingAutoNumber)
-		r.With(auth.RequireAnyScope("employee_grouping", auth.ScopeCreate, auth.ScopeUpdate)).
-			Post("/api/v1/employees/ordering/reorder", h.orderingReorder)
-
 		// ── Ekspor ──────────────────────────────────────────────────────
 		r.With(auth.RequireView("employees")).
 			Get("/api/v1/employees/export", h.export)
@@ -68,7 +60,6 @@ func Mount(r chi.Router, d *core.Deps) {
 
 			r.Get("/api/v1/employees/{employee}", h.show)
 			r.Get("/api/v1/employees/{employee}/work-histories", h.workHistoriesIndex)
-			r.Get("/api/v1/employees/{employee}/position-histories", h.positionHistoriesIndex)
 			r.Get("/api/v1/employees/{employee}/families", h.familiesIndex)
 			r.Get("/api/v1/employees/{employee}/documents", h.documentsIndex)
 		})
@@ -118,13 +109,6 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.Put("/api/v1/employees/{employee}/work-histories/{history}", h.workHistoryUpdate)
 			r.Delete("/api/v1/employees/{employee}/work-histories/{history}", h.workHistoryDestroy)
 			r.Patch("/api/v1/employees/{employee}/work-histories/{history}/periode-aktif", h.workHistorySetActive)
-
-			// Nama lama halaman Riwayat Pekerjaan — alias ke mesin yang sama.
-			// Halaman ini akan dihapus pada M3-09.
-			r.Post("/api/v1/employees/{employee}/position-histories", h.positionHistoryStore)
-			r.Patch("/api/v1/employees/{employee}/position-histories/{history}", h.workHistoryUpdate)
-			r.Put("/api/v1/employees/{employee}/position-histories/{history}", h.workHistoryUpdate)
-			r.Delete("/api/v1/employees/{employee}/position-histories/{history}", h.workHistoryDestroy)
 		})
 
 		// ── Pengakhiran ─────────────────────────────────────────────────

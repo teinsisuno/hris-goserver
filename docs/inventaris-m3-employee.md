@@ -2,7 +2,7 @@
 
 **Tanggal:** 5 Desember 2026 (revisi 2)
 **Paket kerja:** M3-01 (baseline inventory)
-**Status:** baseline terverifikasi — keputusan final 5 Des 2026 sudah dimasukkan; verifikasi runtime (`cmd/routedump`, log akses) tetap dijalankan saat verifikasi akhir G-CORE.
+**Status:** baseline terverifikasi dan dieksekusi 5 Des 2026 pada branch `m3-employee`; hasil ada di `docs/rencana-modul-m3-employee.md` §16. Verifikasi runtime (`cmd/routedump`, log akses) tetap dijalankan saat verifikasi akhir G-CORE.
 **Dasar:** `docs/rencana_pengerjaan_upgrade_v2.md` §10A, `docs/rencana-modul-m3-employee.md`, dan pola `docs/inventaris-m2-org.md`.
 **Cakupan:** `internal/modules/employees`, `internal/modules/employeedata`, bagian employee pada `internal/modules/settingsdata`, route Karyawan Titipan di `internal/modules/misc`; frontend `web/src/Pages/Admin/Employees/**`, halaman Karyawan Titipan (Reports), dan tab Extra EMP (Settings).
 

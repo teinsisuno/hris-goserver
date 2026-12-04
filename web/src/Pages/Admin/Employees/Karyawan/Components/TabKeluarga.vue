@@ -44,7 +44,7 @@ const showConfirm = ref(false)
 const editing = ref(null)
 const target = ref(null)
 
-const canEdit = computed(() => permission.can('edit employees'))
+const canEdit = computed(() => permission.canUpdate('employees'))
 
 const headers = [
   { key: 'name', label: 'Nama' },

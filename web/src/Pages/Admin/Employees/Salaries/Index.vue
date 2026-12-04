@@ -101,7 +101,7 @@ const activeKey = computed(() => {
 const activeWorkBase = computed(() => workBase.findByCode(activeKey.value))
 const activePeriod = computed(() => periods.value.find((p) => p.id === periodId.value) || null)
 
-const canEdit = computed(() => permission.can('edit employee salaries'))
+const canEdit = computed(() => permission.canUpdate('employee_salaries'))
 
 // ── Tab konten: siapa (periode) vs hak apa (komponen) ────────────────────
 // "Karyawan Periode" lebih dulu karena ia pertanyaan yang lebih hulu: hak komponen
@@ -440,7 +440,7 @@ onMounted(async () => {
         </BaseButton>
 
         <BaseButton
-          v-if="permission.can('view employee salaries')"
+          v-if="permission.canView('employee_salaries')"
           variant="secondary"
           size="sm"
           @click="exportOpen = true"

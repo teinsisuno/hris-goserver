@@ -2,12 +2,9 @@ package employees
 
 import (
 	"database/sql"
-	"fmt"
 	"net/http"
 	"strings"
 	"time"
-
-	"gorm.io/gorm"
 
 	"hris/internal/httpx"
 )
@@ -208,136 +205,4 @@ func (h *handler) latestTerminations(ids []int64) map[int64]httpx.H {
 		}
 	}
 	return out
-}
-
-// ---------------------------------------------------------------------------
-// Ordering
-// ---------------------------------------------------------------------------
-
-func (h *handler) orderingIndex(w http.ResponseWriter, r *http.Request) {
-	groupID := parseInt(r.URL.Query().Get("group_id"))
-
-	var groups []httpx.H
-	var groupRows []struct {
-		ID    int64  `gorm:"column:id"`
-		Name  string `gorm:"column:name"`
-		Label string `gorm:"column:group_label"`
-	}
-	h.deps.DB.Raw(`SELECT id, name, group_label FROM employee_group_masters
-		WHERE deleted_at IS NULL AND is_active = 1 ORDER BY group_label, name`).Scan(&groupRows)
-	for _, row := range groupRows {
-		groups = append(groups, httpx.H{"id": row.ID, "name": row.Name, "group_label": row.Label})
-	}
-	if groups == nil {
-		groups = []httpx.H{}
-	}
-
-	query := `SELECT employees.id, employees.name, employees.employee_code, employees.nik,
-		employees.photo, employees.no_urut FROM employees WHERE employees.deleted_at IS NULL`
-	args := []any{}
-	if groupID > 0 {
-		query += ` AND EXISTS (SELECT 1 FROM employee_group_members m
-			WHERE m.employee_id = employees.id AND m.deleted_at IS NULL AND m.employee_group_master_id = ?)`
-		args = append(args, groupID)
-	}
-	query += " ORDER BY (employees.no_urut IS NULL) ASC, employees.no_urut ASC, employees.name ASC"
-
-	var rows []struct {
-		ID           int64          `gorm:"column:id"`
-		Name         string         `gorm:"column:name"`
-		EmployeeCode string         `gorm:"column:employee_code"`
-		Nik          sql.NullString `gorm:"column:nik"`
-		Photo        sql.NullString `gorm:"column:photo"`
-		NoUrut       sql.NullInt64  `gorm:"column:no_urut"`
-	}
-	h.deps.DB.Raw(query, args...).Scan(&rows)
-
-	employees := make([]httpx.H, 0, len(rows))
-	for _, row := range rows {
-		employees = append(employees, httpx.H{
-			"id":            row.ID,
-			"name":          row.Name,
-			"employee_code": row.EmployeeCode,
-			"nik":           nullString(row.Nik),
-			"photo_url":     photoURL(row.Photo.String),
-			"no_urut":       nullInt(row.NoUrut),
-		})
-	}
-
-	httpx.JSON(w, http.StatusOK, httpx.H{"employees": employees, "groups": groups})
-}
-
-func (h *handler) orderingReorder(w http.ResponseWriter, r *http.Request) {
-	p, err := readPayload(r)
-	if err != nil {
-		httpx.Err(w, http.StatusUnprocessableEntity, "Berkas permintaan tidak bisa dibaca.")
-		return
-	}
-	list, ok := p.values["ordered_ids"].([]any)
-	if !ok || len(list) == 0 {
-		respondErrors(w, fieldErrors{"ordered_ids": {"The ordered ids field is required."}})
-		return
-	}
-	err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
-		for index, raw := range list {
-			id := asInt64(raw)
-			if id == 0 {
-				continue
-			}
-			if err := tx.Exec(`UPDATE employees SET no_urut = ?, updated_at = NOW()
-				WHERE id = ? AND deleted_at IS NULL`, index+1, id).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		httpx.Err(w, http.StatusInternalServerError, "Urutan gagal disimpan.")
-		return
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Urutan berhasil disimpan."})
-}
-
-func (h *handler) orderingAutoNumber(w http.ResponseWriter, r *http.Request) {
-	p, err := readPayload(r)
-	if err != nil {
-		httpx.Err(w, http.StatusUnprocessableEntity, "Berkas permintaan tidak bisa dibaca.")
-		return
-	}
-	scope := p.str("scope")
-	groupID := p.intOrZero("group_id")
-
-	query := `SELECT employees.id FROM employees WHERE employees.deleted_at IS NULL`
-	args := []any{}
-	if scope == "group" {
-		if groupID == 0 {
-			respondErrors(w, fieldErrors{"group_id": {"The group id field is required."}})
-			return
-		}
-		query += ` AND EXISTS (SELECT 1 FROM employee_group_members m
-			WHERE m.employee_id = employees.id AND m.deleted_at IS NULL AND m.employee_group_master_id = ?)`
-		args = append(args, groupID)
-	}
-	query += " ORDER BY (employees.no_urut IS NULL) ASC, employees.no_urut ASC, employees.name ASC"
-
-	var ids []int64
-	h.deps.DB.Raw(query, args...).Scan(&ids)
-
-	err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
-		for index, id := range ids {
-			if err := tx.Exec(`UPDATE employees SET no_urut = ?, updated_at = NOW() WHERE id = ?`,
-				index+1, id).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		httpx.Err(w, http.StatusInternalServerError, "Auto-number gagal.")
-		return
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{
-		"message": fmt.Sprintf("Nomor urut %d karyawan berhasil dibuat.", len(ids)),
-		"data":    httpx.H{"total": len(ids)},
-	})
 }

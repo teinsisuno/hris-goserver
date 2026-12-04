@@ -856,10 +856,6 @@ func (h *handler) salaryGridIndex(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *handler) salaryGridCatalog(w http.ResponseWriter, _ *http.Request) {
-	httpx.Data(w, h.gridColumns())
-}
-
 func (h *handler) salaryGridPeriods(w http.ResponseWriter, _ *http.Request) {
 	var rows []payPeriod
 	h.db().Table("pay_periods").Select(periodSelect).Where("deleted_at IS NULL").

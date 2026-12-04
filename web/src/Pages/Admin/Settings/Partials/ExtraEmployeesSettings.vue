@@ -7,10 +7,12 @@ import DataTable from '../../../../Components/Table/DataTable.vue'
 import { IconPencil, IconPlus } from '../../../../Components/Icons/index.js'
 import { useNotification } from '../../../../composables/useNotification'
 import { useApi } from '../../../../composables/useApi'
+import { usePermission } from '../../../../composables/usePermission'
 import Badge from '../../../../Components/Badge.vue'
 
 const notification = useNotification()
 const api = useApi()
+const { canCreate, canUpdate, canDelete } = usePermission()
 
 const records = ref([])
 const isEditing = ref(false)
@@ -275,7 +277,13 @@ async function deleteRecord(id) {
           </div>
 
           <div class="flex gap-2 pt-3 border-t border-(--border-soft)">
-            <BaseButton variant="primary" size="md" class="flex-1" @click="saveRecord">
+            <BaseButton
+              variant="primary"
+              size="md"
+              class="flex-1"
+              :disabled="isEditing ? !canUpdate('karyawan_extra') : !canCreate('karyawan_extra')"
+              @click="saveRecord"
+            >
               {{ isEditing ? 'Simpan Perubahan' : 'Tambah' }}
             </BaseButton>
             <BaseButton v-if="isEditing" variant="secondary" size="md" @click="resetForm">
@@ -345,15 +353,17 @@ async function deleteRecord(id) {
           <template #item.actions="{ item }">
             <div class="flex items-center gap-2">
               <button
+                :disabled="!canUpdate('karyawan_extra')"
                 @click="editRecord(item)"
-                class="p-1 text-(--text-muted) hover:text-(--color-primary) transition-colors"
+                class="p-1 text-(--text-muted) hover:text-(--color-primary) transition-colors disabled:opacity-40"
                 title="Edit"
               >
                 <IconPencil class="w-4 h-4" />
               </button>
               <button
+                :disabled="!canDelete('karyawan_extra')"
                 @click="deleteRecord(item.id)"
-                class="p-1 text-(--text-muted) hover:text-red-500 transition-colors"
+                class="p-1 text-(--text-muted) hover:text-red-500 transition-colors disabled:opacity-40"
                 title="Hapus"
               >
                 <i class="bx bx-trash text-lg"></i>

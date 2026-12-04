@@ -51,7 +51,7 @@ const activePeriod = computed(() =>
   props.periods.find((period) => period.id === props.modelValue) || null
 )
 
-const canEdit = computed(() => permission.can('edit employee salaries'))
+const canEdit = computed(() => permission.canUpdate('employee_salaries'))
 
 function selectPeriod(value) {
   emit('update:modelValue', value)
