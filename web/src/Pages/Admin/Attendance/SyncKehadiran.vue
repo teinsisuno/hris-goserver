@@ -849,14 +849,14 @@ function onPeriodChange() {
 
 async function fetchEmployees() {
   try {
-    const { start, end } = getPeriodDates()
+    const { start, end, id: periodId } = getPeriodDates()
     // Guard: jangan fetch kalau tanggal kosong (harusnya ga terjadi setelah perbaikan fallback)
     if (!start || !end) {
       console.error('fetchEmployees: start/end kosong, skip fetch')
       employees.value = []
       return
     }
-    employees.value = await fetchEmployeesForRange(start, end)
+    employees.value = await fetchEmployeesForRange(start, end, periodId)
 
     // Extract unique departments
     departments.value = [...new Set(employees.value.map(e => e.department).filter(Boolean))].sort()
@@ -868,7 +868,7 @@ async function fetchEmployees() {
 
 // Karyawan Karyawan Periode untuk satu rentang, dipakai halaman dan modal audit.
 // Backend limits per_page to max 100, so paginate through all pages.
-async function fetchEmployeesForRange(start, end) {
+async function fetchEmployeesForRange(start, end, periodId = null) {
   let allEmployees = []
   let page = 1
   let hasMore = true
@@ -880,6 +880,10 @@ async function fetchEmployeesForRange(start, end) {
       per_page: '100',
       page: String(page),
     })
+    // Batasi ke anggota Karyawan Periode untuk periode yang dipilih.
+    if (periodId) {
+      params.set('period_id', String(periodId))
+    }
     // Buku kerja yang sedang dipegang — server menyaring lewat currentlyInWorkBase.
     if (activeWorkBaseId.value) {
       params.set('work_base_id', String(activeWorkBaseId.value))
@@ -936,6 +940,11 @@ async function fetchLeaveTypes() {
 
 function scopedParams(start, end) {
   const params = new URLSearchParams({ start_date: start, end_date: end })
+  // Batasi ke anggota Karyawan Periode untuk periode yang dipilih.
+  const { id: periodId } = getPeriodDates()
+  if (periodId) {
+    params.set('period_id', String(periodId))
+  }
   // Urutan baku (S15): work_base dulu, lalu tab tampilan.
   if (activeWorkBaseId.value) {
     params.set('work_base_id', String(activeWorkBaseId.value))
