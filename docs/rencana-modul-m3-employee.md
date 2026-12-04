@@ -839,7 +839,8 @@ node --test src/utils/permissionScopes.test.js
 - `go vet ./...` — lulus.
 - `gofmt` pada file yang diubah — bersih.
 - `npm run build` di `web/` — lulus.
-- Unit test baru: resource mapping M3, retired permission, contract date, contract alert boundary, import contract type, dbpolicy Employee.
+- Unit test baru: resource mapping M3, retired permission, contract date, contract alert boundary, import contract type, template kolom AE, referensi gaji NIP-first, dbpolicy Employee.
+- **Review independen branch:** 5 temuan Important diperbaiki di commit `a62cbe9` — guard salary mutation memakai Update, cek scope kontrak pada pengangkatan/demosi, membership periode terkunci tidak bisa ditambah, template import A–AE diregenerasi, dan referensi gaji NIP-first. Minor yang ditunda dicatat di ledger SDD.
 
 ### 16.5 Langkah operasional yang belum dijalankan (butuh DB)
 
