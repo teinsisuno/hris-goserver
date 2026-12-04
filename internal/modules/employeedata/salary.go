@@ -694,6 +694,16 @@ func (h *handler) salaryRecDestroy(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
+	var locked int64
+	h.db().Raw(`SELECT COUNT(*) FROM pay_records pr
+		JOIN pay_periods pp ON pp.id = pr.pay_period_id
+		WHERE pr.employee_id = ? AND pr.locked_at IS NOT NULL AND pr.deleted_at IS NULL
+		  AND pp.deleted_at IS NULL AND pp.start_date <= ? AND pp.end_date >= ?`,
+		rec.EmployeeID, rec.EffectiveDate, rec.EffectiveDate).Scan(&locked)
+	if locked > 0 {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Record gaji tidak bisa dihapus karena payroll periode terkait sudah dikunci.")
+		return
+	}
 	h.db().Table("employee_salaries").Where("id = ?", id).
 		Updates(map[string]any{"deleted_at": nowTS(), "updated_at": nowTS(), "is_latest": false})
 	h.syncLatest(rec.EmployeeID)

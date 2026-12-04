@@ -584,6 +584,13 @@ func (h *handler) contractDestroy(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
+	var compensations int64
+	h.db().Table("employee_compensations").
+		Where("employee_contract_id = ? AND deleted_at IS NULL", cid).Count(&compensations)
+	if compensations > 0 {
+		validationErr(w, "contract", "Kontrak tidak bisa dihapus karena masih memiliki data kompensasi.")
+		return
+	}
 	wasLatest := c.IsLatest
 	h.db().Table("employee_contracts").Where("id = ?", cid).
 		Updates(map[string]any{"deleted_at": nowTS(), "updated_at": nowTS(), "is_latest": false})
