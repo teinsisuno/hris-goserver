@@ -15,7 +15,7 @@ import (
 )
 
 // ---------------------------------------------------------------------------
-// Template "Karyawan 2026" — fixed column map (A–AD).
+// Template "Karyawan 2026" — fixed column map (A–AE).
 // ---------------------------------------------------------------------------
 
 var importFields2026 = map[string]importField{
@@ -34,6 +34,7 @@ var importFields2026 = map[string]importField{
 	"resign_date":         {"Tanggal Resign", "M", []string{"tanggalresign", "resigndate", "tanggalberhenti"}},
 	"join_date":           {"Tanggal Bergabung", "N", []string{"tanggalbergabung", "tanggalmasuk", "tglmasuk", "joindate"}},
 	"employment_status":   {"Status Kepegawaian", "O", []string{"statuskepegawaian", "statuspermanentcontract", "status", "employmentstatus"}},
+	"contract_type":       {"Tipe Kontrak", "AE", []string{"tipekontrak", "jeniskontrak", "contracttype", "pkwtpkwtt"}},
 	"payroll_cycle":       {"Tipe Gaji", "P", []string{"tipegaji", "tipegajimonthlydaily", "siklusgaji", "payrollcycle", "tipeupah"}},
 	"bank_name":           {"Nama Bank", "Q", []string{"namabank", "bank"}},
 	"bank_account_number": {"No. Rekening", "R", []string{"norekening", "nomorrekening", "norek", "rekening", "accountnumber"}},
@@ -51,7 +52,7 @@ var importFields2026 = map[string]importField{
 var importFieldOrder2026 = []string{
 	"nip", "name", "gender", "nik", "place_of_birth", "date_of_birth", "religion",
 	"blood_type", "address", "department", "position", "end_date", "resign_date",
-	"join_date", "employment_status", "payroll_cycle", "bank_name",
+	"join_date", "employment_status", "contract_type", "payroll_cycle", "bank_name",
 	"bank_account_number", "bank_account_name", "family_relation", "emergency_name",
 	"emergency_gender", "emergency_phone", "npwp", "bpjs_tk", "bpjs_ks", "ptkp",
 }
@@ -59,7 +60,7 @@ var importFieldOrder2026 = []string{
 var importGroups2026 = []importGroup{
 	{"identitas", "Identitas", []string{"nip", "name", "gender", "nik"}},
 	{"biodata", "Biodata", []string{"place_of_birth", "date_of_birth", "religion", "blood_type", "address"}},
-	{"penempatan", "Penempatan", []string{"department", "position", "end_date", "resign_date", "join_date", "employment_status", "payroll_cycle"}},
+	{"penempatan", "Penempatan", []string{"department", "position", "end_date", "resign_date", "join_date", "employment_status", "contract_type", "payroll_cycle"}},
 	{"bank_pajak", "Bank & Pajak", []string{"bank_name", "bank_account_number", "bank_account_name", "npwp", "bpjs_tk", "bpjs_ks", "ptkp"}},
 	{"kontak_darurat", "Kontak Darurat", []string{"family_relation", "emergency_name", "emergency_gender", "emergency_phone"}},
 }
@@ -96,6 +97,7 @@ type importedEmployee2026 struct {
 	Department       string
 	Position         string
 	EmploymentStatus string
+	ContractType     string
 	PayrollCycle     string
 	StartDate        string
 	EndDate          *string
@@ -372,11 +374,11 @@ func (h *handler) writeImportedEmployee2026(emp *importedEmployee2026, deptIDs, 
 		}
 		if err := tx.Exec(`INSERT INTO employee_work_histories
 			(uuid, employee_id, work_base_id, department_id, position_id, employment_status,
-			 payroll_cycle, start_date, end_date, actual_end, tenure_start_date, change_reason, notes,
+			 contract_type, payroll_cycle, start_date, end_date, actual_end, tenure_start_date, change_reason, notes,
 			 created_at, updated_at)
-			VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'initial', ?, NOW(), NOW())`,
+			VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'initial', ?, NOW(), NOW())`,
 			uuid4(), employeeID, departmentID, positionID,
-			nilIfEmpty(emp.EmploymentStatus), nilIfEmpty(emp.PayrollCycle),
+			nilIfEmpty(emp.EmploymentStatus), nilIfEmpty(emp.ContractType), nilIfEmpty(emp.PayrollCycle),
 			emp.StartDate, endDate, actualEnd, emp.StartDate,
 			"Impor Excel: "+sourceName).Error; err != nil {
 			return err
@@ -604,6 +606,17 @@ func analyseImportRow2026(sheetRow int, data []string, cols importColumns,
 		warn("Status kepegawaian kosong.")
 	}
 
+	contractType := ""
+	if raw := normalizeCell(fieldValue(data, cols.index("contract_type"))); raw != nil {
+		contractType = importContractType(*raw)
+		if contractType == "" {
+			warn(fmt.Sprintf("Tipe kontrak '%s' tidak dikenali; dikosongkan.", *raw))
+		}
+	}
+	if contractType == "" {
+		contractType = defaultContractType(employmentStatus)
+	}
+
 	endDate := importParseDate(fieldValue(data, cols.index("end_date")))
 	resignDate := importParseDate(fieldValue(data, cols.index("resign_date")))
 	if endDate != "" || resignDate != "" {
@@ -703,7 +716,7 @@ func analyseImportRow2026(sheetRow int, data []string, cols importColumns,
 	row.Employee2026 = &importedEmployee2026{
 		Nip: nipStr, Nik: nikStr, Name: nameStr,
 		Profile: profile, Department: dept, Position: pos,
-		EmploymentStatus: employmentStatus, PayrollCycle: payrollCycle,
+		EmploymentStatus: employmentStatus, ContractType: contractType, PayrollCycle: payrollCycle,
 		StartDate: joinDate, EndDate: endPtr, ActualEnd: actualPtr,
 		Family: family, IsActive: isActive,
 	}

@@ -73,6 +73,7 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 	positionID := p.intOrZero("position_id")
 	companyID := p.intOrZero("company_id")
 	employmentStatus := p.str("employment_status")
+	contractType := p.str("contract_type")
 	joinDate, joinOK := parseDate(p.str("join_date"))
 	tenureStart := ""
 	if v := p.str("tenure_start_date"); v != "" {
@@ -131,6 +132,9 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 		errs.add("employment_status", "The employment status field is required.")
 	} else if !loadKonstanta(h.deps.DB, grupEmploymentStatus).has(employmentStatus) {
 		errs.add("employment_status", "The selected employment status is invalid.")
+	}
+	if contractType != "" && !loadKonstanta(h.deps.DB, grupContractType).has(contractType) {
+		errs.add("contract_type", "The selected contract type is invalid.")
 	}
 	payrollCycle := p.str("payroll_cycle")
 	if payrollCycle != "" && !loadKonstanta(h.deps.DB, grupPayrollCycle).has(payrollCycle) {
@@ -223,6 +227,7 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 			"department_id":     nilIfZero(departmentID),
 			"position_id":       nilIfZero(positionID),
 			"employment_status": employmentStatus,
+			"contract_type":     nilIfEmpty(contractType),
 			"payroll_cycle":     nilIfEmpty(payrollCycle),
 			"start_date":        joinDate,
 			"end_date":          nil,

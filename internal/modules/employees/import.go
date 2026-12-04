@@ -47,6 +47,7 @@ var importFields = map[string]importField{
 	"position":            {"Pekerjaan/Posisi", "J", []string{"pekerjaanposisi", "pekerjaan", "posisi", "jabatan", "position"}},
 	"join_date":           {"Tanggal Masuk", "N", []string{"tanggalmasukyyyymmdd", "tanggalmasuk", "tglmasuk", "joindate", "dateofjoining"}},
 	"employment_status":   {"Status Kepegawaian", "O", []string{"statuspermanentcontract", "status", "statuskepegawaian", "employmentstatus"}},
+	"contract_type":       {"Tipe Kontrak", "AE", []string{"tipekontrak", "jeniskontrak", "contracttype", "pkwtpkwtt"}},
 	"payroll_cycle":       {"Tipe Gaji", "P", []string{"tipegajimonthlydaily", "tipegaji", "siklusgaji", "payrollcycle", "tipeupah"}},
 	"bank_name":           {"Nama Bank", "Q", []string{"namabank", "bank"}},
 	"bank_account_number": {"Nomor Rekening", "R", []string{"nomorrekening", "norekening", "norek", "rekening", "accountnumber"}},
@@ -62,7 +63,7 @@ var importFields = map[string]importField{
 
 var importFieldOrder = []string{
 	"nip", "name", "gender", "nik", "place_of_birth", "date_of_birth", "religion",
-	"blood_type", "address", "position", "join_date", "employment_status",
+	"blood_type", "address", "position", "join_date", "employment_status", "contract_type",
 	"payroll_cycle", "bank_name", "bank_account_number", "bank_account_name",
 	"bpjs_tk", "bpjs_ks", "ptkp", "family_relation", "emergency_name",
 	"emergency_gender", "emergency_phone",
@@ -77,7 +78,7 @@ type importGroup struct {
 var importGroups = []importGroup{
 	{"identitas", "Identitas", []string{"nip", "name", "gender", "nik"}},
 	{"biodata", "Biodata", []string{"place_of_birth", "date_of_birth", "religion", "blood_type", "address"}},
-	{"penempatan", "Penempatan", []string{"position", "join_date", "employment_status", "payroll_cycle"}},
+	{"penempatan", "Penempatan", []string{"position", "join_date", "employment_status", "contract_type", "payroll_cycle"}},
 	{"bank_pajak", "Bank & Pajak", []string{"bank_name", "bank_account_number", "bank_account_name", "bpjs_tk", "bpjs_ks", "ptkp"}},
 	{"kontak_darurat", "Kontak Darurat", []string{"family_relation", "emergency_name", "emergency_gender", "emergency_phone"}},
 }
@@ -93,11 +94,12 @@ var templateHeaders = map[string]string{
 	"S": "NAMA DI REKENING", "T": "NOMOR KONTRAK", "U": "MULAI KONTRAK", "V": "DURASI",
 	"W": "HUBUNGAN KELUARGA", "X": "NAMA KONTAK DARURAT", "Y": "L/P KONTAK",
 	"Z": "NO TELP DARURAT", "AA": "SHIFT", "AB": "BPJS TK", "AC": "BPJS KS", "AD": "PTKP",
+	"AE": "TIPE KONTRAK (PKWT/PKWTT/HARIAN LEPAS)",
 }
 
 var templateHeaderOrder = []string{
 	"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O",
-	"P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "AA", "AB", "AC", "AD",
+	"P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "AA", "AB", "AC", "AD", "AE",
 }
 
 var unusedLetters = []string{"K", "L", "M", "T", "U", "V", "AA"}
@@ -221,7 +223,7 @@ func importCatalog(mode importMode) httpx.H {
 	unused := make([]httpx.H, 0, len(unusedLetters))
 	letterCount := 52
 	if mode == importMode2026 {
-		letterCount = 30
+		letterCount = 31
 		for i := 1; i <= letterCount; i++ {
 			letter, _ := excelize.ColumnNumberToName(i)
 			header := ""
@@ -781,6 +783,17 @@ func analyseImportRow(sheetRow int, data []string, cols importColumns,
 		}
 	}
 
+	contractType := ""
+	if raw := importText(fieldValue(data, cols.index("contract_type"))); raw != nil {
+		contractType = importContractType(*raw)
+		if contractType == "" {
+			warn(fmt.Sprintf("Tipe kontrak '%s' tidak dikenali; dikosongkan.", *raw))
+		}
+	}
+	if contractType == "" {
+		contractType = defaultContractType(employmentStatus)
+	}
+
 	family := importFamily(data, cols, warn, status)
 
 	profile := map[string]any{}
@@ -833,8 +846,8 @@ func analyseImportRow(sheetRow int, data []string, cols importColumns,
 		"profile":  profile,
 		"work_history": map[string]any{
 			"department_code": departmentCode, "position_name": positionName,
-			"employment_status": employmentStatus, "payroll_cycle": payrollCycle,
-			"start_date": strOrNil(joinDate),
+			"employment_status": employmentStatus, "contract_type": contractType,
+			"payroll_cycle": payrollCycle, "start_date": strOrNil(joinDate),
 		},
 		"family": family,
 	}
@@ -1175,11 +1188,12 @@ func (h *handler) writeImportedEmployee(row importRow, departmentIDs, positionID
 			}
 			if err := tx.Exec(`INSERT INTO employee_work_histories
 				(uuid, employee_id, work_base_id, department_id, position_id, employment_status,
-				 payroll_cycle, start_date, end_date, tenure_start_date, change_reason, notes,
+				 contract_type, payroll_cycle, start_date, end_date, tenure_start_date, change_reason, notes,
 				 created_at, updated_at)
-				VALUES (?, ?, NULL, ?, ?, ?, ?, ?, NULL, ?, 'initial', ?, NOW(), NOW())`,
+				VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?, 'initial', ?, NOW(), NOW())`,
 				uuid4(), employeeID, departmentID, positionID,
 				nilIfEmpty(stringValue(work["employment_status"])),
+				nilIfEmpty(stringValue(work["contract_type"])),
 				nilIfEmpty(stringValue(work["payroll_cycle"])),
 				start, start, "Impor Excel: "+sourceName).Error; err != nil {
 				return err
@@ -1364,6 +1378,34 @@ func importEmploymentStatus(v string) string {
 		return "death"
 	case "LAINNYA", "OTHER":
 		return "other"
+	}
+	return ""
+}
+
+// importContractType normalizes an optional contract-type cell. A blank cell
+// falls back to the employment status (permanent → pkwtt, contract → pkwt).
+func importContractType(v string) string {
+	switch strings.ToUpper(strings.Join(strings.Fields(strings.NewReplacer("_", " ", "-", " ").Replace(v)), " ")) {
+	case "PKWT", "KONTRAK", "CONTRACT":
+		return "pkwt"
+	case "PKWTT", "TETAP", "PERMANENT":
+		return "pkwtt"
+	case "HARIAN LEPAS", "HL", "DAILY":
+		return "harian_lepas"
+	case "FREELANCE", "LEPAS", "FREELANCER":
+		return "freelance"
+	case "ALIH DAYA", "OUTSOURCING":
+		return "alih_daya"
+	}
+	return ""
+}
+
+func defaultContractType(status string) string {
+	switch status {
+	case "permanent":
+		return "pkwtt"
+	case "contract":
+		return "pkwt"
 	}
 	return ""
 }

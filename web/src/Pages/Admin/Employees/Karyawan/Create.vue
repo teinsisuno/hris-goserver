@@ -57,6 +57,7 @@ const form = ref({
   position_id: '',
   work_base_id: '',
   employment_status: '',
+  contract_type: '',
   payroll_cycle: '',
   join_date: '',
   tenure_start_date: '',
@@ -77,6 +78,7 @@ const departments = ref([])
 const positions = ref([])
 const workBases = ref([])
 const employmentStatuses = ref([])
+const contractTypes = ref([])
 const payrollCycles = ref([])
 const loadingOrganization = ref(false)
 const loadingPositions = ref(false)
@@ -125,6 +127,10 @@ const employmentStatusOptions = computed(() =>
   employmentStatuses.value.map((row) => ({ value: row.value, label: row.label }))
 )
 
+const contractTypeOptions = computed(() =>
+  contractTypes.value.map((row) => ({ value: row.value, label: row.label }))
+)
+
 const payrollCycleOptions = computed(() =>
   payrollCycles.value.map((row) => ({ value: row.value, label: row.label }))
 )
@@ -164,6 +170,7 @@ async function loadConstants() {
   try {
     const res = await get('/api/v1/employees/options')
     employmentStatuses.value = res.data?.employment_statuses || []
+    contractTypes.value = res.data?.contract_types || []
     payrollCycles.value = res.data?.payroll_cycles || []
   } catch (e) {
     notification.error(e.message || 'Gagal memuat pilihan status kepegawaian.')
@@ -578,6 +585,13 @@ onMounted(() => {
             placeholder="Pilih status"
             required
             :error="errors.employment_status"
+          />
+          <SelectInput
+            v-model="form.contract_type"
+            label="Tipe Kontrak"
+            :options="contractTypeOptions"
+            placeholder="Pilih tipe kontrak (opsional)"
+            :error="errors.contract_type"
           />
           <SelectInput
             v-model="form.payroll_cycle"
