@@ -13,13 +13,14 @@ import BaseButton from '../../../../../Components/BaseButton.vue'
  * saat mengunduh bukan seluruh penyaring layar melainkan **siapa yang masuk berkas**:
  *
  *   - tanpa centang & tanpa pilihan → **semua karyawan**, termasuk yang nonaktif;
- *   - centang **Anggota periode** saja   → `is_active=1`;
- *   - centang **Bukan anggota periode** saja → `is_active=0`;
+ *   - centang **Aktif di periode** saja   → `is_active=1`;
+ *   - centang **Tidak aktif di periode** saja → `is_active=0`;
  *   - keduanya dicentang            → sama dengan tanpa centang (semua).
  *
- * Sejak keputusan 18 Nov 2026 `is_active` berarti **anggota Karyawan Periode**
- * (bukan status akun), jadi labelnya mengikuti arti itu. Status akun dipakai
- * dropdown karyawan lewat parameter lain (`account_active`).
+ * `is_active` di sini berarti **aktif pada periode payroll terpilih**: baris
+ * riwayat kerja dengan `periode_aktif = 1` di work base ini yang rentangnya
+ * beririsan dengan periode (`pay_period_id`). Status akun dipakai dropdown
+ * karyawan lewat parameter lain (`account_active`).
  *
  * Work base tidak dipilih di sini: berkasnya mengikuti tab yang sedang dibuka
  * (`workBaseId`), sesuai urutan baku "work base dulu, baru penyaring lain"
@@ -33,6 +34,7 @@ const props = defineProps({
   show: { type: Boolean, default: false },
   workBaseId: { type: [Number, String], default: null },
   workBaseLabel: { type: String, default: '' },
+  payPeriodId: { type: [Number, String], default: null },
 })
 
 const emit = defineEmits(['close'])
@@ -78,6 +80,8 @@ function params() {
     // sejak `work_base_id` wajib untuk daftar karyawan.
     query.set('all_work_bases', '1')
   }
+
+  if (props.payPeriodId) query.set('pay_period_id', props.payPeriodId)
 
   // Hanya kalau pilihannya **satu** dari dua: keduanya berarti semua karyawan,
   // dan mengirim `is_active` untuk itu justru mempersempit hasil.
@@ -140,17 +144,17 @@ async function exportData() {
       </p>
 
       <div class="ui-field">
-        <label class="ui-label">Keanggotaan Karyawan Periode</label>
+        <label class="ui-label">Keaktifan di Periode Payroll</label>
 
         <div class="flex flex-wrap gap-4">
           <label class="inline-flex items-center gap-2 cursor-pointer">
             <input v-model="onlyActive" type="checkbox" class="ui-checkbox">
-            <span class="text-sm text-(--text-main)">Anggota periode</span>
+            <span class="text-sm text-(--text-main)">Aktif di periode</span>
           </label>
 
           <label class="inline-flex items-center gap-2 cursor-pointer">
             <input v-model="onlyResign" type="checkbox" class="ui-checkbox">
-            <span class="text-sm text-(--text-main)">Bukan anggota periode</span>
+            <span class="text-sm text-(--text-main)">Tidak aktif di periode</span>
           </label>
         </div>
 

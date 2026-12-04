@@ -1,9 +1,8 @@
 <script setup>
-import { computed, ref, watch, onMounted } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { ref, watch, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { useApi } from '../../../../../composables/useApi'
 import { useNotificationStore } from '../../../../../Stores/notification'
-import { usePermissionStore } from '../../../../../Stores/permission'
 import BaseCard from '../../../../../Components/BaseCard.vue'
 import BaseButton from '../../../../../Components/BaseButton.vue'
 import StatusBadge from '../../../../../Components/StatusBadge.vue'
@@ -15,15 +14,12 @@ import Pagination from '../../../../../Components/Table/Pagination.vue'
  * Bentuk kartunya sengaja dipertahankan seperti halaman sebelumnya. Data diambil
  * dari `GET /api/v1/employees?work_base_id=…` yang membaca **penempatan terakhir**
  * (`Employee::latestInWorkBase`): karyawan yang sudah resign tetap muncul di buku
- * tempat ia terakhir ditempatkan. Default daftar = **Aktif**, yang sejak keputusan
- * pemilik produk 18 Nov 2026 berarti **anggota Karyawan Periode** (`is_active=1`
- * dibaca sebagai keanggotaan `employee_period_members`, bukan status akun).
- * Karyawan yang bukan anggota muncul lewat filter "Bukan anggota periode" atau
- * "Semua". Papan penempatan tetap memakai penempatan berjalan.
- *
- * `meta.membership` dari API dipakai untuk memberi tahu HR ketika periode acuan
- * belum ditandai: daftar memakai periode terakhir yang berisi (carry forward
- * baca-saja), dan HR diberi tautan untuk menentukannya.
+ * tempat ia terakhir ditempatkan. Default daftar = **Aktif**, yang berarti baris
+ * `employee_work_histories` dengan `periode_aktif = 1` di buku ini dan rentang
+ * kerja yang **beririsan** dengan periode payroll terpilih (`start_date <=
+ * periode.end_date` dan `end_date` null/`>= periode.start_date`).
+ * Karyawan yang tidak memenuhi muncul lewat filter "Tidak aktif di periode ini"
+ * atau "Semua". Papan penempatan tetap memakai penempatan berjalan.
  *
  * Tab aktif dikirim lewat prop `workBaseId` (dari `?tab=CODE`), bukan dibaca dari
  * route di sini — supaya komponen ini tidak terikat pada bentuk URL.
@@ -31,9 +27,9 @@ import Pagination from '../../../../../Components/Table/Pagination.vue'
 const props = defineProps({
   workBaseId: { type: [Number, String], default: null },
   workBaseLabel: { type: String, default: '' },
-  // Kode buku untuk tautan ke Pengelolaan Gaji (`?tab=CODE`), supaya HR mendarat
-  // di buku yang sedang dibuka, bukan buku pertama.
-  workBaseCode: { type: String, default: '' },
+  // Periode payroll terpilih. `is_active=1` berarti baris riwayat kerja
+  // (`periode_aktif=1`) yang beririsan dengan periode ini.
+  payPeriodId: { type: [Number, String], default: null },
 })
 
 /**
@@ -49,31 +45,19 @@ function hasEnded(employee) {
   return Boolean(employee.employment_end_date) || TERMINAL_STATUSES.includes(employee.employment_status)
 }
 
-// Tautan alert: periode acuan + buku yang sedang dibuka.
-const membershipLink = computed(() => {
-  const params = new URLSearchParams({ period: membership.value?.period_code || '' })
-  if (props.workBaseCode) params.set('tab', props.workBaseCode)
-
-  return `/admin/employees/salaries?${params.toString()}`
-})
-
-const route = useRoute()
 const router = useRouter()
 const notification = useNotificationStore()
-const permission = usePermissionStore()
 const { get } = useApi()
 
 const loading = ref(false)
 const employees = ref([])
 const stats = ref({ total: 0, active: 0, permanent: 0, contract: 0 })
 const pagination = ref({ current_page: 1, last_page: 1, per_page: 15, total: 0 })
-// Periode acuan "aktif" + apakah ia sudah ditandai HR (`meta.membership`).
-const membership = ref(null)
 
 const searchQuery = ref('')
 const filterDepartment = ref('')
-// Default **Aktif**: yang dicari HR sehari-hari adalah anggota periode berjalan.
-// `''` (semua) dan `0` (bukan anggota periode) harus dipilih sendiri.
+// Default **Aktif**: yang dicari HR sehari-hari adalah karyawan yang bekerja
+// pada periode payroll terpilih. `''` (semua) dan `0` dipilih sendiri.
 const filterStatus = ref('1')
 const filterEmploymentStatus = ref('')
 const currentPage = ref(1)
@@ -86,6 +70,7 @@ const employmentStatusOptions = ref([])
 function baseParams() {
   const params = new URLSearchParams()
   if (props.workBaseId) params.set('work_base_id', props.workBaseId)
+  if (props.payPeriodId) params.set('pay_period_id', props.payPeriodId)
   return params
 }
 
@@ -114,8 +99,6 @@ async function fetchEmployees() {
     const res = await get(`/api/v1/employees?${params}`)
     employees.value = res.data || []
     pagination.value = res.meta || {}
-    // Alert "tentukan Karyawan Periode" dibaca dari sini, tanpa request kedua.
-    membership.value = res.meta?.membership || null
   } catch (e) {
     employees.value = []
     notification.addNotification(e.message || 'Gagal memuat data karyawan.', 'error')
@@ -164,6 +147,14 @@ watch([filterDepartment, filterStatus, filterEmploymentStatus], () => {
 watch(() => props.workBaseId, () => {
   currentPage.value = 1
   resetFilters(false)
+  fetchEmployees()
+  fetchStats()
+})
+
+// Ganti periode payroll = arti "Aktif" berubah, jadi daftar dan kartu statistik
+// dimuat ulang pada periode baru.
+watch(() => props.payPeriodId, () => {
+  currentPage.value = 1
   fetchEmployees()
   fetchStats()
 })
@@ -242,34 +233,6 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4">
-    <!-- Periode belum ditentukan: daftar memakai carry forward, HR diberi tautan -->
-    <BaseCard v-if="membership && !membership.determined" padding="p-3" class="border-(--border-soft)">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <p class="flex items-start gap-2 text-sm text-(--text-main)">
-          <i class="bx bx-error-circle text-lg text-(--warning) shrink-0"></i>
-          <span v-if="membership.carried_from">
-            Karyawan Periode <strong>{{ membership.period_label }}</strong> belum ditentukan.
-            Daftar Aktif masih memakai anggota <strong>{{ membership.carried_from }}</strong>.
-            Tentukan di Pengelolaan Gaji → Karyawan Periode.
-          </span>
-          <span v-else-if="membership.period_label">
-            Karyawan Periode <strong>{{ membership.period_label }}</strong> belum ditentukan,
-            jadi belum ada karyawan aktif. Tentukan dulu di Pengelolaan Gaji → Karyawan Periode.
-          </span>
-          <span v-else>
-            Belum ada periode gaji yang berjalan, jadi daftar karyawan aktif belum bisa ditentukan.
-          </span>
-        </p>
-        <BaseButton
-          v-if="membership.period_code"
-          variant="secondary"
-          @click="router.push(membershipLink)"
-        >
-          Tentukan Karyawan Periode
-        </BaseButton>
-      </div>
-    </BaseCard>
-
     <!-- Stats Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
       <BaseCard class="border-(--border-soft) shadow-sm relative overflow-hidden group">
@@ -356,9 +319,9 @@ onMounted(() => {
 
         <div class="w-44">
           <select v-model="filterStatus" class="ui-select">
-            <option value="1">Aktif (anggota periode)</option>
-            <option value="0">Bukan anggota periode</option>
-            <option value="">Semua (Aktif + Resign)</option>
+            <option value="1">Aktif di periode ini</option>
+            <option value="0">Tidak aktif di periode ini</option>
+            <option value="">Semua (tanpa saringan periode)</option>
           </select>
         </div>
 

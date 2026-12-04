@@ -25,6 +25,7 @@ type listFilters struct {
 	periodEnd        string
 	accountActive    *bool
 	isActive         *bool
+	payPeriodID      int64
 	search           string
 }
 
@@ -48,6 +49,7 @@ func (h *handler) placementFilters(r *http.Request, w http.ResponseWriter) (list
 		periodEnd:        strings.TrimSpace(r.URL.Query().Get("period_end")),
 		accountActive:    boolPtrParam(r, "account_active"),
 		isActive:         boolPtrParam(r, "is_active"),
+		payPeriodID:      parseInt(r.URL.Query().Get("pay_period_id")),
 		search:           strings.TrimSpace(r.URL.Query().Get("search")),
 	}
 
@@ -69,6 +71,13 @@ func (h *handler) placementFilters(r *http.Request, w http.ResponseWriter) (list
 	}
 	if f.periodStart != "" && f.periodEnd != "" && f.periodEnd < f.periodStart {
 		errs.add("period_end", "The period end must be a date after or equal to period start.")
+	}
+	if raw := strings.TrimSpace(r.URL.Query().Get("pay_period_id")); raw != "" {
+		if f.payPeriodID <= 0 {
+			errs.add("pay_period_id", "The selected pay period id is invalid.")
+		} else if _, _, ok := h.payPeriodRange(f.payPeriodID); !ok {
+			errs.add("pay_period_id", "The selected pay period id is invalid.")
+		}
 	}
 	if errs.any() {
 		respondErrors(w, errs)
@@ -214,6 +223,21 @@ func (m membership) meta() httpx.H {
 }
 
 // applyFilters builds the full employee query used by index/stats/export.
+// payPeriodRange returns the start and end dates of a live pay period.
+func (h *handler) payPeriodRange(id int64) (start, end string, ok bool) {
+	var row struct {
+		Start string `gorm:"column:start_date"`
+		End   string `gorm:"column:end_date"`
+	}
+	err := h.deps.DB.Raw(`SELECT DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
+		DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date
+		FROM pay_periods WHERE id = ? AND deleted_at IS NULL`, id).Scan(&row).Error
+	if err != nil || row.Start == "" || row.End == "" {
+		return "", "", false
+	}
+	return row.Start, row.End, true
+}
+
 func (h *handler) applyFilters(f listFilters) (*gormQuery, error) {
 	q := &gormQuery{table: "employees", where: []string{"employees.deleted_at IS NULL"}}
 
@@ -229,18 +253,45 @@ func (h *handler) applyFilters(f listFilters) (*gormQuery, error) {
 	}
 
 	if f.isActive != nil {
-		m := h.effectiveMembership(f.membershipBase())
-		if *f.isActive {
-			if len(m.memberIDs) == 0 {
+		if f.payPeriodID > 0 {
+			start, end, ok := h.payPeriodRange(f.payPeriodID)
+			if !ok {
 				q.where = append(q.where, "1 = 0")
 			} else {
-				q.where = append(q.where, "employees.id IN ("+inPlaceholders(len(m.memberIDs))+")")
-				q.args = append(q.args, toAny(m.memberIDs)...)
+				sub := []string{
+					"wh.employee_id = employees.id",
+					"wh.deleted_at IS NULL",
+					"wh.periode_aktif = 1",
+					"wh.start_date <= ?",
+					"(wh.end_date IS NULL OR wh.end_date >= ?)",
+				}
+				args := []any{end, start}
+				if f.workBaseID > 0 {
+					sub = append(sub, "wh.work_base_id = ?")
+					args = append(args, f.workBaseID)
+				}
+				pred := "EXISTS (SELECT 1 FROM employee_work_histories wh WHERE " +
+					strings.Join(sub, " AND ") + ")"
+				if !*f.isActive {
+					pred = "NOT " + pred
+				}
+				q.where = append(q.where, pred)
+				q.args = append(q.args, args...)
 			}
 		} else {
-			if len(m.memberIDs) > 0 {
-				q.where = append(q.where, "employees.id NOT IN ("+inPlaceholders(len(m.memberIDs))+")")
-				q.args = append(q.args, toAny(m.memberIDs)...)
+			m := h.effectiveMembership(f.membershipBase())
+			if *f.isActive {
+				if len(m.memberIDs) == 0 {
+					q.where = append(q.where, "1 = 0")
+				} else {
+					q.where = append(q.where, "employees.id IN ("+inPlaceholders(len(m.memberIDs))+")")
+					q.args = append(q.args, toAny(m.memberIDs)...)
+				}
+			} else {
+				if len(m.memberIDs) > 0 {
+					q.where = append(q.where, "employees.id NOT IN ("+inPlaceholders(len(m.memberIDs))+")")
+					q.args = append(q.args, toAny(m.memberIDs)...)
+				}
 			}
 		}
 	}
