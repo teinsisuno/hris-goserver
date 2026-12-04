@@ -261,7 +261,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useApi } from '../../../../composables/useApi'
 import { usePermission } from '../../../../composables/usePermission'
 import { useNotificationStore } from '../../../../Stores/notification'
