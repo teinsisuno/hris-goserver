@@ -131,7 +131,7 @@
           </template>
           Tampilkan Data
         </BaseButton>
-        <BaseButton variant="secondary" :loading="isPushing" :disabled="!selectedPeriod || !canSync" @click="pushPrepare">
+        <BaseButton variant="secondary" :disabled="!selectedPeriod || !activeWorkBaseId || !canSync" @click="openPushModal">
           <template #icon-left>
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
               <path d="M22 2L11 13" /><polygon points="22 2 15 22 11 13 2 9 22 2" />
@@ -380,6 +380,17 @@
       @processed="onLengkapiProcessed"
     />
 
+    <!-- Modal pilih karyawan/group untuk Push Prepare -->
+    <PushPrepareModal
+      :show="isPushModalOpen"
+      :period-id="selectedPeriod"
+      :start-date="startDate"
+      :end-date="endDate"
+      :work-base-id="activeWorkBaseId"
+      @close="isPushModalOpen = false"
+      @processed="onPushProcessed"
+    />
+
     <!-- Konfirmasi buang perubahan (pengganti window.confirm) -->
     <ConfirmDialog
       :show="!!confirmState"
@@ -405,6 +416,7 @@ import Pagination from '../../../Components/Table/Pagination.vue'
 import ManualSyncSettingsOffcanvas from './Components/ManualSyncSettingsOffcanvas.vue'
 import FetchEmployeesModal from './Components/FetchEmployeesModal.vue'
 import LengkapiModal from './Components/LengkapiModal.vue'
+import PushPrepareModal from './Components/PushPrepareModal.vue'
 import { useWorkBaseStore } from '../../../Stores/workBase'
 import { usePermissionStore } from '../../../Stores/permission'
 import { useApi } from '../../../composables/useApi'
@@ -441,7 +453,7 @@ const activeWorkBaseId = computed(() => workBase.findByCode(activeKey.value)?.id
 // ── State ──
 const isLoadingDisplay = ref(false)
 const isSavingAll = ref(false)
-const isPushing = ref(false)
+const isPushModalOpen = ref(false)
 const hasLoaded = ref(false)
 const resultBanner = ref(null)
 const bannerRef = ref(null)
@@ -919,30 +931,14 @@ async function saveAll() {
   }
 }
 
-async function pushPrepare() {
+function openPushModal() {
   if (!selectedPeriod.value) return
-  if (!confirm(`Push semua record dalam rentang ${startDate.value} — ${endDate.value} (buku ${activeKey.value ?? '-'}) ke att_prepares?`)) return
+  isPushModalOpen.value = true
+}
 
-  isPushing.value = true
-  resultBanner.value = null
-
-  try {
-    const res = await post('/api/v1/attendance/manual-sync/push-prepare', {
-      period_id: selectedPeriod.value,
-      start_date: startDate.value,
-      end_date: endDate.value,
-      work_base_id: activeWorkBaseId.value || undefined,
-    })
-
-    await showBanner({
-      success: res.success !== false,
-      message: res.message || 'Push Prepare selesai.',
-    })
-  } catch (e) {
-    await showBanner({ success: false, message: 'Gagal: ' + (e.message || 'Unknown error') })
-  } finally {
-    isPushing.value = false
-  }
+async function onPushProcessed(result) {
+  isPushModalOpen.value = false
+  await showBanner({ success: true, message: result.message || 'Push Prepare selesai.' })
 }
 
 // ── Helpers ──

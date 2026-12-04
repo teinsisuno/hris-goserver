@@ -1215,15 +1215,45 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 		workBaseID = int64(v)
 	}
 
-	where := []string{"d.date >= ?", "d.date <= ?"}
-	args := []any{startDate, endDate}
-	if workBaseID > 0 {
-		where = append(where, `EXISTS (SELECT 1 FROM employee_work_histories wh
-			WHERE wh.employee_id = d.employee_id AND wh.deleted_at IS NULL
-			  AND wh.work_base_id = ? AND wh.start_date <= ?
-			  AND (wh.end_date IS NULL OR wh.end_date >= ?))`)
-		args = append(args, workBaseID, endDate, startDate)
+	if workBaseID == 0 {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"The work base id field is required."}})
+		return
 	}
+	if startDate > endDate || startDate < pb.Start || startDate > pb.End ||
+		endDate < pb.Start || endDate > pb.End {
+		httpx.Err(w, http.StatusUnprocessableEntity,
+			sprintf("Rentang tanggal harus di dalam periode %s.", h.periodName(periodID)))
+		return
+	}
+	employeeIDs := toIntSlice(body["employee_ids"])
+	groupCodes := toStringSlice(body["group_codes"])
+	if len(employeeIDs) == 0 && len(groupCodes) == 0 {
+		httpx.Validation(w, map[string][]string{
+			"employee_ids": {"Pilih karyawan atau group terlebih dahulu."},
+		})
+		return
+	}
+	if len(employeeIDs) > 0 {
+		if msg := h.manualSyncMissingMembers(periodID, employeeIDs, workBaseID); msg != "" {
+			httpx.Err(w, http.StatusUnprocessableEntity, msg)
+			return
+		}
+	}
+	scope := h.employeeIDsInPeriodMembership(periodID, workBaseID)
+	if len(employeeIDs) > 0 {
+		scope = intersectIDs(scope, employeeIDs)
+	}
+	if len(groupCodes) > 0 {
+		scope = intersectIDs(scope, h.employeeIDsInGroupCodes(groupCodes))
+	}
+	if len(scope) == 0 {
+		httpx.Err(w, http.StatusUnprocessableEntity,
+			"Tidak ada karyawan anggota periode yang cocok dengan pilihan.")
+		return
+	}
+
+	where := []string{"d.date >= ?", "d.date <= ?", "d.employee_id IN ?"}
+	args := []any{startDate, endDate, scope}
 	var records []manualDetectRow
 	h.deps.DB.Raw(`SELECT id, uuid, employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS date,
 		roster_id, work_pattern_id, work_pattern_type, shift_id, leave_id, check_in, check_out,
@@ -1244,31 +1274,51 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	type shiftInfo struct {
-		ID    int64          `gorm:"column:id"`
-		Start sql.NullString `gorm:"column:start_time"`
-		End   sql.NullString `gorm:"column:end_time"`
+		ID       int64          `gorm:"column:id"`
+		Start    sql.NullString `gorm:"column:start_time"`
+		End      sql.NullString `gorm:"column:end_time"`
+		IsDayoff bool           `gorm:"column:is_dayoff"`
 	}
 	shifts := map[int64]shiftInfo{}
 	if len(shiftIDs) > 0 {
 		var rows []shiftInfo
 		h.deps.DB.Raw(`SELECT id, TIME_FORMAT(work_hour_start,'%H:%i:%s') AS start_time,
-			TIME_FORMAT(work_hour_end,'%H:%i:%s') AS end_time FROM sch_shifts WHERE id IN ?`,
+			TIME_FORMAT(work_hour_end,'%H:%i:%s') AS end_time, is_dayoff FROM sch_shifts WHERE id IN ?`,
 			uniqueInt64(shiftIDs)).Scan(&rows)
 		for _, s := range rows {
 			shifts[s.ID] = s
 		}
 	}
 
-	leaveCodes := h.leaveCodeSet()
+	// Leave types for the detected leave requests.
+	leaveIDs := []int64{}
+	for _, rec := range records {
+		if rec.LeaveID.Valid {
+			leaveIDs = append(leaveIDs, rec.LeaveID.Int64)
+		}
+	}
+	leaveCodeByID := map[int64]string{}
+	if len(leaveIDs) > 0 {
+		var rows []struct {
+			ID   int64  `gorm:"column:id"`
+			Code string `gorm:"column:code"`
+		}
+		h.deps.DB.Raw(`SELECT r.id, LOWER(lt.code) AS code FROM leave_requests r
+			JOIN leave_types lt ON lt.id = r.leave_type_id
+			WHERE r.id IN ? AND r.deleted_at IS NULL`, uniqueInt64(leaveIDs)).Scan(&rows)
+		for _, row := range rows {
+			leaveCodeByID[row.ID] = row.Code
+		}
+	}
+
 	pushed, skipped := 0, 0
 	errs := []map[string]any{}
 	for _, rec := range records {
 		var existing struct {
-			ID       int64  `gorm:"column:id"`
-			Status   string `gorm:"column:status"`
-			IsLocked bool   `gorm:"column:is_locked"`
+			ID       int64 `gorm:"column:id"`
+			IsLocked bool  `gorm:"column:is_locked"`
 		}
-		h.deps.DB.Raw(`SELECT id, status, is_locked FROM att_prepares
+		h.deps.DB.Raw(`SELECT id, is_locked FROM att_prepares
 			WHERE employee_id = ? AND date = ? AND deleted_at IS NULL LIMIT 1`,
 			rec.EmployeeID, rec.Date).Scan(&existing)
 
@@ -1277,12 +1327,17 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 			skipped++
 			continue
 		}
-		// Leave/off rows keep their status; pushing times must not erase them.
-		existingStatus := strings.ToLower(strings.TrimSpace(existing.Status))
-		if existing.ID > 0 && (existingStatus == "off" || existingStatus == "libur" ||
-			leaveCodes[existingStatus]) {
-			skipped++
-			continue
+
+		leaveCode := ""
+		if rec.LeaveID.Valid {
+			leaveCode = leaveCodeByID[rec.LeaveID.Int64]
+		}
+		pattern := strings.ToUpper(strings.TrimSpace(rec.WorkPatternType.String))
+		offDay := pattern == "OFF" || pattern == "LIBUR"
+		if rec.ShiftID.Valid {
+			if s, ok := shifts[rec.ShiftID.Int64]; ok && s.IsDayoff {
+				offDay = true
+			}
 		}
 
 		review := "cek"
@@ -1296,6 +1351,24 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 		if rec.CheckIn.Valid || rec.CheckOut.Valid {
 			attStatus = "hadir"
 		}
+
+		var ci, co any
+		if leaveCode == "" {
+			if rec.CheckIn.Valid {
+				ci = rec.CheckIn.Time.Format("2006-01-02 15:04:05")
+			}
+			if rec.CheckOut.Valid {
+				co = rec.CheckOut.Time.Format("2006-01-02 15:04:05")
+			}
+		}
+		if leaveCode != "" {
+			attStatus = leaveCode
+			review = "lengkap"
+		} else if offDay {
+			attStatus = "off"
+			review = "lengkap"
+		}
+
 		var scheduleIn, scheduleOut any
 		if rec.ShiftID.Valid {
 			if s, ok := shifts[rec.ShiftID.Int64]; ok {
@@ -1306,19 +1379,13 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 		periodStart, periodEnd := h.periodBoundsFor(rec.Date)
 		if existing.ID > 0 {
 			h.updatePreparedRow(existing.ID, map[string]any{
-				"check_in": nullableTimeValue(timeOrNil(rec.CheckIn)), "check_out": nullableTimeValue(timeOrNil(rec.CheckOut)),
+				"check_in": ci, "check_out": co,
 				"schedule_in": scheduleIn, "schedule_out": scheduleOut,
 				"status": attStatus, "review_status": review,
 				"periode_start": periodStart, "periode_end": periodEnd,
+				"lm": 0, "lm_count": 0, "overtime": 0, "overtime_count": 0,
 			})
 		} else {
-			var ci, co any
-			if rec.CheckIn.Valid {
-				ci = rec.CheckIn.Time.Format("2006-01-02 15:04:05")
-			}
-			if rec.CheckOut.Valid {
-				co = rec.CheckOut.Time.Format("2006-01-02 15:04:05")
-			}
 			h.deps.DB.Exec(`INSERT INTO att_prepares
 				(uuid, employee_id, date, periode_start, periode_end, check_in, check_out,
 				 schedule_in, schedule_out, status, review_status, created_at, updated_at)
