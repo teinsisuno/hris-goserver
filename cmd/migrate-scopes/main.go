@@ -39,7 +39,12 @@ func main() {
 	apply := flag.Bool("apply", false, "tulis hasil migrasi")
 	report := flag.Bool("report", false, "tampilkan daftar permission yang tidak dikenal/ditunda")
 	allowUnknown := flag.Bool("allow-unknown", false, "tetap apply walau ada permission tak dikenal")
+	preserveExisting := flag.Bool("preserve-existing", true, "hanya tambah baris yang belum ada; jangan menimpa pengaturan manual")
+	overwrite := flag.Bool("overwrite", false, "timpa baris yang sudah ada (perilaku lama)")
 	flag.Parse()
+	if *overwrite {
+		*preserveExisting = false
+	}
 
 	if *apply && *dryRun {
 		log.Fatal("pilih salah satu: -dry-run atau -apply")
@@ -92,9 +97,10 @@ func main() {
 	rolePermNames := map[int64][]string{}
 	unknown := map[string]int{}
 	deferred := map[string]int{}
+	retired := map[string]int{}
 	for _, row := range rolePermissions {
 		rolePermNames[row.RoleID] = append(rolePermNames[row.RoleID], row.Name)
-		classify(row.Name, unknown, deferred)
+		classify(row.Name, unknown, deferred, retired)
 	}
 
 	roleScopes := map[int64]map[string]auth.Scope{}
@@ -124,7 +130,7 @@ func main() {
 	directPermNames := map[int64][]string{}
 	for _, row := range userPermissions {
 		directPermNames[row.UserID] = append(directPermNames[row.UserID], row.Name)
-		classify(row.Name, unknown, deferred)
+		classify(row.Name, unknown, deferred, retired)
 	}
 
 	userOverrides := map[int64]map[string]auth.Scope{}
@@ -144,12 +150,51 @@ func main() {
 		}
 	}
 
+	type scopeKey struct {
+		subjectType string
+		subjectID   int64
+		resource    string
+	}
+	var existingRows []struct {
+		SubjectType string `gorm:"column:subject_type"`
+		SubjectID   int64  `gorm:"column:subject_id"`
+		Resource    string `gorm:"column:resource"`
+	}
+	if err := gdb.Table("permission_scopes").
+		Select("subject_type, subject_id, resource").Scan(&existingRows).Error; err != nil {
+		log.Fatalf("permission_scopes: %v", err)
+	}
+	existing := map[scopeKey]bool{}
+	for _, row := range existingRows {
+		existing[scopeKey{row.SubjectType, row.SubjectID, row.Resource}] = true
+	}
+	newRows, skippedRows := 0, 0
+	count := func(subjectType string, subjectID int64, scopes map[string]auth.Scope) {
+		for resource := range scopes {
+			if existing[scopeKey{subjectType, subjectID, resource}] {
+				skippedRows++
+			} else {
+				newRows++
+			}
+		}
+	}
+	for roleID, scopes := range roleScopes {
+		count("role", roleID, scopes)
+	}
+	for userID, scopes := range userOverrides {
+		count("user", userID, scopes)
+	}
+
 	fmt.Printf("roles=%d role_scope_rows=%d users_with_overrides=%d user_scope_rows=%d\n",
 		len(roles), roleRowsToWrite, len(userOverrides), userRowsToWrite)
-	fmt.Printf("unknown_permissions=%d deferred_permissions=%d\n", len(unknown), len(deferred))
+	fmt.Printf("preserve_existing=%v new_scope_rows=%d skipped_existing_rows=%d\n",
+		*preserveExisting, newRows, skippedRows)
+	fmt.Printf("unknown_permissions=%d deferred_permissions=%d retired_permissions=%d\n",
+		len(unknown), len(deferred), len(retired))
 	if *report {
 		printMap("unknown", unknown)
 		printMap("deferred (modul belum dimigrasikan)", deferred)
+		printMap("retired (route/fitur dihapus)", retired)
 		resourceRows := map[string]int{}
 		for _, scopes := range roleScopes {
 			for resource := range scopes {
@@ -174,26 +219,45 @@ func main() {
 	}
 
 	for roleID, scopes := range roleScopes {
-		if err := manager.UpsertRoleScopes(roleID, scopes); err != nil {
+		var err error
+		if *preserveExisting {
+			err = manager.InsertMissingRoleScopes(roleID, scopes)
+		} else {
+			err = manager.UpsertRoleScopes(roleID, scopes)
+		}
+		if err != nil {
 			log.Fatalf("role %d: %v", roleID, err)
 		}
 	}
 	for userID, scopes := range userOverrides {
-		if err := manager.UpsertUserScopes(userID, scopes); err != nil {
+		var err error
+		if *preserveExisting {
+			err = manager.InsertMissingUserScopes(userID, scopes)
+		} else {
+			err = manager.UpsertUserScopes(userID, scopes)
+		}
+		if err != nil {
 			log.Fatalf("user %d: %v", userID, err)
 		}
 	}
 	fmt.Println("apply: selesai")
 }
 
-func classify(permission string, unknown, deferred map[string]int) {
-	resource, _, ok := auth.PermissionScope(permission)
-	if !ok {
+func classify(permission string, unknown, deferred, retired map[string]int) {
+	if auth.IsRetiredPermission(permission) {
+		retired[permission]++
+		return
+	}
+	entries := auth.PermissionScopes(permission)
+	if len(entries) == 0 {
 		unknown[permission]++
 		return
 	}
-	if _, ok := auth.LookupResource(resource); !ok {
-		deferred[permission]++
+	for _, entry := range entries {
+		if _, ok := auth.LookupResource(entry.Resource); !ok {
+			deferred[permission]++
+			return
+		}
 	}
 }
 

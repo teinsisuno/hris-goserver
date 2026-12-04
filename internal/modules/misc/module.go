@@ -86,31 +86,34 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireDelete("konstanta")).
 			Delete("/api/v1/konstanta/groups/{grup}/{id}", h.konstantaGroupDestroy)
 
-		// --- Karyawan titipan ---
-		r.With(auth.RequirePermission("view karyawan titipan")).
-			Get("/api/v1/karyawan-titipan/periods", h.titipanPeriods)
-		r.With(auth.RequirePermission("view karyawan titipan")).
-			Get("/api/v1/karyawan-titipan/roster", h.titipanRoster)
-		r.With(auth.RequirePermission("view karyawan titipan")).
-			Get("/api/v1/karyawan-titipan", h.titipanIndex)
-		r.With(auth.RequirePermission("view karyawan titipan")).
-			Get("/api/v1/karyawan-titipan/", h.titipanIndex)
-		r.With(auth.RequirePermission("view karyawan titipan")).
-			Get("/api/v1/karyawan-titipan/{id}", h.titipanShow)
-		r.With(auth.RequirePermission("manage karyawan titipan")).
-			Post("/api/v1/karyawan-titipan/roster/generate", h.titipanGenerate)
-		r.With(auth.RequirePermission("manage karyawan titipan")).
-			Post("/api/v1/karyawan-titipan/roster/regenerate", h.titipanRegenerate)
-		r.With(auth.RequirePermission("manage karyawan titipan")).
-			Put("/api/v1/karyawan-titipan/roster/{id}", h.titipanUpdateRoster)
-		r.With(auth.RequirePermission("manage karyawan titipan")).
-			Post("/api/v1/karyawan-titipan", h.titipanStore)
-		r.With(auth.RequirePermission("manage karyawan titipan")).
-			Post("/api/v1/karyawan-titipan/", h.titipanStore)
-		r.With(auth.RequirePermission("manage karyawan titipan")).
-			Put("/api/v1/karyawan-titipan/{id}", h.titipanUpdate)
-		r.With(auth.RequirePermission("manage karyawan titipan")).
-			Delete("/api/v1/karyawan-titipan/{id}", h.titipanDestroy)
+		// --- Karyawan titipan (M3: pindah ke modul Employee) ---
+		r.Group(func(r chi.Router) {
+			r.Use(auth.RequireManagementReadOnly)
+			r.With(auth.RequireView("karyawan_titipan")).
+				Get("/api/v1/karyawan-titipan/periods", h.titipanPeriods)
+			r.With(auth.RequireView("karyawan_titipan")).
+				Get("/api/v1/karyawan-titipan/roster", h.titipanRoster)
+			r.With(auth.RequireView("karyawan_titipan")).
+				Get("/api/v1/karyawan-titipan", h.titipanIndex)
+			r.With(auth.RequireView("karyawan_titipan")).
+				Get("/api/v1/karyawan-titipan/", h.titipanIndex)
+			r.With(auth.RequireView("karyawan_titipan")).
+				Get("/api/v1/karyawan-titipan/{id}", h.titipanShow)
+			r.With(auth.RequireCreate("karyawan_titipan")).
+				Post("/api/v1/karyawan-titipan/roster/generate", h.titipanGenerate)
+			r.With(auth.RequireCreate("karyawan_titipan")).
+				Post("/api/v1/karyawan-titipan/roster/regenerate", h.titipanRegenerate)
+			r.With(auth.RequireUpdate("karyawan_titipan")).
+				Put("/api/v1/karyawan-titipan/roster/{id}", h.titipanUpdateRoster)
+			r.With(auth.RequireCreate("karyawan_titipan")).
+				Post("/api/v1/karyawan-titipan", h.titipanStore)
+			r.With(auth.RequireCreate("karyawan_titipan")).
+				Post("/api/v1/karyawan-titipan/", h.titipanStore)
+			r.With(auth.RequireUpdate("karyawan_titipan")).
+				Put("/api/v1/karyawan-titipan/{id}", h.titipanUpdate)
+			r.With(auth.RequireDelete("karyawan_titipan")).
+				Delete("/api/v1/karyawan-titipan/{id}", h.titipanDestroy)
+		})
 
 		// --- Admin / roles / permissions (platform routes not mounted elsewhere) ---
 		r.Group(func(r chi.Router) {

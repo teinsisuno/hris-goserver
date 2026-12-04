@@ -41,6 +41,15 @@ var explicitScopes = map[string]explicitScope{
 	"view work bases":        {"work_bases", ScopeView},
 	"manage work bases":      {"work_bases", ScopeAll},
 
+	// Employee: legacy verbs that do not follow the generic mapping.
+	"terminate employees": {"employee_movements", ScopeCreate | ScopeUpdate},
+	"view compensations":  {"employee_compensations", ScopeView},
+	"manage compensations": {
+		"employee_compensations", ScopeAll,
+	},
+	// Legacy frontend-only permission; kept so migration preserves access.
+	"view employee data": {"employees", ScopeView},
+
 	// Dashboard access and switch.
 	"view admin dashboard":      {"admin.dashboard", ScopeView},
 	"view supervisor dashboard": {"supervisor.dashboard", ScopeView},
@@ -54,41 +63,90 @@ var explicitScopes = map[string]explicitScope{
 	"push kasbon to payroll":       {"kasbon", ScopeUpdate},
 }
 
-// PermissionScope maps a legacy Spatie permission string to resource+scope.
-// Unknown verbs return ok=false and are ignored by normalization.
-func PermissionScope(permission string) (resource string, scope Scope, ok bool) {
+// multiScopes maps one legacy permission to more than one resource. Karyawan
+// Titipan and Karyawan Extra share the old `karyawan titipan` permission; the
+// migration must preserve access to both pages.
+var multiScopes = map[string][]explicitScope{
+	"view karyawan titipan": {
+		{"karyawan_titipan", ScopeView},
+		{"karyawan_extra", ScopeView},
+	},
+	"manage karyawan titipan": {
+		{"karyawan_titipan", ScopeAll},
+		{"karyawan_extra", ScopeAll},
+	},
+}
+
+// retiredPermissions are old strings whose routes/features were removed.
+// They are reported separately by the migration command, not as unknown.
+var retiredPermissions = map[string]bool{
+	"manage employee reserves": true,
+}
+
+// PermissionResource is one resource/scope pair produced by a legacy
+// permission string. One permission may produce more than one pair.
+type PermissionResource struct {
+	Resource string
+	Scope    Scope
+}
+
+func IsRetiredPermission(permission string) bool {
+	return retiredPermissions[strings.TrimSpace(permission)]
+}
+
+// PermissionScopes maps a legacy Spatie permission string to every resource
+// and scope it grants. Unknown verbs return an empty slice.
+func PermissionScopes(permission string) []PermissionResource {
 	p := strings.TrimSpace(permission)
-	if p == "" {
-		return "", 0, false
+	if p == "" || retiredPermissions[p] {
+		return nil
+	}
+	if entries, found := multiScopes[p]; found {
+		out := make([]PermissionResource, 0, len(entries))
+		for _, e := range entries {
+			out = append(out, PermissionResource{Resource: e.resource, Scope: e.scope})
+		}
+		return out
 	}
 	if e, found := explicitScopes[p]; found {
-		return e.resource, e.scope, true
+		return []PermissionResource{{Resource: e.resource, Scope: e.scope}}
 	}
 
 	action, rest, found := strings.Cut(p, " ")
 	if !found {
-		return "", 0, false
+		return nil
 	}
-	resource = strings.ReplaceAll(strings.TrimSpace(rest), " ", "_")
+	resource := strings.ReplaceAll(strings.TrimSpace(rest), " ", "_")
 	if resource == "" {
-		return "", 0, false
+		return nil
 	}
 
 	switch action {
 	case "view", "export", "print":
-		return resource, ScopeView, true
+		return []PermissionResource{{resource, ScopeView}}
 	case "create", "import", "generate", "sync", "calculate", "process":
-		return resource, ScopeCreate, true
+		return []PermissionResource{{resource, ScopeCreate}}
 	case "edit", "update", "approve", "close", "lock", "unlock", "terminate", "cancel",
 		"adjust", "disburse", "pay", "push":
-		return resource, ScopeUpdate, true
+		return []PermissionResource{{resource, ScopeUpdate}}
 	case "delete":
-		return resource, ScopeDelete, true
+		return []PermissionResource{{resource, ScopeDelete}}
 	case "manage":
-		return resource, ScopeAll, true
+		return []PermissionResource{{resource, ScopeAll}}
 	default:
+		return nil
+	}
+}
+
+// PermissionScope maps a legacy permission to its first resource+scope. It is
+// kept for callers that only need the primary mapping; use PermissionScopes
+// when one permission can grant multiple resources.
+func PermissionScope(permission string) (resource string, scope Scope, ok bool) {
+	entries := PermissionScopes(permission)
+	if len(entries) == 0 {
 		return "", 0, false
 	}
+	return entries[0].Resource, entries[0].Scope, true
 }
 
 // NormalizeScopes builds the per-resource bitmask and enforces the V rule:
@@ -96,11 +154,9 @@ func PermissionScope(permission string) (resource string, scope Scope, ok bool) 
 func NormalizeScopes(permissions []string) map[string]Scope {
 	scopes := map[string]Scope{}
 	for _, permission := range permissions {
-		resource, scope, ok := PermissionScope(permission)
-		if !ok {
-			continue
+		for _, entry := range PermissionScopes(permission) {
+			scopes[entry.Resource] |= entry.Scope
 		}
-		scopes[resource] |= scope
 	}
 	for resource, scope := range scopes {
 		if !scope.Has(ScopeView) {

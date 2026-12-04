@@ -153,15 +153,36 @@ func (m *Manager) SetUserScopes(userID int64, scopes map[string]Scope) error {
 // UpsertRoleScopes writes migration rows without deleting existing rows, so
 // re-running the migration is idempotent and does not wipe later manual edits.
 func (m *Manager) UpsertRoleScopes(roleID int64, scopes map[string]Scope) error {
-	return m.upsertScopes("role", roleID, scopes)
+	return m.upsertScopes("role", roleID, scopes, false)
 }
 
 // UpsertUserScopes writes migration overrides for one user.
 func (m *Manager) UpsertUserScopes(userID int64, scopes map[string]Scope) error {
-	return m.upsertScopes("user", userID, scopes)
+	return m.upsertScopes("user", userID, scopes, false)
 }
 
-func (m *Manager) upsertScopes(subjectType string, subjectID int64, scopes map[string]Scope) error {
+// InsertMissingRoleScopes writes only resources that do not yet have a row for
+// the role. Re-running the migration after a new module is added must not
+// overwrite manual User Management edits.
+func (m *Manager) InsertMissingRoleScopes(roleID int64, scopes map[string]Scope) error {
+	return m.upsertScopes("role", roleID, scopes, true)
+}
+
+// InsertMissingUserScopes is the preserve-existing variant for user overrides.
+func (m *Manager) InsertMissingUserScopes(userID int64, scopes map[string]Scope) error {
+	return m.upsertScopes("user", userID, scopes, true)
+}
+
+func (m *Manager) upsertScopes(subjectType string, subjectID int64, scopes map[string]Scope, preserve bool) error {
+	stmt := `INSERT INTO permission_scopes
+		(subject_type, subject_id, resource, scope, created_at, updated_at)
+		VALUES (?, ?, ?, ?, NOW(), NOW())
+		ON DUPLICATE KEY UPDATE scope = VALUES(scope), updated_at = NOW()`
+	if preserve {
+		stmt = `INSERT IGNORE INTO permission_scopes
+			(subject_type, subject_id, resource, scope, created_at, updated_at)
+			VALUES (?, ?, ?, ?, NOW(), NOW())`
+	}
 	return m.DB.Transaction(func(tx *gorm.DB) error {
 		for resource, scope := range scopes {
 			clean, err := SanitizeScope(resource, scope)
@@ -171,11 +192,7 @@ func (m *Manager) upsertScopes(subjectType string, subjectID int64, scopes map[s
 			if clean == 0 {
 				continue
 			}
-			if err := tx.Exec(`INSERT INTO permission_scopes
-				(subject_type, subject_id, resource, scope, created_at, updated_at)
-				VALUES (?, ?, ?, ?, NOW(), NOW())
-				ON DUPLICATE KEY UPDATE scope = VALUES(scope), updated_at = NOW()`,
-				subjectType, subjectID, resource, uint8(clean)).Error; err != nil {
+			if err := tx.Exec(stmt, subjectType, subjectID, resource, uint8(clean)).Error; err != nil {
 				return err
 			}
 		}

@@ -135,12 +135,16 @@ func TestCatalogOnlyScopes(t *testing.T) {
 	got := CatalogOnlyScopes(map[string]Scope{
 		"departments": ScopeView,
 		"employees":   ScopeAll,
+		"unknown":     ScopeAll,
 	})
 	if got["departments"] != ScopeView {
 		t.Fatalf("departments = %d", got["departments"])
 	}
-	if _, ok := got["employees"]; ok {
-		t.Fatal("employees bukan resource katalog M1/M2, harus disaring")
+	if got["employees"] != ScopeAll {
+		t.Fatalf("employees = %d, want All", got["employees"])
+	}
+	if _, ok := got["unknown"]; ok {
+		t.Fatal("resource tak dikenal harus disaring")
 	}
 }
 
@@ -167,8 +171,8 @@ func TestApplyScopePolicyNoLegacyFallback(t *testing.T) {
 }
 
 func TestResourceCatalogCount(t *testing.T) {
-	if len(Resources()) != 11 {
-		t.Fatalf("katalog = %d resource, want 11", len(Resources()))
+	if len(Resources()) != 19 {
+		t.Fatalf("katalog = %d resource, want 19", len(Resources()))
 	}
 	if _, ok := LookupResource("departments"); !ok {
 		t.Fatal("departments harus ada di katalog")

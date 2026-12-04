@@ -50,52 +50,57 @@ func Mount(r chi.Router, d *core.Deps) {
 
 			// Employee data (categories, groups, group settings, by-group, periods).
 			r.Route("/employee-data", func(r chi.Router) {
-				r.With(auth.RequirePermission("view employees")).
+				r.Use(auth.RequireManagementReadOnly)
+
+				r.With(auth.RequireView("employees")).
 					Get("/categories", h.categoriesIndex)
-				r.With(auth.RequirePermission("manage employee grouping")).
+				r.With(auth.RequireCreate("employee_grouping")).
 					Post("/categories", h.categoriesUnavailable)
-				r.With(auth.RequirePermission("manage employee grouping")).
+				r.With(auth.RequireUpdate("employee_grouping")).
 					Put("/categories/{id}", h.categoriesUnavailable)
-				r.With(auth.RequirePermission("manage employee grouping")).
+				r.With(auth.RequireDelete("employee_grouping")).
 					Delete("/categories/{id}", h.categoriesUnavailable)
 
-				r.With(auth.RequirePermission("view employees")).
+				r.With(auth.RequireView("employees")).
 					Get("/groups", h.groupsIndex)
-				r.With(auth.RequirePermission("manage employee grouping")).
+				r.With(auth.RequireCreate("employee_grouping")).
 					Post("/groups", h.groupsStore)
-				r.With(auth.RequirePermission("manage employee grouping")).
+				r.With(auth.RequireUpdate("employee_grouping")).
 					Put("/groups/{id}", h.groupsUpdate)
-				r.With(auth.RequirePermission("manage employee grouping")).
+				r.With(auth.RequireDelete("employee_grouping")).
 					Delete("/groups/{id}", h.groupsDestroy)
 
-				r.With(auth.RequirePermission("view employees")).
+				r.With(auth.RequireView("employees")).
 					Get("/group-settings", h.groupSettingsIndex)
-				r.With(auth.RequirePermission("manage employee grouping")).
+				r.With(auth.RequireCreate("employee_grouping")).
 					Post("/group-settings", h.groupSettingsStore)
-				r.With(auth.RequirePermission("manage employee grouping")).
+				r.With(auth.RequireUpdate("employee_grouping")).
 					Put("/group-settings/{id}", h.groupSettingsUpdate)
-				r.With(auth.RequirePermission("manage employee grouping")).
+				r.With(auth.RequireDelete("employee_grouping")).
 					Delete("/group-settings/{id}", h.groupSettingsDestroy)
 
-				r.With(auth.RequirePermission("view employees")).
+				r.With(auth.RequireView("employees")).
 					Get("/by-group/{code}", h.employeesByGroup)
-				r.With(auth.RequirePermission("view employees")).
+				r.With(auth.RequireView("employees")).
 					Get("/pay-periods", h.payPeriods)
 			})
 
-			// Extra employees (Karyawan Titipan).
-			r.With(auth.RequirePermission("view karyawan titipan")).
-				Get("/extra-employees", h.extraEmployeesIndex)
-			r.With(auth.RequirePermission("manage karyawan titipan")).
-				Post("/extra-employees", h.extraEmployeesStore)
-			r.With(auth.RequirePermission("view karyawan titipan")).
-				Get("/extra-employees/{id}", h.extraEmployeesShow)
-			r.With(auth.RequirePermission("manage karyawan titipan")).
-				Put("/extra-employees/{id}", h.extraEmployeesUpdate)
-			r.With(auth.RequirePermission("manage karyawan titipan")).
-				Patch("/extra-employees/{id}", h.extraEmployeesUpdate)
-			r.With(auth.RequirePermission("manage karyawan titipan")).
-				Delete("/extra-employees/{id}", h.extraEmployeesDestroy)
+			// Karyawan Extra (EXTRA EMP). Pindah ke modul Employee pada M3-09.
+			r.Group(func(r chi.Router) {
+				r.Use(auth.RequireManagementReadOnly)
+				r.With(auth.RequireView("karyawan_extra")).
+					Get("/extra-employees", h.extraEmployeesIndex)
+				r.With(auth.RequireCreate("karyawan_extra")).
+					Post("/extra-employees", h.extraEmployeesStore)
+				r.With(auth.RequireView("karyawan_extra")).
+					Get("/extra-employees/{id}", h.extraEmployeesShow)
+				r.With(auth.RequireUpdate("karyawan_extra")).
+					Put("/extra-employees/{id}", h.extraEmployeesUpdate)
+				r.With(auth.RequireUpdate("karyawan_extra")).
+					Patch("/extra-employees/{id}", h.extraEmployeesUpdate)
+				r.With(auth.RequireDelete("karyawan_extra")).
+					Delete("/extra-employees/{id}", h.extraEmployeesDestroy)
+			})
 
 			// Employee reserves (Data Insentif).
 			r.With(auth.RequirePermission("manage employee reserves")).

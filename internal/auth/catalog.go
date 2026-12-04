@@ -35,6 +35,14 @@ var resourceCatalog = []Resource{
 	{Key: "departments", Label: "Departemen", Module: "org", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
 	{Key: "positions", Label: "Jabatan", Module: "org", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
 	{Key: "admins", Label: "User Management", Module: "org", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
+	{Key: "employees", Label: "Data Karyawan", Module: "employee", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
+	{Key: "employee_movements", Label: "Riwayat, Pergerakan & Pengakhiran", Module: "employee", AllowCreate: true, AllowUpdate: true},
+	{Key: "employee_salaries", Label: "Gaji & Karyawan Periode", Module: "employee", AllowCreate: true, AllowUpdate: true},
+	{Key: "employee_contracts", Label: "Kontrak Kerja", Module: "employee", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
+	{Key: "employee_compensations", Label: "Kompensasi", Module: "employee", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
+	{Key: "employee_grouping", Label: "Grouping & Kelompok Kerja", Module: "employee", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
+	{Key: "karyawan_titipan", Label: "Karyawan Titipan", Module: "employee", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
+	{Key: "karyawan_extra", Label: "Karyawan Extra", Module: "employee", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
 	{Key: "admin.dashboard", Label: "Dashboard Admin", Module: "dashboard"},
 	{Key: "supervisor.dashboard", Label: "Dashboard Supervisor", Module: "dashboard"},
 	{Key: "dashboard.switch", Label: "Pindah Dashboard", Module: "dashboard"},
@@ -73,11 +81,9 @@ func CatalogAllScopes() map[string]Scope {
 func LegacyScopes(permissions []string) map[string]Scope {
 	scopes := map[string]Scope{}
 	for _, permission := range permissions {
-		resource, scope, ok := PermissionScope(permission)
-		if !ok {
-			continue
+		for _, entry := range PermissionScopes(permission) {
+			scopes[entry.Resource] |= entry.Scope
 		}
-		scopes[resource] |= scope
 	}
 	for resource, scope := range scopes {
 		if scope != 0 && !scope.Has(ScopeView) {
