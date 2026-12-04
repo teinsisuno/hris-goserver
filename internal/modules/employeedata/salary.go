@@ -1478,23 +1478,25 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 		candidates = append(candidates, candidate{row: i + 1, nip: strings.TrimSpace(data["nip"]), data: data})
 	}
 
-	nips := []string{}
-	seenNipSet := map[string]bool{}
+	refs := []string{}
+	seenRefSet := map[string]bool{}
 	for _, c := range candidates {
-		if c.nip != "" && !seenNipSet[c.nip] {
-			seenNipSet[c.nip] = true
-			nips = append(nips, c.nip)
+		if c.nip != "" && !seenRefSet[c.nip] {
+			seenRefSet[c.nip] = true
+			refs = append(refs, c.nip)
 		}
 	}
 	employees := map[string]employeeLite{}
-	if len(nips) > 0 {
+	if len(refs) > 0 {
 		var list []employeeLite
 		h.db().Table("employees").Select("id, employee_code, nip, nik, name, photo, is_active, no_urut").
-			Where("nip IN ? AND deleted_at IS NULL", nips).Scan(&list)
+			Where("(nip IN ? OR employee_code IN ?) AND deleted_at IS NULL", refs, refs).Scan(&list)
 		for _, e := range list {
-			if e.Nip.Valid {
+			if e.Nip.Valid && e.Nip.String != "" {
 				employees[e.Nip.String] = e
 			}
+			// Fallback reference: NIP kosong/tidak cocok, kode karyawan dipakai.
+			employees[e.EmployeeCode] = e
 		}
 	}
 
@@ -1565,12 +1567,12 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 			continue
 		}
 		if c.nip == "" {
-			fail("NIP kosong.")
+			fail("NIP/kode karyawan kosong.")
 			continue
 		}
 		emp, found := employees[c.nip]
 		if !found {
-			fail("NIP " + c.nip + " tidak ditemukan di data karyawan.")
+			fail("NIP/kode " + c.nip + " tidak ditemukan di data karyawan.")
 			continue
 		}
 		name := emp.Name

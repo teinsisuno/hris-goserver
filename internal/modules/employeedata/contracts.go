@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"hris/internal/auth"
+	"hris/internal/domain"
 	"hris/internal/httpx"
 )
 
@@ -971,12 +972,17 @@ func derefDate(p *string) string {
 	return *p
 }
 
+// employeeByNip resolves NIP first, then employee_code. The import column is
+// still labelled NIP, but older files may carry the employee code instead.
 func (h *handler) employeeByNip(nip string) *employeeLite {
+	ref, err := domain.EmployeeByReference(h.db(), nip)
+	if err != nil || ref == nil {
+		return nil
+	}
 	var e employeeLite
-	err := h.db().Table("employees").
+	if err := h.db().Table("employees").
 		Select("id, employee_code, nip, nik, name, photo, is_active, no_urut").
-		Where("nip = ? AND deleted_at IS NULL", nip).Take(&e).Error
-	if err != nil {
+		Where("id = ?", ref.ID).Take(&e).Error; err != nil {
 		return nil
 	}
 	return &e

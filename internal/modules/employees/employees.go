@@ -543,6 +543,7 @@ func (h *handler) options(w http.ResponseWriter, r *http.Request) {
 		"work_bases":                 workBases,
 		"employment_statuses":        k.employment.options(),
 		"active_employment_statuses": k.employment.options(activeEmploymentStatuses...),
+		"contract_types":             k.contract.options(),
 		"payroll_cycles":             k.payroll.options(),
 	}})
 }
@@ -722,21 +723,26 @@ func (h *handler) detailResource(employee *employeeRow) (httpx.H, error) {
 	if active.ID == 0 {
 		tenureStart = last.TenureStartDate
 	}
+	var latestContract any
+	if c, ok := h.latestContracts([]int64{employee.ID})[employee.ID]; ok {
+		latestContract = c
+	}
 
 	return httpx.H{
-		"id":            employee.ID,
-		"uuid":          employee.UUID,
-		"employee_code": employee.EmployeeCode,
-		"contract_type": strOrNil(contractType),
-		"nip":           nullString(employee.Nip),
-		"nik":           nullString(employee.Nik),
-		"name":          employee.Name,
-		"photo_url":     photoURL(employee.Photo.String),
-		"is_active":     employee.IsActive,
-		"has_account":   employee.UserID.Valid,
-		"profile":       profileObj,
-		"placement":     placement,
-		"tenure":        tenure(tenureStart),
+		"id":              employee.ID,
+		"uuid":            employee.UUID,
+		"employee_code":   employee.EmployeeCode,
+		"contract_type":   strOrNil(contractType),
+		"nip":             nullString(employee.Nip),
+		"nik":             nullString(employee.Nik),
+		"name":            employee.Name,
+		"photo_url":       photoURL(employee.Photo.String),
+		"is_active":       employee.IsActive,
+		"has_account":     employee.UserID.Valid,
+		"profile":         profileObj,
+		"placement":       placement,
+		"latest_contract": latestContract,
+		"tenure":          tenure(tenureStart),
 	}, nil
 }
 
