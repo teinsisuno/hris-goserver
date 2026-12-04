@@ -20,6 +20,10 @@ tanpa `go build`. Log boot: `%WINDIR%\Temp\hris-boot-<port>.log`.
 Setiap clone membaca `.env`-nya sendiri (port dan database); lihat
 `docs/multi-instance.md` untuk menjalankan beberapa instance di satu PC.
 
+Database diatur lewat `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, dan `DB_PASSWORD` di
+`.env`; server perlu di-restart setelah mengubahnya. `DATABASE_DSN` (DSN penuh) tetap
+didukung dan menimpa field-field itu.
+
 ## Update dari repo
 
 Klik dua kali `update.bat`. Urutannya: hentikan server → `git pull --rebase --autostash` →
@@ -29,7 +33,7 @@ Klik dua kali `update.bat`. Urutannya: hentikan server → `git pull --rebase --
 Jika update bentrok dengan perubahan lokal, selesaikan konfliknya lalu
 `git rebase --continue` (atau `git rebase --abort` untuk membatalkan). Jika update
 membawa file `.sql`, terapkan manual ke database aplikasi ini (lihat
-`DATABASE_DSN` di `.env`) karena aplikasi tidak punya migrasi otomatis.
+`DB_*`/`DATABASE_DSN` di `.env`) karena aplikasi tidak punya migrasi otomatis.
 
 Atau lewat PowerShell:
 

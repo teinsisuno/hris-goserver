@@ -29,7 +29,13 @@ Log boot tiap instance: `%WINDIR%\Temp\hris-boot-<port>.log`.
    APP_PORT=<port>
    APP_ENV=local
    APP_TIMEZONE=Asia/Jakarta
-   DATABASE_DSN=root:<password-root-mysql>@tcp(127.0.0.1:3306)/hris-<nama>?charset=utf8mb4&parseTime=True&loc=Local
+   DB_HOST=127.0.0.1
+   DB_PORT=3306
+   DB_NAME=hris-<nama>
+   DB_USER=root
+   DB_PASSWORD=<password-root-mysql>
+   # Opsional - menimpa DB_* di atas:
+   # DATABASE_DSN=root:<password-root-mysql>@tcp(127.0.0.1:3306)/hris-<nama>?charset=utf8mb4&parseTime=True&loc=Local
    ```
 
    `APP_PORT` dibaca oleh `scripts\_appport.bat`: spasi dan tanda kutip di
