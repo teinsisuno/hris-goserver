@@ -59,6 +59,28 @@ func TestLoadFillsMissingFieldsWithDefaults(t *testing.T) {
 	}
 }
 
+func TestLoadUsesCustomHostAndPort(t *testing.T) {
+	resetDBEnv(t)
+	t.Setenv("DB_HOST", "10.0.0.9")
+	t.Setenv("DB_PORT", "3307")
+
+	cfg := mustParseDSN(t, Load().DSN)
+	if cfg.Addr != "10.0.0.9:3307" {
+		t.Fatalf("addr = %q, mau 10.0.0.9:3307", cfg.Addr)
+	}
+}
+
+func TestLoadWrapsIPv6Host(t *testing.T) {
+	resetDBEnv(t)
+	t.Setenv("DB_HOST", "::1")
+	t.Setenv("DB_PORT", "3307")
+
+	cfg := mustParseDSN(t, Load().DSN)
+	if cfg.Addr != "[::1]:3307" {
+		t.Fatalf("addr = %q, mau [::1]:3307", cfg.Addr)
+	}
+}
+
 func TestDatabaseDSNOverridesDBFields(t *testing.T) {
 	resetDBEnv(t)
 	t.Setenv("DB_NAME", "diabaikan")
