@@ -366,6 +366,18 @@ func (h *handler) movementStore(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if p.has("contract_duration_months") {
+		if n := p.intOrZero("contract_duration_months"); n > 0 {
+			data["contract_duration_months"] = n
+		} else {
+			data["contract_duration_months"] = nil
+		}
+	}
+	if p.has("contract_number") {
+		if v := strings.TrimSpace(p.str("contract_number")); v != "" {
+			data["contract_number"] = v
+		}
+	}
 	for _, field := range []string{"employment_status", "contract_type", "payroll_cycle"} {
 		if v := stringValue(data[field]); v != "" {
 			grup := map[string]string{"employment_status": grupEmploymentStatus, "contract_type": grupContractType, "payroll_cycle": grupPayrollCycle}[field]
@@ -374,12 +386,15 @@ func (h *handler) movementStore(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if reason == "appointment" {
+	if reason == "appointment" || reason == "demotion" {
 		if stringValue(data["employment_status"]) == "" {
-			errs.add("employment_status", "The employment status field is required when change reason is appointment.")
+			errs.add("employment_status", "The employment status field is required when change reason is "+reason+".")
 		}
 		if stringValue(data["contract_type"]) == "" {
-			errs.add("contract_type", "The contract type field is required when change reason is appointment.")
+			errs.add("contract_type", "The contract type field is required when change reason is "+reason+".")
+		}
+		if stringValue(data["contract_type"]) == "pkwt" && intValue(data["contract_duration_months"]) <= 0 {
+			errs.add("contract_duration_months", "Durasi kontrak (bulan) wajib untuk PKWT.")
 		}
 	}
 	if err := h.validateRefIDs(data); err != nil {

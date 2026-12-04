@@ -33,13 +33,15 @@ func (h *handler) boardEmployees(p *payPeriod, workBaseID int64, search string) 
 		q = q.Where(`(
 			EXISTS (SELECT 1 FROM employee_work_histories wh
 				WHERE wh.employee_id = e.id AND wh.deleted_at IS NULL AND wh.work_base_id = ?
-				  AND NOT EXISTS (SELECT 1 FROM employee_work_histories newer
-					WHERE newer.employee_id = wh.employee_id AND newer.deleted_at IS NULL
-					  AND (newer.start_date > wh.start_date
-					       OR (newer.start_date = wh.start_date AND newer.id > wh.id))))
+				  AND wh.start_date <= ? AND (wh.end_date IS NULL OR wh.end_date >= ?)
+				  AND NOT EXISTS (SELECT 1 FROM employee_work_histories earlier
+					WHERE earlier.employee_id = e.id AND earlier.deleted_at IS NULL
+					  AND earlier.start_date <= ? AND (earlier.end_date IS NULL OR earlier.end_date >= ?)
+					  AND (earlier.start_date < wh.start_date
+					       OR (earlier.start_date = wh.start_date AND earlier.id < wh.id))))
 			OR EXISTS (SELECT 1 FROM employee_period_members m
 				WHERE m.employee_id = e.id AND m.pay_period_id = ? AND m.work_base_id = ?)
-		)`, workBaseID, p.ID, workBaseID)
+		)`, workBaseID, p.EndDate, p.StartDate, p.EndDate, p.StartDate, p.ID, workBaseID)
 	} else {
 		q = q.Where(`(
 			EXISTS (SELECT 1 FROM employee_work_histories wh
@@ -435,13 +437,15 @@ func (h *handler) employeeOnBoardTx(tx *gorm.DB, p *payPeriod, workBaseID, emplo
 		tx.Raw(`SELECT COUNT(*) FROM employees e WHERE e.id = ? AND e.deleted_at IS NULL AND (
 			EXISTS (SELECT 1 FROM employee_work_histories wh
 				WHERE wh.employee_id = e.id AND wh.deleted_at IS NULL AND wh.work_base_id = ?
-				  AND NOT EXISTS (SELECT 1 FROM employee_work_histories newer
-					WHERE newer.employee_id = wh.employee_id AND newer.deleted_at IS NULL
-					  AND (newer.start_date > wh.start_date
-					       OR (newer.start_date = wh.start_date AND newer.id > wh.id))))
+				  AND wh.start_date <= ? AND (wh.end_date IS NULL OR wh.end_date >= ?)
+				  AND NOT EXISTS (SELECT 1 FROM employee_work_histories earlier
+					WHERE earlier.employee_id = e.id AND earlier.deleted_at IS NULL
+					  AND earlier.start_date <= ? AND (earlier.end_date IS NULL OR earlier.end_date >= ?)
+					  AND (earlier.start_date < wh.start_date
+					       OR (earlier.start_date = wh.start_date AND earlier.id < wh.id))))
 			OR EXISTS (SELECT 1 FROM employee_period_members m
 				WHERE m.employee_id = e.id AND m.pay_period_id = ? AND m.work_base_id = ?)
-		)`, employeeID, workBaseID, p.ID, workBaseID).Scan(&n)
+		)`, employeeID, workBaseID, p.EndDate, p.StartDate, p.EndDate, p.StartDate, p.ID, workBaseID).Scan(&n)
 	} else {
 		tx.Raw(`SELECT COUNT(*) FROM employees e WHERE e.id = ? AND e.deleted_at IS NULL AND (
 			EXISTS (SELECT 1 FROM employee_work_histories wh

@@ -49,6 +49,8 @@ const title = computed(() => TITLES[props.reason] ?? 'Pergerakan Karyawan')
 const isTransfer = computed(() => props.reason === 'transfer')
 const isMutation = computed(() => props.reason === 'mutation')
 const isAppointment = computed(() => props.reason === 'appointment')
+const isDemotion = computed(() => props.reason === 'demotion')
+const isContractChange = computed(() => isAppointment.value || isDemotion.value)
 
 /** Kode yang dikirim ke API — Mutasi dan Transfer sama-sama `transfer`. */
 const changeReason = computed(() => (isMutation.value || isTransfer.value ? 'transfer' : props.reason))
@@ -73,6 +75,7 @@ function emptyForm() {
     department_id: '',
     position_id: '',
     status_tujuan: '',
+    contract_duration_months: '',
     notes: '',
   }
 }
@@ -105,6 +108,13 @@ const TUJUAN_TETAP = {
   contract_type: 'pkwtt',
 }
 
+const TUJUAN_HARIAN_LEPAS = {
+  value: 'harian_lepas',
+  label: 'Harian Lepas (HL)',
+  employment_status: 'contract',
+  contract_type: 'harian_lepas',
+}
+
 const statusBerjalan = computed(() => props.employee?.placement?.employment_status ?? null)
 const jenisBerjalan = computed(() => props.employee?.placement?.contract_type ?? null)
 
@@ -116,6 +126,14 @@ const labelBerjalan = computed(() =>
 )
 
 const targetOptions = computed(() => {
+  if (isDemotion.value) {
+    // Demosi adalah kebalikan pengangkatan: PKWTT → PKWT, PKWT → HL.
+    if (statusBerjalan.value === 'permanent') return [TUJUAN_KONTRAK]
+    if (statusBerjalan.value === 'contract' && jenisBerjalan.value !== 'harian_lepas') {
+      return [TUJUAN_HARIAN_LEPAS]
+    }
+    return []
+  }
   if (!isAppointment.value || statusBerjalan.value === 'permanent') return []
 
   // Magang & Utusan belum berstatus kontrak: tujuan satu-satunya adalah kontrak.
@@ -141,7 +159,14 @@ const targetTerpilih = computed(
  * tombolnya ditekan sebelum profilnya selesai dimuat ulang, tetapi modalnya tetap
  * menjelaskan, bukan diam.
  */
-const tanpaTujuan = computed(() => isAppointment.value && targetOptions.value.length === 0)
+const tanpaTujuan = computed(() => isContractChange.value && targetOptions.value.length === 0)
+
+/** Sehari setelah tanggal berakhir kontrak terakhir. */
+function dayAfter(dateStr) {
+  const [year, month, day] = String(dateStr).split('-').map(Number)
+  const next = new Date(Date.UTC(year, month - 1, day + 1))
+  return next.toISOString().slice(0, 10)
+}
 
 async function loadOptions() {
   loadingOptions.value = true
@@ -186,9 +211,15 @@ watch(() => props.show, (open) => {
   errors.value = {}
   positions.value = []
 
-  // Pengangkatan selalu bertujuan ke titik berikutnya — kalau ada dua pilihan
-  // (Kontrak/Tetap) yang terpilih adalah yang terdekat.
+  // Pengangkatan/demosi selalu bertujuan ke titik berikutnya — kalau ada dua
+  // pilihan (Kontrak/Tetap) yang terpilih adalah yang terdekat.
   form.value.status_tujuan = targetOptions.value[0]?.value ?? ''
+
+  // Kontrak baru mulai sehari setelah kontrak terakhir berakhir.
+  const contractEnd = props.employee?.contract?.end_date || props.employee?.latest_contract?.end_date
+  if (isContractChange.value && contractEnd) {
+    form.value.effective_date = dayAfter(contractEnd)
+  }
 
   loadOptions()
 })
@@ -222,9 +253,12 @@ async function submit() {
       // hanya salah satu yang datang, sisanya akan diwarisi periode lama dan
       // melahirkan kombinasi mustahil (mis. Tetap + Harian Lepas). Server menolak
       // pasangan setengah lewat `required_if`, jadi jangan pernah mengirim separuh.
-      if (isAppointment.value) {
+      if (isContractChange.value) {
         payload.employment_status = targetTerpilih.value?.employment_status ?? null
         payload.contract_type = targetTerpilih.value?.contract_type ?? null
+        if (targetTerpilih.value?.contract_type === 'pkwt') {
+          payload.contract_duration_months = Number(form.value.contract_duration_months) || null
+        }
       }
     }
 
@@ -261,15 +295,15 @@ async function submit() {
         required
       />
 
-      <!-- ── Pengangkatan: bentuk hubungan kerja yang naik ────────────── -->
-      <template v-if="isAppointment">
+      <!-- ── Pengangkatan / Demosi: bentuk hubungan kerja berubah ─────── -->
+      <template v-if="isContractChange">
         <div
           v-if="tanpaTujuan"
           class="p-3 rounded-md bg-(--warning)/10 border border-(--warning)/20 text-sm text-(--text-muted)"
         >
           <i class="bx bx-info-circle mr-1"></i>
-          Status karyawan ini sudah <span class="text-(--text-main) font-medium">Tetap</span> —
-          tidak ada pengangkatan yang tersedia.
+          Tidak ada tujuan {{ isDemotion ? 'demosi' : 'pengangkatan' }} yang tersedia untuk
+          status <span class="text-(--text-main) font-medium">{{ labelBerjalan }}</span>.
         </div>
 
         <SelectInput
@@ -283,16 +317,22 @@ async function submit() {
           required
         />
 
-        <!--
-          Sejak 29 Okt 2026 pengangkatan **menutup** kontrak yang sedang berlaku
-          (`WorkHistoryService::endCurrentContract()`): tanggal berakhir dipotong
-          sehari sebelum tanggal berlaku, status "Berakhir", dan `is_latest` mati.
-          Kontrak barunya tetap diterbitkan manual di halaman Kontrak Kerja.
-        -->
+        <TextInput
+          v-if="targetTerpilih?.contract_type === 'pkwt'"
+          v-model="form.contract_duration_months"
+          type="number"
+          min="1"
+          label="Durasi Kontrak (bulan)"
+          :error="errors.contract_duration_months?.[0]"
+          helper="Tanggal berakhir dihitung sistem: tanggal mulai + durasi, tanggal yang sama."
+          required
+        />
+
         <p class="text-xs text-(--text-muted)">
           <i class="bx bx-info-circle mr-1"></i>
-          Kontrak yang sedang berlaku otomatis ditutup sehari sebelum tanggal berlaku
-          (status Berakhir). Terbitkan kontrak baru di halaman Kontrak Kerja bila diperlukan.
+          Kontrak yang sedang berlaku otomatis ditutup sehari sebelum tanggal berlaku.
+          Kontrak baru dibuat otomatis dengan nomor dari sistem; tanggal berakhir =
+          tanggal mulai + durasi.
         </p>
       </template>
 
