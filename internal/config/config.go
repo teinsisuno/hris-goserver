@@ -2,9 +2,12 @@ package config
 
 import (
 	"bufio"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/go-sql-driver/mysql"
 )
 
 // FileManagerDir is the single source of truth for the File Manager root.
@@ -38,12 +41,29 @@ func Load() Config {
 	loadDotEnv(".env")
 	return Config{
 		Port:       env("APP_PORT", "8090"),
-		DSN:        env("DATABASE_DSN", "root:@tcp(127.0.0.1:3306)/hris_go?charset=utf8mb4&parseTime=True&loc=Local"),
+		DSN:        env("DATABASE_DSN", buildDSN()),
 		WebDir:     env("WEB_DIR", "./web/dist"),
 		StorageDir: env("STORAGE_DIR", ""),
 		Env:        env("APP_ENV", "local"),
 		Timezone:   env("APP_TIMEZONE", "Asia/Jakarta"),
 	}
+}
+
+// buildDSN menyusun DSN MySQL dari variabel DB_* di .env. DATABASE_DSN tetap
+// didukung sebagai override penuh di Load().
+func buildDSN() string {
+	cfg := mysql.NewConfig()
+	cfg.User = env("DB_USER", "root")
+	cfg.Passwd = env("DB_PASSWORD", "")
+	cfg.Net = "tcp"
+	cfg.Addr = net.JoinHostPort(env("DB_HOST", "127.0.0.1"), env("DB_PORT", "3306"))
+	cfg.DBName = env("DB_NAME", "hris_go")
+	cfg.ParseTime = true
+	cfg.Params = map[string]string{
+		"charset": "utf8mb4",
+		"loc":     "Local",
+	}
+	return cfg.FormatDSN()
 }
 
 func env(key, fallback string) string {
