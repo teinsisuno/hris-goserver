@@ -23,6 +23,7 @@ type listFilters struct {
 	employmentStatus string
 	periodStart      string
 	periodEnd        string
+	memberPeriodID   int64
 	accountActive    *bool
 	isActive         *bool
 	payPeriodID      int64
@@ -47,6 +48,7 @@ func (h *handler) placementFilters(r *http.Request, w http.ResponseWriter) (list
 		employmentStatus: strings.TrimSpace(r.URL.Query().Get("employment_status")),
 		periodStart:      strings.TrimSpace(r.URL.Query().Get("period_start")),
 		periodEnd:        strings.TrimSpace(r.URL.Query().Get("period_end")),
+		memberPeriodID:   parseInt(r.URL.Query().Get("period_id")),
 		accountActive:    boolPtrParam(r, "account_active"),
 		isActive:         boolPtrParam(r, "is_active"),
 		payPeriodID:      parseInt(r.URL.Query().Get("pay_period_id")),
@@ -71,6 +73,13 @@ func (h *handler) placementFilters(r *http.Request, w http.ResponseWriter) (list
 	}
 	if f.periodStart != "" && f.periodEnd != "" && f.periodEnd < f.periodStart {
 		errs.add("period_end", "The period end must be a date after or equal to period start.")
+	}
+	if raw := strings.TrimSpace(r.URL.Query().Get("period_id")); raw != "" {
+		if f.memberPeriodID <= 0 {
+			errs.add("period_id", "The selected period id is invalid.")
+		} else if _, _, ok := h.payPeriodRange(f.memberPeriodID); !ok {
+			errs.add("period_id", "The selected period id is invalid.")
+		}
 	}
 	if raw := strings.TrimSpace(r.URL.Query().Get("pay_period_id")); raw != "" {
 		if f.payPeriodID <= 0 {
@@ -241,10 +250,22 @@ func (h *handler) payPeriodRange(id int64) (start, end string, ok bool) {
 func (h *handler) applyFilters(f listFilters) (*gormQuery, error) {
 	q := &gormQuery{table: "employees", where: []string{"employees.deleted_at IS NULL"}}
 
-	placement, args := h.scopeByPlacement(f)
-	if placement != "" {
-		q.where = append(q.where, placement)
-		q.args = append(q.args, args...)
+	if f.memberPeriodID > 0 {
+		// Keanggotaan Karyawan Periode menggantikan filter penempatan.
+		pred := `EXISTS (SELECT 1 FROM employee_period_members m
+			WHERE m.employee_id = employees.id AND m.pay_period_id = ?`
+		q.args = append(q.args, f.memberPeriodID)
+		if f.workBaseID > 0 {
+			pred += " AND m.work_base_id = ?"
+			q.args = append(q.args, f.workBaseID)
+		}
+		q.where = append(q.where, pred+")")
+	} else {
+		placement, args := h.scopeByPlacement(f)
+		if placement != "" {
+			q.where = append(q.where, placement)
+			q.args = append(q.args, args...)
+		}
 	}
 
 	if f.accountActive != nil {
