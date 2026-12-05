@@ -34,8 +34,9 @@ export const usePageSettingStore = defineStore('pageSetting', () => {
   const explicitKey = ref(null)
   const meta = ref({ updated_by: null, updated_at: null })
 
-  // Penentu = permission, bukan nama role (dokumen 03 M1).
-  const canManage = computed(() => auth.can('manage page settings'))
+  // Penentu = scope V/C/U/D, bukan nama role.
+  const canRead = computed(() => auth.canView('settings'))
+  const canManage = computed(() => auth.canUpdate('settings'))
 
   /**
    * Kunci halaman yang stabil, mis. "admin.departments" / "supervisor.employee".
@@ -94,7 +95,7 @@ export const usePageSettingStore = defineStore('pageSetting', () => {
 
   async function save() {
     if (!canManage.value) {
-      notification.error('Hanya superadmin & HR Manager yang bisa mengubah pengaturan halaman')
+      notification.error('Anda tidak punya izin mengubah pengaturan halaman')
       return false
     }
 
@@ -116,7 +117,7 @@ export const usePageSettingStore = defineStore('pageSetting', () => {
 
   async function reset() {
     if (!canManage.value) {
-      notification.error('Hanya superadmin & HR Manager yang bisa mereset pengaturan halaman')
+      notification.error('Anda tidak punya izin mereset pengaturan halaman')
       return false
     }
 
@@ -160,6 +161,7 @@ export const usePageSettingStore = defineStore('pageSetting', () => {
   }
 
   function open() {
+    if (!canRead.value) return
     isOpen.value = true
   }
 
@@ -189,6 +191,7 @@ export const usePageSettingStore = defineStore('pageSetting', () => {
     defaults,
     meta,
     // getters
+    canRead,
     canManage,
     pageKey,
     // actions

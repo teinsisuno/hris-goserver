@@ -11,10 +11,11 @@ import (
 	"gorm.io/gorm"
 
 	"hris/internal/httpx"
+	orgmodule "hris/internal/modules/org"
 )
 
 // ---------------------------------------------------------------------------
-// Template "Karyawan 2026" — fixed column map (A–AD).
+// Template "Karyawan 2026" — fixed column map (A–AE).
 // ---------------------------------------------------------------------------
 
 var importFields2026 = map[string]importField{
@@ -33,6 +34,7 @@ var importFields2026 = map[string]importField{
 	"resign_date":         {"Tanggal Resign", "M", []string{"tanggalresign", "resigndate", "tanggalberhenti"}},
 	"join_date":           {"Tanggal Bergabung", "N", []string{"tanggalbergabung", "tanggalmasuk", "tglmasuk", "joindate"}},
 	"employment_status":   {"Status Kepegawaian", "O", []string{"statuskepegawaian", "statuspermanentcontract", "status", "employmentstatus"}},
+	"contract_type":       {"Tipe Kontrak", "AE", []string{"tipekontrak", "jeniskontrak", "contracttype", "pkwtpkwtt"}},
 	"payroll_cycle":       {"Tipe Gaji", "P", []string{"tipegaji", "tipegajimonthlydaily", "siklusgaji", "payrollcycle", "tipeupah"}},
 	"bank_name":           {"Nama Bank", "Q", []string{"namabank", "bank"}},
 	"bank_account_number": {"No. Rekening", "R", []string{"norekening", "nomorrekening", "norek", "rekening", "accountnumber"}},
@@ -50,7 +52,7 @@ var importFields2026 = map[string]importField{
 var importFieldOrder2026 = []string{
 	"nip", "name", "gender", "nik", "place_of_birth", "date_of_birth", "religion",
 	"blood_type", "address", "department", "position", "end_date", "resign_date",
-	"join_date", "employment_status", "payroll_cycle", "bank_name",
+	"join_date", "employment_status", "contract_type", "payroll_cycle", "bank_name",
 	"bank_account_number", "bank_account_name", "family_relation", "emergency_name",
 	"emergency_gender", "emergency_phone", "npwp", "bpjs_tk", "bpjs_ks", "ptkp",
 }
@@ -58,7 +60,7 @@ var importFieldOrder2026 = []string{
 var importGroups2026 = []importGroup{
 	{"identitas", "Identitas", []string{"nip", "name", "gender", "nik"}},
 	{"biodata", "Biodata", []string{"place_of_birth", "date_of_birth", "religion", "blood_type", "address"}},
-	{"penempatan", "Penempatan", []string{"department", "position", "end_date", "resign_date", "join_date", "employment_status", "payroll_cycle"}},
+	{"penempatan", "Penempatan", []string{"department", "position", "end_date", "resign_date", "join_date", "employment_status", "contract_type", "payroll_cycle"}},
 	{"bank_pajak", "Bank & Pajak", []string{"bank_name", "bank_account_number", "bank_account_name", "npwp", "bpjs_tk", "bpjs_ks", "ptkp"}},
 	{"kontak_darurat", "Kontak Darurat", []string{"family_relation", "emergency_name", "emergency_gender", "emergency_phone"}},
 }
@@ -95,6 +97,7 @@ type importedEmployee2026 struct {
 	Department       string
 	Position         string
 	EmploymentStatus string
+	ContractType     string
 	PayrollCycle     string
 	StartDate        string
 	EndDate          *string
@@ -211,6 +214,7 @@ func (h *handler) ensureOrganization2026(req *importRequirements2026) (map[strin
 	if req == nil {
 		return deptIDs, posIDs, created, nil
 	}
+	service := orgmodule.NewService(h.deps.DB)
 
 	var parentID sql.NullInt64
 	h.deps.DB.Raw(`SELECT id FROM departments WHERE code = 'BOD' AND deleted_at IS NULL LIMIT 1`).Scan(&parentID)
@@ -227,25 +231,20 @@ func (h *handler) ensureOrganization2026(req *importRequirements2026) (map[strin
 		h.deps.DB.Raw(`SELECT id, deleted_at FROM departments
 			WHERE LOWER(TRIM(name)) = ? ORDER BY id LIMIT 1`, key).Scan(&row)
 		if row.ID == 0 {
-			var parent any
-			if parentID.Valid {
-				parent = parentID.Int64
-			}
-			if err := h.deps.DB.Exec(`INSERT INTO departments
-				(uuid, code, name, parent_id, level, is_active, created_at, updated_at)
-				VALUES (?, ?, ?, ?, 2, 1, NOW(), NOW())`,
-				uuid4(), h.departmentCode(name), name, parent).Error; err != nil {
+			id, err := service.CreateDepartment(uuid4(), h.departmentCode(name), name, parentID)
+			if err != nil {
 				return nil, nil, nil, err
 			}
-			if err := h.deps.DB.Raw("SELECT LAST_INSERT_ID()").Scan(&row.ID).Error; err != nil {
-				return nil, nil, nil, err
-			}
+			row.ID = id
 			created["departments"]++
 		} else {
 			if row.DeletedAt.Valid {
-				h.deps.DB.Exec(`UPDATE departments SET deleted_at = NULL WHERE id = ?`, row.ID)
+				if err := service.RestoreDepartmentOnly(row.ID); err != nil {
+					return nil, nil, nil, err
+				}
+			} else if err := service.TouchDepartment(row.ID); err != nil {
+				return nil, nil, nil, err
 			}
-			h.deps.DB.Exec(`UPDATE departments SET is_active = 1, updated_at = NOW() WHERE id = ?`, row.ID)
 		}
 		deptIDs[key] = row.ID
 	}
@@ -265,21 +264,16 @@ func (h *handler) ensureOrganization2026(req *importRequirements2026) (map[strin
 			WHERE department_id = ? AND LOWER(TRIM(name)) = ? ORDER BY id LIMIT 1`,
 			deptID, orgKey(item.Name)).Scan(&row)
 		if row.ID == 0 {
-			if err := h.deps.DB.Exec(`INSERT INTO positions
-				(uuid, department_id, code, name, is_active, created_at, updated_at)
-				VALUES (?, ?, ?, ?, 1, NOW(), NOW())`,
-				uuid4(), deptID, h.positionCode(item.Name, item.Department), item.Name).Error; err != nil {
+			id, err := service.CreatePosition(uuid4(), deptID, h.positionCode(item.Name, item.Department), item.Name)
+			if err != nil {
 				return nil, nil, nil, err
 			}
-			if err := h.deps.DB.Raw("SELECT LAST_INSERT_ID()").Scan(&row.ID).Error; err != nil {
-				return nil, nil, nil, err
-			}
+			row.ID = id
 			created["positions"]++
 		} else {
-			if row.DeletedAt.Valid {
-				h.deps.DB.Exec(`UPDATE positions SET deleted_at = NULL WHERE id = ?`, row.ID)
+			if err := service.RestorePosition(row.ID); err != nil {
+				return nil, nil, nil, err
 			}
-			h.deps.DB.Exec(`UPDATE positions SET is_active = 1, updated_at = NOW() WHERE id = ?`, row.ID)
 		}
 		posIDs[posKey] = row.ID
 	}
@@ -380,11 +374,11 @@ func (h *handler) writeImportedEmployee2026(emp *importedEmployee2026, deptIDs, 
 		}
 		if err := tx.Exec(`INSERT INTO employee_work_histories
 			(uuid, employee_id, work_base_id, department_id, position_id, employment_status,
-			 payroll_cycle, start_date, end_date, actual_end, tenure_start_date, change_reason, notes,
+			 contract_type, payroll_cycle, start_date, end_date, actual_end, tenure_start_date, change_reason, notes,
 			 created_at, updated_at)
-			VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'initial', ?, NOW(), NOW())`,
+			VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'initial', ?, NOW(), NOW())`,
 			uuid4(), employeeID, departmentID, positionID,
-			nilIfEmpty(emp.EmploymentStatus), nilIfEmpty(emp.PayrollCycle),
+			nilIfEmpty(emp.EmploymentStatus), nilIfEmpty(emp.ContractType), nilIfEmpty(emp.PayrollCycle),
 			emp.StartDate, endDate, actualEnd, emp.StartDate,
 			"Impor Excel: "+sourceName).Error; err != nil {
 			return err
@@ -612,6 +606,20 @@ func analyseImportRow2026(sheetRow int, data []string, cols importColumns,
 		warn("Status kepegawaian kosong.")
 	}
 
+	contractType := ""
+	if raw := normalizeCell(fieldValue(data, cols.index("contract_type"))); raw != nil {
+		contractType = importContractType(*raw)
+		if contractType == "" {
+			warn(fmt.Sprintf("Tipe kontrak '%s' tidak dikenali; dikosongkan.", *raw))
+		}
+	}
+	if contractType == "" {
+		if derived := defaultContractType(employmentStatus); derived != "" {
+			contractType = derived
+			messages = append(messages, "Tipe kontrak kosong; diturunkan dari status kepegawaian: "+derived+".")
+		}
+	}
+
 	endDate := importParseDate(fieldValue(data, cols.index("end_date")))
 	resignDate := importParseDate(fieldValue(data, cols.index("resign_date")))
 	if endDate != "" || resignDate != "" {
@@ -711,7 +719,7 @@ func analyseImportRow2026(sheetRow int, data []string, cols importColumns,
 	row.Employee2026 = &importedEmployee2026{
 		Nip: nipStr, Nik: nikStr, Name: nameStr,
 		Profile: profile, Department: dept, Position: pos,
-		EmploymentStatus: employmentStatus, PayrollCycle: payrollCycle,
+		EmploymentStatus: employmentStatus, ContractType: contractType, PayrollCycle: payrollCycle,
 		StartDate: joinDate, EndDate: endPtr, ActualEnd: actualPtr,
 		Family: family, IsActive: isActive,
 	}

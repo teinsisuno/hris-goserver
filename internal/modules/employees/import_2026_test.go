@@ -39,7 +39,7 @@ func TestImportCatalog2026(t *testing.T) {
 		t.Errorf("fixed_mapping = %v", cat["fixed_mapping"])
 	}
 	cols, _ := cat["template_columns"].([]httpx.H)
-	if len(cols) != 30 || cols[0]["letter"] != "A" || cols[29]["letter"] != "AD" {
+	if len(cols) != 31 || cols[0]["letter"] != "A" || cols[30]["letter"] != "AE" {
 		t.Errorf("template_columns = %d kolom", len(cols))
 	}
 	groups, _ := cat["groups"].([]httpx.H)
@@ -78,7 +78,7 @@ func statusSets2026() (active, terminal konstantaSet) {
 
 func line2026(values map[string]string) []string {
 	cols := defaultColumns2026()
-	line := make([]string, 30)
+	line := make([]string, 31)
 	for field, value := range values {
 		line[cols.index(field)] = value
 	}
@@ -86,7 +86,7 @@ func line2026(values map[string]string) []string {
 }
 
 func grid2026(rows ...map[string]string) [][]string {
-	header := make([]string, 30)
+	header := make([]string, 31)
 	for _, field := range importFieldOrder2026 {
 		def := importFields2026[field]
 		if n, err := excelize.ColumnNameToNumber(def.Column); err == nil {
@@ -98,6 +98,29 @@ func grid2026(rows ...map[string]string) [][]string {
 		out = append(out, line2026(row))
 	}
 	return out
+}
+
+func TestRow2026ContractTypeDerivedAndExplicit(t *testing.T) {
+	active, terminal := statusSets2026()
+	cols := defaultColumns2026()
+
+	derived := analyseImportRow2026(2, line2026(map[string]string{
+		"nip": "1002", "name": "SITI", "nik": "3322152304040002", "join_date": "2026-01-05",
+		"employment_status": "CONTRACT", "position": "",
+	}), cols, map[string]int{}, map[string]int{},
+		existingLookup{Nik: map[string]string{}, Nip: map[string]string{}}, active, terminal)
+	if derived.Employee2026 == nil || derived.Employee2026.ContractType != "pkwt" {
+		t.Fatalf("derived contract type = %+v, want pkwt", derived.Employee2026)
+	}
+
+	explicit := analyseImportRow2026(2, line2026(map[string]string{
+		"nip": "1003", "name": "ANDI", "nik": "3322152304040003", "join_date": "2026-01-05",
+		"employment_status": "CONTRACT", "contract_type": "HARIAN LEPAS", "position": "",
+	}), cols, map[string]int{}, map[string]int{},
+		existingLookup{Nik: map[string]string{}, Nip: map[string]string{}}, active, terminal)
+	if explicit.Employee2026 == nil || explicit.Employee2026.ContractType != "harian_lepas" {
+		t.Fatalf("explicit contract type = %+v, want harian_lepas", explicit.Employee2026)
+	}
 }
 
 func TestRow2026ContractWithResignDateBecomesResign(t *testing.T) {

@@ -107,9 +107,11 @@ func valueOf(row workRow, field string) any {
 // recordMovement
 // ---------------------------------------------------------------------------
 
-func (h *handler) recordMovement(employeeID int64, data map[string]any, actor int64) (int64, error) {
+// RecordMovement is the single movement engine. Other packages call this
+// exported function instead of writing employee_work_histories directly.
+func RecordMovement(db *gorm.DB, employeeID int64, data map[string]any, actor int64) (int64, error) {
 	var newID int64
-	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+	err := db.Transaction(func(tx *gorm.DB) error {
 		employee, err := lockEmployee(tx, employeeID)
 		if err != nil {
 			return err
@@ -149,7 +151,9 @@ func (h *handler) recordMovement(employeeID int64, data map[string]any, actor in
 			if err := tx.Raw("SELECT LAST_INSERT_ID()").Scan(&newID).Error; err != nil {
 				return err
 			}
-			endCurrentContract(tx, employee.ID, effective, reason, actor)
+			if err := replaceContract(tx, employee, newID, effective, reason, data, actor); err != nil {
+				return err
+			}
 			return nil
 		}
 
@@ -184,10 +188,16 @@ func (h *handler) recordMovement(employeeID int64, data map[string]any, actor in
 		if err := tx.Raw("SELECT LAST_INSERT_ID()").Scan(&newID).Error; err != nil {
 			return err
 		}
-		endCurrentContract(tx, employee.ID, effective, reason, actor)
+		if err := replaceContract(tx, employee, newID, effective, reason, data, actor); err != nil {
+			return err
+		}
 		return nil
 	})
 	return newID, err
+}
+
+func (h *handler) recordMovement(employeeID int64, data map[string]any, actor int64) (int64, error) {
+	return RecordMovement(h.deps.DB, employeeID, data, actor)
 }
 
 func stringValue(v any) string {
@@ -340,20 +350,26 @@ func assertEffectiveDateFits(period workRow, effective string, allowEqual bool) 
 	return nil
 }
 
-func endCurrentContract(tx *gorm.DB, employeeID int64, effective, reason string, actor int64) {
-	if reason != "appointment" {
-		return
+// replaceContract closes the current contract and writes the new one for an
+// appointment or demotion. The work-history period and the contract row are
+// created in the same transaction.
+func replaceContract(tx *gorm.DB, employee *employeeRow, historyID int64, effective, reason string, data map[string]any, actor int64) error {
+	if reason != "appointment" && reason != "demotion" {
+		return nil
 	}
+
 	limit := addDays(effective, -1)
 	var contracts []struct {
 		ID        int64
 		StartDate string
 		EndDate   string
 	}
-	tx.Raw(`SELECT id, DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
+	if err := tx.Raw(`SELECT id, DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
 		COALESCE(DATE_FORMAT(end_date,'%Y-%m-%d'),'') AS end_date
 		FROM employee_contracts WHERE employee_id = ? AND is_latest = 1 AND deleted_at IS NULL FOR UPDATE`,
-		employeeID).Scan(&contracts)
+		employee.ID).Scan(&contracts).Error; err != nil {
+		return err
+	}
 	for _, c := range contracts {
 		endDate := limit
 		if c.EndDate != "" && c.EndDate < limit {
@@ -364,9 +380,74 @@ func endCurrentContract(tx *gorm.DB, employeeID int64, effective, reason string,
 		}
 		duration := sql.NullInt64{}
 		tx.Raw(`SELECT TIMESTAMPDIFF(MONTH, ?, ?)`, c.StartDate, endDate).Scan(&duration)
-		tx.Exec(`UPDATE employee_contracts SET end_date = ?, duration_months = ?, status = 'expired',
+		if err := tx.Exec(`UPDATE employee_contracts SET end_date = ?, duration_months = ?, status = 'expired',
 			is_latest = 0, updated_by = ?, updated_at = NOW() WHERE id = ?`,
-			endDate, duration, actor, c.ID)
+			endDate, duration, actor, c.ID).Error; err != nil {
+			return err
+		}
+	}
+	expectedStart := ""
+	for _, c := range contracts {
+		if c.EndDate != "" {
+			expectedStart = addDays(c.EndDate, 1)
+		}
+	}
+	if expectedStart != "" && effective != expectedStart && !boolValue(data["_bypass_contract_date"]) {
+		return reject("effective_date", fmt.Sprintf(
+			"Tanggal berlaku harus %s (sehari setelah kontrak terakhir berakhir).",
+			humanDate(expectedStart)))
+	}
+
+	contractType := strings.TrimSpace(stringValue(data["contract_type"]))
+	if contractType == "" {
+		return reject("contract_type", "Jenis kontrak wajib diisi untuk pengangkatan/demosi.")
+	}
+	months := int(intValue(data["contract_duration_months"]))
+	if contractType == "pkwt" && months <= 0 {
+		return reject("contract_duration_months", "Durasi kontrak (bulan) wajib untuk PKWT.")
+	}
+	var endDate any
+	var duration any
+	if months > 0 {
+		end, err := contractEndDate(effective, months)
+		if err != nil {
+			return reject("contract_duration_months", "Durasi kontrak tidak valid.")
+		}
+		endDate = end
+		duration = months
+	}
+
+	number := strings.TrimSpace(stringValue(data["contract_number"]))
+	if number == "" {
+		number = nextContractNumber(tx, employee.EmployeeCode, effective)
+	} else {
+		var dup int64
+		tx.Table("employee_contracts").Where("contract_number = ?", number).Count(&dup)
+		if dup > 0 {
+			return reject("contract_number", "Nomor kontrak sudah dipakai.")
+		}
+	}
+	var maxVersion int64
+	tx.Table("employee_contracts").Where("employee_id = ?", employee.ID).
+		Select("COALESCE(MAX(version),0)").Scan(&maxVersion)
+	return tx.Exec(`INSERT INTO employee_contracts
+		(uuid, employee_id, work_history_id, contract_number, contract_type, start_date, end_date,
+		 duration_months, document_path, notes, version, is_latest, status, created_by, updated_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 1, 'active', ?, ?, NOW(), NOW())`,
+		uuid4(), employee.ID, historyID, number, contractType, effective, endDate, duration,
+		nilIfEmpty(stringValue(data["notes"])), maxVersion+1, actor, actor).Error
+}
+
+func nextContractNumber(tx *gorm.DB, employeeCode, effective string) string {
+	base := "AUTO-" + strings.ReplaceAll(strings.TrimSpace(employeeCode), " ", "") + "-" + strings.ReplaceAll(effective, "-", "")
+	candidate := base
+	for i := 2; ; i++ {
+		var count int64
+		tx.Table("employee_contracts").Where("contract_number = ?", candidate).Count(&count)
+		if count == 0 {
+			return candidate
+		}
+		candidate = fmt.Sprintf("%s-%d", base, i)
 	}
 }
 
@@ -502,9 +583,10 @@ func (h *handler) recordTermination(employeeID int64, data map[string]any, actor
 		previousStatus := sql.NullString{String: period.EmploymentStatus, Valid: period.EmploymentStatus != ""}
 		endDate := h.periodEndFor(tx, effective)
 
+		notes := firstNonEmpty(stringValue(data["reason"]), stringValue(data["settlement_notes"]))
 		tx.Exec(`UPDATE employee_work_histories SET end_date = ?, actual_end = ?, employment_status = ?,
-			updated_by = ?, updated_at = NOW() WHERE id = ?`,
-			endDate, effective, terminationType, actor, period.ID)
+			notes = ?, change_reason = ?, updated_by = ?, updated_at = NOW() WHERE id = ?`,
+			endDate, effective, terminationType, nilIfEmpty(notes), terminationType, actor, period.ID)
 
 		var existingID int64
 		if bypass {

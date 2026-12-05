@@ -133,7 +133,7 @@ func writeXLSX2026(t *testing.T, rows []map[string]string) string {
 	sheet := f.GetSheetName(0)
 	cols := defaultColumns2026()
 
-	header := make([]any, 30)
+	header := make([]any, 31)
 	for _, field := range importFieldOrder2026 {
 		def := importFields2026[field]
 		n, err := excelize.ColumnNameToNumber(def.Column)
@@ -146,7 +146,7 @@ func writeXLSX2026(t *testing.T, rows []map[string]string) string {
 		t.Fatalf("header: %v", err)
 	}
 	for i, row := range rows {
-		line := make([]any, 30)
+		line := make([]any, 31)
 		for field, value := range row {
 			line[cols.index(field)] = value
 		}

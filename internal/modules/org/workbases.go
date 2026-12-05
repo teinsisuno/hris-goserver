@@ -2,11 +2,12 @@ package org
 
 import (
 	"database/sql"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 
-	"github.com/go-chi/chi/v5"
+	"gorm.io/gorm"
 
 	"hris/internal/auth"
 	"hris/internal/httpx"
@@ -52,7 +53,6 @@ func (r workBaseRow) mapValue() httpx.H {
 	return httpx.H{
 		"id":         r.ID,
 		"uuid":       r.UUID,
-		"branch_id":  ni(r.BranchID),
 		"code":       r.Code,
 		"name":       r.Name,
 		"type":       r.Type,
@@ -201,52 +201,71 @@ func (h *handler) workBasesStore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Kode selalu dibuat server (BASE-NN), termasuk nomor yang pernah dihapus.
-	var lastCode sql.NullString
-	h.deps.DB.Raw("SELECT code FROM work_bases WHERE code LIKE 'BASE-%' ORDER BY id DESC LIMIT 1").Scan(&lastCode)
-	next := 1
-	if lastCode.Valid {
-		if n, err := strconv.Atoi(strings.TrimPrefix(lastCode.String, "BASE-")); err == nil {
-			next = n + 1
-		}
-	}
-	code := "BASE-" + leftPad(next, 2)
-
-	var primaryCount int64
-	h.deps.DB.Raw("SELECT COUNT(*) FROM work_bases WHERE is_primary = 1 AND deleted_at IS NULL").Scan(&primaryCount)
-	isPrimary := primaryCount == 0
-
 	userID := currentUserID(r)
 	c := now()
-	row := map[string]any{
-		"uuid":       newUUID(),
-		"code":       code,
-		"name":       name,
-		"is_primary": isPrimary,
-		"is_active":  isActive,
-		"created_at": c,
-		"updated_at": c,
-	}
-	if typ != nil {
-		row["type"] = typ
-	}
-	if address != nil {
-		row["address"] = address
-	}
-	if timezone != nil {
-		row["timezone"] = timezone
-	}
-	if userID != nil {
-		row["created_by"] = *userID
-		row["updated_by"] = *userID
-	}
-	if err := h.deps.DB.Table("work_bases").Create(row).Error; err != nil {
+	var out workBaseRow
+	err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		// Serialize code generation so two concurrent creates cannot pick the
+		// same BASE-NN number.
+		var locked sql.NullInt64
+		if err := tx.Raw("SELECT GET_LOCK('hris_work_base_code', 5)").Scan(&locked).Error; err != nil {
+			return err
+		}
+		if !locked.Valid || locked.Int64 != 1 {
+			return fmt.Errorf("work base code lock timeout")
+		}
+		defer tx.Exec("SELECT RELEASE_LOCK('hris_work_base_code')")
+
+		var lastCode sql.NullString
+		if err := tx.Raw("SELECT code FROM work_bases WHERE code LIKE 'BASE-%' ORDER BY id DESC LIMIT 1").Scan(&lastCode).Error; err != nil {
+			return err
+		}
+		next := 1
+		if lastCode.Valid {
+			if n, err := strconv.Atoi(strings.TrimPrefix(lastCode.String, "BASE-")); err == nil {
+				next = n + 1
+			}
+		}
+		code := "BASE-" + leftPad(next, 2)
+
+		var primaryCount int64
+		if err := tx.Raw("SELECT COUNT(*) FROM work_bases WHERE is_primary = 1 AND deleted_at IS NULL").Scan(&primaryCount).Error; err != nil {
+			return err
+		}
+		isPrimary := primaryCount == 0
+
+		row := map[string]any{
+			"uuid":       newUUID(),
+			"code":       code,
+			"name":       name,
+			"is_primary": isPrimary,
+			"is_active":  isActive,
+			"created_at": c,
+			"updated_at": c,
+		}
+		if typ != nil {
+			row["type"] = typ
+		}
+		if address != nil {
+			row["address"] = address
+		}
+		if timezone != nil {
+			row["timezone"] = timezone
+		}
+		if userID != nil {
+			row["created_by"] = *userID
+			row["updated_by"] = *userID
+		}
+		if err := tx.Table("work_bases").Create(row).Error; err != nil {
+			return err
+		}
+		return tx.Table("work_bases").Where("uuid = ?", row["uuid"]).Take(&out).Error
+	})
+	if err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan work base.")
 		return
 	}
 
-	var out workBaseRow
-	h.deps.DB.Table("work_bases").Where("uuid = ?", row["uuid"]).Take(&out)
 	m := out.mapValue()
 	m["points"] = []httpx.H{}
 	httpx.JSON(w, http.StatusCreated, httpx.H{"data": m})
@@ -383,39 +402,6 @@ func (h *handler) workBasesUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httpx.JSON(w, http.StatusOK, httpx.H{"data": h.loadWorkBase(id)})
-}
-
-func (h *handler) workBasesDestroy(w http.ResponseWriter, r *http.Request) {
-	id, ok := idParam(r, "id")
-	if !ok {
-		httpx.Err(w, http.StatusNotFound, "Work base tidak ditemukan.")
-		return
-	}
-	var count int64
-	h.deps.DB.Raw("SELECT COUNT(*) FROM work_bases WHERE id = ? AND deleted_at IS NULL", id).Scan(&count)
-	if count == 0 {
-		httpx.Err(w, http.StatusNotFound, "Work base tidak ditemukan.")
-		return
-	}
-	msg := "Work base tidak bisa dihapus. Nonaktifkan saja bila tidak dipakai lagi."
-	httpx.Validation(w, map[string][]string{"work_base": {msg}})
-}
-
-func (h *handler) workBasePointsIndex(w http.ResponseWriter, r *http.Request) {
-	baseID, ok := idParam(r, "id")
-	if !ok || !h.workBaseExists(baseID) {
-		httpx.Err(w, http.StatusNotFound, "Work base tidak ditemukan.")
-		return
-	}
-	var rows []workBasePointRow
-	h.deps.DB.Table("work_base_points").
-		Where("work_base_id = ? AND deleted_at IS NULL", baseID).
-		Order("is_primary DESC").Order("id").Find(&rows)
-	data := make([]any, 0, len(rows))
-	for _, row := range rows {
-		data = append(data, row.mapValue())
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"data": data})
 }
 
 func (h *handler) workBasePointsStore(w http.ResponseWriter, r *http.Request) {
@@ -647,15 +633,4 @@ func leftPad(n, width int) string {
 func mustStr(m map[string]any, key string) string {
 	s, _ := strVal(m, key)
 	return s
-}
-
-// route: helpers referenced by module.go for path params with the Laravel
-// model-binding names.
-func pathID(r *http.Request, names ...string) (int64, bool) {
-	for _, name := range names {
-		if v := chi.URLParam(r, name); v != "" {
-			return parseID(v)
-		}
-	}
-	return 0, false
 }

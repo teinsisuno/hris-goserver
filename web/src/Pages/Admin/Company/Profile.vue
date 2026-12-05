@@ -3,13 +3,17 @@ import { ref, onMounted } from 'vue'
 import BaseCard from '../../../Components/BaseCard.vue'
 import BaseButton from '../../../Components/BaseButton.vue'
 import TextInput from '../../../Components/TextInput.vue'
+import { computed } from 'vue'
 import { useApi } from '../../../composables/useApi'
 import { useNotification } from '../../../composables/useNotification'
+import { usePermission } from '../../../composables/usePermission'
 import { useCompanyStore } from '../../../Stores/company'
 
 const { get, post, loading } = useApi()
 const notification = useNotification()
+const permission = usePermission()
 const companyStore = useCompanyStore()
+const canUpdate = computed(() => permission.canUpdate('company_profile'))
 
 const form = ref({
   company_name: '',
@@ -137,7 +141,7 @@ async function saveProfile() {
         <h1 class="text-2xl font-bold text-(--text-main)">Profil Perusahaan</h1>
         <p class="text-(--text-muted) text-sm mt-1">Kelola identitas perusahaan dan cabang untuk instance ini.</p>
       </div>
-      <BaseButton @click="saveProfile" :loading="loading" icon="bx bx-save" variant="primary">
+      <BaseButton @click="saveProfile" :loading="loading" :disabled="!canUpdate" icon="bx bx-save" variant="primary">
         Simpan Profil
       </BaseButton>
     </div>
@@ -156,7 +160,8 @@ async function saveProfile() {
               <input 
                 type="file" 
                 ref="fileInput"
-                accept="image/*" 
+                accept="image/*"
+                :disabled="!canUpdate"
                 @change="onFileChange"
                 class="block w-full text-sm text-(--text-muted) file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-(--primary-glow) file:text-(--primary) hover:file:bg-(--primary-glow)"
               />
@@ -223,6 +228,7 @@ async function saveProfile() {
                 type="file"
                 ref="picTtdInput"
                 accept="image/jpeg,image/png"
+                :disabled="!canUpdate"
                 @change="onPicTtdChange"
                 class="block w-full text-sm text-(--text-muted) file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-(--primary-glow) file:text-(--primary) hover:file:bg-(--primary-glow)"
               />

@@ -135,7 +135,7 @@ async function fetchStats() {
 /** Modal peringatan berisi kontrak yang sudah lewat tanggal berakhir. */
 async function fetchExpired() {
   try {
-    const res = await get(`/api/v1/employees/contracts/expired?${params({ contract_type: '' }).toString()}`)
+    const res = await get(`/api/v1/employees/contracts/expired?${params({ contract_type: '', overdue_days: 7 }).toString()}`)
     expiredList.value = res.data || []
     expiredOpen.value = expiredList.value.length > 0
   } catch {
@@ -248,7 +248,7 @@ onMounted(async () => {
       </div>
       <div class="ui-toolbar">
         <BaseButton
-          v-if="permission.can('import employee contracts')"
+          v-if="permission.canCreate('employee_contracts')"
           variant="secondary"
           @click="router.push('/admin/employees/contracts/import')"
         >
@@ -256,7 +256,7 @@ onMounted(async () => {
           Import Kontrak
         </BaseButton>
         <BaseButton
-          v-if="permission.can('export employee contracts')"
+          v-if="permission.canView('employee_contracts')"
           variant="secondary"
           :loading="exporting"
           @click="exportData"
@@ -388,7 +388,8 @@ onMounted(async () => {
     <BaseModal :show="expiredOpen" size="lg" title="Kontrak Sudah Berakhir" @close="expiredOpen = false">
       <div class="space-y-4">
         <p class="text-sm text-(--text-muted)">
-          {{ expiredList.length }} kontrak sudah melewati tanggal berakhir dan perlu ditindak.
+          {{ expiredList.length }} kontrak sudah melewati tanggal berakhir lebih dari 7 hari
+          dan riwayat kerjanya masih terbuka — perlu ditindak.
         </p>
 
         <div class="overflow-x-auto rounded-md border border-(--border-soft)">

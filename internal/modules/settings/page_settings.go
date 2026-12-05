@@ -3,83 +3,48 @@ package settings
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
-	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"hris/internal/auth"
 	"hris/internal/httpx"
+	"hris/internal/platform/pagesettings"
 )
 
-type pageSettingRow struct {
-	ID            int64      `gorm:"column:id"`
-	PageKey       string     `gorm:"column:page_key"`
-	Settings      []byte     `gorm:"column:settings"`
-	UpdatedByName *string    `gorm:"column:updated_by_name"`
-	UpdatedAt     *time.Time `gorm:"column:updated_at"`
-}
-
-func pageSettingsValue(b []byte, fallbackEmptyObject bool) any {
+func pageSettingsValue(b []byte) any {
 	trimmed := bytes.TrimSpace(b)
 	if len(trimmed) == 0 || string(trimmed) == "null" {
-		if fallbackEmptyObject {
-			return httpx.H{}
-		}
-		return []any{}
+		return httpx.H{}
 	}
 	return json.RawMessage(trimmed)
 }
 
-func (h *handler) pageSettingsIndex(w http.ResponseWriter, r *http.Request) {
-	rows := []pageSettingRow{}
-	err := h.deps.DB.Table("page_settings ps").
-		Select("ps.id, ps.page_key, ps.settings, ps.updated_at, u.name AS updated_by_name").
-		Joins("LEFT JOIN users u ON u.id = ps.updated_by").
-		Where("ps.deleted_at IS NULL").
-		Order("ps.page_key").
-		Find(&rows).Error
-	if err != nil {
-		httpx.Err(w, http.StatusInternalServerError, err.Error())
-		return
+func pageSettingUpdatedBy(name string) any {
+	if name == "" {
+		return nil
 	}
-
-	out := make([]any, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, httpx.H{
-			"page_key":   row.PageKey,
-			"settings":   pageSettingsValue(row.Settings, false),
-			"updated_by": nilStr(row.UpdatedByName),
-			"updated_at": fmtTime(row.UpdatedAt),
-		})
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"data": out})
+	return name
 }
 
 func (h *handler) pageSettingShow(w http.ResponseWriter, r *http.Request) {
 	pageKey := chi.URLParam(r, "pageKey")
 	user := auth.UserFrom(r.Context())
 
-	var row pageSettingRow
-	found := true
-	err := h.deps.DB.Table("page_settings ps").
-		Select("ps.id, ps.page_key, ps.settings, ps.updated_at, u.name AS updated_by_name").
-		Joins("LEFT JOIN users u ON u.id = ps.updated_by").
-		Where("ps.page_key = ? AND ps.deleted_at IS NULL", pageKey).
-		Take(&row).Error
+	record, found, err := h.pageSettings.Get(pageKey)
 	if err != nil {
-		found = false
-	} else {
-		found = row.ID != 0
+		httpx.Err(w, http.StatusInternalServerError, err.Error())
+		return
 	}
 
 	data := any(httpx.H{})
 	updatedBy := any(nil)
 	updatedAt := any(nil)
 	if found {
-		data = pageSettingsValue(row.Settings, true)
-		updatedBy = nilStr(row.UpdatedByName)
-		updatedAt = fmtTime(row.UpdatedAt)
+		data = pageSettingsValue(record.Settings)
+		updatedBy = pageSettingUpdatedBy(record.UpdatedByName)
+		updatedAt = fmtTime(&record.UpdatedAt)
 	}
 
 	httpx.JSON(w, http.StatusOK, httpx.H{
@@ -95,6 +60,10 @@ func (h *handler) pageSettingShow(w http.ResponseWriter, r *http.Request) {
 func (h *handler) pageSettingUpdate(w http.ResponseWriter, r *http.Request) {
 	pageKey := chi.URLParam(r, "pageKey")
 	user := auth.UserFrom(r.Context())
+	if user == nil {
+		httpx.Err(w, http.StatusUnauthorized, "Unauthenticated.")
+		return
+	}
 
 	var body struct {
 		Settings json.RawMessage `json:"settings"`
@@ -140,55 +109,40 @@ func (h *handler) pageSettingUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var existing struct {
-		ID   int64  `gorm:"column:id"`
-		UUID string `gorm:"column:uuid"`
-	}
-	_ = h.deps.DB.Table("page_settings").
-		Select("id, uuid").
-		Where("page_key = ?", pageKey).
-		Take(&existing).Error
-
-	now := dbNow()
-	if existing.ID > 0 {
-		if err := h.deps.DB.Exec(`UPDATE page_settings
-			SET settings = ?, updated_by = ?, deleted_at = NULL, updated_at = ?
-			WHERE id = ?`, string(trimmed), user.ID, now, existing.ID).Error; err != nil {
-			httpx.Err(w, http.StatusInternalServerError, err.Error())
+	record, err := h.pageSettings.Save(pageKey, trimmed, user.ID, user.Name)
+	if err != nil {
+		if errors.Is(err, pagesettings.ErrPageKeyRequired) || errors.Is(err, pagesettings.ErrUnregisteredPageKey) {
+			v := newV()
+			v.add("page_key", err.Error())
+			v.send(w)
 			return
 		}
-	} else {
-		if err := h.deps.DB.Exec(`INSERT INTO page_settings
-			(uuid, scope_type, version, page_key, settings, updated_by, created_at, updated_at)
-			VALUES (?, 'instance', 1, ?, ?, ?, ?, ?)`,
-			newUUID(), pageKey, string(trimmed), user.ID, now, now).Error; err != nil {
-			httpx.Err(w, http.StatusInternalServerError, err.Error())
-			return
-		}
+		httpx.Err(w, http.StatusInternalServerError, err.Error())
+		return
 	}
-
-	var saved struct {
-		UpdatedAt *time.Time `gorm:"column:updated_at"`
-	}
-	_ = h.deps.DB.Table("page_settings").
-		Select("updated_at").
-		Where("page_key = ?", pageKey).
-		Take(&saved).Error
 
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"message":    "Pengaturan halaman berhasil disimpan",
 		"data":       json.RawMessage(trimmed),
-		"page_key":   pageKey,
+		"page_key":   record.PageKey,
 		"updated_by": user.Name,
-		"updated_at": fmtTime(saved.UpdatedAt),
+		"updated_at": fmtTime(&record.UpdatedAt),
 	})
 }
 
 func (h *handler) pageSettingDestroy(w http.ResponseWriter, r *http.Request) {
 	pageKey := chi.URLParam(r, "pageKey")
 
-	_ = h.deps.DB.Exec(`UPDATE page_settings SET deleted_at = ?
-		WHERE page_key = ? AND deleted_at IS NULL`, dbNow(), pageKey).Error
+	if err := h.pageSettings.Reset(pageKey); err != nil {
+		if errors.Is(err, pagesettings.ErrPageKeyRequired) || errors.Is(err, pagesettings.ErrUnregisteredPageKey) {
+			v := newV()
+			v.add("page_key", err.Error())
+			v.send(w)
+			return
+		}
+		httpx.Err(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"message":  "Pengaturan halaman berhasil direset ke default",

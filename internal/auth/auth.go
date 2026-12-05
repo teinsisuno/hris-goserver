@@ -16,20 +16,56 @@ import (
 const UserModelType = `App\Core\Modules\Auth\Models\User`
 
 type User struct {
-	ID             int64    `json:"id"`
-	UUID           string   `json:"uuid"`
-	Name           string   `json:"name"`
-	Email          string   `json:"email"`
-	EmployeeNumber *string  `json:"employee_number"`
-	Phone          *string  `json:"phone"`
-	IsActive       bool     `json:"is_active"`
-	Roles          []string `json:"roles"`
-	Permissions    []string `json:"permissions"`
+	ID             int64            `json:"id"`
+	UUID           string           `json:"uuid"`
+	Name           string           `json:"name"`
+	Email          string           `json:"email"`
+	EmployeeNumber *string          `json:"employee_number"`
+	Phone          *string          `json:"phone"`
+	IsActive       bool             `json:"is_active"`
+	IsSuperadmin   bool             `json:"is_superadmin"`
+	Roles          []string         `json:"roles"`
+	Permissions    []string         `json:"permissions"`
+	Scopes         map[string]Scope `json:"scopes"`
 }
 
 func (u *User) Can(permission string) bool {
+	if u == nil {
+		return false
+	}
+	// Superadmin is full-system for legacy guards too, not only scope guards.
+	if u.IsSuperadmin {
+		return true
+	}
 	for _, p := range u.Permissions {
 		if p == permission {
+			return true
+		}
+	}
+	return false
+}
+
+func (u *User) HasRole(name string) bool {
+	if u == nil {
+		return false
+	}
+	return hasRole(u.Roles, name)
+}
+
+func (u *User) CanScope(resource string, scope Scope) bool {
+	if u == nil {
+		return false
+	}
+	// Superadmin is full-system: no permission rows or checkboxes required.
+	if u.IsSuperadmin {
+		return true
+	}
+	return u.Scopes[resource].Has(scope)
+}
+
+func (u *User) CanAnyScope(resource string, scopes ...Scope) bool {
+	for _, scope := range scopes {
+		if u.CanScope(resource, scope) {
 			return true
 		}
 	}
@@ -120,6 +156,8 @@ func (m *Manager) LoadUser(id int64) (*User, error) {
 	}
 	u.Roles = m.rolesFor(id)
 	u.Permissions = m.permissionsFor(id)
+	u.IsSuperadmin = hasRole(u.Roles, "superadmin")
+	u.Scopes, _ = m.loadEffectiveScopes(id, u.Roles)
 	return u, nil
 }
 
@@ -152,7 +190,15 @@ func (m *Manager) permissionsFor(userID int64) []string {
 }
 
 func (m *Manager) HasAnyPermission(userID int64) bool {
-	return len(m.permissionsFor(userID)) > 0
+	if len(m.permissionsFor(userID)) > 0 {
+		return true
+	}
+	roles := m.rolesFor(userID)
+	if hasRole(roles, "superadmin") {
+		return true
+	}
+	scopes, _ := m.loadEffectiveScopes(userID, roles)
+	return len(scopes) > 0
 }
 
 // CheckPassword verifies a Laravel bcrypt hash. Laravel uses the $2y$ variant,

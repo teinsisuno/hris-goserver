@@ -6,10 +6,10 @@ import { api } from '../composables/useApi'
  * Daftar work_base untuk tab di halaman pengelolaan karyawan
  * (dokumen 02 §4.6 & §4.7, dokumen 00 §5).
  *
- * work_base hanya mengelompokkan karyawan — bukan atribut user, bukan pembatas
- * akses, dan bukan dimensi config. Tab aktif adalah bagian dari alamat halaman
- * (`?tab=CODE`), bukan state yang disimpan di server: muat ulang, tombol
- * kembali, dan tautan yang dibagikan menampilkan hal yang sama.
+ * work_base adalah lokasi kerja di bawah satu cabang dan mengelompokkan
+ * karyawan. Kebijakan tetap milik cabang, bukan work_base. Pembatasan akses
+ * per user ke work_base menyusul di Fase 1; tab aktif adalah bagian dari alamat
+ * halaman (`?tab=CODE`), bukan state yang disimpan di server.
  */
 export const useWorkBaseStore = defineStore('workBase', () => {
   const items = ref([])

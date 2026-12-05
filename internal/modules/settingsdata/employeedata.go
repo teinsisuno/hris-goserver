@@ -420,67 +420,6 @@ func (h *handler) validateGroupSetting(body map[string]any, current *groupSettin
 	return v, data
 }
 
-// ── Categories ──────────────────────────────────────────────────────────────
-
-func (h *handler) categoriesIndex(w http.ResponseWriter, _ *http.Request) {
-	httpx.JSON(w, http.StatusOK, httpx.H{"data": []any{}})
-}
-
-func (h *handler) categoriesUnavailable(w http.ResponseWriter, _ *http.Request) {
-	httpx.Err(w, http.StatusNotImplemented, "Belum diimplementasikan")
-}
-
-// ── Employees by group ──────────────────────────────────────────────────────
-
-func (h *handler) employeesByGroup(w http.ResponseWriter, r *http.Request) {
-	code := chiParam(r, "code")
-	type row struct {
-		ID      int64          `gorm:"column:id"`
-		NIP     sql.NullString `gorm:"column:nip"`
-		Name    string         `gorm:"column:name"`
-		Jabatan sql.NullString `gorm:"column:jabatan"`
-		Gender  sql.NullString `gorm:"column:gender"`
-	}
-	var rows []row
-	h.deps.DB.Raw(`SELECT e.id,
-			COALESCE(e.nip, '-') AS nip,
-			e.name,
-			(SELECT p.name FROM employee_work_histories w
-				JOIN positions p ON p.id = w.position_id
-				WHERE w.employee_id = e.id AND w.deleted_at IS NULL
-				ORDER BY (w.end_date IS NULL) DESC, w.start_date DESC LIMIT 1) AS jabatan,
-			pr.gender
-		FROM employees e
-		JOIN employee_groups eg ON eg.employee_id = e.id AND eg.reference_code = ?
-		LEFT JOIN employee_profiles pr ON pr.employee_id = e.id AND pr.deleted_at IS NULL
-		WHERE e.deleted_at IS NULL
-		ORDER BY e.name`, code).Scan(&rows)
-
-	data := make([]any, 0, len(rows))
-	for _, x := range rows {
-		nip := "-"
-		if x.NIP.Valid && x.NIP.String != "" {
-			nip = x.NIP.String
-		}
-		jabatan := "-"
-		if x.Jabatan.Valid && x.Jabatan.String != "" {
-			jabatan = x.Jabatan.String
-		}
-		gender := ""
-		if x.Gender.Valid {
-			gender = x.Gender.String
-		}
-		data = append(data, httpx.H{
-			"id":      x.ID,
-			"nip":     nip,
-			"name":    x.Name,
-			"jabatan": jabatan,
-			"gender":  gender,
-		})
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"data": data})
-}
-
 // ── Pay periods ─────────────────────────────────────────────────────────────
 
 func (h *handler) payPeriods(w http.ResponseWriter, _ *http.Request) {

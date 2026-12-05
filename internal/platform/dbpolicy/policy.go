@@ -1,0 +1,206 @@
+// Package dbpolicy defines table ownership for the single-database,
+// two-engine architecture. It is deliberately independent from GORM and
+// HTTP so the same policy can be used by tests, repositories, and the
+// future engine context.
+package dbpolicy
+
+import (
+	"errors"
+	"fmt"
+)
+
+// Owner identifies the module that owns a table or a row.
+type Owner string
+
+const (
+	OwnerMasterData Owner = "masterdata"
+	OwnerPlatform   Owner = "platform"
+	OwnerOrg        Owner = "org"
+	OwnerEmployee   Owner = "employee"
+	OwnerSchedule   Owner = "schedule"
+	OwnerLeave      Owner = "leave"
+	OwnerAttendance Owner = "attendance"
+	OwnerPayroll    Owner = "payroll"
+	OwnerBPJS       Owner = "bpjs"
+	OwnerPPh        Owner = "pph"
+	OwnerReport     Owner = "report"
+	OwnerSupervisor Owner = "supervisor"
+)
+
+var (
+	// ErrUnknownTable is returned when a table has no ownership rule.
+	ErrUnknownTable = errors.New("dbpolicy: unknown table")
+	// ErrForbidden is returned when a module tries to access a table or row
+	// it does not own.
+	ErrForbidden = errors.New("dbpolicy: access forbidden")
+)
+
+// Rule declares ownership for one table. RowKey/RowOwners enable row-level
+// ownership for shared tables such as system_settings (keyed by group).
+type Rule struct {
+	Table           string
+	Owner           Owner
+	ReadAll         bool
+	RowKey          string
+	RowOwners       map[string]Owner
+	DefaultRowOwner Owner
+}
+
+// Registry holds table ownership rules. It is safe to build once at startup
+// and reuse; Register is intended for initialization, not concurrent writes.
+type Registry struct {
+	rules map[string]Rule
+}
+
+func NewRegistry() *Registry {
+	return &Registry{rules: map[string]Rule{}}
+}
+
+func (r *Registry) Register(rule Rule) error {
+	if rule.Table == "" {
+		return fmt.Errorf("dbpolicy: table is required")
+	}
+	if rule.Owner == "" {
+		return fmt.Errorf("dbpolicy: owner is required for %s", rule.Table)
+	}
+	if _, exists := r.rules[rule.Table]; exists {
+		return fmt.Errorf("dbpolicy: duplicate table %s", rule.Table)
+	}
+	if rule.RowKey != "" && rule.DefaultRowOwner == "" {
+		rule.DefaultRowOwner = rule.Owner
+	}
+	r.rules[rule.Table] = rule
+	return nil
+}
+
+func (r *Registry) Rule(table string) (Rule, bool) {
+	rule, ok := r.rules[table]
+	return rule, ok
+}
+
+// CheckWrite returns nil only when module owns the table, or owns the row
+// selected by Rule.RowKey.
+func (r *Registry) CheckWrite(module Owner, table string, row map[string]any) error {
+	rule, ok := r.rules[table]
+	if !ok {
+		return ErrUnknownTable
+	}
+	if rule.RowKey != "" {
+		if rule.ownerFor(row) == module {
+			return nil
+		}
+		return fmt.Errorf("%w: %s row %v", ErrForbidden, table, row)
+	}
+	if rule.Owner == module {
+		return nil
+	}
+	return fmt.Errorf("%w: %s", ErrForbidden, table)
+}
+
+// CheckRead returns nil for read-all tables, or when module owns the table/row.
+func (r *Registry) CheckRead(module Owner, table string, row map[string]any) error {
+	rule, ok := r.rules[table]
+	if !ok {
+		return ErrUnknownTable
+	}
+	if rule.ReadAll {
+		return nil
+	}
+	if rule.RowKey != "" {
+		if rule.ownerFor(row) == module {
+			return nil
+		}
+		return fmt.Errorf("%w: %s row %v", ErrForbidden, table, row)
+	}
+	if rule.Owner == module {
+		return nil
+	}
+	return fmt.Errorf("%w: %s", ErrForbidden, table)
+}
+
+func (rule Rule) ownerFor(row map[string]any) Owner {
+	if rule.RowKey == "" {
+		return rule.Owner
+	}
+	if row != nil {
+		if value, ok := row[rule.RowKey]; ok {
+			if owner, ok := rule.RowOwners[fmt.Sprint(value)]; ok {
+				return owner
+			}
+		}
+	}
+	if rule.DefaultRowOwner != "" {
+		return rule.DefaultRowOwner
+	}
+	return rule.Owner
+}
+
+// DefaultRegistry contains the M1 baseline plus tables shared with M2/M3.
+// It grows as each module declares its ownership.
+func DefaultRegistry() *Registry {
+	r := NewRegistry()
+	mustRegister(r, Rule{
+		Table:   "konstanta",
+		Owner:   OwnerMasterData,
+		ReadAll: true,
+	})
+	mustRegister(r, Rule{
+		Table:   "salary_grades",
+		Owner:   OwnerMasterData,
+		ReadAll: true,
+	})
+	mustRegister(r, Rule{
+		Table:   "system_settings",
+		Owner:   OwnerMasterData,
+		ReadAll: true,
+		RowKey:  "group",
+		RowOwners: map[string]Owner{
+			"general":  OwnerMasterData,
+			"employee": OwnerEmployee,
+			"payroll":  OwnerPayroll,
+			"leave":    OwnerLeave,
+		},
+		DefaultRowOwner: OwnerMasterData,
+	})
+	mustRegister(r, Rule{
+		Table:   "page_settings",
+		Owner:   OwnerPlatform,
+		ReadAll: true,
+	})
+	mustRegister(r, Rule{
+		Table:   "users",
+		Owner:   OwnerOrg,
+		ReadAll: true,
+	})
+	for _, table := range []string{
+		"companies", "branches", "work_bases", "work_base_points",
+		"departments", "positions", "roles", "permissions",
+		"model_has_roles", "role_has_permissions", "model_has_permissions",
+		"permission_scopes",
+	} {
+		mustRegister(r, Rule{Table: table, Owner: OwnerOrg, ReadAll: true})
+	}
+	// M3 Employee: the module owns every employee-domain table. Other modules
+	// may read them, but writes must go through the Employee service.
+	for _, table := range []string{
+		"employees", "employee_profiles", "employee_families", "employee_documents",
+		"employee_work_histories", "employee_terminations", "employee_contracts",
+		"employee_salaries", "employee_salary_components", "employee_period_members",
+		"employee_compensations", "employee_group_masters", "employee_group_members",
+		"employee_group_settings", "extra_employees", "karyawan_titipan",
+		"karyawan_titipan_rosters", "employee_reserves", "employee_groups",
+	} {
+		mustRegister(r, Rule{Table: table, Owner: OwnerEmployee, ReadAll: true})
+	}
+	// Payroll-owned tables Employee reads but never writes.
+	for _, table := range []string{"pay_periods", "pay_records", "salary_components"} {
+		mustRegister(r, Rule{Table: table, Owner: OwnerPayroll, ReadAll: true})
+	}
+	return r
+}
+
+func mustRegister(r *Registry, rule Rule) {
+	if err := r.Register(rule); err != nil {
+		panic(err)
+	}
+}

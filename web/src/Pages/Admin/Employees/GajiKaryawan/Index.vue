@@ -58,7 +58,7 @@ const showForm = ref(false)
 const saving = ref(false)
 const formErrors = ref({})
 
-const canEdit = computed(() => permission.can('edit employee salaries'))
+const canEdit = computed(() => permission.canUpdate('employee_salaries'))
 
 // ── Tab work base ────────────────────────────────────────────────────────
 // Tab aktif hidup di URL (`?tab=CODE`) supaya tautan yang dibagikan menampilkan
@@ -217,7 +217,7 @@ onMounted(async () => {
 
       <div class="ui-toolbar">
         <BaseButton
-          v-if="permission.can('import employee salaries')"
+          v-if="permission.canCreate('employee_salaries')"
           variant="secondary"
           @click="router.push('/admin/employees/gaji-karyawan/import')"
         >

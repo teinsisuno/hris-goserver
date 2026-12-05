@@ -22,36 +22,12 @@ var konstantaColors = map[string]bool{
 
 type konstantaRow struct {
 	ID         int64          `gorm:"column:id"`
-	UUID       sql.NullString `gorm:"column:uuid"`
-	Grup       string         `gorm:"column:grup"`
 	Kode       string         `gorm:"column:kode"`
 	ParentKode sql.NullString `gorm:"column:parent_kode"`
 	Label      string         `gorm:"column:label"`
 	Urutan     int64          `gorm:"column:urutan"`
 	Warna      sql.NullString `gorm:"column:warna"`
 	IsActive   bool           `gorm:"column:is_active"`
-	CreatedBy  sql.NullInt64  `gorm:"column:created_by"`
-	UpdatedBy  sql.NullInt64  `gorm:"column:updated_by"`
-	CreatedAt  sql.NullTime   `gorm:"column:created_at"`
-	UpdatedAt  sql.NullTime   `gorm:"column:updated_at"`
-}
-
-func (row konstantaRow) fullMap() httpx.H {
-	return httpx.H{
-		"id":          row.ID,
-		"uuid":        nullStr(row.UUID),
-		"grup":        row.Grup,
-		"kode":        row.Kode,
-		"parent_kode": nullStr(row.ParentKode),
-		"label":       row.Label,
-		"urutan":      row.Urutan,
-		"warna":       nullStr(row.Warna),
-		"is_active":   row.IsActive,
-		"created_by":  nullInt(row.CreatedBy),
-		"updated_by":  nullInt(row.UpdatedBy),
-		"created_at":  nullTime(row.CreatedAt),
-		"updated_at":  nullTime(row.UpdatedAt),
-	}
 }
 
 func (h *handler) konstantaRows(grup string, activeOnly bool) []konstantaRow {
@@ -65,20 +41,6 @@ func (h *handler) konstantaRows(grup string, activeOnly bool) []konstantaRow {
 	}
 	_ = q.Order("urutan ASC").Order("id ASC").Find(&rows).Error
 	return rows
-}
-
-func (h *handler) konstantaIndex(w http.ResponseWriter, r *http.Request) {
-	grup := r.URL.Query().Get("grup")
-	activeOnly := true
-	if v := r.URL.Query().Get("active_only"); v != "" {
-		activeOnly = !(v == "0" || strings.EqualFold(v, "false") || strings.EqualFold(v, "off"))
-	}
-	rows := h.konstantaRows(grup, activeOnly)
-	out := make([]httpx.H, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, row.fullMap())
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"data": out})
 }
 
 func (h *handler) konstantaOptions(w http.ResponseWriter, r *http.Request) {

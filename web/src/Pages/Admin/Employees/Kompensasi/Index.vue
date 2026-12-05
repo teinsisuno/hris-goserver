@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../../../composables/useApi'
 import { useNotificationStore } from '../../../../Stores/notification'
+import { usePermissionStore } from '../../../../Stores/permission'
 import { useWorkBaseStore } from '../../../../Stores/workBase'
 import PageTabs from '../../../../Components/PageTabs.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
@@ -31,6 +32,7 @@ const router = useRouter()
 const { get, post, put, api: rawApi } = useApi()
 const notification = useNotificationStore()
 const workBase = useWorkBaseStore()
+const permission = usePermissionStore()
 
 // ========== STATE ==========
 const loading = ref(false)
@@ -532,6 +534,7 @@ onMounted(async () => {
             type="button"
             class="ui-row-action"
             title="Ubah kelompok"
+            :disabled="!permission.canUpdate('employee_compensations')"
             @click="openEditGroup(group)"
           >
             <i class="bx bx-edit-alt text-lg"></i>
@@ -540,6 +543,7 @@ onMounted(async () => {
             type="button"
             class="ui-row-action ui-row-action-danger"
             title="Hapus kelompok"
+            :disabled="!permission.canDelete('employee_compensations')"
             @click="deleteGroup(group)"
           >
             <i class="bx bx-trash text-lg"></i>
@@ -560,7 +564,12 @@ onMounted(async () => {
         <template #icon-left><i class="bx bx-x"></i></template>
         Batal
       </BaseButton>
-      <BaseButton variant="primary" size="sm" @click="openCreateGroup">
+      <BaseButton
+        variant="primary"
+        size="sm"
+        :disabled="!permission.canCreate('employee_compensations')"
+        @click="openCreateGroup"
+      >
         <template #icon-left><i class="bx bx-group"></i></template>
         Buat Kelompok Kompensasi
       </BaseButton>

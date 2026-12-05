@@ -94,6 +94,52 @@ func (h *handler) findUser(id int64) (*userRow, bool) {
 	return &row, err == nil
 }
 
+func (h *handler) userHasRole(userID int64, roleName string) bool {
+	var count int64
+	_ = h.deps.DB.Raw(`SELECT COUNT(*) FROM roles r
+		JOIN model_has_roles mr ON mr.role_id = r.id
+		WHERE mr.model_type = ? AND mr.model_id = ? AND r.name = ?`,
+		auth.UserModelType, userID, roleName).Scan(&count).Error
+	return count > 0
+}
+
+func (h *handler) superadminCount() int64 {
+	var count int64
+	_ = h.deps.DB.Raw(`SELECT COUNT(*) FROM roles r
+		JOIN model_has_roles mr ON mr.role_id = r.id
+		WHERE mr.model_type = ? AND r.name = ?`,
+		auth.UserModelType, "superadmin").Scan(&count).Error
+	return count
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+func actorIsSuperadmin(r *http.Request) bool {
+	user := auth.UserFrom(r.Context())
+	return user != nil && user.IsSuperadmin
+}
+
+// canManageSuperadminTarget prevents a delegated `admins` user from taking
+// over a superadmin account or granting the superadmin role.
+func canManageSuperadminTarget(actorSuper, targetSuper, addsSuperadmin bool) bool {
+	return actorSuper || (!targetSuper && !addsSuperadmin)
+}
+
+func wouldRemoveLastSuperadmin(hasSuperadmin, removeSuperadmin bool, superadminCount int64) bool {
+	return hasSuperadmin && removeSuperadmin && superadminCount <= 1
+}
+
+func wouldDeactivateSuperadmin(hasSuperadmin, requestedActive, currentlyActive bool) bool {
+	return hasSuperadmin && !requestedActive && currentlyActive
+}
+
 func (h *handler) userHasPermission(userID int64, permission string) bool {
 	var count int64
 	_ = h.deps.DB.Raw(`SELECT COUNT(*) FROM (
@@ -181,24 +227,13 @@ func (h *handler) adminsStore(w http.ResponseWriter, r *http.Request) {
 	var id int64
 	_ = h.deps.DB.Raw("SELECT LAST_INSERT_ID()").Scan(&id).Error
 	row, _ := h.findUser(id)
+	h.writeAuditLog(r, "admin", "admin.create", "org", "users", id, nil, map[string]any{
+		"name": req.Name, "email": req.Email, "is_active": active,
+	})
 	httpx.JSON(w, http.StatusCreated, httpx.H{
 		"message": "Admin created successfully",
 		"data":    row.mapValue(false, nil, nil),
 	})
-}
-
-func (h *handler) adminsShow(w http.ResponseWriter, r *http.Request) {
-	id, herr := idParam(r, "id")
-	if herr != nil {
-		herr.write(w)
-		return
-	}
-	row, ok := h.findUser(id)
-	if !ok {
-		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
-		return
-	}
-	httpx.JSON(w, http.StatusOK, row.mapValue(true, h.loadUserRoles(id), h.loadUserPermissions(id)))
 }
 
 func (h *handler) adminsUpdate(w http.ResponseWriter, r *http.Request) {
@@ -207,8 +242,13 @@ func (h *handler) adminsUpdate(w http.ResponseWriter, r *http.Request) {
 		herr.write(w)
 		return
 	}
-	if _, ok := h.findUser(id); !ok {
+	current, ok := h.findUser(id)
+	if !ok {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
+		return
+	}
+	if !canManageSuperadminTarget(actorIsSuperadmin(r), h.userHasRole(id, "superadmin"), false) {
+		httpx.Err(w, http.StatusForbidden, "Hanya superadmin yang dapat mengubah akun superadmin.")
 		return
 	}
 	var raw map[string]json.RawMessage
@@ -260,6 +300,10 @@ func (h *handler) adminsUpdate(w http.ResponseWriter, r *http.Request) {
 		var active *bool
 		_ = json.Unmarshal(v, &active)
 		if active != nil {
+			if wouldDeactivateSuperadmin(h.userHasRole(id, "superadmin"), *active, current.IsActive) {
+				httpx.Err(w, http.StatusForbidden, "Superadmin tidak dapat dinonaktifkan.")
+				return
+			}
 			updates["is_active"] = *active
 		}
 	}
@@ -271,6 +315,13 @@ func (h *handler) adminsUpdate(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Admin gagal disimpan.")
 		return
 	}
+	auditNew := map[string]any{}
+	for key, value := range updates {
+		if key != "password" {
+			auditNew[key] = value
+		}
+	}
+	h.writeAuditLog(r, "admin", "admin.update", "org", "users", id, current.mapValue(false, nil, nil), auditNew)
 	row, _ := h.findUser(id)
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"message": "Admin updated successfully",
@@ -284,14 +335,16 @@ func (h *handler) adminsDestroy(w http.ResponseWriter, r *http.Request) {
 		herr.write(w)
 		return
 	}
-	if _, ok := h.findUser(id); !ok {
+	current, ok := h.findUser(id)
+	if !ok {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
-	if h.userHasPermission(id, "manage admins") {
+	if h.userHasPermission(id, "manage admins") || h.userHasRole(id, "superadmin") {
 		httpx.Err(w, http.StatusForbidden, "Akun administrator sistem tidak dapat dihapus.")
 		return
 	}
+	_ = h.deps.DB.Exec("DELETE FROM permission_scopes WHERE subject_type = ? AND subject_id = ?", "user", id).Error
 	_ = h.deps.DB.Exec("DELETE FROM personal_access_tokens WHERE tokenable_type = ? AND tokenable_id = ?", auth.UserModelType, id).Error
 	_ = h.deps.DB.Exec("DELETE FROM model_has_roles WHERE model_type = ? AND model_id = ?", auth.UserModelType, id).Error
 	_ = h.deps.DB.Exec("DELETE FROM model_has_permissions WHERE model_type = ? AND model_id = ?", auth.UserModelType, id).Error
@@ -300,6 +353,7 @@ func (h *handler) adminsDestroy(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Admin gagal dihapus.")
 		return
 	}
+	h.writeAuditLog(r, "admin", "admin.delete", "org", "users", id, current.mapValue(false, nil, nil), nil)
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Admin deleted successfully"})
 }
 
@@ -319,10 +373,16 @@ func (h *handler) adminsSyncRoles(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fields := map[string][]string{}
+	oldRoles := h.loadUserRoles(id)
+	oldPermissions := h.loadUserPermissions(id)
 
 	if v, ok := raw["roles"]; ok {
 		var names []string
 		_ = json.Unmarshal(v, &names)
+		if !canManageSuperadminTarget(actorIsSuperadmin(r), h.userHasRole(id, "superadmin"), containsString(names, "superadmin")) {
+			httpx.Err(w, http.StatusForbidden, "Hanya superadmin yang dapat mengubah role superadmin.")
+			return
+		}
 		ids := make([]int64, 0, len(names))
 		for _, name := range names {
 			var roleID int64
@@ -333,12 +393,21 @@ func (h *handler) adminsSyncRoles(w http.ResponseWriter, r *http.Request) {
 			}
 			ids = append(ids, roleID)
 		}
+		if len(fields) == 0 && wouldRemoveLastSuperadmin(
+			h.userHasRole(id, "superadmin"),
+			!containsString(names, "superadmin"),
+			h.superadminCount(),
+		) {
+			fields["roles"] = []string{"Superadmin terakhir tidak boleh dicabut."}
+		}
 		if len(fields) == 0 {
 			_ = h.deps.DB.Exec("DELETE FROM model_has_roles WHERE model_type = ? AND model_id = ?", auth.UserModelType, id).Error
 			for _, roleID := range ids {
 				_ = h.deps.DB.Exec("INSERT INTO model_has_roles (role_id, model_type, model_id) VALUES (?, ?, ?)",
 					roleID, auth.UserModelType, id).Error
 			}
+			h.writeAuditLog(r, "admin", "admin.sync_roles", "org", "users", id,
+				map[string]any{"roles": oldRoles}, map[string]any{"roles": names})
 		}
 	}
 	if v, ok := raw["permissions"]; ok && len(fields) == 0 {
@@ -360,6 +429,8 @@ func (h *handler) adminsSyncRoles(w http.ResponseWriter, r *http.Request) {
 				_ = h.deps.DB.Exec("INSERT INTO model_has_permissions (permission_id, model_type, model_id) VALUES (?, ?, ?)",
 					permID, auth.UserModelType, id).Error
 			}
+			h.writeAuditLog(r, "admin", "admin.sync_permissions", "org", "users", id,
+				map[string]any{"permissions": oldPermissions}, map[string]any{"permissions": names})
 		}
 	}
 	if len(fields) > 0 {
@@ -380,18 +451,29 @@ type roleRow struct {
 	Name             string       `gorm:"column:name"`
 	GuardName        string       `gorm:"column:guard_name"`
 	PermissionsCount int64        `gorm:"column:permissions_count"`
+	ScopesCount      int64        `gorm:"column:scopes_count"`
+	UsersCount       int64        `gorm:"column:users_count"`
 	CreatedAt        sql.NullTime `gorm:"column:created_at"`
 	UpdatedAt        sql.NullTime `gorm:"column:updated_at"`
 }
 
 const roleColumns = "r.id, r.name, r.guard_name, " +
 	"(SELECT COUNT(*) FROM role_has_permissions rp WHERE rp.role_id = r.id) AS permissions_count, " +
+	"(SELECT COUNT(*) FROM permission_scopes ps WHERE ps.subject_type = 'role' AND ps.subject_id = r.id AND ps.scope > 0) AS scopes_count, " +
+	"(SELECT COUNT(*) FROM model_has_roles mr WHERE mr.role_id = r.id) AS users_count, " +
 	"r.created_at, r.updated_at"
 
 func (row roleRow) mapValue() httpx.H {
+	scopesCount := row.ScopesCount
+	if row.Name == "superadmin" {
+		// Superadmin has no scope rows; report the catalog size instead of 0.
+		scopesCount = int64(len(auth.Resources()))
+	}
 	return httpx.H{
 		"id": row.ID, "name": row.Name, "guard_name": row.GuardName,
 		"permissions_count": row.PermissionsCount,
+		"scopes_count":      scopesCount,
+		"users_count":       row.UsersCount,
 		"created_at":        nullTime(row.CreatedAt), "updated_at": nullTime(row.UpdatedAt),
 	}
 }
@@ -460,6 +542,9 @@ func (h *handler) rolesStore(w http.ResponseWriter, r *http.Request) {
 	}
 	var id int64
 	_ = h.deps.DB.Raw("SELECT LAST_INSERT_ID()").Scan(&id).Error
+	h.writeAuditLog(r, "admin", "role.create", "org", "roles", id, nil, map[string]any{
+		"name": req.Name, "guard_name": guard,
+	})
 	httpx.JSON(w, http.StatusCreated, httpx.H{
 		"message": "Role created successfully",
 		"data":    httpx.H{"id": id, "name": req.Name, "guard_name": guard, "permissions_count": 0},
@@ -509,6 +594,10 @@ func (h *handler) rolesUpdate(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusForbidden, "Cannot change superadmin role name")
 		return
 	}
+	if existing.Name == "management" && req.Name != "management" {
+		httpx.Err(w, http.StatusForbidden, "Cannot change management role name")
+		return
+	}
 	updates := map[string]any{"name": req.Name, "updated_at": nowTime()}
 	if req.GuardName != nil && *req.GuardName != "" {
 		updates["guard_name"] = *req.GuardName
@@ -517,6 +606,7 @@ func (h *handler) rolesUpdate(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Role gagal disimpan.")
 		return
 	}
+	h.writeAuditLog(r, "admin", "role.update", "org", "roles", id, existing.mapValue(), updates)
 	row, _ := h.findRole(id)
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"message": "Role updated successfully",
@@ -539,12 +629,22 @@ func (h *handler) rolesDestroy(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusForbidden, "Cannot delete superadmin role")
 		return
 	}
+	var used int64
+	_ = h.deps.DB.Table("model_has_roles").Where("role_id = ?", id).Count(&used).Error
+	if used > 0 {
+		httpx.Validation(w, map[string][]string{
+			"role": {"Role masih dipakai user. Pindahkan user ke role lain terlebih dulu."},
+		})
+		return
+	}
+	_ = h.deps.DB.Exec("DELETE FROM permission_scopes WHERE subject_type = ? AND subject_id = ?", "role", id).Error
 	_ = h.deps.DB.Exec("DELETE FROM model_has_roles WHERE role_id = ?", id).Error
 	_ = h.deps.DB.Exec("DELETE FROM role_has_permissions WHERE role_id = ?", id).Error
 	if err := h.deps.DB.Exec("DELETE FROM roles WHERE id = ?", id).Error; err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Role gagal dihapus.")
 		return
 	}
+	h.writeAuditLog(r, "admin", "role.delete", "org", "roles", id, existing.mapValue(), nil)
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Role deleted successfully"})
 }
 
@@ -601,121 +701,6 @@ func (h *handler) permissionsIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, paginator(r, data, total, page, perPage))
-}
-
-func (h *handler) permissionsStore(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Name      string  `json:"name"`
-		GuardName *string `json:"guard_name"`
-	}
-	if herr := decodeJSON(r, &req); herr != nil {
-		herr.write(w)
-		return
-	}
-	fields := map[string][]string{}
-	if strings.TrimSpace(req.Name) == "" {
-		fields["name"] = []string{"The name field is required."}
-	} else if len([]rune(req.Name)) > 255 {
-		fields["name"] = []string{"The name may not be greater than 255 characters."}
-	} else {
-		var count int64
-		_ = h.deps.DB.Table("permissions").Where("name = ?", req.Name).Count(&count).Error
-		if count > 0 {
-			fields["name"] = []string{"The name has already been taken."}
-		}
-	}
-	if len(fields) > 0 {
-		httpx.Validation(w, fields)
-		return
-	}
-	guard := "web"
-	if req.GuardName != nil && *req.GuardName != "" {
-		guard = *req.GuardName
-	}
-	err := h.deps.DB.Exec("INSERT INTO permissions (name, guard_name, created_at, updated_at) VALUES (?, ?, NOW(), NOW())",
-		req.Name, guard).Error
-	if err != nil {
-		httpx.Err(w, http.StatusInternalServerError, "Permission gagal disimpan.")
-		return
-	}
-	var id int64
-	_ = h.deps.DB.Raw("SELECT LAST_INSERT_ID()").Scan(&id).Error
-	httpx.JSON(w, http.StatusCreated, httpx.H{
-		"message": "Permission created successfully",
-		"data":    httpx.H{"id": id, "name": req.Name, "guard_name": guard},
-	})
-}
-
-func (h *handler) findPermission(id int64) (*permissionRow, bool) {
-	var row permissionRow
-	err := h.deps.DB.Table("permissions p").Select(permissionColumns).Where("p.id = ?", id).Take(&row).Error
-	return &row, err == nil
-}
-
-func (h *handler) permissionsUpdate(w http.ResponseWriter, r *http.Request) {
-	id, herr := idParam(r, "id")
-	if herr != nil {
-		herr.write(w)
-		return
-	}
-	if _, ok := h.findPermission(id); !ok {
-		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
-		return
-	}
-	var req struct {
-		Name      string  `json:"name"`
-		GuardName *string `json:"guard_name"`
-	}
-	if herr := decodeJSON(r, &req); herr != nil {
-		herr.write(w)
-		return
-	}
-	fields := map[string][]string{}
-	if strings.TrimSpace(req.Name) == "" {
-		fields["name"] = []string{"The name field is required."}
-	} else {
-		var count int64
-		_ = h.deps.DB.Table("permissions").Where("name = ? AND id <> ?", req.Name, id).Count(&count).Error
-		if count > 0 {
-			fields["name"] = []string{"The name has already been taken."}
-		}
-	}
-	if len(fields) > 0 {
-		httpx.Validation(w, fields)
-		return
-	}
-	updates := map[string]any{"name": req.Name, "updated_at": nowTime()}
-	if req.GuardName != nil && *req.GuardName != "" {
-		updates["guard_name"] = *req.GuardName
-	}
-	if err := h.deps.DB.Table("permissions").Where("id = ?", id).Updates(updates).Error; err != nil {
-		httpx.Err(w, http.StatusInternalServerError, "Permission gagal disimpan.")
-		return
-	}
-	row, _ := h.findPermission(id)
-	httpx.JSON(w, http.StatusOK, httpx.H{
-		"message": "Permission updated successfully",
-		"data":    row.mapValue(),
-	})
-}
-
-func (h *handler) permissionsDestroy(w http.ResponseWriter, r *http.Request) {
-	id, herr := idParam(r, "id")
-	if herr != nil {
-		herr.write(w)
-		return
-	}
-	if _, ok := h.findPermission(id); !ok {
-		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
-		return
-	}
-	_ = h.deps.DB.Exec("DELETE FROM model_has_permissions WHERE permission_id = ?", id).Error
-	_ = h.deps.DB.Exec("DELETE FROM role_has_permissions WHERE permission_id = ?", id).Error
-	if err := h.deps.DB.Exec("DELETE FROM permissions WHERE id = ?", id).Error; err != nil {
-		httpx.Err(w, http.StatusInternalServerError, "Permission gagal dihapus.")
-		return
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Permission deleted successfully"})
 }
 
 func isTruthy(v string) bool {

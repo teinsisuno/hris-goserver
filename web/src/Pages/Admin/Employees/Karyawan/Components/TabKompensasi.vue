@@ -35,7 +35,7 @@ const items = ref([])
 const loading = ref(true)
 const busyId = ref(null)
 
-const canManage = computed(() => permission.can('manage compensations'))
+const canManage = computed(() => permission.canUpdate('employee_compensations'))
 
 const paidCount = computed(() => items.value.filter((row) => row.is_compensation_paid).length)
 

@@ -79,3 +79,79 @@ func RequireAnyPermission(permissions ...string) func(http.Handler) http.Handler
 		})
 	}
 }
+
+// RequireScope enforces one V/C/U/D bit on a resource.
+func RequireScope(resource string, scope Scope) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			user := UserFrom(r.Context())
+			if user == nil || !user.CanScope(resource, scope) {
+				httpx.Err(w, http.StatusForbidden, "This action is unauthorized.")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func RequireView(resource string) func(http.Handler) http.Handler {
+	return RequireScope(resource, ScopeView)
+}
+
+func RequireCreate(resource string) func(http.Handler) http.Handler {
+	return RequireScope(resource, ScopeCreate)
+}
+
+func RequireUpdate(resource string) func(http.Handler) http.Handler {
+	return RequireScope(resource, ScopeUpdate)
+}
+
+func RequireDelete(resource string) func(http.Handler) http.Handler {
+	return RequireScope(resource, ScopeDelete)
+}
+
+// RequireRole allows only users that have the named role.
+func RequireRole(name string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			user := UserFrom(r.Context())
+			if user == nil || !user.HasRole(name) {
+				httpx.Err(w, http.StatusForbidden, "This action is unauthorized.")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// RequireManagementReadOnly rejects mutations for users holding the
+// management role. It is the second layer after the V-only scope mask.
+func RequireManagementReadOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user := UserFrom(r.Context())
+		if user != nil && !user.IsSuperadmin && user.HasRole("management") {
+			switch r.Method {
+			case http.MethodGet, http.MethodHead, http.MethodOptions:
+			default:
+				httpx.Err(w, http.StatusForbidden, "Management hanya memiliki akses baca.")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// RequireAnyScope allows a process/generate action when the user has at least
+// one of the requested write scopes on the resource.
+func RequireAnyScope(resource string, scopes ...Scope) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			user := UserFrom(r.Context())
+			if user == nil || !user.CanAnyScope(resource, scopes...) {
+				httpx.Err(w, http.StatusForbidden, "This action is unauthorized.")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}

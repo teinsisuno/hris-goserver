@@ -43,9 +43,9 @@ const editing = ref(null)
 const deleteTarget = ref(null)
 const deleting = ref(false)
 
-const canCreate = computed(() => permission.can('create employee contracts'))
-const canEdit = computed(() => permission.can('edit employee contracts'))
-const canDelete = computed(() => permission.can('delete employee contracts'))
+const canCreate = computed(() => permission.canCreate('employee_contracts'))
+const canEdit = computed(() => permission.canUpdate('employee_contracts'))
+const canDelete = computed(() => permission.canDelete('employee_contracts'))
 
 const headers = [
   { key: 'contract_number', label: 'No. Kontrak' },

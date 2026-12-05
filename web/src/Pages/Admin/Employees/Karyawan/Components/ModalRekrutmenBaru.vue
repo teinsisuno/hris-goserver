@@ -39,7 +39,7 @@ const contractTypes = ref([])
 const payrollCycles = ref([])
 const salaryGrades = ref([])
 
-const canSeeGrades = computed(() => permission.can('view salary_grades'))
+const canSeeGrades = computed(() => permission.canView('salary_grades'))
 
 const form = ref(emptyForm())
 

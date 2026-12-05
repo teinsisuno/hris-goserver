@@ -10,9 +10,8 @@
       </div>
       <div class="ui-toolbar">
         <BaseButton
-          v-if="canManage"
           variant="secondary"
-          :disabled="!workBases.length"
+          :disabled="!canCreate || !workBases.length"
           @click="openPointCreate"
         >
           <template #icon-left>
@@ -20,7 +19,7 @@
           </template>
           Tambah Lokasi
         </BaseButton>
-        <BaseButton v-if="canManage" variant="primary" @click="openWorkBaseCreate">
+        <BaseButton variant="primary" :disabled="!canCreate" @click="openWorkBaseCreate">
           <template #icon-left>
             <i class="bx bx-plus text-lg"></i>
           </template>
@@ -92,9 +91,10 @@
         </template>
 
         <template #item.aksi="{ item }">
-          <div v-if="canManage" class="flex items-center justify-end gap-1">
+          <div class="flex items-center justify-end gap-1">
             <button
               class="ui-row-action ui-row-action-primary"
+              :disabled="!canUpdate"
               :title="item.is_primary ? 'Edit nama work base utama' : 'Edit nama / status work base'"
               @click="openWorkBaseEdit(item)"
             >
@@ -129,11 +129,11 @@
         </template>
 
         <template #subrow.aksi="{ sub, item }">
-          <div v-if="canManage" class="flex items-center justify-end gap-1">
-            <button class="ui-row-action ui-row-action-primary" title="Edit titik lokasi" @click="openPointEdit(item, sub)">
+          <div class="flex items-center justify-end gap-1">
+            <button class="ui-row-action ui-row-action-primary" :disabled="!canUpdate" title="Edit titik lokasi" @click="openPointEdit(item, sub)">
               <i class="bx bx-edit-alt text-lg"></i>
             </button>
-            <button class="ui-row-action ui-row-action-danger" title="Hapus titik lokasi" @click="openPointDelete(item, sub)">
+            <button class="ui-row-action ui-row-action-danger" :disabled="!canDelete" title="Hapus titik lokasi" @click="openPointDelete(item, sub)">
               <i class="bx bx-trash text-lg"></i>
             </button>
           </div>
@@ -335,7 +335,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useApi } from '../../../../composables/useApi'
-import { usePermissionStore } from '../../../../Stores/permission'
+import { usePermission } from '../../../../composables/usePermission'
 import { useNotificationStore } from '../../../../Stores/notification'
 
 import BaseCard from '../../../../Components/BaseCard.vue'
@@ -349,10 +349,12 @@ import DataTable from '../../../../Components/Table/DataTable.vue'
 import Badge from '../../../../Components/Badge.vue'
 
 const { get, post, put, destroy } = useApi()
-const permission = usePermissionStore()
+const permission = usePermission()
 const notification = useNotificationStore()
 
-const canManage = computed(() => permission.can('manage work bases'))
+const canCreate = computed(() => permission.canCreate('work_bases'))
+const canUpdate = computed(() => permission.canUpdate('work_bases'))
+const canDelete = computed(() => permission.canDelete('work_bases'))
 
 // Label kolom sengaja mencakup dua tingkat: baris work base, lalu baris lokasinya.
 const headers = [

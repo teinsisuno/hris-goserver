@@ -41,7 +41,7 @@ const search = ref('')
 const selectedIds = ref(new Set())
 const bulkTarget = ref('')
 
-const canEdit = computed(() => permission.can('edit employees'))
+const canEdit = computed(() => permission.canUpdate('employees'))
 
 const effectiveKey = (employee) => localPlacement.value[employee.id] ?? employee.placement_key
 

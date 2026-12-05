@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"hris/internal/auth"
 	"hris/internal/httpx"
 )
 
@@ -65,26 +66,6 @@ func (h *handler) workHistoriesIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.Data(w, data)
-}
-
-func (h *handler) positionHistoriesIndex(w http.ResponseWriter, r *http.Request) {
-	data, ok := h.workHistories(w, r)
-	if !ok {
-		return
-	}
-	// Legacy meta.stats used by the old Riwayat Pekerjaan page.
-	stats := map[string]int{"total_changes": len(data), "promotions": 0, "transfers": 0, "demotions": 0}
-	for _, row := range data {
-		switch row["change_reason"] {
-		case "promotion":
-			stats["promotions"]++
-		case "transfer":
-			stats["transfers"]++
-		case "demotion":
-			stats["demotions"]++
-		}
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"data": data, "meta": httpx.H{"stats": stats}})
 }
 
 // workHistoryData collects the fields accepted by recordInitial/correctPeriod.
@@ -366,6 +347,18 @@ func (h *handler) movementStore(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if p.has("contract_duration_months") {
+		if n := p.intOrZero("contract_duration_months"); n > 0 {
+			data["contract_duration_months"] = n
+		} else {
+			data["contract_duration_months"] = nil
+		}
+	}
+	if p.has("contract_number") {
+		if v := strings.TrimSpace(p.str("contract_number")); v != "" {
+			data["contract_number"] = v
+		}
+	}
 	for _, field := range []string{"employment_status", "contract_type", "payroll_cycle"} {
 		if v := stringValue(data[field]); v != "" {
 			grup := map[string]string{"employment_status": grupEmploymentStatus, "contract_type": grupContractType, "payroll_cycle": grupPayrollCycle}[field]
@@ -374,12 +367,15 @@ func (h *handler) movementStore(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if reason == "appointment" {
+	if reason == "appointment" || reason == "demotion" {
 		if stringValue(data["employment_status"]) == "" {
-			errs.add("employment_status", "The employment status field is required when change reason is appointment.")
+			errs.add("employment_status", "The employment status field is required when change reason is "+reason+".")
 		}
 		if stringValue(data["contract_type"]) == "" {
-			errs.add("contract_type", "The contract type field is required when change reason is appointment.")
+			errs.add("contract_type", "The contract type field is required when change reason is "+reason+".")
+		}
+		if stringValue(data["contract_type"]) == "pkwt" && intValue(data["contract_duration_months"]) <= 0 {
+			errs.add("contract_duration_months", "Durasi kontrak (bulan) wajib untuk PKWT.")
 		}
 	}
 	if err := h.validateRefIDs(data); err != nil {
@@ -389,6 +385,20 @@ func (h *handler) movementStore(w http.ResponseWriter, r *http.Request) {
 	if errs.any() {
 		respondErrors(w, errs)
 		return
+	}
+	// Pengangkatan/demosi juga menulis employee_contracts; user harus punya
+	// scope Create kontrak. Ini kombinasi matrix yang sah, jadi diperiksa
+	// eksplisit alih-alih diasumsikan dari scope movement.
+	if reason == "appointment" || reason == "demotion" {
+		user := userFrom(r)
+		if user == nil || !user.CanScope("employee_contracts", auth.ScopeCreate) {
+			httpx.Err(w, http.StatusForbidden, "Anda tidak memiliki izin membuat kontrak untuk pengangkatan/demosi.")
+			return
+		}
+		if user.IsSuperadmin {
+			// Jalur perbaikan superadmin boleh memilih tanggal efektif lain.
+			data["_bypass_contract_date"] = true
+		}
 	}
 
 	historyID, err := h.recordMovement(employee.ID, data, h.currentUserID(r))
@@ -400,67 +410,4 @@ func (h *handler) movementStore(w http.ResponseWriter, r *http.Request) {
 		"data":    h.historyOne(h.loadPeriod(historyID)),
 		"message": "Pergerakan karyawan berhasil dicatat.",
 	})
-}
-
-// ---------------------------------------------------------------------------
-// Legacy position-histories (alias)
-// ---------------------------------------------------------------------------
-
-func (h *handler) positionHistoryStore(w http.ResponseWriter, r *http.Request) {
-	p, err := readPayload(r)
-	if err != nil {
-		httpx.Err(w, http.StatusUnprocessableEntity, "Berkas permintaan tidak bisa dibaca.")
-		return
-	}
-	employee, ok := h.employeeOr404(w, r)
-	if !ok {
-		return
-	}
-
-	// The old page speaks old_*/new_* fields. Translate them into a movement so
-	// the period is still written by the one engine.
-	if p.has("new_department_id") || p.has("new_position_id") {
-		effective, okDate := parseDate(firstNonEmpty(p.str("effective_date"), today()))
-		if !okDate {
-			respondErrors(w, fieldErrors{"effective_date": {"The effective date field is required."}})
-			return
-		}
-		reason := p.str("change_reason")
-		if reason == "upgrade" {
-			reason = "promotion"
-		}
-		if !inList(reason, movementReasons) {
-			reason = "promotion"
-		}
-		data := map[string]any{
-			"change_reason":  reason,
-			"effective_date": effective,
-			"notes":          p.str("notes"),
-		}
-		if id := p.intOrZero("new_department_id"); id > 0 {
-			data["department_id"] = id
-		}
-		if id := p.intOrZero("new_position_id"); id > 0 {
-			data["position_id"] = id
-		}
-		if id := p.intOrZero("new_salary_grade_id"); id > 0 {
-			data["salary_grade_id"] = id
-		}
-		if err := h.validateRefIDs(data); err != nil {
-			h.respondWorkError(w, err)
-			return
-		}
-		historyID, err := h.recordMovement(employee.ID, data, h.currentUserID(r))
-		if err != nil {
-			h.respondWorkError(w, err)
-			return
-		}
-		httpx.JSON(w, http.StatusCreated, httpx.H{
-			"data":    h.historyOne(h.loadPeriod(historyID)),
-			"message": "Riwayat pekerjaan berhasil ditambahkan.",
-		})
-		return
-	}
-
-	h.doWorkHistoryStore(w, r, p)
 }

@@ -21,6 +21,7 @@ import (
 	"gorm.io/gorm"
 
 	"hris/internal/httpx"
+	orgmodule "hris/internal/modules/org"
 )
 
 // ---------------------------------------------------------------------------
@@ -46,6 +47,7 @@ var importFields = map[string]importField{
 	"position":            {"Pekerjaan/Posisi", "J", []string{"pekerjaanposisi", "pekerjaan", "posisi", "jabatan", "position"}},
 	"join_date":           {"Tanggal Masuk", "N", []string{"tanggalmasukyyyymmdd", "tanggalmasuk", "tglmasuk", "joindate", "dateofjoining"}},
 	"employment_status":   {"Status Kepegawaian", "O", []string{"statuspermanentcontract", "status", "statuskepegawaian", "employmentstatus"}},
+	"contract_type":       {"Tipe Kontrak", "AE", []string{"tipekontrak", "jeniskontrak", "contracttype", "pkwtpkwtt"}},
 	"payroll_cycle":       {"Tipe Gaji", "P", []string{"tipegajimonthlydaily", "tipegaji", "siklusgaji", "payrollcycle", "tipeupah"}},
 	"bank_name":           {"Nama Bank", "Q", []string{"namabank", "bank"}},
 	"bank_account_number": {"Nomor Rekening", "R", []string{"nomorrekening", "norekening", "norek", "rekening", "accountnumber"}},
@@ -61,7 +63,7 @@ var importFields = map[string]importField{
 
 var importFieldOrder = []string{
 	"nip", "name", "gender", "nik", "place_of_birth", "date_of_birth", "religion",
-	"blood_type", "address", "position", "join_date", "employment_status",
+	"blood_type", "address", "position", "join_date", "employment_status", "contract_type",
 	"payroll_cycle", "bank_name", "bank_account_number", "bank_account_name",
 	"bpjs_tk", "bpjs_ks", "ptkp", "family_relation", "emergency_name",
 	"emergency_gender", "emergency_phone",
@@ -76,7 +78,7 @@ type importGroup struct {
 var importGroups = []importGroup{
 	{"identitas", "Identitas", []string{"nip", "name", "gender", "nik"}},
 	{"biodata", "Biodata", []string{"place_of_birth", "date_of_birth", "religion", "blood_type", "address"}},
-	{"penempatan", "Penempatan", []string{"position", "join_date", "employment_status", "payroll_cycle"}},
+	{"penempatan", "Penempatan", []string{"position", "join_date", "employment_status", "contract_type", "payroll_cycle"}},
 	{"bank_pajak", "Bank & Pajak", []string{"bank_name", "bank_account_number", "bank_account_name", "bpjs_tk", "bpjs_ks", "ptkp"}},
 	{"kontak_darurat", "Kontak Darurat", []string{"family_relation", "emergency_name", "emergency_gender", "emergency_phone"}},
 }
@@ -92,11 +94,12 @@ var templateHeaders = map[string]string{
 	"S": "NAMA DI REKENING", "T": "NOMOR KONTRAK", "U": "MULAI KONTRAK", "V": "DURASI",
 	"W": "HUBUNGAN KELUARGA", "X": "NAMA KONTAK DARURAT", "Y": "L/P KONTAK",
 	"Z": "NO TELP DARURAT", "AA": "SHIFT", "AB": "BPJS TK", "AC": "BPJS KS", "AD": "PTKP",
+	"AE": "TIPE KONTRAK",
 }
 
 var templateHeaderOrder = []string{
 	"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O",
-	"P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "AA", "AB", "AC", "AD",
+	"P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "AA", "AB", "AC", "AD", "AE",
 }
 
 var unusedLetters = []string{"K", "L", "M", "T", "U", "V", "AA"}
@@ -220,7 +223,7 @@ func importCatalog(mode importMode) httpx.H {
 	unused := make([]httpx.H, 0, len(unusedLetters))
 	letterCount := 52
 	if mode == importMode2026 {
-		letterCount = 30
+		letterCount = 31
 		for i := 1; i <= letterCount; i++ {
 			letter, _ := excelize.ColumnNumberToName(i)
 			header := ""
@@ -780,6 +783,20 @@ func analyseImportRow(sheetRow int, data []string, cols importColumns,
 		}
 	}
 
+	contractType := ""
+	if raw := importText(fieldValue(data, cols.index("contract_type"))); raw != nil {
+		contractType = importContractType(*raw)
+		if contractType == "" {
+			warn(fmt.Sprintf("Tipe kontrak '%s' tidak dikenali; dikosongkan.", *raw))
+		}
+	}
+	if contractType == "" {
+		if derived := defaultContractType(employmentStatus); derived != "" {
+			contractType = derived
+			messages = append(messages, "Tipe kontrak kosong; diturunkan dari status kepegawaian: "+derived+".")
+		}
+	}
+
 	family := importFamily(data, cols, warn, status)
 
 	profile := map[string]any{}
@@ -832,8 +849,8 @@ func analyseImportRow(sheetRow int, data []string, cols importColumns,
 		"profile":  profile,
 		"work_history": map[string]any{
 			"department_code": departmentCode, "position_name": positionName,
-			"employment_status": employmentStatus, "payroll_cycle": payrollCycle,
-			"start_date": strOrNil(joinDate),
+			"employment_status": employmentStatus, "contract_type": contractType,
+			"payroll_cycle": payrollCycle, "start_date": strOrNil(joinDate),
 		},
 		"family": family,
 	}
@@ -1038,6 +1055,7 @@ func (h *handler) ensureImportOrganization(req importRequirements) (map[string]i
 	departmentIDs := map[string]int64{}
 	positionIDs := map[string]int64{}
 	created := map[string]int{"departments": 0, "positions": 0}
+	service := orgmodule.NewService(h.deps.DB)
 
 	var parentID sql.NullInt64
 	h.deps.DB.Raw(`SELECT id FROM departments WHERE code = 'BOD' AND deleted_at IS NULL LIMIT 1`).Scan(&parentID)
@@ -1051,23 +1069,16 @@ func (h *handler) ensureImportOrganization(req importRequirements) (map[string]i
 		}
 		h.deps.DB.Raw(`SELECT id, deleted_at FROM departments WHERE code = ? LIMIT 1`, code).Scan(&row)
 		if row.ID == 0 {
-			level := 2
-			var parent any
-			if parentID.Valid {
-				parent = parentID.Int64
-			}
-			if err := h.deps.DB.Exec(`INSERT INTO departments
-				(uuid, code, name, parent_id, level, is_active, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, 1, NOW(), NOW())`, uuid4(), code, name, parent, level).Error; err != nil {
+			id, err := service.CreateDepartment(uuid4(), code, name, parentID)
+			if err != nil {
 				return nil, nil, nil, err
 			}
-			h.deps.DB.Raw("SELECT LAST_INSERT_ID()").Scan(&row.ID)
+			row.ID = id
 			created["departments"]++
 		} else {
-			if row.DeletedAt.Valid {
-				h.deps.DB.Exec(`UPDATE departments SET deleted_at = NULL WHERE id = ?`, row.ID)
+			if err := service.RestoreDepartment(row.ID, name); err != nil {
+				return nil, nil, nil, err
 			}
-			h.deps.DB.Exec(`UPDATE departments SET name = ?, is_active = 1, updated_at = NOW() WHERE id = ?`, name, row.ID)
 		}
 		departmentIDs[code] = row.ID
 	}
@@ -1110,19 +1121,16 @@ func (h *handler) ensureImportOrganization(req importRequirements) (map[string]i
 			}
 		}
 		if row.ID == 0 {
-			if err := h.deps.DB.Exec(`INSERT INTO positions
-				(uuid, department_id, code, name, is_active, created_at, updated_at)
-				VALUES (?, ?, ?, ?, 1, NOW(), NOW())`, uuid4(), departmentID, code, name).Error; err != nil {
+			id, err := service.CreatePosition(uuid4(), departmentID, code, name)
+			if err != nil {
 				return nil, nil, nil, err
 			}
-			h.deps.DB.Raw("SELECT LAST_INSERT_ID()").Scan(&row.ID)
+			row.ID = id
 			created["positions"]++
 		} else {
-			if row.DeletedAt.Valid {
-				h.deps.DB.Exec(`UPDATE positions SET deleted_at = NULL WHERE id = ?`, row.ID)
+			if err := service.RestorePositionInDepartment(row.ID, departmentID, name); err != nil {
+				return nil, nil, nil, err
 			}
-			h.deps.DB.Exec(`UPDATE positions SET department_id = ?, name = ?, is_active = 1, updated_at = NOW() WHERE id = ?`,
-				departmentID, name, row.ID)
 		}
 		positionIDs[name] = row.ID
 	}
@@ -1183,11 +1191,12 @@ func (h *handler) writeImportedEmployee(row importRow, departmentIDs, positionID
 			}
 			if err := tx.Exec(`INSERT INTO employee_work_histories
 				(uuid, employee_id, work_base_id, department_id, position_id, employment_status,
-				 payroll_cycle, start_date, end_date, tenure_start_date, change_reason, notes,
+				 contract_type, payroll_cycle, start_date, end_date, tenure_start_date, change_reason, notes,
 				 created_at, updated_at)
-				VALUES (?, ?, NULL, ?, ?, ?, ?, ?, NULL, ?, 'initial', ?, NOW(), NOW())`,
+				VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, NULL, ?, 'initial', ?, NOW(), NOW())`,
 				uuid4(), employeeID, departmentID, positionID,
 				nilIfEmpty(stringValue(work["employment_status"])),
+				nilIfEmpty(stringValue(work["contract_type"])),
 				nilIfEmpty(stringValue(work["payroll_cycle"])),
 				start, start, "Impor Excel: "+sourceName).Error; err != nil {
 				return err
@@ -1372,6 +1381,34 @@ func importEmploymentStatus(v string) string {
 		return "death"
 	case "LAINNYA", "OTHER":
 		return "other"
+	}
+	return ""
+}
+
+// importContractType normalizes an optional contract-type cell. A blank cell
+// falls back to the employment status (permanent → pkwtt, contract → pkwt).
+func importContractType(v string) string {
+	switch strings.ToUpper(strings.Join(strings.Fields(strings.NewReplacer("_", " ", "-", " ").Replace(v)), " ")) {
+	case "PKWT", "KONTRAK", "CONTRACT":
+		return "pkwt"
+	case "PKWTT", "TETAP", "PERMANENT":
+		return "pkwtt"
+	case "HARIAN LEPAS", "HL", "DAILY":
+		return "harian_lepas"
+	case "FREELANCE", "LEPAS", "FREELANCER":
+		return "freelance"
+	case "ALIH DAYA", "OUTSOURCING":
+		return "alih_daya"
+	}
+	return ""
+}
+
+func defaultContractType(status string) string {
+	switch status {
+	case "permanent":
+		return "pkwtt"
+	case "contract":
+		return "pkwt"
 	}
 	return ""
 }

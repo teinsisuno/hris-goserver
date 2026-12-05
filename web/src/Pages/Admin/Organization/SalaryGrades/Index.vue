@@ -11,7 +11,7 @@
           <p class="text-sm text-(--text-muted) mt-1">Kelola data grade dan rentang (range) gaji karyawan</p>
         </div>
       </div>
-      <BaseButton variant="primary" @click="openCreateModal" class="shadow-lg shadow-(--primary-glow)">
+      <BaseButton variant="primary" :disabled="!canCreate" @click="openCreateModal" class="shadow-lg shadow-(--primary-glow)">
         <template #icon-left>
           <i class="bx bx-plus text-lg"></i>
         </template>
@@ -89,15 +89,17 @@
         <template #item.aksi="{ item }">
           <div class="flex items-center justify-end gap-2">
             <button
-              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors"
+              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-(--text-muted) disabled:hover:bg-transparent"
               title="Edit"
+              :disabled="!canUpdate"
               @click="openEditModal(item)"
             >
               <i class="bx bx-edit-alt text-lg"></i>
             </button>
             <button
-              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-red-600 hover:bg-red-600/10 transition-colors"
+              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-red-600 hover:bg-red-600/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-(--text-muted) disabled:hover:bg-transparent"
               title="Hapus"
+              :disabled="!canDelete"
               @click="openDeleteConfirm(item)"
             >
               <i class="bx bx-trash text-lg"></i>
@@ -181,7 +183,7 @@
       </form>
       <template #footer>
         <BaseButton variant="ghost" @click="closeModal">Batal</BaseButton>
-        <BaseButton variant="primary" @click="handleSave" :disabled="saving" class="min-w-[120px]">
+        <BaseButton variant="primary" @click="handleSave" :disabled="saving || !canSave" class="min-w-[120px]">
           <span v-if="saving" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span>
           {{ isEditing ? 'Simpan Perubahan' : 'Tambah Grade' }}
         </BaseButton>
@@ -211,10 +213,17 @@ import TextInput from '../../../../Components/TextInput.vue'
 import DataTable from '../../../../Components/Table/DataTable.vue'
 import Badge from '../../../../Components/Badge.vue'
 import { useApi } from '../../../../composables/useApi'
+import { usePermission } from '../../../../composables/usePermission'
 import { useNotificationStore } from '../../../../Stores/notification'
 
 const api = useApi()
 const notification = useNotificationStore()
+const permission = usePermission()
+
+const canCreate = computed(() => permission.canCreate('salary_grades'))
+const canUpdate = computed(() => permission.canUpdate('salary_grades'))
+const canDelete = computed(() => permission.canDelete('salary_grades'))
+const canSave = computed(() => (isEditing.value ? canUpdate.value : canCreate.value))
 
 const loading = ref(true)
 const saving = ref(false)
@@ -230,7 +239,7 @@ const salaryGrades = ref([])
 async function fetchGrades() {
   loading.value = true
   try {
-    const res = await api.get('/api/organization/salary-grades')
+    const res = await api.get('/api/v1/settings/salary-grades')
     salaryGrades.value = res.data || []
   } catch (e) {
     notification.addNotification('Gagal memuat grade gaji', 'error')
@@ -275,6 +284,7 @@ const emptyForm = () => ({
 const form = ref(emptyForm())
 
 function openCreateModal() {
+  if (!canCreate.value) return
   isEditing.value = false
   selectedItem.value = null
   form.value = emptyForm()
@@ -283,6 +293,7 @@ function openCreateModal() {
 }
 
 function openEditModal(item) {
+  if (!canUpdate.value) return
   isEditing.value = true
   selectedItem.value = item
   form.value = {
@@ -305,20 +316,21 @@ function closeModal() {
 }
 
 async function handleSave() {
+  if (!canSave.value) return
   if (!form.value.name || !form.value.min_salary || !form.value.max_salary || !form.value.description) return
 
   saving.value = true
   errors.value = {}
   try {
     if (isEditing.value && selectedItem.value) {
-      const res = await api.put(`/api/organization/salary-grades/${selectedItem.value.id}`, form.value)
+      const res = await api.put(`/api/v1/settings/salary-grades/${selectedItem.value.id}`, form.value)
       const idx = salaryGrades.value.findIndex((g) => g.id === selectedItem.value.id)
       if (idx !== -1) {
         salaryGrades.value[idx] = res.data || res
       }
       notification.addNotification('Berhasil menyimpan perubahan', 'success')
     } else {
-      const res = await api.post('/api/organization/salary-grades', form.value)
+      const res = await api.post('/api/v1/settings/salary-grades', form.value)
       salaryGrades.value.push(res.data || res)
       notification.addNotification('Berhasil menambahkan grade gaji', 'success')
     }
@@ -335,14 +347,16 @@ async function handleSave() {
 }
 
 function openDeleteConfirm(item) {
+  if (!canDelete.value) return
   selectedItem.value = item
   deleteDialogOpen.value = true
 }
 
 async function handleDelete() {
+  if (!canDelete.value) return
   if (selectedItem.value) {
     try {
-      await api.destroy(`/api/organization/salary-grades/${selectedItem.value.id}`)
+      await api.destroy(`/api/v1/settings/salary-grades/${selectedItem.value.id}`)
       salaryGrades.value = salaryGrades.value.filter((g) => g.id !== selectedItem.value.id)
       notification.addNotification('Berhasil menghapus grade gaji', 'success')
     } catch (e) {

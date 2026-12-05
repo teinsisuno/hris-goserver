@@ -1,19 +1,40 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
+import { useAuthStore } from '../../../../Stores/auth'
 import UsersTab from './Partials/UsersTab.vue'
 import RolesTab from './Partials/RolesTab.vue'
+import RolePermissionsTab from './Partials/RolePermissionsTab.vue'
 import PermissionsTab from './Partials/PermissionsTab.vue'
 import AssignTab from './Partials/AssignTab.vue'
 
+const auth = useAuthStore()
 const activeTab = ref('users')
 
-const tabs = [
-  { id: 'users', name: 'User Baru', icon: 'bx-user-plus' },
+const allTabs = [
+  { id: 'users', name: 'Users', icon: 'bx-user-plus' },
   { id: 'roles', name: 'Roles', icon: 'bx-shield-quarter' },
-  { id: 'permissions', name: 'Permissions', icon: 'bx-key' },
-  { id: 'assign', name: 'Assign Role & Permission', icon: 'bx-link-alt' },
+  { id: 'role-permissions', name: 'Role & Izin', icon: 'bx-key', superadminOnly: true },
+  { id: 'permissions', name: 'Permissions', icon: 'bx-list-check' },
+  { id: 'assign', name: 'Assign Role', icon: 'bx-link-alt' },
 ]
+
+const tabs = computed(() => allTabs.filter((tab) => !tab.superadminOnly || auth.isSuperadmin))
+
+const activeComponent = computed(() => {
+  switch (activeTab.value) {
+    case 'roles':
+      return RolesTab
+    case 'role-permissions':
+      return RolePermissionsTab
+    case 'permissions':
+      return PermissionsTab
+    case 'assign':
+      return AssignTab
+    default:
+      return UsersTab
+  }
+})
 </script>
 
 <template>
@@ -25,8 +46,8 @@ const tabs = [
           <i class="bx bx-user-pin text-2xl"></i>
         </div>
         <div>
-          <h1 class="text-2xl font-bold text-(--text-main)">Pengaturan Admin</h1>
-          <p class="text-sm text-(--text-muted) mt-1">Kelola user baru, role, permission, dan alokasi hak akses sistem</p>
+          <h1 class="text-2xl font-bold text-(--text-main)">User Management</h1>
+          <p class="text-sm text-(--text-muted) mt-1">Kelola user, role, katalog permission, dan hak akses V/C/U/D per user.</p>
         </div>
       </div>
     </div>
@@ -54,10 +75,7 @@ const tabs = [
       <div class="p-6 bg-(--bg-card)">
         <Transition name="fade" mode="out-in">
           <KeepAlive>
-            <component :is="activeTab === 'users' ? UsersTab : 
-                          activeTab === 'roles' ? RolesTab : 
-                          activeTab === 'permissions' ? PermissionsTab : 
-                          AssignTab" />
+            <component :is="activeComponent" />
           </KeepAlive>
         </Transition>
       </div>

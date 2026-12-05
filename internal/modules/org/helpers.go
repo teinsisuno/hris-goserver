@@ -125,42 +125,10 @@ func ni(v sql.NullInt64) any {
 	return nil
 }
 
-func nb(v sql.NullBool) any {
-	if v.Valid {
-		return v.Bool
-	}
-	return nil
-}
-
 // nts renders a DB timestamp the way Laravel serialises Eloquent dates.
 func nts(v sql.NullTime) any {
 	if v.Valid {
 		return v.Time.Format("2006-01-02T15:04:05.000000Z")
-	}
-	return nil
-}
-
-// ndate renders a date-only column as YYYY-MM-DD.
-func ndate(v sql.NullTime) any {
-	if v.Valid {
-		return v.Time.Format("2006-01-02")
-	}
-	return nil
-}
-
-// ndatetime renders a date column with Laravel's UTC ISO rendering (used by
-// Eloquent date casts, e.g. BPJS effective_date).
-func ndatetime(v sql.NullTime) any {
-	if v.Valid {
-		return v.Time.Format("2006-01-02T00:00:00.000000Z")
-	}
-	return nil
-}
-
-// tsString renders a Laravel toDateTimeString() value.
-func tsString(v sql.NullTime) any {
-	if v.Valid {
-		return v.Time.Format("2006-01-02 15:04:05")
 	}
 	return nil
 }

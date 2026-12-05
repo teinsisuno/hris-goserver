@@ -272,15 +272,15 @@ async function submit() {
 const tabs = computed(() => {
   const items = [{ key: 'riwayat-kerja', label: 'Riwayat Pekerjaan', icon: 'bx bx-history' }]
 
-  if (permission.can('view employee salaries')) {
+  if (permission.canView('employee_salaries')) {
     items.push({ key: 'gaji', label: 'Gaji', icon: 'bx bx-money' })
   }
 
-  if (permission.can('view employee contracts')) {
+  if (permission.canView('employee_contracts')) {
     items.push({ key: 'kontrak', label: 'Kontrak', icon: 'bx bx-file' })
   }
 
-  if (permission.can('view compensations')) {
+  if (permission.canView('employee_compensations')) {
     items.push({ key: 'kompensasi', label: 'Kompensasi', icon: 'bx bx-receipt' })
   }
 
@@ -466,7 +466,7 @@ const AKSI_PENGAKHIRAN = [
 
 const termination = ref({ show: false, type: '' })
 
-const canTerminate = computed(() => permission.can('terminate employees'))
+const canTerminate = computed(() => permission.canCreate('employee_movements'))
 // Superadmin boleh mencatat pengakhiran untuk karyawan yang sudah nonaktif —
 // satu-satunya jalan memperbaiki periode yang tertinggal terbuka akibat impor.
 const canOpenTermination = computed(() => employee.value?.is_active || auth.isSuperadmin)
@@ -531,7 +531,7 @@ watch(employeeId, () => {
               Kembali
             </BaseButton>
 
-            <BaseButton v-if="permission.can('edit employees')" @click="startEdit">
+            <BaseButton :disabled="!permission.canUpdate('employees')" @click="startEdit">
               <template #icon-left>
                 <IconPencil class="w-4 h-4" />
               </template>

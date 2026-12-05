@@ -31,14 +31,14 @@
           </select>
         </div>
         <button
-          :disabled="!selectedPeriodId || generating"
+          :disabled="!selectedPeriodId || generating || !canCreate('karyawan_titipan')"
           @click="generateRoster"
           class="px-4 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md text-sm font-medium transition-colors flex items-center gap-2"
         >
           <i class="bx bx-refresh"></i> {{ generating ? 'Generating...' : 'Generate' }}
         </button>
         <button
-          :disabled="!selectedPeriodId || generating || !hasRoster"
+          :disabled="!selectedPeriodId || generating || !hasRoster || !canCreate('karyawan_titipan')"
           @click="regenerateRoster"
           class="px-4 py-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-md text-sm font-medium transition-colors flex items-center gap-2"
         >
@@ -119,7 +119,7 @@
                 v-for="d in dates" :key="d.date"
                 class="px-2 py-2 text-center text-xs border-b border-l border-(--border-soft) cursor-pointer select-none"
                 :class="[d.is_weekend ? 'bg-red-50/30 dark:bg-red-950/15' : '', statusClass(row.attendance[d.date]?.status)]"
-                @click="clickCell(row, d)"
+                @click="canUpdate('karyawan_titipan') && clickCell(row, d)"
                 :title="'Klik: ganti status ' + row.nama + ' - ' + d.day_name + ', ' + d.date"
               >
                 <span :class="statusTextClass(row.attendance[d.date]?.status)">{{ row.attendance[d.date]?.status || '-' }}</span>
@@ -150,7 +150,8 @@
               class="flex-1 px-3 py-2 bg-(--bg-elevated) border border-(--border-soft) rounded-md text-(--text-main) text-sm outline-none focus:ring-2 focus:ring-(--primary)"
             />
             <button @click="showForm = true; editId = null; form = defaultForm()"
-              class="px-3 py-2 bg-(--primary) text-white rounded-md text-sm hover:opacity-90 transition-all flex items-center gap-1.5"
+              :disabled="!canCreate('karyawan_titipan')"
+              class="px-3 py-2 bg-(--primary) text-white rounded-md text-sm hover:opacity-90 transition-all flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
             ><i class="bx bx-plus"></i> Tambah</button>
           </div>
 
@@ -176,8 +177,8 @@
                   >{{ row.status }}</span>
                 </td>
                 <td class="px-3 py-2 text-center">
-                  <button @click="editEmployee(row)" class="p-1 text-blue-600 hover:text-blue-800" title="Edit"><i class="bx bx-edit-alt"></i></button>
-                  <button @click="confirmDel(row)" class="p-1 text-red-600 hover:text-red-800" title="Hapus"><i class="bx bx-trash"></i></button>
+                  <button :disabled="!canUpdate('karyawan_titipan')" @click="editEmployee(row)" class="p-1 text-blue-600 hover:text-blue-800 disabled:opacity-40" title="Edit"><i class="bx bx-edit-alt"></i></button>
+                  <button :disabled="!canDelete('karyawan_titipan')" @click="confirmDel(row)" class="p-1 text-red-600 hover:text-red-800 disabled:opacity-40" title="Hapus"><i class="bx bx-trash"></i></button>
                 </td>
               </tr>
             </tbody>
@@ -234,7 +235,7 @@
           </div>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" @click="showForm = false" class="px-4 py-2 text-sm border border-(--border-soft) rounded-md hover:bg-(--bg-elevated)">Batal</button>
-            <button type="submit" :disabled="saving" class="px-4 py-2 text-sm text-white bg-(--primary) rounded-md hover:opacity-90 disabled:opacity-50">{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
+            <button type="submit" :disabled="saving || (editId ? !canUpdate('karyawan_titipan') : !canCreate('karyawan_titipan'))" class="px-4 py-2 text-sm text-white bg-(--primary) rounded-md hover:opacity-90 disabled:opacity-50">{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
           </div>
         </form>
       </div>
@@ -246,7 +247,7 @@
         <p class="text-(--text-main) mb-4">Hapus <b>{{ delTarget?.nama }}</b>?</p>
         <div class="flex justify-end gap-2">
           <button @click="showDel = false" class="px-4 py-2 text-sm border border-(--border-soft) rounded-md">Batal</button>
-          <button @click="doDelete" class="px-4 py-2 text-sm text-white bg-red-600 rounded-md hover:bg-red-700">Hapus</button>
+          <button :disabled="!canDelete('karyawan_titipan')" @click="doDelete" class="px-4 py-2 text-sm text-white bg-red-600 rounded-md hover:bg-red-700 disabled:opacity-40">Hapus</button>
         </div>
       </div>
     </div>
@@ -280,8 +281,10 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useApi } from '@/composables/useApi'
+import { usePermission } from '@/composables/usePermission'
 
 const { get, post, put, del } = useApi()
+const { canCreate, canUpdate, canDelete } = usePermission()
 
 // ─── Roster State ──────────────────────────────
 const periods = ref([])

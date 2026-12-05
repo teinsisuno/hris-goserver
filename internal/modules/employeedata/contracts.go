@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"hris/internal/auth"
+	"hris/internal/domain"
 	"hris/internal/httpx"
 )
 
@@ -272,12 +273,16 @@ func (h *handler) contractsExpired(w http.ResponseWriter, r *http.Request) {
 		wbID = &v
 	}
 	todayStr := today()
+	overdueDays := 7
+	if v, ok := inputInt64(r.URL.Query().Get("overdue_days")); ok && v >= 0 {
+		overdueDays = int(v)
+	}
+	cutoff := addDays(todayStr, -overdueDays)
 	b := strings.Builder{}
-	args := []any{todayStr}
+	args := []any{cutoff}
 	b.WriteString(`c.is_latest = 1 AND c.end_date IS NOT NULL AND c.end_date < ? AND c.deleted_at IS NULL
 		AND EXISTS (SELECT 1 FROM employee_work_histories aw
-			WHERE aw.employee_id = c.employee_id AND aw.deleted_at IS NULL AND aw.end_date IS NULL
-			  AND aw.employment_status = 'contract'`)
+			WHERE aw.employee_id = c.employee_id AND aw.deleted_at IS NULL AND aw.end_date IS NULL`)
 	if wbID != nil && *wbID > 0 {
 		b.WriteString(" AND aw.work_base_id = ?")
 		args = append(args, *wbID)
@@ -576,6 +581,13 @@ func (h *handler) contractDestroy(w http.ResponseWriter, r *http.Request) {
 	c := h.contractByID(cid)
 	if c == nil || c.EmployeeID != empID {
 		notFound(w)
+		return
+	}
+	var compensations int64
+	h.db().Table("employee_compensations").
+		Where("employee_contract_id = ? AND deleted_at IS NULL", cid).Count(&compensations)
+	if compensations > 0 {
+		validationErr(w, "contract", "Kontrak tidak bisa dihapus karena masih memiliki data kompensasi.")
 		return
 	}
 	wasLatest := c.IsLatest
@@ -971,12 +983,17 @@ func derefDate(p *string) string {
 	return *p
 }
 
+// employeeByNip resolves NIP first, then employee_code. The import column is
+// still labelled NIP, but older files may carry the employee code instead.
 func (h *handler) employeeByNip(nip string) *employeeLite {
+	ref, err := domain.EmployeeByReference(h.db(), nip)
+	if err != nil || ref == nil {
+		return nil
+	}
 	var e employeeLite
-	err := h.db().Table("employees").
+	if err := h.db().Table("employees").
 		Select("id, employee_code, nip, nik, name, photo, is_active, no_urut").
-		Where("nip = ? AND deleted_at IS NULL", nip).Take(&e).Error
-	if err != nil {
+		Where("id = ?", ref.ID).Take(&e).Error; err != nil {
 		return nil
 	}
 	return &e

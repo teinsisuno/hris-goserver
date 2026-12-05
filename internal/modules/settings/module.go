@@ -5,30 +5,42 @@ import (
 
 	"hris/internal/auth"
 	"hris/internal/core"
+	"hris/internal/platform/pagesettings"
 )
 
-type handler struct{ deps *core.Deps }
+type pageSettingsService interface {
+	Get(pageKey string) (pagesettings.Record, bool, error)
+	Save(pageKey string, settings []byte, userID int64, userName string) (pagesettings.Record, error)
+	Reset(pageKey string) error
+}
+
+type handler struct {
+	deps         *core.Deps
+	pageSettings pageSettingsService
+}
 
 // Mount registers the /api/v1/settings endpoints owned by this package.
 func Mount(r chi.Router, d *core.Deps) {
-	h := &handler{deps: d}
+	h := &handler{
+		deps:         d,
+		pageSettings: pagesettings.New(pagesettings.NewGormStore(d.DB), pagesettings.DefaultRegistry()),
+	}
 
 	r.Group(func(r chi.Router) {
 		r.Use(d.Auth.RequireAuth)
 
 		// Pengaturan per halaman (page settings).
-		r.With(auth.RequirePermission("manage page settings")).
-			Get("/api/v1/settings/page-settings", h.pageSettingsIndex)
-		r.Get("/api/v1/settings/page-settings/{pageKey}", h.pageSettingShow)
-		r.With(auth.RequirePermission("manage page settings")).
+		r.With(auth.RequireView("settings")).
+			Get("/api/v1/settings/page-settings/{pageKey}", h.pageSettingShow)
+		r.With(auth.RequireUpdate("settings")).
 			Put("/api/v1/settings/page-settings/{pageKey}", h.pageSettingUpdate)
-		r.With(auth.RequirePermission("manage page settings")).
+		r.With(auth.RequireDelete("settings")).
 			Delete("/api/v1/settings/page-settings/{pageKey}", h.pageSettingDestroy)
 
 		// Pengaturan platform.
-		r.With(auth.RequirePermission("manage page settings")).
+		r.With(auth.RequireView("settings")).
 			Get("/api/v1/settings/general", h.getGeneral)
-		r.With(auth.RequirePermission("manage page settings")).
+		r.With(auth.RequireUpdate("settings")).
 			Post("/api/v1/settings/general", h.updateGeneral)
 		r.With(auth.RequirePermission("manage page settings")).
 			Get("/api/v1/settings/employee", h.getEmployeeDefaults)

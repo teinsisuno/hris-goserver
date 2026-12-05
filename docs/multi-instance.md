@@ -97,6 +97,22 @@ Log boot tiap instance: `%WINDIR%\Temp\hris-boot-<port>.log`.
    Invoke-RestMethod -Uri "http://127.0.0.1:<port>/api/v1/dashboard" -Headers @{ Authorization = "Bearer $($res.token)" } | Out-Null
    ```
 
+## Migrasi RBAC M2 (satu kali per instance)
+
+M2 memakai tabel `permission_scopes` sebagai satu-satunya sumber scope V/C/U/D
+(tanpa fallback ke permission string lama).
+
+1. Backup database instance.
+2. Jika instance belum menjalankan migrasi M1, jalankan
+   `scripts/2026-12-04-rbac-m1-settings.sql` lebih dulu.
+3. Jalankan `scripts/2026-12-04-rbac-m2-scopes.sql`.
+4. Jalankan `go run ./cmd/migrate-scopes -dry-run -report`; periksa laporan.
+5. Jalankan `go run ./cmd/migrate-scopes -apply`.
+6. Uji login superadmin dan satu user non-superadmin.
+
+Superadmin selalu memiliki akses penuh tanpa baris scope. User non-superadmin
+tidak memiliki akses sampai migrasi dijalankan.
+
 ## Catatan
 
 - `stop.bat` dan `update.bat` hanya menyentuh port instance-nya sendiri, jadi

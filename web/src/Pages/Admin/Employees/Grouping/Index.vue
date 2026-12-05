@@ -48,6 +48,7 @@ const route = useRoute()
 const { get, post } = useApi()
 const notification = useNotificationStore()
 const permission = usePermissionStore()
+const canEdit = computed(() => permission.canUpdate('employee_grouping'))
 const workBase = useWorkBaseStore()
 
 /**
@@ -245,10 +246,12 @@ const getEmployeesByValue = (value) => {
 // ── Geser & simpan ──────────────────────────────────────────────────────
 
 const onDragStart = (id) => {
+    if (!canEdit.value) return
     draggedEmployeeId.value = id;
 };
 
 const onDrop = (value) => {
+    if (!canEdit.value) return
     if (!draggedEmployeeId.value || !activeTab.value) return;
 
     const employeeIds = selectedIds.value.includes(draggedEmployeeId.value)
@@ -318,6 +321,7 @@ const cancelChanges = () => {
 // ── Pilih banyak & assign sekaligus ─────────────────────────────────────
 
 const toggleSelection = (id) => {
+    if (!canEdit.value) return
     const index = selectedIds.value.indexOf(id);
     if (index > -1) {
         selectedIds.value.splice(index, 1);
@@ -412,7 +416,7 @@ const submitBatch = () => {
                 </BaseButton>
 
                 <BaseButton
-                    v-if="permission.can('manage employee grouping')"
+                    v-if="permission.canUpdate('employee_grouping')"
                     variant="secondary"
                     @click="isSettingsOpen = true"
                 >
@@ -436,7 +440,7 @@ const submitBatch = () => {
                 minimal satu master, lalu satu tab yang menunjuk labelnya.
             </p>
             <BaseButton
-                v-if="permission.can('manage employee grouping')"
+                v-if="permission.canUpdate('employee_grouping')"
                 variant="primary"
                 @click="isSettingsOpen = true"
             >

@@ -643,7 +643,7 @@ function handleExport() {
 
 async function fetchExtraEmployees() {
   try {
-    const res = await get('/api/v1/settings/extra-employees')
+    const res = await get('/api/v1/employees/karyawan-extra')
     extraEmployees.value = res.data || []
   } catch (error) {
     console.error('Error fetching extra employees', error)

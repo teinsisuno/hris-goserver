@@ -11,7 +11,7 @@
           <p class="text-sm text-(--text-muted) mt-1">Kelola data jabatan dan tingkatan manajerial perusahaan</p>
         </div>
       </div>
-      <BaseButton variant="primary" @click="openCreateModal" class="shadow-lg shadow-(--primary-glow)">
+      <BaseButton variant="primary" :disabled="!canCreate" @click="openCreateModal" class="shadow-lg shadow-(--primary-glow)">
         <template #icon-left>
           <i class="bx bx-plus text-lg"></i>
         </template>
@@ -102,14 +102,16 @@
         <template #item.aksi="{ item }">
           <div class="flex items-center justify-end gap-2">
             <button
-              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors"
+              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              :disabled="!canUpdate"
               title="Edit"
               @click="openEditModal(item)"
             >
               <i class="bx bx-edit-alt text-lg"></i>
             </button>
             <button
-              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-red-600 hover:bg-red-600/10 transition-colors"
+              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-red-600 hover:bg-red-600/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              :disabled="!canDelete"
               title="Hapus"
               @click="openDeleteConfirm(item)"
             >
@@ -238,7 +240,7 @@
       </form>
       <template #footer>
         <BaseButton variant="ghost" @click="closeModal">Batal</BaseButton>
-        <BaseButton variant="primary" @click="handleSave" :disabled="saving" class="min-w-[120px]">
+        <BaseButton variant="primary" @click="handleSave" :disabled="saving || (isEditing ? !canUpdate : !canCreate)" class="min-w-[120px]">
           <span v-if="saving" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span>
           {{ isEditing ? 'Simpan Perubahan' : 'Tambah Jabatan' }}
         </BaseButton>
@@ -259,8 +261,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useApi } from '../../../../composables/useApi'
+import { usePermission } from '../../../../composables/usePermission'
 import { useNotificationStore } from '../../../../Stores/notification'
 
 import BaseCard from '../../../../Components/BaseCard.vue'
@@ -273,7 +276,11 @@ import Badge from '../../../../Components/Badge.vue'
 import Pagination from '../../../../Components/Table/Pagination.vue'
 
 const { get, post, put, destroy } = useApi()
+const permission = usePermission()
 const notificationStore = useNotificationStore()
+const canCreate = computed(() => permission.canCreate('positions'))
+const canUpdate = computed(() => permission.canUpdate('positions'))
+const canDelete = computed(() => permission.canDelete('positions'))
 
 const searchQuery = ref('')
 const loading = ref(true)

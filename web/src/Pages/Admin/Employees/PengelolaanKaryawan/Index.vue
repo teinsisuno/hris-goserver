@@ -88,7 +88,7 @@ const sort = ref({ key: '', direction: 'asc' })
 /** Modal pengakhiran: `{ show, employee, type }`. */
 const termination = ref({ show: false, employee: null, type: '' })
 
-const canTerminate = computed(() => permission.can('terminate employees'))
+const canTerminate = computed(() => permission.canCreate('employee_movements'))
 
 const headers = [
   { key: 'employee_code', label: 'Kode' },

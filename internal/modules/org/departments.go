@@ -128,28 +128,6 @@ func (h *handler) departmentsStore(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusCreated, httpx.H{"data": h.departmentMap(row)})
 }
 
-func (h *handler) departmentsShow(w http.ResponseWriter, r *http.Request) {
-	id, ok := idParam(r, "id")
-	if !ok {
-		httpx.Err(w, http.StatusNotFound, "Bagian tidak ditemukan.")
-		return
-	}
-	var row departmentRow
-	if err := h.deps.DB.Table("departments").Where("id = ? AND deleted_at IS NULL", id).Take(&row).Error; err != nil {
-		httpx.Err(w, http.StatusNotFound, "Bagian tidak ditemukan.")
-		return
-	}
-	m := h.departmentMap(row)
-	var childRows []departmentRow
-	h.deps.DB.Table("departments").Where("parent_id = ? AND deleted_at IS NULL", id).Order("name").Find(&childRows)
-	children := make([]any, 0, len(childRows))
-	for _, child := range childRows {
-		children = append(children, h.departmentMap(child))
-	}
-	m["children"] = children
-	httpx.JSON(w, http.StatusOK, httpx.H{"data": m})
-}
-
 func (h *handler) departmentsUpdate(w http.ResponseWriter, r *http.Request) {
 	id, ok := idParam(r, "id")
 	if !ok {
@@ -200,6 +178,27 @@ func (h *handler) departmentsDestroy(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Bagian tidak ditemukan.")
 		return
 	}
+
+	var children, positions, activeEmployees int64
+	h.deps.DB.Raw(`SELECT COUNT(*) FROM departments WHERE parent_id = ? AND deleted_at IS NULL`, id).Scan(&children)
+	h.deps.DB.Raw(`SELECT COUNT(*) FROM positions WHERE department_id = ? AND deleted_at IS NULL`, id).Scan(&positions)
+	h.deps.DB.Raw(`SELECT COUNT(*) FROM employee_work_histories
+		WHERE department_id = ? AND deleted_at IS NULL AND end_date IS NULL`, id).Scan(&activeEmployees)
+	fields := map[string][]string{}
+	if children > 0 {
+		fields["department"] = append(fields["department"], "Bagian masih memiliki sub-bagian. Pindahkan atau hapus sub-bagian terlebih dulu.")
+	}
+	if positions > 0 {
+		fields["department"] = append(fields["department"], "Bagian masih memiliki jabatan. Pindahkan jabatan terlebih dulu.")
+	}
+	if activeEmployees > 0 {
+		fields["department"] = append(fields["department"], "Bagian masih ditempati karyawan aktif. Pindahkan karyawan terlebih dulu.")
+	}
+	if len(fields) > 0 {
+		httpx.Validation(w, fields)
+		return
+	}
+
 	h.deps.DB.Table("departments").Where("id = ?", id).Updates(map[string]any{
 		"deleted_at": now(),
 		"updated_at": now(),
@@ -277,6 +276,8 @@ func (h *handler) validateDepartment(body map[string]any, current *departmentRow
 				h.deps.DB.Raw("SELECT COUNT(*) FROM departments WHERE id = ? AND deleted_at IS NULL", val).Scan(&n)
 				if n == 0 {
 					v.add("parent_id", "Bagian induk tidak ditemukan.")
+				} else if current != nil && cycleInParentChain(current.ID, val, h.departmentParentMap()) {
+					v.add("parent_id", "Bagian induk tidak boleh turunan dari bagian ini.")
 				}
 			}
 			data["parent_id"] = val
@@ -303,32 +304,81 @@ func (h *handler) validateDepartment(body map[string]any, current *departmentRow
 	return v, data, v.empty()
 }
 
-func (h *handler) refreshDepartmentPath(id int64, data map[string]any, body map[string]any) {
-	var parentID sql.NullInt64
-	if hasKey(body, "parent_id") {
-		if raw, ok := intVal(body, "parent_id"); ok {
-			parentID = sql.NullInt64{Int64: raw, Valid: true}
-		}
-	} else {
-		var cur sql.NullInt64
-		h.deps.DB.Raw("SELECT parent_id FROM departments WHERE id = ?", id).Scan(&cur)
-		parentID = cur
+// refreshDepartmentPath recomputes the moved node and every descendant so a
+// parent move never leaves stale paths or levels behind.
+func (h *handler) refreshDepartmentPath(id int64, _ map[string]any, _ map[string]any) {
+	var current struct {
+		ParentID sql.NullInt64 `gorm:"column:parent_id"`
 	}
+	h.deps.DB.Raw("SELECT parent_id FROM departments WHERE id = ?", id).Scan(&current)
 
-	path := "/" + strconv.FormatInt(id, 10)
-	level := 1
-	if parentID.Valid {
-		var parentPath sql.NullString
-		var parentLevel sql.NullInt64
-		h.deps.DB.Raw("SELECT path, level FROM departments WHERE id = ?", parentID.Int64).Scan(&parentPath)
-		h.deps.DB.Raw("SELECT level FROM departments WHERE id = ?", parentID.Int64).Scan(&parentLevel)
-		base := strings.TrimSuffix(parentPath.String, "/")
-		path = base + "/" + strconv.FormatInt(id, 10)
-		level = int(parentLevel.Int64) + 1
-		if level < 2 {
-			level = 2
+	parentPath := ""
+	if current.ParentID.Valid {
+		var value sql.NullString
+		h.deps.DB.Raw("SELECT path FROM departments WHERE id = ?", current.ParentID.Int64).Scan(&value)
+		parentPath = value.String
+	}
+	path, level := departmentPathFor(parentPath, id)
+	h.deps.DB.Table("departments").Where("id = ?", id).Updates(map[string]any{"path": path, "level": level})
+
+	type node struct {
+		ID    int64
+		Path  string
+		Level int
+	}
+	queue := []node{{ID: id, Path: path, Level: level}}
+	seen := map[int64]bool{id: true}
+	for len(queue) > 0 {
+		parent := queue[0]
+		queue = queue[1:]
+		var children []struct {
+			ID int64 `gorm:"column:id"`
+		}
+		h.deps.DB.Raw("SELECT id FROM departments WHERE parent_id = ? AND deleted_at IS NULL", parent.ID).Scan(&children)
+		for _, child := range children {
+			if seen[child.ID] {
+				continue
+			}
+			seen[child.ID] = true
+			childPath, childLevel := departmentPathFor(parent.Path, child.ID)
+			h.deps.DB.Table("departments").Where("id = ?", child.ID).
+				Updates(map[string]any{"path": childPath, "level": childLevel})
+			queue = append(queue, node{ID: child.ID, Path: childPath, Level: childLevel})
 		}
 	}
-	_ = data
-	h.deps.DB.Table("departments").Where("id = ?", id).Updates(map[string]any{"path": path, "level": level})
+}
+
+func departmentPathFor(parentPath string, id int64) (string, int) {
+	parentPath = strings.TrimSuffix(strings.TrimSpace(parentPath), "/")
+	if parentPath == "" {
+		return "/" + strconv.FormatInt(id, 10), 1
+	}
+	path := parentPath + "/" + strconv.FormatInt(id, 10)
+	return path, strings.Count(strings.Trim(path, "/"), "/") + 1
+}
+
+func cycleInParentChain(currentID, parentID int64, parents map[int64]int64) bool {
+	seen := map[int64]bool{}
+	for id := parentID; id != 0; id = parents[id] {
+		if id == currentID || seen[id] {
+			return true
+		}
+		seen[id] = true
+	}
+	return false
+}
+
+func (h *handler) departmentParentMap() map[int64]int64 {
+	rows := []struct {
+		ID       int64         `gorm:"column:id"`
+		ParentID sql.NullInt64 `gorm:"column:parent_id"`
+	}{}
+	h.deps.DB.Raw("SELECT id, parent_id FROM departments WHERE deleted_at IS NULL").Scan(&rows)
+	out := make(map[int64]int64, len(rows))
+	for _, row := range rows {
+		if row.ParentID.Valid {
+			out[row.ID] = row.ParentID.Int64
+		}
+	}
+	return out
 }

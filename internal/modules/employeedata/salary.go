@@ -694,6 +694,16 @@ func (h *handler) salaryRecDestroy(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
+	var locked int64
+	h.db().Raw(`SELECT COUNT(*) FROM pay_records pr
+		JOIN pay_periods pp ON pp.id = pr.pay_period_id
+		WHERE pr.employee_id = ? AND pr.locked_at IS NOT NULL AND pr.deleted_at IS NULL
+		  AND pp.deleted_at IS NULL AND pp.start_date <= ? AND pp.end_date >= ?`,
+		rec.EmployeeID, rec.EffectiveDate, rec.EffectiveDate).Scan(&locked)
+	if locked > 0 {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Record gaji tidak bisa dihapus karena payroll periode terkait sudah dikunci.")
+		return
+	}
 	h.db().Table("employee_salaries").Where("id = ?", id).
 		Updates(map[string]any{"deleted_at": nowTS(), "updated_at": nowTS(), "is_latest": false})
 	h.syncLatest(rec.EmployeeID)
@@ -844,10 +854,6 @@ func (h *handler) salaryGridIndex(w http.ResponseWriter, r *http.Request) {
 		"period":          periodPayload(p),
 		"terisi":          terisi > 0,
 	})
-}
-
-func (h *handler) salaryGridCatalog(w http.ResponseWriter, _ *http.Request) {
-	httpx.Data(w, h.gridColumns())
 }
 
 func (h *handler) salaryGridPeriods(w http.ResponseWriter, _ *http.Request) {
@@ -1478,24 +1484,20 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 		candidates = append(candidates, candidate{row: i + 1, nip: strings.TrimSpace(data["nip"]), data: data})
 	}
 
-	nips := []string{}
-	seenNipSet := map[string]bool{}
+	refs := []string{}
+	seenRefSet := map[string]bool{}
 	for _, c := range candidates {
-		if c.nip != "" && !seenNipSet[c.nip] {
-			seenNipSet[c.nip] = true
-			nips = append(nips, c.nip)
+		if c.nip != "" && !seenRefSet[c.nip] {
+			seenRefSet[c.nip] = true
+			refs = append(refs, c.nip)
 		}
 	}
 	employees := map[string]employeeLite{}
-	if len(nips) > 0 {
+	if len(refs) > 0 {
 		var list []employeeLite
 		h.db().Table("employees").Select("id, employee_code, nip, nik, name, photo, is_active, no_urut").
-			Where("nip IN ? AND deleted_at IS NULL", nips).Scan(&list)
-		for _, e := range list {
-			if e.Nip.Valid {
-				employees[e.Nip.String] = e
-			}
-		}
+			Where("(nip IN ? OR employee_code IN ?) AND deleted_at IS NULL", refs, refs).Scan(&list)
+		employees = salaryReferenceMap(list)
 	}
 
 	// Existing records per employee: effective_date → gaji pokok. The amounts are
@@ -1565,12 +1567,12 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 			continue
 		}
 		if c.nip == "" {
-			fail("NIP kosong.")
+			fail("NIP/kode karyawan kosong.")
 			continue
 		}
 		emp, found := employees[c.nip]
 		if !found {
-			fail("NIP " + c.nip + " tidak ditemukan di data karyawan.")
+			fail("NIP/kode " + c.nip + " tidak ditemukan di data karyawan.")
 			continue
 		}
 		name := emp.Name
@@ -1726,6 +1728,30 @@ func (a *salaryAnalysis) summary() httpx.H {
 		"siap": siap, "dilewati": dilewati, "gagal": gagal,
 		"total": len(a.Rows), "belum_jadi_hak": a.WithoutEntitlement,
 	}
+}
+
+// salaryReferenceMap resolves import references NIP-first, then employee_code.
+// It builds both indexes first so a NIP that happens to equal another
+// employee's code cannot win by scan order.
+func salaryReferenceMap(list []employeeLite) map[string]employeeLite {
+	byNip := map[string]employeeLite{}
+	byCode := map[string]employeeLite{}
+	for _, e := range list {
+		if e.Nip.Valid && e.Nip.String != "" {
+			byNip[e.Nip.String] = e
+		}
+		byCode[e.EmployeeCode] = e
+	}
+	out := map[string]employeeLite{}
+	for key, e := range byNip {
+		out[key] = e
+	}
+	for key, e := range byCode {
+		if _, exists := out[key]; !exists {
+			out[key] = e
+		}
+	}
+	return out
 }
 
 func (h *handler) salaryImportPreview(w http.ResponseWriter, r *http.Request) {

@@ -362,7 +362,7 @@ watch(mode, () => {
 })
 
 onMounted(() => {
-  if (!permission.can('import employees')) {
+  if (!permission.canCreate('employees')) {
     router.replace(LIST_ROUTE)
     return
   }
@@ -418,7 +418,7 @@ onMounted(() => {
         </select>
         <p class="ui-help">
           Template Lama memakai peta kolom di Pengaturan Kolom. Karyawan 2026 membaca
-          kolom tetap A–AD (Departemen di J, Jabatan di K) dan membuat departemen/jabatan
+          kolom tetap A–AE (Departemen di J, Jabatan di K, Tipe Kontrak di AE) dan membuat departemen/jabatan
           otomatis.
         </p>
       </div>
@@ -552,7 +552,7 @@ onMounted(() => {
           Baris header ke-<span class="text-(--text-main) font-medium">{{ result?.file?.header_row }}</span>.
         </p>
         <p v-else class="text-sm text-(--text-muted)">
-          Mode Karyawan 2026: kolom dibaca tetap (A–AD); departemen &amp; jabatan dibuat
+          Mode Karyawan 2026: kolom dibaca tetap (A–AE); departemen &amp; jabatan dibuat
           otomatis bila belum ada. Baris header ke-<span class="text-(--text-main) font-medium">{{ result?.file?.header_row }}</span>.
         </p>
       </div>

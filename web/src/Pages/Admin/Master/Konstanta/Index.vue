@@ -2,6 +2,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useApi } from '../../../../composables/useApi'
 import { useNotification } from '../../../../composables/useNotification'
+import { usePermission } from '../../../../composables/usePermission'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
 import BaseModal from '../../../../Components/BaseModal.vue'
@@ -35,6 +36,11 @@ import DataTable from '../../../../Components/Table/DataTable.vue'
  */
 const api = useApi()
 const notification = useNotification()
+const permission = usePermission()
+
+const canCreate = computed(() => permission.canCreate('konstanta'))
+const canUpdate = computed(() => permission.canUpdate('konstanta'))
+const canDelete = computed(() => permission.canDelete('konstanta'))
 
 const ENDPOINT = '/api/v1/konstanta/shift-external-codes'
 
@@ -151,6 +157,7 @@ function resetForm() {
 }
 
 function bukaTambahKeluarga() {
+  if (!canCreate.value) return
   mode.value = 'keluarga'
   editingId.value = null
   resetForm()
@@ -158,6 +165,7 @@ function bukaTambahKeluarga() {
 }
 
 function bukaTambahKode() {
+  if (!canCreate.value) return
   mode.value = 'kode'
   editingId.value = null
   resetForm()
@@ -167,6 +175,7 @@ function bukaTambahKode() {
 }
 
 function bukaUbah(item) {
+  if (!canUpdate.value) return
   mode.value = item.is_family ? 'keluarga' : 'kode'
   editingId.value = item.id
   errors.value = {}
@@ -190,6 +199,7 @@ function tutupForm() {
 }
 
 async function simpan() {
+  if (editingId.value ? !canUpdate.value : !canCreate.value) return
   saving.value = true
   errors.value = {}
 
@@ -231,6 +241,7 @@ async function simpan() {
 }
 
 async function hapus() {
+  if (!canDelete.value) return
   const target = hapusTarget.value
   if (!target) return
 
@@ -261,11 +272,11 @@ onMounted(muat)
         </p>
       </div>
       <div class="ui-toolbar">
-        <BaseButton variant="secondary" @click="bukaTambahKeluarga">
+        <BaseButton variant="secondary" :disabled="!canCreate" @click="bukaTambahKeluarga">
           <template #icon-left><i class="bx bx-layer-plus text-lg"></i></template>
           Tambah Keluarga
         </BaseButton>
-        <BaseButton variant="primary" @click="bukaTambahKode">
+        <BaseButton variant="primary" :disabled="!canCreate" @click="bukaTambahKode">
           <template #icon-left><i class="bx bx-plus text-lg"></i></template>
           Tambah Kode
         </BaseButton>
@@ -349,15 +360,17 @@ onMounted(muat)
         <template #item.aksi="{ item }">
           <div class="flex items-center justify-end gap-2">
             <button
-              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors"
+              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-(--text-muted) disabled:hover:bg-transparent"
               title="Ubah"
+              :disabled="!canUpdate"
               @click="bukaUbah(item)"
             >
               <i class="bx bx-edit-alt text-lg"></i>
             </button>
             <button
-              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-red-600 hover:bg-red-600/10 transition-colors"
+              class="w-8 h-8 flex items-center justify-center rounded-md text-(--text-muted) hover:text-red-600 hover:bg-red-600/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-(--text-muted) disabled:hover:bg-transparent"
               title="Hapus"
+              :disabled="!canDelete"
               @click="hapusTarget = item"
             >
               <i class="bx bx-trash text-lg"></i>
@@ -424,7 +437,7 @@ onMounted(muat)
 
       <template #footer>
         <BaseButton variant="ghost" @click="tutupForm">Batal</BaseButton>
-        <BaseButton variant="primary" :disabled="saving" @click="simpan">
+        <BaseButton variant="primary" :disabled="saving || (editingId ? !canUpdate : !canCreate)" @click="simpan">
           <span v-if="saving" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></span>
           {{ editingId ? 'Simpan Perubahan' : 'Simpan' }}
         </BaseButton>

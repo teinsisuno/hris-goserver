@@ -12,9 +12,10 @@ const PositionsIndex = () => import('../Pages/Admin/Organization/Positions/Index
 const SalaryGradesIndex = () => import('../Pages/Admin/Organization/SalaryGrades/Index.vue')
 const WorkBasesIndex = () => import('../Pages/Admin/Organization/WorkBases/Index.vue')
 const EmployeesIndex = () => import('../Pages/Admin/Employees/Karyawan/Index.vue')
+const EmployeeTitipanIndex = () => import('../Pages/Admin/Employees/KaryawanTitipan/Index.vue')
+const EmployeeExtraIndex = () => import('../Pages/Admin/Employees/KaryawanExtra/Index.vue')
 const EmployeeGroupingIndex = () => import('../Pages/Admin/Employees/Grouping/Index.vue')
 const WorkingGroupIndex = () => import('../Pages/Admin/Employees/KelompokKerja/Index.vue')
-const EmployeeOrderingIndex = () => import('../Pages/Admin/Employees/Ordering/Index.vue')
 const EmployeeImport = () => import('../Pages/Admin/Employees/Import.vue')
 const EmployeeContractsIndex = () => import('../Pages/Admin/Employees/Contracts/Index.vue')
 const EmployeeManagementIndex = () => import('../Pages/Admin/Employees/PengelolaanKaryawan/Index.vue')
@@ -24,10 +25,6 @@ const EmployeeCreate = () => import('../Pages/Admin/Employees/Karyawan/Create.vu
 const EmployeeEdit = () => import('../Pages/Admin/Employees/Karyawan/Edit.vue')
 const SalariesIndex = () => import('../Pages/Admin/Employees/Salaries/Index.vue')
 const SalaryComponentsIndex = () => import('../Pages/Admin/Employees/SalaryComponents/Index.vue')
-const PositionHistoriesIndex = () => import('../Pages/Admin/Employees/PositionHistories/Index.vue')
-const FamiliesIndex = () => import('../Pages/Admin/Employees/Families/Index.vue')
-const DocumentsIndex = () => import('../Pages/Admin/Employees/Documents/Index.vue')
-const TerminationsIndex = () => import('../Pages/Admin/Employees/Terminations/Index.vue')
 const AttendanceRecap = () => import('../Pages/Admin/Attendance/Recap/Index.vue')
 const LogImport = () => import('../Pages/Admin/Attendance/LogImport.vue')
 const RosterIndex = () => import('../Pages/Admin/Schedule/Roster/Index.vue')
@@ -77,7 +74,6 @@ const ReportsIndex = () => import('../Pages/Admin/Reports/Index.vue')
 // Kasbon — satu halaman: daftar karyawan yang punya kasbon per periode.
 // Model pengajuan/persetujuan/pelunasan sudah dibuang (21 Nov 2026).
 const KasbonIndex = () => import('../Pages/Admin/Kasbon/Index.vue')
-const KaryawanTitipanIndex = () => import('../Pages/Admin/Reports/KaryawanTitipan/Index.vue')
 const UangMakanReport = () => import('../Pages/Admin/Reports/UangMakan/Index.vue')
 const LaporanLemburIndex = () => import('../Pages/Admin/Reports/Lembur/Index.vue')
 const LaporanLemburUangMakan = () => import('../Pages/Admin/Reports/LemburUangMakan/Index.vue')
@@ -153,7 +149,9 @@ const routes = [
         children: [
           { path: '', name: 'admin.dashboard', component: AdminDashboard, meta: { title: 'Dashboard' } },
       { path: 'organization/company-profile', name: 'company-profile', component: CompanyProfile, meta: { title: 'Profil Perusahaan' } },
-      { path: 'organization/admins', name: 'admins', component: AdminsIndex, meta: { title: 'Pengaturan Admin', permission: 'manage admins' } },
+      { path: 'user-management', name: 'user-management', component: AdminsIndex, meta: { title: 'User Management' } },
+      // Path lama tetap hidup sebagai redirect; sunset 30 Juni 2027.
+      { path: 'organization/admins', redirect: '/admin/user-management' },
       { path: 'organization/departments', name: 'departments', component: DepartmentsIndex, meta: { title: 'Departemen' } },
       { path: 'organization/positions', name: 'positions', component: PositionsIndex, meta: { title: 'Jabatan' } },
       { path: 'organization/salary-grades', name: 'salary-grades', component: SalaryGradesIndex, meta: { title: 'Grade Gaji' } },
@@ -164,8 +162,8 @@ const routes = [
       { path: 'master/konstanta-sistem', name: 'master.konstanta-sistem', component: KonstantaSistemIndex, meta: { title: 'Konstanta Sistem' } },
       // Path lama tetap hidup sebagai redirect supaya tautan/bookmark lama tidak mati.
       { path: 'employees', redirect: '/admin/employees/daftar-karyawan' },
-      { path: 'employees/daftar-karyawan', name: 'employees', component: EmployeesIndex, meta: { title: 'Daftar Karyawan' } },
-      { path: 'employees/pengelolaan-karyawan', name: 'employees.pengelolaan', component: EmployeeManagementIndex, meta: { title: 'Pengelolaan Karyawan' } },
+      { path: 'employees/daftar-karyawan', name: 'employees', component: EmployeesIndex, meta: { title: 'Daftar Karyawan', resource: 'employees' } },
+      { path: 'employees/pengelolaan-karyawan', name: 'employees.pengelolaan', component: EmployeeManagementIndex, meta: { title: 'Pengelolaan Karyawan', resource: 'employee_movements' } },
       // `pageKey` eksplisit: halaman Import Karyawan memakai pengaturan halaman
       // (`page_settings`) untuk pemetaan kolomnya, dan kunci itu **dibaca juga oleh
       // server** (`EmployeeImportColumns::PAGE_KEY`). Kalau kuncinya disimpulkan
@@ -173,17 +171,18 @@ const routes = [
       // menunjuk baris pengaturan yang berbeda — peta yang disimpan HR seolah hilang.
       // `pageSettingButtonInPage`: pemicu panelnya ditaruh di toolbar halaman
       // (sebelah "Unduh Template"), bukan sebagai gerigi di topbar.
-      { path: 'employees/import', name: 'employees.import', component: EmployeeImport, meta: { title: 'Import Karyawan', pageKey: 'admin.employees.import', pageSettingButtonInPage: true } },
-      { path: 'employees/contracts', name: 'employees.contracts', component: EmployeeContractsIndex, meta: { title: 'Kontrak Kerja' } },
-      { path: 'employees/contracts/import', name: 'employees.contracts.import', component: EmployeeContractsImport, meta: { title: 'Import Kontrak' } },
-      { path: 'employees/kompensasi', name: 'employees.kompensasi', component: () => import('../Pages/Admin/Employees/Kompensasi/Index.vue'), meta: { title: 'Kompensasi Kontrak' } },
-      { path: 'employees/grouping', name: 'employees.grouping', component: EmployeeGroupingIndex, meta: { title: 'Grouping Karyawan' } },
-      { path: 'employees/kelompok-kerja', name: 'employees.working-groups', component: WorkingGroupIndex, meta: { title: 'Kelompok Kerja' } },
-      { path: 'employees/ordering', name: 'employees.ordering', component: EmployeeOrderingIndex, meta: { title: 'Urutan Karyawan' } },
-      { path: 'employees/create', name: 'employees.create', component: EmployeeCreate, meta: { title: 'Tambah Karyawan' } },
-      { path: 'employees/:id', name: 'employees.show', component: EmployeeShow, meta: { title: 'Detail Karyawan' } },
-      { path: 'employees/:id/edit', name: 'employees.edit', component: EmployeeEdit, meta: { title: 'Edit Karyawan' } },
-      { path: 'employees/salaries', name: 'employees.salaries', component: SalariesIndex, meta: { title: 'Pengelolaan Gaji' } },
+      { path: 'employees/import', name: 'employees.import', component: EmployeeImport, meta: { title: 'Import Karyawan', pageKey: 'admin.employees.import', pageSettingButtonInPage: true, resource: 'employees', scope: 'create' } },
+      { path: 'employees/contracts', name: 'employees.contracts', component: EmployeeContractsIndex, meta: { title: 'Kontrak Kerja', resource: 'employee_contracts' } },
+      { path: 'employees/contracts/import', name: 'employees.contracts.import', component: EmployeeContractsImport, meta: { title: 'Import Kontrak', resource: 'employee_contracts', scope: 'create' } },
+      { path: 'employees/karyawan-titipan', name: 'employees.karyawan-titipan', component: EmployeeTitipanIndex, meta: { title: 'Karyawan Titipan', resource: 'karyawan_titipan' } },
+      { path: 'employees/karyawan-extra', name: 'employees.karyawan-extra', component: EmployeeExtraIndex, meta: { title: 'Karyawan Extra', resource: 'karyawan_extra' } },
+      { path: 'employees/kompensasi', name: 'employees.kompensasi', component: () => import('../Pages/Admin/Employees/Kompensasi/Index.vue'), meta: { title: 'Kompensasi Kontrak', resource: 'employee_compensations' } },
+      { path: 'employees/grouping', name: 'employees.grouping', component: EmployeeGroupingIndex, meta: { title: 'Grouping Karyawan', resource: 'employee_grouping' } },
+      { path: 'employees/kelompok-kerja', name: 'employees.working-groups', component: WorkingGroupIndex, meta: { title: 'Kelompok Kerja', resource: 'employee_grouping' } },
+      { path: 'employees/create', name: 'employees.create', component: EmployeeCreate, meta: { title: 'Tambah Karyawan', resource: 'employees', scope: 'create' } },
+      { path: 'employees/:id', name: 'employees.show', component: EmployeeShow, meta: { title: 'Detail Karyawan', resource: 'employees' } },
+      { path: 'employees/:id/edit', name: 'employees.edit', component: EmployeeEdit, meta: { title: 'Edit Karyawan', resource: 'employees', scope: 'update' } },
+      { path: 'employees/salaries', name: 'employees.salaries', component: SalariesIndex, meta: { title: 'Pengelolaan Gaji', resource: 'employee_salaries' } },
       // Katalog komponen gaji — tujuan tombol [Komponen Gaji] di halaman
       // Pengelolaan Gaji. Didaftarkan sesudah rute induknya agar tidak ada
       // rute bertanda `:id` yang menelannya.
@@ -191,13 +190,9 @@ const routes = [
       // Gaji Karyawan — tempat angkanya ditulis, pasangan halaman Pengelolaan
       // Gaji yang hanya mengatur hak. Segmen statis selalu menang atas
       // `employees/:id` di Vue Router, jadi urutannya tidak menjadi masalah.
-      { path: 'employees/gaji-karyawan', name: 'employees.gaji-karyawan', component: SalaryRecordsIndex, meta: { title: 'Gaji Karyawan' } },
-      { path: 'employees/gaji-karyawan/import', name: 'employees.gaji-karyawan.import', component: SalaryRecordsImport, meta: { title: 'Import Gaji' } },
-      { path: 'employees/gaji-karyawan/:id', name: 'employees.gaji-karyawan.show', component: SalaryRecordsDetail, meta: { title: 'Detail Gaji Karyawan' } },
-      { path: 'employees/position-histories', name: 'employees.position-histories', component: PositionHistoriesIndex, meta: { title: 'Riwayat Pekerjaan' } },
-      { path: 'employees/families', name: 'employees.families', component: FamiliesIndex, meta: { title: 'Keluarga & Tanggungan' } },
-      { path: 'employees/documents', name: 'employees.documents', component: DocumentsIndex, meta: { title: 'Dokumen' } },
-      { path: 'employees/terminations', name: 'employees.terminations', component: TerminationsIndex, meta: { title: 'Resign & PHK' } },
+      { path: 'employees/gaji-karyawan', name: 'employees.gaji-karyawan', component: SalaryRecordsIndex, meta: { title: 'Gaji Karyawan', resource: 'employee_salaries' } },
+      { path: 'employees/gaji-karyawan/import', name: 'employees.gaji-karyawan.import', component: SalaryRecordsImport, meta: { title: 'Import Gaji', resource: 'employee_salaries', scope: 'create' } },
+      { path: 'employees/gaji-karyawan/:id', name: 'employees.gaji-karyawan.show', component: SalaryRecordsDetail, meta: { title: 'Detail Gaji Karyawan', resource: 'employee_salaries' } },
       { path: 'attendance/recap', name: 'attendance.recap', component: AttendanceRecap, meta: { title: 'Resume Kehadiran' } },
       { path: 'attendance/import', name: 'attendance.import', component: LogImport, meta: { title: 'Import Log' } },
       { path: 'attendance/cek-log', name: 'attendance.cek-log', component: () => import('../Pages/Admin/Attendance/CekLog.vue'), meta: { title: 'Cek Log Kehadiran' } },
@@ -278,7 +273,7 @@ const routes = [
       { path: 'reports/rekap-gaji', name: 'reports.rekap-gaji', component: RekapGajiIndex, meta: { title: 'Rekap Gaji' } },
       { path: 'reports/rekap-kerja', name: 'reports.rekap-kerja', component: RekapKerjaIndex, meta: { title: 'Rekap Kerja' } },
       { path: 'reports/rekap-pph-kompensasi', name: 'reports.rekap-pph-kompensasi', component: RekapPphKompensasiIndex, meta: { title: 'Rekap PPH & Kompensasi' } },
-      { path: 'reports/karyawan-titipan', name: 'reports.karyawan-titipan', component: KaryawanTitipanIndex, meta: { title: 'Karyawan Titipan' } },
+      { path: 'reports/karyawan-titipan', redirect: '/admin/employees/karyawan-titipan' },
       { path: 'reports/cuti', name: 'reports.cuti', component: LaporanCutiIndex, meta: { title: 'Laporan Cuti' } },
       { path: 'settings', name: 'settings', component: SettingsIndex, meta: { title: 'Pengaturan' } },
       { path: 'file-manager', name: 'file-manager', component: FileManagerIndex, meta: { title: 'File Manager' } },
@@ -361,40 +356,16 @@ const routes = [
 // sini — penentu akses hanya permission, dan penetapannya dari halaman Admin.
 // `php artisan permission:sync` memindai tabel ini untuk mengisi katalog.
 const ROUTE_PERMISSIONS = {
-  'admin.dashboard': { permission: 'view admin dashboard' },
-  'company-profile': { permission: 'manage company profile' },
-  'admins': { permission: 'manage admins' },
-  'departments': { permission: 'view departments' },
-  'positions': { permission: 'view positions' },
-  'salary-grades': { permission: 'view salary_grades' },
-  'work-bases': { permission: 'view work bases' },
-  'employees': { permission: 'view employees' },
-  // Halaman tempat periode kerja dipecah & ditutup — izinnya terpisah dari
-  // sekadar melihat data karyawan (dokumen 03 §5).
-  'employees.pengelolaan': { permission: 'view employee movements' },
-  'employees.import': { permission: 'import employees' },
-  'employees.contracts': { permission: 'view employee contracts' },
-  'employees.contracts.import': { permission: 'import employee contracts' },
-  'employees.kompensasi': { permission: 'view compensations' },
-  'employees.grouping': { permission: 'manage employee grouping' },
-  'employees.working-groups': { permission: 'manage employee grouping' },
-  'employees.ordering': { permission: 'manage employee grouping' },
-  'employees.create': { permission: 'create employees' },
-  'employees.show': { permission: 'view employees' },
-  'employees.edit': { permission: 'edit employees' },
-  'employees.salaries': { permission: 'view employee salaries' },
-  // Katalog komponen memakai permission yang sudah ada — mengelola komponen
-  // adalah mengelola konfigurasi payroll, bukan data gaji seseorang.
+  'admin.dashboard': { permission: 'view admin dashboard', resource: 'admin.dashboard' },
+  'company-profile': { permission: 'manage company profile', resource: 'company_profile' },
+  'user-management': { permission: 'manage admins', resource: 'admins' },
+  'departments': { permission: 'view departments', resource: 'departments' },
+  'positions': { permission: 'view positions', resource: 'positions' },
+  'salary-grades': { permission: 'view salary_grades', resource: 'salary_grades' },
+  'work-bases': { permission: 'view work bases', resource: 'work_bases' },
+  // Route Employee memakai `meta.resource`/`meta.scope`, bukan peta lama.
+  // Katalog komponen masih milik modul Payroll (M11).
   'employees.salaries.components': { permission: 'manage payroll configs' },
-  // Nilai gaji memakai permission yang sama dengan grid haknya: keduanya data
-  // gaji karyawan. Impor punya permission sendiri karena ia menulis massal.
-  'employees.gaji-karyawan': { permission: 'view employee salaries' },
-  'employees.gaji-karyawan.show': { permission: 'view employee salaries' },
-  'employees.gaji-karyawan.import': { permission: 'import employee salaries' },
-  'employees.position-histories': { permission: 'view employee data' },
-  'employees.families': { permission: 'view employee data' },
-  'employees.documents': { permission: 'view employee data' },
-  'employees.terminations': { permission: 'terminate employees' },
   'attendance.recap': { permission: 'view attendances' },
   'attendance.import': { permission: 'import attendances' },
   'attendance.cek-log': { permission: 'view attendance logs' },
@@ -457,14 +428,13 @@ const ROUTE_PERMISSIONS = {
   'reports.rekap-gaji': { permission: 'view payroll reports' },
   'reports.rekap-kerja': { permission: 'view reports' },
   'reports.rekap-pph-kompensasi': { permission: 'view payroll reports' },
-  'reports.karyawan-titipan': { permission: 'view karyawan titipan' },
   'reports.cuti': { permission: 'view leave' },
-  'master.konstanta': { permission: 'view konstanta' },
-  'master.konstanta-sistem': { permission: 'view konstanta' },
-  'settings': { permission: 'manage page settings' },
+  'master.konstanta': { permission: 'view konstanta', resource: 'konstanta' },
+  'master.konstanta-sistem': { permission: 'view konstanta', resource: 'konstanta' },
+  'settings': { permission: 'manage page settings', resource: 'settings' },
   'file-manager': { permission: 'manage file manager' },
 
-  'supervisor.dashboard': { permission: 'view supervisor dashboard' },
+  'supervisor.dashboard': { permission: 'view supervisor dashboard', resource: 'supervisor.dashboard' },
   'supervisor.attendance': { permission: 'view supervisor attendance' },
   'supervisor.attendance.autolog': { permission: 'view supervisor attendance' },
   'supervisor.attendance.import': { permission: 'import supervisor attendance' },
@@ -564,8 +534,24 @@ router.beforeEach(async (to) => {
     return auth.homePath
   }
 
-  // Izin per halaman. Halaman tanpa `meta.permission` bebas dari aturan ini.
-  if (to.meta.permission && auth.isAuthenticated && !auth.can(to.meta.permission)) {
+  // Scope V/C/U/D per resource (M1+). Halaman tanpa `meta.resource` memakai
+  // permission string lama agar route lain tidak berubah. `meta.scope` memilih
+  // bit yang diperlukan; default view.
+  if (to.meta.resource && auth.isAuthenticated) {
+    const scope = to.meta.scope || 'view'
+    const allowed = {
+      view: auth.canView,
+      create: auth.canCreate,
+      update: auth.canUpdate,
+      delete: auth.canDelete,
+    }[scope]
+    if (!allowed || !allowed(to.meta.resource)) {
+      return auth.homePath
+    }
+  }
+
+  // Izin per halaman lama. Dilewati bila route sudah memakai `meta.resource`.
+  if (!to.meta.resource && to.meta.permission && auth.isAuthenticated && !auth.can(to.meta.permission)) {
     return auth.homePath
   }
 

@@ -5,14 +5,15 @@ import EmployeeSettings from './Partials/EmployeeSettings.vue'
 import AttendanceSettings from './Partials/AttendanceSettings.vue'
 import PayrollSettings from './Partials/PayrollSettings.vue'
 import WorkPatternSettings from './Partials/WorkPatternSettings.vue'
-import ExtraEmployeesSettings from './Partials/ExtraEmployeesSettings.vue'
 import CekJadwalSettings from './Partials/CekJadwalSettings.vue'
 import LeaveSettings from './Partials/LeaveSettings.vue'
+import { usePermission } from '../../../composables/usePermission'
+
+const permission = usePermission()
 
 const tabs = [
   { id: 'general', name: 'Umum', icon: 'bx-cog', component: GeneralSettings },
   { id: 'employee', name: 'Karyawan', icon: 'bx-group', component: EmployeeSettings },
-  { id: 'extra_emp', name: 'EXTRA EMP', icon: 'bx-user-plus', component: ExtraEmployeesSettings },
   { id: 'work_pattern', name: 'Pola Kerja', icon: 'bx-calendar-star', component: WorkPatternSettings },
   { id: 'attendance', name: 'Absensi & Lembur', icon: 'bx-time', component: AttendanceSettings },
   { id: 'payroll', name: 'Penggajian & Pajak', icon: 'bx-money', component: PayrollSettings },
@@ -20,8 +21,15 @@ const tabs = [
   { id: 'cek_jadwal', name: 'Cek Jadwal', icon: 'bx-check-circle', component: CekJadwalSettings },
 ]
 
-const activeTabId = ref(tabs[0].id)
-const activeTab = computed(() => tabs.find(t => t.id === activeTabId.value))
+// M1 hanya memiliki tab Umum. Tab modul lain tetap memakai gate lama
+// (`manage page settings`) sampai modul pemiliknya memigrasikan RBAC-nya.
+const visibleTabs = computed(() => tabs.filter((tab) => {
+  if (tab.id === 'general') return permission.canView('settings')
+  return permission.can('manage page settings')
+}))
+
+const activeTabId = ref('general')
+const activeTab = computed(() => visibleTabs.value.find(t => t.id === activeTabId.value) || visibleTabs.value[0])
 </script>
 
 <template>
@@ -35,7 +43,7 @@ const activeTab = computed(() => tabs.find(t => t.id === activeTabId.value))
       <!-- Side Tabs Navigation -->
       <div class="w-full md:w-64 shrink-0 flex flex-col gap-2">
         <button
-          v-for="tab in tabs"
+          v-for="tab in visibleTabs"
           :key="tab.id"
           @click="activeTabId = tab.id"
           class="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200"
@@ -53,7 +61,7 @@ const activeTab = computed(() => tabs.find(t => t.id === activeTabId.value))
       <!-- Tab Content -->
       <div class="flex-1 min-w-0">
         <transition name="fade" mode="out-in">
-          <component :is="activeTab.component" :key="activeTab.id" />
+          <component v-if="activeTab" :is="activeTab.component" :key="activeTab.id" />
         </transition>
       </div>
     </div>

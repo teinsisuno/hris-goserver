@@ -54,6 +54,12 @@ var konstantaSeeds = []konstantaSeed{
 	{"change_reason", "idle", "Idle", 90, "neutral"},
 	{"change_reason", "rehire", "Rekrut Ulang", 100, "primary"},
 	{"change_reason", "no_status", "Tanpa Status", 110, "neutral"},
+	{"change_reason", "resign", "Resign", 120, "neutral"},
+	{"change_reason", "fired", "PHK", 130, "danger"},
+	{"change_reason", "contract_end", "Kontrak Berakhir", 140, "warning"},
+	{"change_reason", "retirement", "Pensiun", 150, "info"},
+	{"change_reason", "death", "Meninggal", 160, "neutral"},
+	{"change_reason", "other", "Lainnya", 170, "neutral"},
 
 	{"salary_change_type", "initial", "Gaji Awal", 10, "primary"},
 	{"salary_change_type", "adjustment", "Penyesuaian", 20, "info"},
