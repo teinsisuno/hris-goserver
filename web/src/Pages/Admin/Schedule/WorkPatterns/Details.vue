@@ -31,7 +31,7 @@
               <span class="text-sm font-bold text-(--text-main)">{{ groupName }}</span>
               <Badge variant="primary">{{ details.length }} Hari Siklus</Badge>
             </div>
-            <BaseButton variant="ghost" size="sm" :disabled="!canUpdatePattern" @click="!canUpdatePattern ? null : deleteGroup(groupName)" class="text-red-500 hover:text-red-700 !h-8 !px-2">
+            <BaseButton variant="ghost" size="sm" :disabled="!canDeletePattern" @click="!canDeletePattern ? null : deleteGroup(groupName)" class="text-red-500 hover:text-red-700 !h-8 !px-2">
               <template #icon-left>
                 <IconTrash class="w-3.5 h-3.5" />
               </template>
@@ -66,7 +66,7 @@
 
       <!-- Add New Group Form Toggle -->
       <div v-if="!showAddForm" class="flex justify-center">
-        <BaseButton variant="primary" :disabled="!canUpdatePattern" @click="!canUpdatePattern ? null : (showAddForm = true)">
+        <BaseButton variant="primary" :disabled="!canCreatePattern" @click="!canCreatePattern ? null : (showAddForm = true)">
           <template #icon-left>
             <IconPlus class="w-4 h-4" />
           </template>
@@ -223,7 +223,7 @@
           </div>
           <div class="flex gap-2">
             <BaseButton variant="ghost" @click="cancelAdd" :disabled="isSaving">Batal</BaseButton>
-            <BaseButton variant="primary" :disabled="!allDaysConfigured || isSaving" @click="saveNewGroup">
+            <BaseButton variant="primary" :disabled="!allDaysConfigured || isSaving || !canCreatePattern" @click="saveNewGroup">
               <span v-if="isSaving">Menyimpan...</span>
               <span v-else>Simpan Siklus</span>
             </BaseButton>
@@ -252,7 +252,8 @@ const router = useRouter()
 const store = useScheduleStore()
 const { get } = useApi()
 const permission = usePermissionStore()
-const canUpdatePattern = computed(() => permission.canUpdate('work_patterns'))
+const canCreatePattern = computed(() => permission.canCreate('work_patterns'))
+const canDeletePattern = computed(() => permission.canDelete('work_patterns'))
 
 const patternId = parseInt(route.params.id)
 const pattern = computed(() => store.workPatterns.find(p => p.id === patternId))

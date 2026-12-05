@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"hris/internal/httpx"
 )
 
@@ -251,67 +253,74 @@ func (h *handler) generateRoster(w http.ResponseWriter, r *http.Request) {
 	skippedLeave := 0
 	for _, empID := range employeeIDs {
 		empPicks := picks[empID]
-		index := 0
-		for _, date := range dates {
-			var row *rosterRow
-			if empPicks != nil {
-				row = empPicks[date]
-			}
-			if row != nil && row.IsLeave {
-				skippedLeave++
+		err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+			index := 0
+			for _, date := range dates {
+				var row *rosterRow
+				if empPicks != nil {
+					row = empPicks[date]
+				}
+				if row != nil && row.IsLeave {
+					skippedLeave++
+					index++
+					continue
+				}
+				detail := cycle[index%len(cycle)]
+				isCycleOff := detail.DayType == "day_off" || detail.DayType == "is_sun"
+				var shift *shiftLite
+				if !isCycleOff && detail.ShiftID != nil {
+					if s, ok := shifts[*detail.ShiftID]; ok {
+						sc := s
+						shift = &sc
+					}
+				}
+				isHoliday := isCycleOff || (overrideHoliday && holidays[date])
+				var shiftID any
+				var shiftCode any
+				var external any
+				if shift != nil {
+					shiftID = shift.ID
+					shiftCode = shift.Code
+					if shift.ExternalCode != nil && *shift.ExternalCode != "" {
+						external = *shift.ExternalCode
+					} else {
+						external = shift.Code
+					}
+				}
+				if isHoliday {
+					external = "L"
+				}
+				status := "scheduled"
+				if isHoliday {
+					status = "holiday"
+				}
+				d, _ := time.Parse("2006-01-02", date)
+				data := map[string]any{
+					"shift_id":          shiftID,
+					"work_pattern_id":   pattern.ID,
+					"shift_code":        shiftCode,
+					"external_code":     external,
+					"work_pattern_type": *pattern.EmployeeType,
+					"is_holiday":        isHoliday,
+					"is_sat":            d.Weekday() == time.Saturday,
+					"is_sun":            d.Weekday() == time.Sunday,
+					"is_half_day":       detail.DayType == "half_day",
+					"status":            status,
+					"source":            "generate",
+					"updated_by":        actor,
+					"created_by":        actor,
+				}
+				if err := upsertRosterRow(tx, empID, date, data); err != nil {
+					return err
+				}
+				savedCount++
 				index++
-				continue
 			}
-			detail := cycle[index%len(cycle)]
-			isCycleOff := detail.DayType == "day_off" || detail.DayType == "is_sun"
-			var shift *shiftLite
-			if !isCycleOff && detail.ShiftID != nil {
-				if s, ok := shifts[*detail.ShiftID]; ok {
-					sc := s
-					shift = &sc
-				}
-			}
-			isHoliday := isCycleOff || (overrideHoliday && holidays[date])
-			var shiftID any
-			var shiftCode any
-			var external any
-			if shift != nil {
-				shiftID = shift.ID
-				shiftCode = shift.Code
-				if shift.ExternalCode != nil && *shift.ExternalCode != "" {
-					external = *shift.ExternalCode
-				} else {
-					external = shift.Code
-				}
-			}
-			if isHoliday {
-				external = "L"
-			}
-			status := "scheduled"
-			if isHoliday {
-				status = "holiday"
-			}
-			d, _ := time.Parse("2006-01-02", date)
-			data := map[string]any{
-				"shift_id":          shiftID,
-				"work_pattern_id":   pattern.ID,
-				"shift_code":        shiftCode,
-				"external_code":     external,
-				"work_pattern_type": *pattern.EmployeeType,
-				"is_holiday":        isHoliday,
-				"is_sat":            d.Weekday() == time.Saturday,
-				"is_sun":            d.Weekday() == time.Sunday,
-				"is_half_day":       detail.DayType == "half_day",
-				"status":            status,
-				"source":            "generate",
-			}
-			data["updated_by"] = actor
-			data["created_by"] = actor
-			if !h.upsertRoster(w, empID, date, data) {
-				return
-			}
-			savedCount++
-			index++
+			return nil
+		})
+		if err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan roster.")
+			return
 		}
 	}
 
@@ -751,35 +760,42 @@ func (h *handler) assignWorkPatterns(w http.ResponseWriter, r *http.Request) {
 			processed++
 			continue
 		}
-		for _, date := range dates {
-			var row *rosterRow
-			if empPicks != nil {
-				row = empPicks[date]
+		err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+			for _, date := range dates {
+				var row *rosterRow
+				if empPicks != nil {
+					row = empPicks[date]
+				}
+				if row != nil && row.IsLeave {
+					skippedLeave++
+					continue
+				}
+				d, _ := time.Parse("2006-01-02", date)
+				data := map[string]any{
+					"work_pattern_id":   pattern.ID,
+					"work_pattern_type": *pattern.EmployeeType,
+					"shift_id":          nil,
+					"shift_code":        nil,
+					"external_code":     nil,
+					"is_holiday":        false,
+					"is_half_day":       false,
+					"is_sat":            d.Weekday() == time.Saturday,
+					"is_sun":            d.Weekday() == time.Sunday,
+					"status":            "scheduled",
+					"source":            "manual",
+					"updated_by":        actor,
+					"created_by":        actor,
+				}
+				if err := upsertRosterRow(tx, a.EmployeeID, date, data); err != nil {
+					return err
+				}
+				rowsWritten++
 			}
-			if row != nil && row.IsLeave {
-				skippedLeave++
-				continue
-			}
-			d, _ := time.Parse("2006-01-02", date)
-			data := map[string]any{
-				"work_pattern_id":   pattern.ID,
-				"work_pattern_type": *pattern.EmployeeType,
-				"shift_id":          nil,
-				"shift_code":        nil,
-				"external_code":     nil,
-				"is_holiday":        false,
-				"is_half_day":       false,
-				"is_sat":            d.Weekday() == time.Saturday,
-				"is_sun":            d.Weekday() == time.Sunday,
-				"status":            "scheduled",
-				"source":            "manual",
-				"updated_by":        actor,
-				"created_by":        actor,
-			}
-			if !h.upsertRoster(w, a.EmployeeID, date, data) {
-				return
-			}
-			rowsWritten++
+			return nil
+		})
+		if err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan roster.")
+			return
 		}
 		processed++
 	}

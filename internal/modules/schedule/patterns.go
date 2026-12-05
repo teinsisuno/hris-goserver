@@ -431,10 +431,17 @@ func (h *handler) destroyWorkPatternDetailsGroup(w http.ResponseWriter, r *http.
 		return
 	}
 
-	// Bug lama: destroyWorkPatternDetailsGroup menyaring WorkPattern dengan
-	// `company_id`, kolom yang tidak ada di sch_work_patterns. Sekarang lookup
-	// hanya lewat id.
-	h.deps.DB.Exec("DELETE FROM sch_work_pattern_details WHERE work_pattern_id = ? AND name = ?", id, name)
+	var count int64
+	h.deps.DB.Table("sch_work_pattern_details").
+		Where("work_pattern_id = ? AND name = ?", id, name).Count(&count)
+	if count == 0 {
+		httpx.Err(w, http.StatusNotFound, "Grup siklus tidak ditemukan pada pola kerja ini.")
+		return
+	}
+	if err := h.deps.DB.Exec("DELETE FROM sch_work_pattern_details WHERE work_pattern_id = ? AND name = ?", id, name).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghapus grup siklus.")
+		return
+	}
 
 	h.patternResponse(w, "Grup siklus '"+name+"' berhasil dihapus", id)
 }

@@ -22,7 +22,6 @@ WHERE r.deleted_at IS NULL
 -- 3. Hari libur: duplikat, di luar tahun kalender, atau kalender sudah dihapus.
 SELECT working_calendar_id, `date`, COUNT(*) AS jumlah
 FROM sch_holidays
-WHERE deleted_at IS NULL
 GROUP BY working_calendar_id, `date`
 HAVING COUNT(*) > 1;
 
@@ -73,7 +72,6 @@ PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
 SET @dup_holiday := (
   SELECT COUNT(*) FROM (
     SELECT working_calendar_id, `date` FROM sch_holidays
-    WHERE deleted_at IS NULL
     GROUP BY working_calendar_id, `date` HAVING COUNT(*) > 1
   ) d
 );

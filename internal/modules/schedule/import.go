@@ -29,10 +29,15 @@ func (h *handler) periodMemberIDs(p *periodRow, workBaseID *int64) []int64 {
 	}
 	var ids []int64
 	q.Pluck("employee_id", &ids)
-	if ids == nil {
-		ids = []int64{}
+	if len(ids) == 0 {
+		return []int64{}
 	}
-	return ids
+	var alive []int64
+	h.deps.DB.Table("employees").Where("id IN ? AND deleted_at IS NULL", ids).Pluck("id", &alive)
+	if alive == nil {
+		alive = []int64{}
+	}
+	return alive
 }
 
 func (h *handler) importRoster(w http.ResponseWriter, r *http.Request) {

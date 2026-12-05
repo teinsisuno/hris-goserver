@@ -723,6 +723,7 @@ node --test src/utils/permissionScopes.test.js
 - `gofmt` pada file yang diubah — bersih.
 - `npm run build` di `web/` — lulus.
 - `node --test src/utils/permissionScopes.test.js` — 3/3 lulus.
+- Review independen branch: 3 temuan Important diperbaiki — unique index hari libur vs baris soft-deleted (laporan/validasi/restore), transaksi per karyawan pada generate/assignment, dan upsert roster atomik `ON DUPLICATE KEY UPDATE`; temuan Minor dicatat di ledger.
 
 ### 16.7 Langkah operasional yang belum dijalankan (butuh DB)
 

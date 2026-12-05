@@ -398,11 +398,28 @@ func (h *handler) updateHoliday(w http.ResponseWriter, r *http.Request) {
 	if verr.respond(w) {
 		return
 	}
+	// A unique (calendar, date) key also covers soft-deleted rows. Refuse a
+	// move onto a date held by another (possibly deleted) row instead of
+	// letting the UPDATE fail silently against the index.
+	if date, ok := vals["date"].(string); ok {
+		var conflict int64
+		h.deps.DB.Table("sch_holidays").
+			Where("working_calendar_id = ? AND date = ? AND id <> ?", calID, date, holidayID).
+			Count(&conflict)
+		if conflict > 0 {
+			httpx.Err(w, http.StatusUnprocessableEntity,
+				"Tanggal tersebut sudah dipakai hari libur lain (termasuk yang sudah dihapus).")
+			return
+		}
+	}
 	if actorID(r) > 0 {
 		vals["updated_by"] = actorID(r)
 	}
 	vals["updated_at"] = gorm.Expr("NOW()")
-	h.deps.DB.Table("sch_holidays").Where("id = ?", holidayID).Updates(vals)
+	if err := h.deps.DB.Table("sch_holidays").Where("id = ?", holidayID).Updates(vals).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memperbarui hari libur.")
+		return
+	}
 	hol, _ := h.loadHoliday(holidayID)
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"success": true,

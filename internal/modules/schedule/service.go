@@ -3,8 +3,10 @@ package schedule
 import (
 	"encoding/json"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"hris/internal/domain"
 )
@@ -205,6 +207,10 @@ func (s *Service) ApplyLeave(tx *gorm.DB, in LeaveRosterInput) error {
 		data["status"] = "scheduled"
 		data["source"] = "leave"
 		data["created_by"] = in.Actor
+		if d, err := time.Parse("2006-01-02", date); err == nil {
+			data["is_sat"] = d.Weekday() == time.Saturday
+			data["is_sun"] = d.Weekday() == time.Sunday
+		}
 		if err := upsertRosterRow(tx, in.EmployeeID, date, data); err != nil {
 			return err
 		}
@@ -376,32 +382,29 @@ func latestPattern(db *gorm.DB, employeeID int64) (*int64, *string) {
 	return row.WorkPatternID, row.EmployeeType
 }
 
-// insertRosterRow inserts a new roster row with the standard audit columns.
-func insertRosterRow(db *gorm.DB, data map[string]any) error {
-	data["uuid"] = uuidV4()
-	data["created_at"] = gorm.Expr("NOW()")
-	data["updated_at"] = gorm.Expr("NOW()")
-	return db.Table("sch_employee_shift_rosters").Create(data).Error
-}
-
-// upsertRosterRow updates the chosen row for employee/date, restoring it if it
-// was soft-deleted, or inserts a new row. It relies on the unique
-// (employee_id, date) index added by the M4 migration.
+// upsertRosterRow writes one employee/day cell atomically. ON DUPLICATE KEY
+// UPDATE also restores a soft-deleted row, so the unique (employee_id, date)
+// index is safe under concurrent generate/import/override.
 func upsertRosterRow(db *gorm.DB, employeeID int64, date string, data map[string]any) error {
-	var existing struct {
-		ID        int64   `gorm:"column:id"`
-		DeletedAt *string `gorm:"column:deleted_at"`
-	}
-	db.Raw(`SELECT id, deleted_at FROM sch_employee_shift_rosters
-		WHERE employee_id = ? AND date = ?
-		ORDER BY (shift_id IS NOT NULL) DESC, id ASC LIMIT 1`, employeeID, date).Scan(&existing)
-	if existing.ID != 0 {
-		delete(data, "created_by")
-		data["deleted_at"] = nil
-		data["updated_at"] = gorm.Expr("NOW()")
-		return db.Table("sch_employee_shift_rosters").Where("id = ?", existing.ID).Updates(data).Error
-	}
 	data["employee_id"] = employeeID
 	data["date"] = date
-	return insertRosterRow(db, data)
+	if _, ok := data["uuid"]; !ok {
+		data["uuid"] = uuidV4()
+	}
+	data["created_at"] = gorm.Expr("NOW()")
+	data["updated_at"] = gorm.Expr("NOW()")
+	data["deleted_at"] = nil
+
+	cols := make([]string, 0, len(data))
+	for key := range data {
+		switch key {
+		case "uuid", "employee_id", "date", "created_at", "created_by":
+			continue
+		default:
+			cols = append(cols, key)
+		}
+	}
+	return db.Table("sch_employee_shift_rosters").Clauses(clause.OnConflict{
+		DoUpdates: clause.AssignmentColumns(cols),
+	}).Create(data).Error
 }
