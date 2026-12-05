@@ -97,18 +97,20 @@ func (s *Service) RosterRange(employeeIDs []int64, start, end string) map[int64]
 // WeekendDays returns the canonical weekend days for a year. Empty/missing
 // calendars default to Sunday, matching the leave resolver.
 func (s *Service) WeekendDays(year int) []int {
-	var raw []byte
-	s.DB.Table("sch_working_calendars").
+	var row struct {
+		WeekendDays JSONText `gorm:"column:weekend_days"`
+	}
+	err := s.DB.Table("sch_working_calendars").
 		Select("weekend_days").
 		Where("year = ? AND deleted_at IS NULL", year).
 		Order("is_active DESC, id DESC").
 		Limit(1).
-		Pluck("weekend_days", &raw)
-	if len(raw) == 0 {
+		Take(&row).Error
+	if err != nil || len(row.WeekendDays) == 0 {
 		return []int{0}
 	}
 	var days []int
-	if err := json.Unmarshal(raw, &days); err != nil || len(days) == 0 {
+	if err := json.Unmarshal(row.WeekendDays, &days); err != nil || len(days) == 0 {
 		return []int{0}
 	}
 	return days
@@ -118,8 +120,10 @@ func (s *Service) WeekendDays(year int) []int {
 // each date's year. When no active calendar exists, the latest calendar for
 // that year is used.
 func (s *Service) HolidaysInRange(start, end string) map[string]bool {
-	var dates []string
-	s.DB.Raw(`SELECT DISTINCT DATE_FORMAT(h.date,'%Y-%m-%d')
+	var rows []struct {
+		Date string `gorm:"column:date"`
+	}
+	s.DB.Raw(`SELECT DISTINCT DATE_FORMAT(h.date,'%Y-%m-%d') AS date
 		FROM sch_holidays h
 		JOIN sch_working_calendars c ON c.id = h.working_calendar_id AND c.deleted_at IS NULL
 		WHERE h.deleted_at IS NULL AND h.date BETWEEN ? AND ?
@@ -127,10 +131,10 @@ func (s *Service) HolidaysInRange(start, end string) map[string]bool {
 			SELECT c2.id FROM sch_working_calendars c2
 			WHERE c2.year = YEAR(h.date) AND c2.deleted_at IS NULL
 			ORDER BY c2.is_active DESC, c2.id DESC LIMIT 1
-		  )`, start, end).Scan(&dates)
+		  )`, start, end).Scan(&rows)
 	out := map[string]bool{}
-	for _, d := range dates {
-		out[d] = true
+	for _, row := range rows {
+		out[row.Date] = true
 	}
 	return out
 }
@@ -176,6 +180,19 @@ func (s *Service) ApplyLeave(tx *gorm.DB, in LeaveRosterInput) error {
 			continue
 		}
 		if patternType == nil || strings.TrimSpace(*patternType) == "" {
+			continue
+		}
+		// Only create a cell for a date that belongs to a pay period where the
+		// employee is a Karyawan Periode member. Existing cells above are still
+		// updated so a cancelled/re-approved leave keeps its markers.
+		p, inPeriod := periodForDateDB(tx, date)
+		if !inPeriod {
+			continue
+		}
+		var member int64
+		tx.Table("employee_period_members").
+			Where("employee_id = ? AND pay_period_id = ?", in.EmployeeID, p.ID).Count(&member)
+		if member == 0 {
 			continue
 		}
 		data["employee_id"] = in.EmployeeID
@@ -325,6 +342,20 @@ func dateRange(start, end string) []string {
 		return nil
 	}
 	return dateStrings(s, e)
+}
+
+// periodForDateDB mirrors handler.periodForDate for service callers.
+func periodForDateDB(db *gorm.DB, date string) (*periodRow, bool) {
+	var p periodRow
+	err := db.Table("pay_periods").
+		Select(`id, name, DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
+			DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date, period_year, period_month, status`).
+		Where("deleted_at IS NULL AND start_date <= ? AND end_date >= ?", date, date).
+		Take(&p).Error
+	if err != nil {
+		return nil, false
+	}
+	return &p, true
 }
 
 // latestPattern returns the employee's most recent roster pattern and its

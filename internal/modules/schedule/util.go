@@ -268,16 +268,7 @@ func (h *handler) periodFor(w http.ResponseWriter, year, month int64) (*periodRo
 }
 
 func (h *handler) periodForDate(date string) (*periodRow, bool) {
-	var p periodRow
-	err := h.deps.DB.Table("pay_periods").
-		Select(`id, name, DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
-			DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date, period_year, period_month, status`).
-		Where("deleted_at IS NULL AND start_date <= ? AND end_date >= ?", date, date).
-		Take(&p).Error
-	if err != nil {
-		return nil, false
-	}
-	return &p, true
+	return periodForDateDB(h.deps.DB, date)
 }
 
 // periodEmployeeIDs is the S15 chain: Karyawan Periode membership for the

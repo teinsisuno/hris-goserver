@@ -45,7 +45,7 @@
         class="bg-(--bg-card) border border-(--border-soft) rounded-md p-5 flex flex-col justify-between hover:shadow-md transition-shadow group relative"
       >
         <!-- Card actions on hover -->
-        <div v-if="canManage" class="absolute top-4 right-4 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+        <div class="absolute top-4 right-4 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
           <button
             :disabled="!canUpdateCalendar"
             @click="!canUpdateCalendar ? null : openForm(cal)"
@@ -174,7 +174,6 @@ const notificationStore = useNotificationStore()
 const canCreateCalendar = computed(() => permission.canCreate('calendars'))
 const canUpdateCalendar = computed(() => permission.canUpdate('calendars'))
 const canDeleteCalendar = computed(() => permission.canDelete('calendars'))
-const canManage = computed(() => canCreateCalendar.value || canUpdateCalendar.value || canDeleteCalendar.value)
 
 onMounted(() => {
   store.fetchCalendars()

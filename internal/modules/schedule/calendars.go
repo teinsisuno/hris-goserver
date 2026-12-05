@@ -327,6 +327,32 @@ func (h *handler) storeHoliday(w http.ResponseWriter, r *http.Request) {
 	if verr.respond(w) {
 		return
 	}
+	// The unique (calendar, date) index also covers soft-deleted rows, so a
+	// re-added date restores the old row instead of inserting a duplicate.
+	var existing struct {
+		ID int64 `gorm:"column:id"`
+	}
+	if date, ok := vals["date"].(string); ok {
+		h.deps.DB.Raw(`SELECT id FROM sch_holidays
+			WHERE working_calendar_id = ? AND date = ? LIMIT 1`, calID, date).Scan(&existing)
+	}
+	if existing.ID != 0 {
+		if id := actorID(r); id > 0 {
+			vals["updated_by"] = id
+		}
+		vals["deleted_at"] = nil
+		vals["updated_at"] = gorm.Expr("NOW()")
+		delete(vals, "created_by")
+		delete(vals, "created_at")
+		h.deps.DB.Table("sch_holidays").Where("id = ?", existing.ID).Updates(vals)
+		hol, _ := h.loadHoliday(existing.ID)
+		httpx.JSON(w, http.StatusOK, httpx.H{
+			"success": true,
+			"data":    hol,
+			"message": "Hari libur berhasil ditambahkan.",
+		})
+		return
+	}
 	uid := uuidV4()
 	vals["uuid"] = uid
 	vals["working_calendar_id"] = calID

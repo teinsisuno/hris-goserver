@@ -10,7 +10,7 @@
              masuknya sengaja di halaman pola kerja, bukan di sidebar. Disembunyikan
              bila pemegang halaman ini tidak boleh membaca roster. -->
         <BaseButton
-          v-if="permission.canView('rosters')"
+          v-if="permission.canUpdate('rosters')"
           variant="secondary"
           @click="router.push({ name: 'schedule.work-pattern-groups' })"
         >

@@ -430,7 +430,7 @@ const canUpdateRoster = computed(() => permission.canUpdate('rosters'))
 // Tombol "Kelola WP" menuju halaman Pengelolaan Pola Kerja — halaman yang bisa dibaca
 // siapa pun yang boleh melihat roster, tetapi hanya bisa ditulis dengan `manage rosters`
 // (ditegakkan lagi di halaman itu dan di endpoint-nya).
-const canOpenPatternBoard = computed(() => permission.canView('rosters'))
+const canOpenPatternBoard = computed(() => permission.canUpdate('rosters'))
 
 // Periode awal mengikuti bulan berjalan. Sebelumnya ditulis tetap '2026-06', sehingga halaman
 // selalu membuka Juni 2026 apa pun tanggal hari ini.
@@ -726,7 +726,8 @@ async function downloadTemplate() {
   })
   const token = localStorage.getItem('token')
   try {
-    const res = await fetch(`/api/schedule/roster/import/template?${params.toString()}`, {
+    const base = import.meta.env.VITE_API_URL || ''
+    const res = await fetch(`${base}/api/schedule/roster/import/template?${params.toString()}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
     if (!res.ok) throw new Error('Template gagal diunduh.')

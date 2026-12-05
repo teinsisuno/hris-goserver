@@ -116,7 +116,7 @@ func validatePattern(h *handler, m map[string]any, ignoreID int64) (map[string]a
 		code = strings.TrimSpace(code)
 		vals["code"] = code
 		var n int64
-		q := h.deps.DB.Table("sch_work_patterns").Where("code = ?", code)
+		q := h.deps.DB.Table("sch_work_patterns").Where("code = ? AND deleted_at IS NULL", code)
 		if ignoreID > 0 {
 			q = q.Where("id <> ?", ignoreID)
 		}

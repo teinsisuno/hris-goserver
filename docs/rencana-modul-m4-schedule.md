@@ -695,7 +695,7 @@ node --test src/utils/permissionScopes.test.js
 
 - Shift: kode unik hanya non-deleted; delete guard menghitung roster + detail pola; roster memakai snapshot `shift_code` bila shift terhapus.
 - Pola kerja: validasi `employee_type` terhadap `sch_work_pattern_types`, `day_type` enum, shift wajib untuk hari kerja, `day_number` unik, simpan siklus dalam transaksi, delete guard.
-- Kalender: hari libur wajib di tahun kalender, tipe tervalidasi, duplikat ditolak, hapus kalender men-soft-delete hari liburnya dalam transaksi.
+- Kalender: hari libur wajib di tahun kalender, tipe tervalidasi, duplikat ditolak, hapus kalender men-soft-delete hari liburnya dalam transaksi; tanggal libur yang dihapus dapat ditambahkan kembali dengan restore baris lama.
 - Roster generate/import memakai `HolidaysInRange` (kalender aktif), bukan query semua `sch_holidays`.
 
 ### 16.4 Roster
@@ -704,6 +704,7 @@ node --test src/utils/permissionScopes.test.js
 - Grid roster menampilkan semua anggota periode dan hanya memuat baris untuk ID tersebut.
 - Work base wajib dan harus aktif untuk generate/import/override/update-cuti/assignment/group bulk.
 - Semua penulis roster memakai upsert; assignment pola yang sama tidak lagi mengosongkan sel.
+- Integrasi cuti hanya membuat baris baru di dalam pay period dan untuk anggota Karyawan Periode; baris yang sudah ada tetap diperbarui.
 - Import memakai `domain.EmployeeByReference` (NIP → employee_code) dan route template CSV.
 - `scripts/2026-12-05-m4-schedule-integrity.sql` — laporan duplikat/orphan + unique index roster dan hari libur + index pendukung.
 
@@ -735,4 +736,3 @@ node --test src/utils/permissionScopes.test.js
 8. Verifikasi gate M4 penuh tetap digabung ke G-CORE.
 
 **Catatan:** M4 tidak menyentuh engine/tabel/route Supervisor, tidak mengubah definisi karyawan aktif (SCH-01), dan tidak menambah DSN/pool kedua.
-

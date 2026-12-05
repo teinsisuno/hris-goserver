@@ -103,7 +103,7 @@
                   {{ h.type }}
                 </Badge>
               </div>
-              <div v-if="canManage" class="flex gap-1 shrink-0 opacity-0 group-hover/item:opacity-100 transition-opacity">
+              <div class="flex gap-1 shrink-0 opacity-0 group-hover/item:opacity-100 transition-opacity">
                 <button :disabled="!canUpdateCalendar" @click="!canUpdateCalendar ? null : openHolidayModal(h)"
                   class="p-1 text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 rounded transition-colors disabled:opacity-40">
                   <IconPencil class="w-3.5 h-3.5" />
