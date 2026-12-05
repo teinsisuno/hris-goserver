@@ -10,7 +10,7 @@
              masuknya sengaja di halaman pola kerja, bukan di sidebar. Disembunyikan
              bila pemegang halaman ini tidak boleh membaca roster. -->
         <BaseButton
-          v-if="permission.can('view rosters')"
+          v-if="permission.canUpdate('rosters')"
           variant="secondary"
           @click="router.push({ name: 'schedule.work-pattern-groups' })"
         >
@@ -20,7 +20,7 @@
           Group Pola Kerja
         </BaseButton>
 
-        <BaseButton :disabled="auth.isReadOnly" variant="primary" @click="auth.isReadOnly ? null : openForm(null)">
+        <BaseButton :disabled="!canCreatePattern" variant="primary" @click="!canCreatePattern ? null : openForm(null)">
           <template #icon-left>
             <IconPlus class="w-4 h-4" />
           </template>
@@ -71,12 +71,12 @@
           </template>
           <template #item.status="{ item }">
             <button
-              @click="auth.isReadOnly ? null : toggleStatus(item)"
+              @click="!canUpdatePattern ? null : toggleStatus(item)"
               class="px-2 py-1 text-xs rounded-md border transition-all"
-              :disabled="auth.isReadOnly"
+              :disabled="!canUpdatePattern"
               :class="[
                 item.is_active ? 'bg-green-500/10 text-green-600 border-green-200' : 'bg-(--bg-elevated) text-(--text-muted) border-(--border-soft)',
-                auth.isReadOnly ? 'opacity-60 cursor-not-allowed' : 'hover:opacity-80'
+                !canUpdatePattern ? 'opacity-60 cursor-not-allowed' : 'hover:opacity-80'
               ]"
             >
               {{ item.is_active ? 'Aktif' : 'Nonaktif' }}
@@ -85,29 +85,27 @@
           <template #item.actions="{ item }">
             <div class="flex items-center gap-1">
               <button
-                class="inline-flex items-center h-8 px-2 text-xs font-semibold rounded-md transition-colors gap-1"
-                :class="auth.isReadOnly ? 'text-(--primary)/50 bg-(--primary)/5 cursor-not-allowed' : 'text-(--primary) bg-(--primary)/10 hover:bg-(--primary)/20'"
-                :disabled="auth.isReadOnly"
+                class="inline-flex items-center h-8 px-2 text-xs font-semibold rounded-md transition-colors gap-1 text-(--primary) bg-(--primary)/10 hover:bg-(--primary)/20"
                 title="Atur Siklus Detail"
-                @click="auth.isReadOnly ? null : openDetailsPage(item)"
+                @click="openDetailsPage(item)"
               >
                 <span>Siklus</span>
               </button>
               <button
                 class="p-1.5 rounded-md transition-colors"
-                :class="auth.isReadOnly ? 'text-(--text-muted)/50 cursor-not-allowed' : 'text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10'"
-                :disabled="auth.isReadOnly"
+                :class="!canUpdatePattern ? 'text-(--text-muted)/50 cursor-not-allowed' : 'text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10'"
+                :disabled="!canUpdatePattern"
                 title="Edit"
-                @click="auth.isReadOnly ? null : openForm(item)"
+                @click="!canUpdatePattern ? null : openForm(item)"
               >
                 <IconPencil class="w-4 h-4" />
               </button>
               <button
                 class="p-1.5 rounded-md transition-colors"
-                :class="auth.isReadOnly ? 'text-(--text-muted)/50 cursor-not-allowed' : 'text-(--text-muted) hover:text-(--danger) hover:bg-(--danger)/10'"
-                :disabled="auth.isReadOnly"
+                :class="!canDeletePattern ? 'text-(--text-muted)/50 cursor-not-allowed' : 'text-(--text-muted) hover:text-(--danger) hover:bg-(--danger)/10'"
+                :disabled="!canDeletePattern"
                 title="Hapus"
-                @click="auth.isReadOnly ? null : (confirmDelete = item)"
+                @click="!canDeletePattern ? null : (confirmDelete = item)"
               >
                 <IconTrash class="w-4 h-4" />
               </button>
@@ -224,7 +222,6 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useApi } from '../../../../composables/useApi'
-import { useAuth } from '../../../../composables/useAuth'
 import { useNotificationStore } from '../../../../Stores/notification'
 import { usePermissionStore } from '../../../../Stores/permission'
 import { useScheduleStore } from '../../../../Stores/schedule'
@@ -242,8 +239,10 @@ import { IconPlus, IconPencil, IconTrash } from '../../../../Components/Icons/in
 const { get, post, put, destroy } = useApi()
 const notificationStore = useNotificationStore()
 const router = useRouter()
-const auth = useAuth()
 const permission = usePermissionStore()
+const canCreatePattern = computed(() => permission.canCreate('work_patterns'))
+const canUpdatePattern = computed(() => permission.canUpdate('work_patterns'))
+const canDeletePattern = computed(() => permission.canDelete('work_patterns'))
 
 const headers = [
   { key: 'code', label: 'Kode' },

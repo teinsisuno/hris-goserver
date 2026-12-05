@@ -23,7 +23,7 @@ func (h *handler) bindWorkBase(w http.ResponseWriter, r *http.Request) (*int64, 
 		return nil, false
 	}
 	var n int64
-	h.deps.DB.Table("work_bases").Where("id = ?", id).Count(&n)
+	h.deps.DB.Table("work_bases").Where("id = ? AND deleted_at IS NULL", id).Count(&n)
 	if n == 0 {
 		httpx.Validation(w, map[string][]string{"work_base_id": {"The selected work base id is invalid."}})
 		return nil, false
@@ -31,9 +31,10 @@ func (h *handler) bindWorkBase(w http.ResponseWriter, r *http.Request) (*int64, 
 	return &id, true
 }
 
-func workBaseFromBody(h *handler, w http.ResponseWriter, m map[string]any) (*int64, bool) {
+func requireWorkBaseFromBody(h *handler, w http.ResponseWriter, m map[string]any) (*int64, bool) {
 	if !present(m, "work_base_id") {
-		return nil, true
+		httpx.Validation(w, map[string][]string{"work_base_id": {"The work base id field is required."}})
+		return nil, false
 	}
 	id, ok := asInt(m["work_base_id"])
 	if !ok || id <= 0 {
@@ -41,9 +42,10 @@ func workBaseFromBody(h *handler, w http.ResponseWriter, m map[string]any) (*int
 		return nil, false
 	}
 	var n int64
-	h.deps.DB.Table("work_bases").Where("id = ?", id).Count(&n)
+	h.deps.DB.Table("work_bases").
+		Where("id = ? AND deleted_at IS NULL AND is_active = 1", id).Count(&n)
 	if n == 0 {
-		httpx.Validation(w, map[string][]string{"work_base_id": {"The selected work base id is invalid."}})
+		httpx.Validation(w, map[string][]string{"work_base_id": {"The selected work base id is invalid or inactive."}})
 		return nil, false
 	}
 	return &id, true
@@ -84,21 +86,11 @@ type shiftLite struct {
 	PatternID    *int64  `gorm:"column:work_pattern_id"`
 }
 
-func (h *handler) insertRoster(w http.ResponseWriter, data map[string]any) bool {
-	data["uuid"] = uuidV4()
-	data["created_at"] = gorm.Expr("NOW()")
-	data["updated_at"] = gorm.Expr("NOW()")
-	if err := h.deps.DB.Table("sch_employee_shift_rosters").Create(data).Error; err != nil {
+// upsertRoster writes one employee/day cell, restoring a soft-deleted row when
+// present. The unique (employee_id, date) index is the final guard.
+func (h *handler) upsertRoster(w http.ResponseWriter, employeeID int64, date string, data map[string]any) bool {
+	if err := upsertRosterRow(h.deps.DB, employeeID, date, data); err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan roster.")
-		return false
-	}
-	return true
-}
-
-func (h *handler) updateRoster(w http.ResponseWriter, id int64, data map[string]any) bool {
-	data["updated_at"] = gorm.Expr("NOW()")
-	if err := h.deps.DB.Table("sch_employee_shift_rosters").Where("id = ?", id).Updates(data).Error; err != nil {
-		httpx.Err(w, http.StatusInternalServerError, "Gagal memperbarui roster.")
 		return false
 	}
 	return true
@@ -117,22 +109,27 @@ func (h *handler) rosterPicks(employeeIDs []int64, start, end string) map[int64]
 	return out
 }
 
+// latestPatternFromPicks returns the latest non-leave pattern in a roster map.
+func latestPatternFromPicks(picks map[string]*rosterRow) *int64 {
+	var best *rosterRow
+	for _, row := range picks {
+		if row.WorkPatternID == nil || row.IsLeave {
+			continue
+		}
+		if best == nil || row.Date > best.Date || (row.Date == best.Date && row.ID > best.ID) {
+			best = row
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	return best.WorkPatternID
+}
+
 // latestPatternForEmployee returns the employee's most recent roster pattern,
 // used as a fallback when an override/leave row does not carry one.
 func (h *handler) latestPatternForEmployee(empID int64) (*int64, *string) {
-	var row struct {
-		WorkPatternID *int64  `gorm:"column:work_pattern_id"`
-		EmployeeType  *string `gorm:"column:employee_type"`
-	}
-	err := h.deps.DB.Raw(`SELECT r.work_pattern_id, p.employee_type
-		FROM sch_employee_shift_rosters r
-		LEFT JOIN sch_work_patterns p ON p.id = r.work_pattern_id AND p.deleted_at IS NULL
-		WHERE r.deleted_at IS NULL AND r.employee_id = ? AND r.work_pattern_id IS NOT NULL
-		ORDER BY r.date DESC, r.id DESC LIMIT 1`, empID).Scan(&row).Error
-	if err != nil || row.WorkPatternID == nil {
-		return nil, nil
-	}
-	return row.WorkPatternID, row.EmployeeType
+	return latestPattern(h.deps.DB, empID)
 }
 
 // ---------- generate ----------
@@ -177,7 +174,7 @@ func (h *handler) generateRoster(w http.ResponseWriter, r *http.Request) {
 	if verr.respond(w) {
 		return
 	}
-	workBaseID, ok := workBaseFromBody(h, w, m)
+	workBaseID, ok := requireWorkBaseFromBody(h, w, m)
 	if !ok {
 		return
 	}
@@ -244,14 +241,7 @@ func (h *handler) generateRoster(w http.ResponseWriter, r *http.Request) {
 	}
 
 	overrideHoliday := *pattern.EmployeeType != "SHIFT" && pattern.Code != "SC"
-	holidays := map[string]bool{}
-	var holDates []string
-	h.deps.DB.Table("sch_holidays").
-		Where("deleted_at IS NULL AND date BETWEEN ? AND ?", p.Start, p.End).
-		Pluck("DATE_FORMAT(date,'%Y-%m-%d')", &holDates)
-	for _, d := range holDates {
-		holidays[d] = true
-	}
+	holidays := NewService(h.deps.DB).HolidaysInRange(p.Start, p.End)
 
 	picks := h.rosterPicks(employeeIDs, p.Start, p.End)
 	startDate, _ := time.Parse("2006-01-02", p.Start)
@@ -263,75 +253,74 @@ func (h *handler) generateRoster(w http.ResponseWriter, r *http.Request) {
 	skippedLeave := 0
 	for _, empID := range employeeIDs {
 		empPicks := picks[empID]
-		index := 0
-		for _, date := range dates {
-			var row *rosterRow
-			if empPicks != nil {
-				row = empPicks[date]
-			}
-			if row != nil && row.IsLeave {
-				skippedLeave++
+		err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+			index := 0
+			for _, date := range dates {
+				var row *rosterRow
+				if empPicks != nil {
+					row = empPicks[date]
+				}
+				if row != nil && row.IsLeave {
+					skippedLeave++
+					index++
+					continue
+				}
+				detail := cycle[index%len(cycle)]
+				isCycleOff := detail.DayType == "day_off" || detail.DayType == "is_sun"
+				var shift *shiftLite
+				if !isCycleOff && detail.ShiftID != nil {
+					if s, ok := shifts[*detail.ShiftID]; ok {
+						sc := s
+						shift = &sc
+					}
+				}
+				isHoliday := isCycleOff || (overrideHoliday && holidays[date])
+				var shiftID any
+				var shiftCode any
+				var external any
+				if shift != nil {
+					shiftID = shift.ID
+					shiftCode = shift.Code
+					if shift.ExternalCode != nil && *shift.ExternalCode != "" {
+						external = *shift.ExternalCode
+					} else {
+						external = shift.Code
+					}
+				}
+				if isHoliday {
+					external = "L"
+				}
+				status := "scheduled"
+				if isHoliday {
+					status = "holiday"
+				}
+				d, _ := time.Parse("2006-01-02", date)
+				data := map[string]any{
+					"shift_id":          shiftID,
+					"work_pattern_id":   pattern.ID,
+					"shift_code":        shiftCode,
+					"external_code":     external,
+					"work_pattern_type": *pattern.EmployeeType,
+					"is_holiday":        isHoliday,
+					"is_sat":            d.Weekday() == time.Saturday,
+					"is_sun":            d.Weekday() == time.Sunday,
+					"is_half_day":       detail.DayType == "half_day",
+					"status":            status,
+					"source":            "generate",
+					"updated_by":        actor,
+					"created_by":        actor,
+				}
+				if err := upsertRosterRow(tx, empID, date, data); err != nil {
+					return err
+				}
+				savedCount++
 				index++
-				continue
 			}
-			detail := cycle[index%len(cycle)]
-			isCycleOff := detail.DayType == "day_off" || detail.DayType == "is_sun"
-			var shift *shiftLite
-			if !isCycleOff && detail.ShiftID != nil {
-				if s, ok := shifts[*detail.ShiftID]; ok {
-					sc := s
-					shift = &sc
-				}
-			}
-			isHoliday := isCycleOff || (overrideHoliday && holidays[date])
-			var shiftID any
-			var shiftCode any
-			var external any
-			if shift != nil {
-				shiftID = shift.ID
-				shiftCode = shift.Code
-				if shift.ExternalCode != nil && *shift.ExternalCode != "" {
-					external = *shift.ExternalCode
-				} else {
-					external = shift.Code
-				}
-			}
-			if isHoliday {
-				external = "L"
-			}
-			status := "scheduled"
-			if isHoliday {
-				status = "holiday"
-			}
-			d, _ := time.Parse("2006-01-02", date)
-			data := map[string]any{
-				"shift_id":          shiftID,
-				"work_pattern_id":   pattern.ID,
-				"shift_code":        shiftCode,
-				"external_code":     external,
-				"work_pattern_type": *pattern.EmployeeType,
-				"is_holiday":        isHoliday,
-				"is_sat":            d.Weekday() == time.Saturday,
-				"is_sun":            d.Weekday() == time.Sunday,
-				"is_half_day":       detail.DayType == "half_day",
-				"status":            status,
-				"source":            "generate",
-			}
-			if row != nil {
-				data["updated_by"] = actor
-				if !h.updateRoster(w, row.ID, data) {
-					return
-				}
-			} else {
-				data["employee_id"] = empID
-				data["date"] = date
-				data["created_by"] = actor
-				if !h.insertRoster(w, data) {
-					return
-				}
-			}
-			savedCount++
-			index++
+			return nil
+		})
+		if err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan roster.")
+			return
 		}
 	}
 
@@ -385,6 +374,10 @@ func (h *handler) overrideRoster(w http.ResponseWriter, r *http.Request) {
 	if verr.respond(w) {
 		return
 	}
+	workBaseID, ok := requireWorkBaseFromBody(h, w, m)
+	if !ok {
+		return
+	}
 
 	// The date must belong to a roster scope (a pay period) and the employee
 	// must be a Karyawan Periode member of it.
@@ -394,7 +387,7 @@ func (h *handler) overrideRoster(w http.ResponseWriter, r *http.Request) {
 			"Tanggal "+date+" di luar periode roster. Buat/periksa periodenya lebih dulu.")
 		return
 	}
-	if !h.ensureInPeriodMembership(w, p, nil, []int64{empID}) {
+	if !h.ensureInPeriodMembership(w, p, workBaseID, []int64{empID}) {
 		return
 	}
 
@@ -487,18 +480,10 @@ func (h *handler) overrideRoster(w http.ResponseWriter, r *http.Request) {
 		data["status"] = "holiday"
 	}
 	data["updated_by"] = nullableActor(r)
+	data["created_by"] = nullableActor(r)
 
-	if row != nil {
-		if !h.updateRoster(w, row.ID, data) {
-			return
-		}
-	} else {
-		data["employee_id"] = empID
-		data["date"] = date
-		data["created_by"] = nullableActor(r)
-		if !h.insertRoster(w, data) {
-			return
-		}
+	if !h.upsertRoster(w, empID, date, data) {
+		return
 	}
 	successNoData(w, "Jadwal berhasil diupdate")
 }
@@ -525,7 +510,11 @@ func (h *handler) updateRosterCuti(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	memberIDs := h.periodEmployeeIDs(p, nil)
+	workBaseID, ok := requireWorkBaseFromBody(h, w, m)
+	if !ok {
+		return
+	}
+	memberIDs := h.periodEmployeeIDs(p, workBaseID)
 	if len(memberIDs) == 0 {
 		successNoData(w, "Roster cuti berhasil diperbarui untuk 0 jadwal (0 diperbarui, 0 dibuat baru).")
 		return
@@ -609,7 +598,7 @@ func (h *handler) updateRosterCuti(w http.ResponseWriter, r *http.Request) {
 				"updated_by":    actor,
 			}
 			if row != nil {
-				if !h.updateRoster(w, row.ID, data) {
+				if !h.upsertRoster(w, lr.EmployeeID, date, data) {
 					return
 				}
 				updatedCount++
@@ -642,7 +631,7 @@ func (h *handler) updateRosterCuti(w http.ResponseWriter, r *http.Request) {
 			data["status"] = "scheduled"
 			data["source"] = "leave"
 			data["created_by"] = actor
-			if !h.insertRoster(w, data) {
+			if !h.upsertRoster(w, lr.EmployeeID, date, data) {
 				return
 			}
 			createdCount++
@@ -718,7 +707,7 @@ func (h *handler) assignWorkPatterns(w http.ResponseWriter, r *http.Request) {
 	if verr.respond(w) {
 		return
 	}
-	workBaseID, ok := workBaseFromBody(h, w, m)
+	workBaseID, ok := requireWorkBaseFromBody(h, w, m)
 	if !ok {
 		return
 	}
@@ -767,43 +756,46 @@ func (h *handler) assignWorkPatterns(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		empPicks := picks[a.EmployeeID]
-		for _, date := range dates {
-			var row *rosterRow
-			if empPicks != nil {
-				row = empPicks[date]
-			}
-			if row != nil && row.IsLeave {
-				skippedLeave++
-				continue
-			}
-			d, _ := time.Parse("2006-01-02", date)
-			data := map[string]any{
-				"work_pattern_id":   pattern.ID,
-				"work_pattern_type": *pattern.EmployeeType,
-				"shift_id":          nil,
-				"shift_code":        nil,
-				"external_code":     nil,
-				"is_holiday":        false,
-				"is_half_day":       false,
-				"is_sat":            d.Weekday() == time.Saturday,
-				"is_sun":            d.Weekday() == time.Sunday,
-				"status":            "scheduled",
-				"source":            "manual",
-				"updated_by":        actor,
-			}
-			if row != nil {
-				if !h.updateRoster(w, row.ID, data) {
-					return
+		if current := latestPatternFromPicks(empPicks); current != nil && *current == a.WorkPatternID {
+			processed++
+			continue
+		}
+		err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+			for _, date := range dates {
+				var row *rosterRow
+				if empPicks != nil {
+					row = empPicks[date]
 				}
-			} else {
-				data["employee_id"] = a.EmployeeID
-				data["date"] = date
-				data["created_by"] = actor
-				if !h.insertRoster(w, data) {
-					return
+				if row != nil && row.IsLeave {
+					skippedLeave++
+					continue
 				}
+				d, _ := time.Parse("2006-01-02", date)
+				data := map[string]any{
+					"work_pattern_id":   pattern.ID,
+					"work_pattern_type": *pattern.EmployeeType,
+					"shift_id":          nil,
+					"shift_code":        nil,
+					"external_code":     nil,
+					"is_holiday":        false,
+					"is_half_day":       false,
+					"is_sat":            d.Weekday() == time.Saturday,
+					"is_sun":            d.Weekday() == time.Sunday,
+					"status":            "scheduled",
+					"source":            "manual",
+					"updated_by":        actor,
+					"created_by":        actor,
+				}
+				if err := upsertRosterRow(tx, a.EmployeeID, date, data); err != nil {
+					return err
+				}
+				rowsWritten++
 			}
-			rowsWritten++
+			return nil
+		})
+		if err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan roster.")
+			return
 		}
 		processed++
 	}

@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -10,6 +9,7 @@ import (
 
 	"hris/internal/auth"
 	"hris/internal/httpx"
+	"hris/internal/modules/schedule"
 )
 
 type rosterRow struct {
@@ -444,24 +444,8 @@ func (h *handler) cekJadwalUpdateWorkPattern(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	var first shift
-	var shiftID any
-	var shiftCode, extCode any
-	err = h.deps.DB.Table("sch_shifts").
-		Select("id, code, external_code").
-		Where("work_pattern_id = ? AND is_active = 1 AND deleted_at IS NULL", newWP).
-		Order("id").
-		Take(&first).Error
-	if err == nil && first.ID != 0 {
-		shiftID = first.ID
-		shiftCode = first.Code
-		extCode = nilStr(first.ExternalCode)
-	}
-
 	user := auth.UserFrom(r.Context())
-	_ = h.deps.DB.Exec(`UPDATE sch_employee_shift_rosters
-		SET work_pattern_id = ?, shift_id = ?, shift_code = ?, external_code = ?, updated_by = ?, updated_at = ?
-		WHERE id = ?`, newWP, shiftID, shiftCode, extCode, user.ID, dbNow(), id).Error
+	_ = schedule.NewService(h.deps.DB).UpdateRosterPattern(h.deps.DB, id, newWP, user.ID)
 
 	updated, _ := h.loadRoster(id)
 	httpx.JSON(w, http.StatusOK, httpx.H{
@@ -488,50 +472,17 @@ func (h *handler) cekJadwalUpdateKode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	roster, found := h.loadRoster(id)
-	if !found {
+	if _, found := h.loadRoster(id); !found {
 		httpx.Err(w, http.StatusNotFound, "Not Found")
 		return
 	}
 
 	user := auth.UserFrom(r.Context())
-	now := dbNow()
-	if kode == "None" {
-		_ = h.deps.DB.Exec("UPDATE sch_employee_shift_rosters SET external_code = NULL, updated_by = ?, updated_at = ? WHERE id = ?",
-			user.ID, now, id).Error
-	} else {
-		var sh shift
-		var shiftID, shiftCode any
-		if roster.WorkPatternID != nil {
-			err = h.deps.DB.Table("sch_shifts").
-				Select("id, code").
-				Where("work_pattern_id = ? AND external_code = ? AND is_active = 1 AND deleted_at IS NULL", *roster.WorkPatternID, kode).
-				Take(&sh).Error
-		} else {
-			err = fmt.Errorf("no work pattern")
-		}
-		if err == nil && sh.ID != 0 {
-			shiftID = sh.ID
-			shiftCode = sh.Code
-		} else {
-			shiftID = nilInt(roster.ShiftID)
-			// PHP reads `$roster->shift_code`, whose accessor prefers the
-			// currently linked shift's code over the stored column.
-			shiftCode = nil
-			if roster.ShiftID != nil {
-				byID := h.shiftsByID([]int64{*roster.ShiftID})
-				if cur := byID[*roster.ShiftID]; cur != nil {
-					shiftCode = cur.Code
-				}
-			}
-			if shiftCode == nil && roster.ShiftCode != nil {
-				shiftCode = *roster.ShiftCode
-			}
-		}
-		_ = h.deps.DB.Exec(`UPDATE sch_employee_shift_rosters
-			SET external_code = ?, shift_code = ?, shift_id = ?, updated_by = ?, updated_at = ?
-			WHERE id = ?`, kode, shiftCode, shiftID, user.ID, now, id).Error
+	var codePtr *string
+	if kode != "None" {
+		codePtr = &kode
 	}
+	_ = schedule.NewService(h.deps.DB).UpdateRosterExternalCode(h.deps.DB, id, codePtr, user.ID)
 
 	updated, _ := h.loadRoster(id)
 	httpx.JSON(w, http.StatusOK, httpx.H{

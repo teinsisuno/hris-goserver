@@ -268,49 +268,14 @@ func (h *handler) periodFor(w http.ResponseWriter, year, month int64) (*periodRo
 }
 
 func (h *handler) periodForDate(date string) (*periodRow, bool) {
-	var p periodRow
-	err := h.deps.DB.Table("pay_periods").
-		Select(`id, name, DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
-			DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date, period_year, period_month, status`).
-		Where("deleted_at IS NULL AND start_date <= ? AND end_date >= ?", date, date).
-		Take(&p).Error
-	if err != nil {
-		return nil, false
-	}
-	return &p, true
+	return periodForDateDB(h.deps.DB, date)
 }
 
-// periodEmployeeIDs is the S15 chain: work_base -> Karyawan Periode.
+// periodEmployeeIDs is the S15 chain: Karyawan Periode membership for the
+// selected work base. Work-history overlap is already encoded in membership
+// at the period start (M3), so it is not a second gate here.
 func (h *handler) periodEmployeeIDs(p *periodRow, workBaseID *int64) []int64 {
-	sql := `SELECT e.id FROM employees e WHERE e.deleted_at IS NULL`
-	args := []any{}
-	if workBaseID != nil {
-		sql += ` AND EXISTS (SELECT 1 FROM employee_work_histories h
-			WHERE h.employee_id = e.id AND h.deleted_at IS NULL AND h.work_base_id = ?
-			AND h.start_date <= ? AND (h.end_date IS NULL OR h.end_date >= ?))`
-		args = append(args, *workBaseID, p.End, p.Start)
-	} else {
-		sql += ` AND EXISTS (SELECT 1 FROM employee_work_histories h
-			WHERE h.employee_id = e.id AND h.deleted_at IS NULL
-			AND h.start_date <= ? AND (h.end_date IS NULL OR h.end_date >= ?))`
-		args = append(args, p.End, p.Start)
-	}
-	sql += ` AND EXISTS (SELECT 1 FROM employee_period_members m
-		WHERE m.employee_id = e.id AND m.pay_period_id = ?`
-	if workBaseID != nil {
-		sql += ` AND m.work_base_id = ?`
-	}
-	sql += `)`
-	args = append(args, p.ID)
-	if workBaseID != nil {
-		args = append(args, *workBaseID)
-	}
-	var ids []int64
-	h.deps.DB.Raw(sql, args...).Scan(&ids)
-	if ids == nil {
-		ids = []int64{}
-	}
-	return ids
+	return NewService(h.deps.DB).PeriodEmployees(p.ID, workBaseID)
 }
 
 // ensureInPeriodMembership rejects the whole request when any employee is not a
@@ -369,6 +334,17 @@ func (h *handler) recordExists(table string, id int64) bool {
 	}
 	var n int64
 	h.deps.DB.Table(table).Where("id = ? AND deleted_at IS NULL", id).Count(&n)
+	return n > 0
+}
+
+// activeWorkBase reports whether a work base exists and is usable for writes.
+func (h *handler) activeWorkBase(id int64) bool {
+	if id <= 0 {
+		return false
+	}
+	var n int64
+	h.deps.DB.Table("work_bases").
+		Where("id = ? AND deleted_at IS NULL AND is_active = 1", id).Count(&n)
 	return n > 0
 }
 

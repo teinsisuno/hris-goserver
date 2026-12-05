@@ -10,6 +10,7 @@ import (
 
 	"hris/internal/auth"
 	"hris/internal/httpx"
+	"hris/internal/modules/schedule"
 )
 
 type systemSettingRow struct {
@@ -391,8 +392,7 @@ func (h *handler) updateWorkPatternType(w http.ResponseWriter, r *http.Request) 
 	}
 
 	user := auth.UserFrom(r.Context())
-	_ = h.deps.DB.Exec("UPDATE sch_work_pattern_types SET label = ?, keterangan = ?, updated_by = ?, updated_at = ? WHERE id = ?",
-		label, keterangan, user.ID, dbNow(), id).Error
+	_ = schedule.NewService(h.deps.DB).UpdateWorkPatternType(h.deps.DB, id, label, keterangan, user.ID)
 
 	var updated workPatternType
 	_ = h.deps.DB.Table("sch_work_pattern_types").Where("id = ?", id).Take(&updated).Error

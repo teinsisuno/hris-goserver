@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,6 +11,15 @@ import (
 
 	"hris/internal/httpx"
 )
+
+func isValidDayType(s string) bool {
+	switch s {
+	case "work_day", "half_day", "day_off", "is_sun":
+		return true
+	default:
+		return false
+	}
+}
 
 func (h *handler) loadWorkPatterns(where string, args ...any) []workPattern {
 	var rows []workPattern
@@ -40,9 +50,6 @@ func (h *handler) appendPatternDetails(rows []workPattern) {
 		Where("work_pattern_id IN ?", ids).Order("id").Scan(&details)
 	for i := range details {
 		details[i].DayName = details[i].DateLabel
-		if details[i].DayName == nil {
-			details[i].DayName = details[i].DateLabel
-		}
 	}
 	byPattern := map[int64][]workPatternDetail{}
 	for _, d := range details {
@@ -109,7 +116,7 @@ func validatePattern(h *handler, m map[string]any, ignoreID int64) (map[string]a
 		code = strings.TrimSpace(code)
 		vals["code"] = code
 		var n int64
-		q := h.deps.DB.Table("sch_work_patterns").Where("code = ?", code)
+		q := h.deps.DB.Table("sch_work_patterns").Where("code = ? AND deleted_at IS NULL", code)
 		if ignoreID > 0 {
 			q = q.Where("id <> ?", ignoreID)
 		}
@@ -134,6 +141,16 @@ func validatePattern(h *handler, m map[string]any, ignoreID int64) (map[string]a
 	} else if !ok || strings.TrimSpace(empType) == "" {
 		verr.add("employee_type", "The employee type field must be a string.")
 	} else {
+		empType = strings.TrimSpace(empType)
+		var typeCount, typeMatch int64
+		h.deps.DB.Table("sch_work_pattern_types").Where("deleted_at IS NULL").Count(&typeCount)
+		if typeCount > 0 {
+			h.deps.DB.Table("sch_work_pattern_types").
+				Where("code = ? AND deleted_at IS NULL", empType).Count(&typeMatch)
+			if typeMatch == 0 {
+				verr.add("employee_type", "The selected employee type is invalid.")
+			}
+		}
 		vals["employee_type"] = empType
 	}
 
@@ -270,6 +287,17 @@ func (h *handler) destroyWorkPattern(w http.ResponseWriter, r *http.Request) {
 		notFound(w)
 		return
 	}
+	var shiftCount, rosterCount int64
+	h.deps.DB.Table("sch_shifts").
+		Where("work_pattern_id = ? AND deleted_at IS NULL", id).Count(&shiftCount)
+	h.deps.DB.Table("sch_employee_shift_rosters").
+		Where("work_pattern_id = ? AND deleted_at IS NULL", id).Count(&rosterCount)
+	if shiftCount > 0 || rosterCount > 0 {
+		httpx.Err(w, http.StatusUnprocessableEntity, fmt.Sprintf(
+			"Pola kerja tidak bisa dihapus karena dipakai %d shift dan %d baris roster. Nonaktifkan pola ini sebagai gantinya.",
+			shiftCount, rosterCount))
+		return
+	}
 	updates := map[string]any{"deleted_at": gorm.Expr("NOW()"), "updated_at": gorm.Expr("NOW()")}
 	if actorID(r) > 0 {
 		updates["updated_by"] = actorID(r)
@@ -307,6 +335,7 @@ func (h *handler) storeWorkPatternDetails(w http.ResponseWriter, r *http.Request
 		shiftID   *int64
 	}
 	inputs := []detailInput{}
+	seenDays := map[int64]bool{}
 	if ok {
 		for i, item := range rawDetails {
 			d, ok := item.(map[string]any)
@@ -317,7 +346,10 @@ func (h *handler) storeWorkPatternDetails(w http.ResponseWriter, r *http.Request
 			in := detailInput{}
 			if v, ok := asInt(d["day_number"]); !present(d, "day_number") || !ok {
 				verr.add("details."+strconv.Itoa(i)+".day_number", "The day number field is required.")
+			} else if seenDays[v] {
+				verr.add("details."+strconv.Itoa(i)+".day_number", "The day number has already been taken.")
 			} else {
+				seenDays[v] = true
 				in.dayNumber = v
 			}
 			if present(d, "day_name") {
@@ -326,6 +358,8 @@ func (h *handler) storeWorkPatternDetails(w http.ResponseWriter, r *http.Request
 			dt, ok := asString(d["day_type"])
 			if !present(d, "day_type") || !ok {
 				verr.add("details."+strconv.Itoa(i)+".day_type", "The day type field is required.")
+			} else if !isValidDayType(dt) {
+				verr.add("details."+strconv.Itoa(i)+".day_type", "The selected day type is invalid.")
 			} else {
 				in.dayType = dt
 			}
@@ -337,6 +371,9 @@ func (h *handler) storeWorkPatternDetails(w http.ResponseWriter, r *http.Request
 					in.shiftID = &shiftID
 				}
 			}
+			if (in.dayType == "work_day" || in.dayType == "half_day") && in.shiftID == nil {
+				verr.add("details."+strconv.Itoa(i)+".shift_id", "The shift id field is required for a working day.")
+			}
 			inputs = append(inputs, in)
 		}
 	}
@@ -344,24 +381,34 @@ func (h *handler) storeWorkPatternDetails(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	h.deps.DB.Exec("DELETE FROM sch_work_pattern_details WHERE work_pattern_id = ? AND name = ?", id, name)
-
 	cycleCount := len(inputs)
-	for _, in := range inputs {
-		h.deps.DB.Table("sch_work_pattern_details").Create(map[string]any{
-			"uuid":            uuidV4(),
-			"work_pattern_id": id,
-			"name":            name,
-			"cycle_day":       cycleCount,
-			"day_number":      in.dayNumber,
-			"day_type":        in.dayType,
-			"shift_id":        in.shiftID,
-			"is_workday":      in.dayType == "work_day",
-			"is_half_day":     in.dayType == "half_day",
-			"date_label":      in.dayName,
-			"created_at":      gorm.Expr("NOW()"),
-			"updated_at":      gorm.Expr("NOW()"),
-		})
+	err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("DELETE FROM sch_work_pattern_details WHERE work_pattern_id = ? AND name = ?", id, name).Error; err != nil {
+			return err
+		}
+		for _, in := range inputs {
+			if err := tx.Table("sch_work_pattern_details").Create(map[string]any{
+				"uuid":            uuidV4(),
+				"work_pattern_id": id,
+				"name":            name,
+				"cycle_day":       cycleCount,
+				"day_number":      in.dayNumber,
+				"day_type":        in.dayType,
+				"shift_id":        in.shiftID,
+				"is_workday":      in.dayType == "work_day",
+				"is_half_day":     in.dayType == "half_day",
+				"date_label":      in.dayName,
+				"created_at":      gorm.Expr("NOW()"),
+				"updated_at":      gorm.Expr("NOW()"),
+			}).Error; err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan siklus pola kerja.")
+		return
 	}
 
 	h.patternResponse(w, "Siklus pola kerja berhasil disimpan", id)
@@ -384,10 +431,17 @@ func (h *handler) destroyWorkPatternDetailsGroup(w http.ResponseWriter, r *http.
 		return
 	}
 
-	// Bug lama: destroyWorkPatternDetailsGroup menyaring WorkPattern dengan
-	// `company_id`, kolom yang tidak ada di sch_work_patterns. Sekarang lookup
-	// hanya lewat id.
-	h.deps.DB.Exec("DELETE FROM sch_work_pattern_details WHERE work_pattern_id = ? AND name = ?", id, name)
+	var count int64
+	h.deps.DB.Table("sch_work_pattern_details").
+		Where("work_pattern_id = ? AND name = ?", id, name).Count(&count)
+	if count == 0 {
+		httpx.Err(w, http.StatusNotFound, "Grup siklus tidak ditemukan pada pola kerja ini.")
+		return
+	}
+	if err := h.deps.DB.Exec("DELETE FROM sch_work_pattern_details WHERE work_pattern_id = ? AND name = ?", id, name).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghapus grup siklus.")
+		return
+	}
 
 	h.patternResponse(w, "Grup siklus '"+name+"' berhasil dihapus", id)
 }

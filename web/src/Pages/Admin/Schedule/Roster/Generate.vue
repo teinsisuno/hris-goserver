@@ -254,7 +254,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useScheduleStore } from '../../../../Stores/schedule'
 import { useWorkBaseStore } from '../../../../Stores/workBase'
 import { useApi } from '../../../../composables/useApi'
-import { useAuth } from '../../../../composables/useAuth'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
 import TextInput from '../../../../Components/TextInput.vue'
@@ -267,11 +266,6 @@ const route = useRoute()
 const store = useScheduleStore()
 const workBase = useWorkBaseStore()
 const { get } = useApi()
-const auth = useAuth()
-
-if (auth.isReadOnly) {
-  router.replace('/admin/schedule/roster')
-}
 
 // Periode awal mengikuti bulan berjalan, bukan bulan tetap.
 const now = new Date()

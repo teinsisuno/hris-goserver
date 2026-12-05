@@ -31,7 +31,7 @@
               <span class="text-sm font-bold text-(--text-main)">{{ groupName }}</span>
               <Badge variant="primary">{{ details.length }} Hari Siklus</Badge>
             </div>
-            <BaseButton variant="ghost" size="sm" @click="deleteGroup(groupName)" class="text-red-500 hover:text-red-700 !h-8 !px-2">
+            <BaseButton variant="ghost" size="sm" :disabled="!canDeletePattern" @click="!canDeletePattern ? null : deleteGroup(groupName)" class="text-red-500 hover:text-red-700 !h-8 !px-2">
               <template #icon-left>
                 <IconTrash class="w-3.5 h-3.5" />
               </template>
@@ -66,7 +66,7 @@
 
       <!-- Add New Group Form Toggle -->
       <div v-if="!showAddForm" class="flex justify-center">
-        <BaseButton variant="primary" @click="showAddForm = true">
+        <BaseButton variant="primary" :disabled="!canCreatePattern" @click="!canCreatePattern ? null : (showAddForm = true)">
           <template #icon-left>
             <IconPlus class="w-4 h-4" />
           </template>
@@ -223,7 +223,7 @@
           </div>
           <div class="flex gap-2">
             <BaseButton variant="ghost" @click="cancelAdd" :disabled="isSaving">Batal</BaseButton>
-            <BaseButton variant="primary" :disabled="!allDaysConfigured || isSaving" @click="saveNewGroup">
+            <BaseButton variant="primary" :disabled="!allDaysConfigured || isSaving || !canCreatePattern" @click="saveNewGroup">
               <span v-if="isSaving">Menyimpan...</span>
               <span v-else>Simpan Siklus</span>
             </BaseButton>
@@ -237,9 +237,9 @@
 <script setup>
 import { ref, computed, reactive, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { usePermissionStore } from '../../../../Stores/permission'
 import { useScheduleStore } from '../../../../Stores/schedule'
 import { useApi } from '../../../../composables/useApi'
-import { useAuth } from '../../../../composables/useAuth'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
 import TextInput from '../../../../Components/TextInput.vue'
@@ -251,11 +251,9 @@ const route = useRoute()
 const router = useRouter()
 const store = useScheduleStore()
 const { get } = useApi()
-const auth = useAuth()
-
-if (auth.isReadOnly) {
-  router.replace('/admin/schedule/work-patterns')
-}
+const permission = usePermissionStore()
+const canCreatePattern = computed(() => permission.canCreate('work_patterns'))
+const canDeletePattern = computed(() => permission.canDelete('work_patterns'))
 
 const patternId = parseInt(route.params.id)
 const pattern = computed(() => store.workPatterns.find(p => p.id === patternId))

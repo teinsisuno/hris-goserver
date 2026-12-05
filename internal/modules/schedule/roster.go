@@ -110,20 +110,9 @@ func (h *handler) getRoster(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ids := h.periodEmployeeIDs(p, workBaseID)
-	// Only employees who already have roster rows appear on the grid.
-	if len(ids) > 0 {
-		var withRoster []int64
-		h.deps.DB.Raw(`SELECT DISTINCT e.id FROM employees e
-			WHERE e.deleted_at IS NULL AND e.id IN ?
-			AND EXISTS (SELECT 1 FROM sch_employee_shift_rosters rr
-				WHERE rr.employee_id = e.id AND rr.deleted_at IS NULL
-				AND rr.date BETWEEN ? AND ?)`, ids, p.Start, p.End).Scan(&withRoster)
-		ids = withRoster
-	}
-
 	employees := h.rosterEmployees(ids)
 	placements := h.placements(ids, p.End, false)
-	allRows := h.loadRosterRows(p.Start, p.End, nil)
+	allRows := h.loadRosterRows(p.Start, p.End, ids)
 	byEmployee := map[int64]map[string]*rosterRow{}
 
 	// collapse duplicates per employee+date deterministically
@@ -151,19 +140,22 @@ func (h *handler) getRoster(w http.ResponseWriter, r *http.Request) {
 				schedule = append(schedule, nil)
 				continue
 			}
-			hasShift := row.ShiftID != nil && row.ShiftJoinCode != nil
 			code := "NS"
 			name := "Non Shift"
-			external := row.ExternalCode
-			if hasShift {
+			if row.ShiftJoinCode != nil {
 				code = *row.ShiftJoinCode
 				if row.ShiftJoinName != nil {
 					name = *row.ShiftJoinName
 				}
+			} else if row.ShiftCode != nil {
+				// The shift row may be soft-deleted; keep the roster snapshot.
+				code = *row.ShiftCode
+				name = *row.ShiftCode
 			} else if row.IsHoliday {
 				code = "L"
 				name = "Libur"
 			}
+			external := row.ExternalCode
 			if external == nil {
 				if row.IsHoliday {
 					l := "L"
@@ -173,7 +165,7 @@ func (h *handler) getRoster(w http.ResponseWriter, r *http.Request) {
 					external = &dash
 				}
 			}
-			isOff := row.IsHoliday || (hasShift && row.ShiftJoinIsDayoff != nil && *row.ShiftJoinIsDayoff)
+			isOff := row.IsHoliday || (row.ShiftJoinIsDayoff != nil && *row.ShiftJoinIsDayoff)
 			schedule = append(schedule, httpx.H{
 				"date":            date,
 				"code":            code,

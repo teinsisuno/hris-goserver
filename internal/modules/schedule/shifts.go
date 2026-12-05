@@ -1,6 +1,7 @@
 package schedule
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"gorm.io/gorm"
 
 	"hris/internal/httpx"
+	"hris/internal/platform/konstanta"
 )
 
 // ---------- konstanta families (shift_external_code) ----------
@@ -24,16 +26,18 @@ type konstantaRow struct {
 }
 
 func (h *handler) konstantaRows(activeOnly bool) []konstantaRow {
-	var rows []konstantaRow
-	q := h.deps.DB.Table("konstanta").
-		Select("id, kode, parent_kode, label, warna, urutan, is_active").
-		Where("grup = ?", "shift_external_code")
-	if activeOnly {
-		q = q.Where("is_active = ?", true)
-	}
-	q.Order("urutan").Order("id").Scan(&rows)
-	if rows == nil {
-		rows = []konstantaRow{}
+	src := konstanta.Rows(h.deps.DB, "shift_external_code", activeOnly)
+	rows := make([]konstantaRow, 0, len(src))
+	for _, r := range src {
+		rows = append(rows, konstantaRow{
+			ID:         r.ID,
+			Kode:       r.Kode,
+			ParentKode: r.ParentKode,
+			Label:      r.Label,
+			Warna:      r.Warna,
+			Urutan:     r.Urutan,
+			IsActive:   r.IsActive,
+		})
 	}
 	return rows
 }
@@ -313,7 +317,7 @@ func validateShift(h *handler, m map[string]any, ignoreID int64) (map[string]any
 		code = strings.TrimSpace(code)
 		vals["code"] = code
 		var n int64
-		q := h.deps.DB.Table("sch_shifts").Where("code = ?", code)
+		q := h.deps.DB.Table("sch_shifts").Where("code = ? AND deleted_at IS NULL", code)
 		if ignoreID > 0 {
 			q = q.Where("id <> ?", ignoreID)
 		}
@@ -455,6 +459,17 @@ func (h *handler) destroyShift(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
 	if !h.recordExists("sch_shifts", id) {
 		notFound(w)
+		return
+	}
+	var rosterCount, detailCount int64
+	h.deps.DB.Table("sch_employee_shift_rosters").
+		Where("shift_id = ? AND deleted_at IS NULL", id).Count(&rosterCount)
+	h.deps.DB.Table("sch_work_pattern_details").
+		Where("shift_id = ?", id).Count(&detailCount)
+	if rosterCount > 0 || detailCount > 0 {
+		httpx.Err(w, http.StatusUnprocessableEntity, fmt.Sprintf(
+			"Shift tidak bisa dihapus karena dipakai %d baris roster dan %d detail pola kerja. Nonaktifkan shift ini sebagai gantinya.",
+			rosterCount, detailCount))
 		return
 	}
 	updates := map[string]any{"deleted_at": gorm.Expr("NOW()"), "updated_at": gorm.Expr("NOW()")}

@@ -5,7 +5,7 @@
         <h1 class="text-xl font-semibold text-(--text-main)">Shift Kerja</h1>
         <p class="text-sm text-(--text-muted) mt-1">Kelola master shift kerja karyawan</p>
       </div>
-      <BaseButton :disabled="auth.isReadOnly" variant="primary" @click="auth.isReadOnly ? null : openForm(null)">
+      <BaseButton :disabled="!canCreateShift" variant="primary" @click="!canCreateShift ? null : openForm(null)">
         <template #icon-left>
           <IconPlus class="w-4 h-4" />
         </template>
@@ -63,19 +63,19 @@
           <div class="flex items-center gap-1">
             <button
               class="p-1.5 rounded-md transition-colors"
-              :class="auth.isReadOnly ? 'text-(--text-muted)/50 cursor-not-allowed' : 'text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10'"
-              :disabled="auth.isReadOnly"
+              :class="!canUpdateShift ? 'text-(--text-muted)/50 cursor-not-allowed' : 'text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10'"
+              :disabled="!canUpdateShift"
               title="Edit"
-              @click="auth.isReadOnly ? null : openForm(item)"
+              @click="!canUpdateShift ? null : openForm(item)"
             >
               <IconPencil class="w-4 h-4" />
             </button>
             <button
               class="p-1.5 rounded-md transition-colors"
-              :class="auth.isReadOnly ? 'text-(--text-muted)/50 cursor-not-allowed' : 'text-(--text-muted) hover:text-(--danger) hover:bg-(--danger)/10'"
-              :disabled="auth.isReadOnly"
+              :class="!canDeleteShift ? 'text-(--text-muted)/50 cursor-not-allowed' : 'text-(--text-muted) hover:text-(--danger) hover:bg-(--danger)/10'"
+              :disabled="!canDeleteShift"
               title="Hapus"
-              @click="auth.isReadOnly ? null : (confirmDelete = item)"
+              @click="!canDeleteShift ? null : (confirmDelete = item)"
             >
               <IconTrash class="w-4 h-4" />
             </button>
@@ -263,7 +263,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useScheduleStore } from '../../../../Stores/schedule'
-import { useAuth } from '../../../../composables/useAuth'
+import { usePermissionStore } from '../../../../Stores/permission'
 import DataTable from '../../../../Components/Table/DataTable.vue'
 import Pagination from '../../../../Components/Table/Pagination.vue'
 import BaseButton from '../../../../Components/BaseButton.vue'
@@ -276,7 +276,10 @@ import { useShiftFamily } from '../../../../composables/useShiftFamily'
 import { IconPlus, IconPencil, IconTrash } from '../../../../Components/Icons/index.js'
 
 const store = useScheduleStore()
-const auth = useAuth()
+const permission = usePermissionStore()
+const canCreateShift = computed(() => permission.canCreate('shifts'))
+const canUpdateShift = computed(() => permission.canUpdate('shifts'))
+const canDeleteShift = computed(() => permission.canDelete('shifts'))
 const { families, load: loadShiftFamilies, warnings: shiftWarnings } = useShiftFamily()
 
 onMounted(() => {

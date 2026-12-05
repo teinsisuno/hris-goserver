@@ -93,6 +93,35 @@ func TestDefaultRegistryPayrollTablesReadOnlyForEmployee(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryScheduleTables(t *testing.T) {
+	r := DefaultRegistry()
+	for _, table := range []string{
+		"sch_work_patterns", "sch_work_pattern_details", "sch_work_pattern_types",
+		"sch_shifts", "sch_working_calendars", "sch_holidays",
+		"sch_employee_shift_rosters",
+	} {
+		rule, ok := r.Rule(table)
+		if !ok {
+			t.Fatalf("table %s tidak terdaftar", table)
+		}
+		if rule.Owner != OwnerSchedule {
+			t.Errorf("%s owner = %s, want %s", table, rule.Owner, OwnerSchedule)
+		}
+		if err := r.CheckWrite(OwnerSchedule, table, nil); err != nil {
+			t.Errorf("schedule harus boleh menulis %s: %v", table, err)
+		}
+		if err := r.CheckWrite(OwnerAttendance, table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("attendance tidak boleh menulis %s, err = %v", table, err)
+		}
+		if err := r.CheckRead(OwnerAttendance, table, nil); err != nil {
+			t.Errorf("attendance harus boleh membaca %s: %v", table, err)
+		}
+		if err := r.CheckWrite(OwnerSchedule, "employees", nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("schedule tidak boleh menulis employees, err = %v", err)
+		}
+	}
+}
+
 func TestCheckWriteAllowsOwnerOnly(t *testing.T) {
 	r := DefaultRegistry()
 

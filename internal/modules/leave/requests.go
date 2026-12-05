@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+
+	"hris/internal/modules/schedule"
 )
 
 type RequestInput struct {
@@ -261,7 +263,7 @@ func (s *Service) Cancel(req *LeaveRequest, userID int64) (*LeaveRequest, error)
 			balance := NewLedger(tx).Balance(req.EmployeeID, req.LeaveTypeID, req.periodID())
 			tx.Table("leave_requests").Where("id = ?", req.ID).Update("sisa_cuti", round2(balance))
 		}
-		return s.clearRoster(tx, req)
+		return s.clearRoster(tx, req, userID)
 	})
 	if err != nil {
 		return nil, err
@@ -379,7 +381,7 @@ func (s *Service) ApproveChange(change *LeaveChangeRequest, userID int64) (*Leav
 					EntryOptions{ReferenceType: &refType, ReferenceID: &refID, EffectiveDate: &effective, Description: &desc}, userID)
 			}
 		}
-		if err := s.clearRoster(tx, original); err != nil {
+		if err := s.clearRoster(tx, original, userID); err != nil {
 			return err
 		}
 		if err := tx.Exec(`UPDATE leave_requests SET start_date = ?, end_date = ?, tanggal_transaksi = ?,
@@ -394,7 +396,7 @@ func (s *Service) ApproveChange(change *LeaveChangeRequest, userID int64) (*Leav
 		if err := s.syncDays(tx, original, summary.Days, userID); err != nil {
 			return err
 		}
-		if err := s.applyRoster(tx, original, typ); err != nil {
+		if err := s.applyRoster(tx, original, typ, userID); err != nil {
 			return err
 		}
 		balance := txLedger.Balance(original.EmployeeID, typ.ID, original.periodID())
@@ -645,7 +647,7 @@ func (s *Service) clearDays(tx *gorm.DB, requestID int64) error {
 func (s *Service) settleApproval(tx *gorm.DB, req *LeaveRequest, typ *LeaveType, userID int64) error {
 	ledger := NewLedger(tx)
 	ledger.PostUsage(req, userID)
-	if err := s.applyRoster(tx, req, typ); err != nil {
+	if err := s.applyRoster(tx, req, typ, userID); err != nil {
 		return err
 	}
 	balance := ledger.Balance(req.EmployeeID, typ.ID, req.periodID())
@@ -658,22 +660,26 @@ func (s *Service) settleApproval(tx *gorm.DB, req *LeaveRequest, typ *LeaveType,
 	return tx.Table("leave_requests").Where("id = ?", req.ID).Updates(updates).Error
 }
 
-func (s *Service) applyRoster(tx *gorm.DB, req *LeaveRequest, typ *LeaveType) error {
-	isLeave, isPermit := 0, 0
+func (s *Service) applyRoster(tx *gorm.DB, req *LeaveRequest, typ *LeaveType, userID int64) error {
+	category := ""
 	if typ.isLeaveCategory() {
-		isLeave = 1
+		category = "leave"
+	} else if typ.isPermitCategory() {
+		category = "permit"
 	}
-	if typ.isPermitCategory() {
-		isPermit = 1
-	}
-	return tx.Exec(`UPDATE sch_employee_shift_rosters SET external_code = ?, is_leave = ?, is_permit = ?,
-		leave_id = ?, updated_at = NOW() WHERE employee_id = ? AND date BETWEEN ? AND ?`,
-		typ.Code, isLeave, isPermit, req.ID, req.EmployeeID, req.StartDate.Str(), req.EndDate.Str()).Error
+	return schedule.NewService(tx).ApplyLeave(tx, schedule.LeaveRosterInput{
+		EmployeeID: req.EmployeeID,
+		LeaveID:    req.ID,
+		Code:       typ.Code,
+		Category:   category,
+		StartDate:  req.StartDate.Str(),
+		EndDate:    req.EndDate.Str(),
+		Actor:      userID,
+	})
 }
 
-func (s *Service) clearRoster(tx *gorm.DB, req *LeaveRequest) error {
-	return tx.Exec(`UPDATE sch_employee_shift_rosters SET external_code = NULL, is_leave = 0, is_permit = 0,
-		leave_id = NULL, updated_at = NOW() WHERE employee_id = ? AND leave_id = ?`, req.EmployeeID, req.ID).Error
+func (s *Service) clearRoster(tx *gorm.DB, req *LeaveRequest, userID int64) error {
+	return schedule.NewService(tx).ClearLeave(tx, req.EmployeeID, req.ID, userID)
 }
 
 func (s *Service) generateDocumentNumber(tx *gorm.DB, req *LeaveRequest, typ *LeaveType) string {

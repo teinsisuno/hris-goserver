@@ -26,7 +26,6 @@ const allMenus = [
     title: 'Data Master',
     icon: 'bx bx-data',
     children: [
-      { title: 'Kalender', icon: 'bx bx-calendar', route: '/admin/schedule/calendars', permission: 'view calendars' },
       { title: 'Gaji & LTHR', icon: 'bx bx-money', route: '/admin/payroll/configs', permission: 'manage payroll configs' },
       { title: 'Penggajian', icon: 'bx bx-time', route: '/admin/payroll/periods/crud', permission: 'manage payroll periods' },
       { title: 'Pengaturan Cuti', icon: 'bx bx-cog', route: '/admin/leave/settings', permission: 'manage leave settings' },
@@ -64,10 +63,11 @@ const allMenus = [
     title: 'Jadwal Kerja',
     icon: 'bx bx-calendar',
     children: [
-      { title: 'Jadwal Umum', icon: 'bx bx-calendar', route: '/admin/schedule/roster', permission: 'view rosters' },
-      { title: 'Pola & Jadwal Kerja', icon: 'bx bx-time-five', route: '/admin/schedule/work-patterns', permission: 'view work patterns' },
-      { title: 'Shift', icon: 'bx bx-transfer-alt', route: '/admin/schedule/shifts', permission: 'view shifts' },
-      { title: 'Buat Jadwal', icon: 'bx bx-calendar-plus', route: '/admin/schedule/roster/generate', permission: 'manage rosters' },
+      { title: 'Jadwal Umum', icon: 'bx bx-calendar', route: '/admin/schedule/roster', permission: 'view rosters', resource: 'rosters' },
+      { title: 'Pola & Jadwal Kerja', icon: 'bx bx-time-five', route: '/admin/schedule/work-patterns', permission: 'view work patterns', resource: 'work_patterns' },
+      { title: 'Shift', icon: 'bx bx-transfer-alt', route: '/admin/schedule/shifts', permission: 'view shifts', resource: 'shifts' },
+      { title: 'Kalender', icon: 'bx bx-calendar', route: '/admin/schedule/calendars', permission: 'view calendars', resource: 'calendars' },
+      { title: 'Buat Jadwal', icon: 'bx bx-calendar-plus', route: '/admin/schedule/roster/generate', permission: 'manage rosters', resource: 'rosters', scope: 'create' },
     ],
   },
   {
@@ -174,7 +174,16 @@ const allMenus = [
 ]
 
 function canOpen(item) {
-  if (item.resource) return permission.canView(item.resource)
+  if (item.resource) {
+    const scope = item.scope || 'view'
+    const allowed = {
+      view: permission.canView,
+      create: permission.canCreate,
+      update: permission.canUpdate,
+      delete: permission.canDelete,
+    }[scope]
+    return allowed ? allowed(item.resource) : false
+  }
   if (item.permission) return permission.can(item.permission)
   return true
 }

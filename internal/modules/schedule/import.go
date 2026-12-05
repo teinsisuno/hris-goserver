@@ -16,6 +16,7 @@ import (
 
 	"gorm.io/gorm"
 
+	"hris/internal/domain"
 	"hris/internal/httpx"
 )
 
@@ -28,10 +29,15 @@ func (h *handler) periodMemberIDs(p *periodRow, workBaseID *int64) []int64 {
 	}
 	var ids []int64
 	q.Pluck("employee_id", &ids)
-	if ids == nil {
-		ids = []int64{}
+	if len(ids) == 0 {
+		return []int64{}
 	}
-	return ids
+	var alive []int64
+	h.deps.DB.Table("employees").Where("id IN ? AND deleted_at IS NULL", ids).Pluck("id", &alive)
+	if alive == nil {
+		alive = []int64{}
+	}
+	return alive
 }
 
 func (h *handler) importRoster(w http.ResponseWriter, r *http.Request) {
@@ -57,15 +63,17 @@ func (h *handler) importRoster(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"year": {"The year and month fields are required."}})
 		return
 	}
-	var workBaseID *int64
-	if raw := strings.TrimSpace(r.FormValue("work_base_id")); raw != "" {
-		id, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || id <= 0 {
-			httpx.Validation(w, map[string][]string{"work_base_id": {"The selected work base id is invalid."}})
-			return
-		}
-		workBaseID = &id
+	rawWorkBase := strings.TrimSpace(r.FormValue("work_base_id"))
+	if rawWorkBase == "" {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"The work base id field is required."}})
+		return
 	}
+	id, err := strconv.ParseInt(rawWorkBase, 10, 64)
+	if err != nil || id <= 0 || !h.activeWorkBase(id) {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"The selected work base id is invalid or inactive."}})
+		return
+	}
+	workBaseID := &id
 	p, ok := h.periodFor(w, year, month)
 	if !ok {
 		return
@@ -134,14 +142,7 @@ func (h *handler) importRosterRows(w http.ResponseWriter, p *periodRow, workBase
 		datesByDay[d.Day()] = dateInfo{Date: date, Dow: int(d.Weekday())}
 	}
 
-	holidaySet := map[string]bool{}
-	var holidayDates []string
-	h.deps.DB.Table("sch_holidays").
-		Where("deleted_at IS NULL AND date BETWEEN ? AND ?", p.Start, p.End).
-		Pluck("DATE_FORMAT(date,'%Y-%m-%d')", &holidayDates)
-	for _, d := range holidayDates {
-		holidaySet[d] = true
-	}
+	holidaySet := NewService(h.deps.DB).HolidaysInRange(p.Start, p.End)
 
 	memberIDs := h.periodMemberIDs(p, workBaseID)
 	memberSet := map[int64]bool{}
@@ -172,12 +173,8 @@ func (h *handler) importRosterRows(w http.ResponseWriter, p *periodRow, workBase
 		}
 		wpCode := cell(wpCol)
 
-		var emp struct {
-			ID int64 `gorm:"column:id"`
-		}
-		h.deps.DB.Raw(`SELECT id FROM employees WHERE deleted_at IS NULL
-			AND (employee_code = ? OR nip = ?) LIMIT 1`, nip, nip).Scan(&emp)
-		if emp.ID == 0 {
+		emp, _ := domain.EmployeeByReference(h.deps.DB, nip)
+		if emp == nil || emp.ID == 0 {
 			errs = append(errs, fmt.Sprintf("Baris %d: Data master karyawan untuk NIP %s tidak ditemukan.", i+1, nip))
 			continue
 		}
@@ -339,15 +336,13 @@ func (h *handler) importRosterRows(w http.ResponseWriter, p *periodRow, workBase
 				}
 				if existing != nil {
 					data["updated_by"] = actorAny
-					if !h.updateRoster(w, existing.ID, data) {
+					if !h.upsertRoster(w, empID, date, data) {
 						return inserted, updated, errs
 					}
 					updated++
 				} else {
-					data["employee_id"] = empID
-					data["date"] = date
 					data["created_by"] = actorAny
-					if !h.insertRoster(w, data) {
+					if !h.upsertRoster(w, empID, date, data) {
 						return inserted, updated, errs
 					}
 					inserted++
@@ -364,8 +359,6 @@ func (h *handler) importRosterRows(w http.ResponseWriter, p *periodRow, workBase
 				continue
 			}
 			data := map[string]any{
-				"employee_id":       empID,
-				"date":              date,
 				"shift_id":          nil,
 				"work_pattern_id":   pattern.ID,
 				"shift_code":        nil,
@@ -378,9 +371,10 @@ func (h *handler) importRosterRows(w http.ResponseWriter, p *periodRow, workBase
 				"status":            "scheduled",
 				"source":            "import",
 				"created_by":        actorAny,
+				"updated_by":        actorAny,
 				"synced_at":         nowExpr,
 			}
-			if !h.insertRoster(w, data) {
+			if !h.upsertRoster(w, empID, date, data) {
 				return inserted, updated, errs
 			}
 			inserted++
@@ -434,6 +428,32 @@ func resolveImportShift(h *handler, externalCode string, pattern *patternLite, d
 		return s
 	}
 	return fetch(base+" AND code = ? ORDER BY id LIMIT 1", externalCode)
+}
+
+// rosterImportTemplate returns an Excel-friendly CSV template. The importer
+// reads the heading row at index 1 and data from row 3, so the template keeps
+// row 1 as a title and row 2 as NIP/WP/1..31.
+func (h *handler) rosterImportTemplate(w http.ResponseWriter, r *http.Request) {
+	now := time.Now()
+	year := httpx.QueryInt(r, "year", now.Year())
+	month := httpx.QueryInt(r, "month", int(now.Month()))
+	if month < 1 || month > 12 {
+		httpx.Validation(w, map[string][]string{"month": {"The month must be between 1 and 12."}})
+		return
+	}
+	days := time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day()
+
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=template-roster-%04d-%02d.csv", year, month))
+	cw := csv.NewWriter(w)
+	_ = cw.Write([]string{fmt.Sprintf("Template Roster %04d-%02d", year, month)})
+	header := []string{"NIP", "WP"}
+	for d := 1; d <= days; d++ {
+		header = append(header, strconv.Itoa(d))
+	}
+	_ = cw.Write(header)
+	_ = cw.Write(make([]string, len(header)))
+	cw.Flush()
 }
 
 func normalizeHeader(s string) string {

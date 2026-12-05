@@ -202,19 +202,46 @@ func (h *handler) destroyCalendar(w http.ResponseWriter, r *http.Request) {
 	if actorID(r) > 0 {
 		updates["updated_by"] = actorID(r)
 	}
-	h.deps.DB.Table("sch_working_calendars").Where("id = ?", id).Updates(updates)
+	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Table("sch_working_calendars").Where("id = ?", id).Updates(updates).Error; err != nil {
+			return err
+		}
+		return tx.Table("sch_holidays").
+			Where("working_calendar_id = ? AND deleted_at IS NULL", id).
+			Updates(map[string]any{"deleted_at": gorm.Expr("NOW()"), "updated_at": gorm.Expr("NOW()")}).Error
+	})
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghapus kalender kerja.")
+		return
+	}
 
 	message := "Kalender kerja berhasil dihapus."
 	if holidayCount > 0 {
 		message = "Kalender kerja dihapus. " + strconv.FormatInt(holidayCount, 10) +
-			" hari libur di dalamnya tidak ikut terhapus."
+			" hari libur di dalamnya ikut dihapus."
 	}
 	successNoData(w, message)
 }
 
 // ---------- holidays ----------
 
-func validateHoliday(m map[string]any) (map[string]any, vErrors) {
+func (h *handler) calendarYear(calID int64) int64 {
+	var year int64
+	h.deps.DB.Table("sch_working_calendars").Select("year").
+		Where("id = ? AND deleted_at IS NULL", calID).Scan(&year)
+	return year
+}
+
+func isValidHolidayType(typ string) bool {
+	switch typ {
+	case "Nasional", "Perusahaan", "Cuti Bersama":
+		return true
+	default:
+		return false
+	}
+}
+
+func (h *handler) validateHoliday(m map[string]any, calID, calYear, ignoreID int64) (map[string]any, vErrors) {
 	verr := vErrors{}
 	vals := map[string]any{}
 
@@ -224,7 +251,21 @@ func validateHoliday(m map[string]any) (map[string]any, vErrors) {
 	} else if !ok {
 		verr.add("date", "The date is not a valid date.")
 	} else if d, ok := parseDate(raw); ok {
-		vals["date"] = d.Format("2006-01-02")
+		date := d.Format("2006-01-02")
+		vals["date"] = date
+		if calYear > 0 && int64(d.Year()) != calYear {
+			verr.add("date", "The date must be within the calendar year.")
+		}
+		var duplicate int64
+		q := h.deps.DB.Table("sch_holidays").
+			Where("working_calendar_id = ? AND date = ? AND deleted_at IS NULL", calID, date)
+		if ignoreID > 0 {
+			q = q.Where("id <> ?", ignoreID)
+		}
+		q.Count(&duplicate)
+		if duplicate > 0 {
+			verr.add("date", "The date has already been taken.")
+		}
 	} else {
 		verr.add("date", "The date is not a valid date.")
 	}
@@ -243,8 +284,8 @@ func validateHoliday(m map[string]any) (map[string]any, vErrors) {
 	typ, ok := asString(m["type"])
 	if !present(m, "type") {
 		verr.add("type", "The type field is required.")
-	} else if !ok || strings.TrimSpace(typ) == "" {
-		verr.add("type", "The type field must be a string.")
+	} else if !ok || !isValidHolidayType(typ) {
+		verr.add("type", "The selected type is invalid.")
 	} else {
 		vals["type"] = typ
 		vals["is_national_holiday"] = typ == "Nasional"
@@ -282,8 +323,34 @@ func (h *handler) storeHoliday(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"date": {"Payload tidak valid."}})
 		return
 	}
-	vals, verr := validateHoliday(m)
+	vals, verr := h.validateHoliday(m, calID, h.calendarYear(calID), 0)
 	if verr.respond(w) {
+		return
+	}
+	// The unique (calendar, date) index also covers soft-deleted rows, so a
+	// re-added date restores the old row instead of inserting a duplicate.
+	var existing struct {
+		ID int64 `gorm:"column:id"`
+	}
+	if date, ok := vals["date"].(string); ok {
+		h.deps.DB.Raw(`SELECT id FROM sch_holidays
+			WHERE working_calendar_id = ? AND date = ? LIMIT 1`, calID, date).Scan(&existing)
+	}
+	if existing.ID != 0 {
+		if id := actorID(r); id > 0 {
+			vals["updated_by"] = id
+		}
+		vals["deleted_at"] = nil
+		vals["updated_at"] = gorm.Expr("NOW()")
+		delete(vals, "created_by")
+		delete(vals, "created_at")
+		h.deps.DB.Table("sch_holidays").Where("id = ?", existing.ID).Updates(vals)
+		hol, _ := h.loadHoliday(existing.ID)
+		httpx.JSON(w, http.StatusOK, httpx.H{
+			"success": true,
+			"data":    hol,
+			"message": "Hari libur berhasil ditambahkan.",
+		})
 		return
 	}
 	uid := uuidV4()
@@ -327,15 +394,32 @@ func (h *handler) updateHoliday(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"date": {"Payload tidak valid."}})
 		return
 	}
-	vals, verr := validateHoliday(m)
+	vals, verr := h.validateHoliday(m, calID, h.calendarYear(calID), holidayID)
 	if verr.respond(w) {
 		return
+	}
+	// A unique (calendar, date) key also covers soft-deleted rows. Refuse a
+	// move onto a date held by another (possibly deleted) row instead of
+	// letting the UPDATE fail silently against the index.
+	if date, ok := vals["date"].(string); ok {
+		var conflict int64
+		h.deps.DB.Table("sch_holidays").
+			Where("working_calendar_id = ? AND date = ? AND id <> ?", calID, date, holidayID).
+			Count(&conflict)
+		if conflict > 0 {
+			httpx.Err(w, http.StatusUnprocessableEntity,
+				"Tanggal tersebut sudah dipakai hari libur lain (termasuk yang sudah dihapus).")
+			return
+		}
 	}
 	if actorID(r) > 0 {
 		vals["updated_by"] = actorID(r)
 	}
 	vals["updated_at"] = gorm.Expr("NOW()")
-	h.deps.DB.Table("sch_holidays").Where("id = ?", holidayID).Updates(vals)
+	if err := h.deps.DB.Table("sch_holidays").Where("id = ?", holidayID).Updates(vals).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memperbarui hari libur.")
+		return
+	}
 	hol, _ := h.loadHoliday(holidayID)
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"success": true,

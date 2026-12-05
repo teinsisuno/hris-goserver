@@ -14,7 +14,7 @@
           <p class="text-xs text-(--text-muted) mt-1">Tahun Kalender: {{ calendar.year }}</p>
         </div>
       </div>
-      <BaseButton v-if="canManage" variant="primary" @click="openHolidayModal(null)">
+      <BaseButton :disabled="!canCreateCalendar" variant="primary" @click="!canCreateCalendar ? null : openHolidayModal(null)">
         <template #icon-left>
           <IconPlus class="w-4 h-4" />
         </template>
@@ -103,13 +103,13 @@
                   {{ h.type }}
                 </Badge>
               </div>
-              <div v-if="canManage" class="flex gap-1 shrink-0 opacity-0 group-hover/item:opacity-100 transition-opacity">
-                <button @click="openHolidayModal(h)"
-                  class="p-1 text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 rounded transition-colors">
+              <div class="flex gap-1 shrink-0 opacity-0 group-hover/item:opacity-100 transition-opacity">
+                <button :disabled="!canUpdateCalendar" @click="!canUpdateCalendar ? null : openHolidayModal(h)"
+                  class="p-1 text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 rounded transition-colors disabled:opacity-40">
                   <IconPencil class="w-3.5 h-3.5" />
                 </button>
-                <button @click="deleteHoliday(h)"
-                  class="p-1 text-(--text-muted) hover:text-red-500 hover:bg-red-50 rounded transition-colors">
+                <button :disabled="!canDeleteCalendar" @click="!canDeleteCalendar ? null : deleteHoliday(h)"
+                  class="p-1 text-(--text-muted) hover:text-red-500 hover:bg-red-50 rounded transition-colors disabled:opacity-40">
                   <IconTrash class="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -149,7 +149,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useScheduleStore } from '../../../../Stores/schedule'
-import { useAuth } from '../../../../composables/useAuth'
+import { usePermissionStore } from '../../../../Stores/permission'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
 import BaseModal from '../../../../Components/BaseModal.vue'
@@ -161,11 +161,12 @@ import { IconArrowLeft, IconPlus, IconTrash, IconPencil } from '../../../../Comp
 const route = useRoute()
 const router = useRouter()
 const store = useScheduleStore()
-const auth = useAuth()
+const permission = usePermissionStore()
 
-// Hari libur dikelola lewat endpoint yang menuntut `manage calendars`, jadi jalan masuk ke
-// editornya disembunyikan bila izinnya tidak dipegang.
-const canManage = computed(() => auth.can('manage calendars'))
+const canCreateCalendar = computed(() => permission.canCreate('calendars'))
+const canUpdateCalendar = computed(() => permission.canUpdate('calendars'))
+const canDeleteCalendar = computed(() => permission.canDelete('calendars'))
+const canManage = computed(() => canCreateCalendar.value || canUpdateCalendar.value || canDeleteCalendar.value)
 
 const calendarId = parseInt(route.params.id)
 const calendar = computed(() => store.calendars.find(c => c.id === calendarId))
