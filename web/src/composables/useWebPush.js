@@ -8,6 +8,7 @@ export function useWebPush() {
 
   // Needs to be your public VAPID key
   const vapidPublicKey = import.meta.env.VITE_VAPID_PUBLIC_KEY
+  const isConfigured = ref(Boolean(vapidPublicKey))
 
   function urlBase64ToUint8Array(base64String) {
     const padding = '='.repeat((4 - base64String.length % 4) % 4);
@@ -39,7 +40,6 @@ export function useWebPush() {
     if (!isSupported.value) return false
     
     if (!vapidPublicKey) {
-      console.warn('Push notifications: VITE_VAPID_PUBLIC_KEY is not configured')
       return false
     }
     
@@ -67,6 +67,7 @@ export function useWebPush() {
 
   return {
     isSupported,
+    isConfigured,
     isSubscribed,
     subscribe,
     registerServiceWorker

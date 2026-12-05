@@ -15,7 +15,7 @@ defineProps({
 
 const route = useRoute()
 const { isDark, toggle: toggleTheme } = useTheme()
-const { subscribe, isSupported } = useWebPush()
+const { subscribe, isSupported, isConfigured } = useWebPush()
 
 const pageTitle = computed(() => route.meta?.title || 'Dashboard')
 
@@ -30,7 +30,7 @@ function toggleSidebar() {
 }
 
 onMounted(() => {
-  if (isSupported.value) {
+  if (isSupported.value && isConfigured.value) {
     subscribe()
   }
 })
