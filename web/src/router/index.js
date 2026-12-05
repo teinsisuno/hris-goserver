@@ -27,7 +27,6 @@ const SalariesIndex = () => import('../Pages/Admin/Employees/Salaries/Index.vue'
 const SalaryComponentsIndex = () => import('../Pages/Admin/Employees/SalaryComponents/Index.vue')
 const AttendanceRecap = () => import('../Pages/Admin/Attendance/Recap/Index.vue')
 const LogImport = () => import('../Pages/Admin/Attendance/LogImport.vue')
-const RosterIndex = () => import('../Pages/Admin/Schedule/Roster/Index.vue')
 const SyncKehadiran = () => import('../Pages/Admin/Attendance/SyncKehadiran.vue')
 const AttendanceAudit = () => import('../Pages/Admin/Attendance/Audit/Index.vue')
 const ManualSync = () => import('../Pages/Admin/Attendance/ManualSync.vue')
@@ -68,7 +67,6 @@ const CalendarsIndex = () => import('../Pages/Admin/Schedule/Calendars/Index.vue
 const CalendarsShow = () => import('../Pages/Admin/Schedule/Calendars/Show.vue')
 const ScheduleRoster = () => import('../Pages/Admin/Schedule/Roster/Index.vue')
 const RosterGenerate = () => import('../Pages/Admin/Schedule/Roster/Generate.vue')
-const RosterImport = () => import('../Pages/Admin/Schedule/Roster/Import.vue')
 const StatistikIndex = () => import('../Pages/Admin/Statistik/Index.vue')
 const ReportsIndex = () => import('../Pages/Admin/Reports/Index.vue')
 // Kasbon — satu halaman: daftar karyawan yang punya kasbon per periode.
@@ -198,7 +196,7 @@ const routes = [
       { path: 'attendance/cek-log', name: 'attendance.cek-log', component: () => import('../Pages/Admin/Attendance/CekLog.vue'), meta: { title: 'Cek Log Kehadiran' } },
       { path: 'attendance/raw-finger', name: 'attendance.raw-finger', component: () => import('../Pages/Admin/Attendance/RawFinger/Index.vue'), meta: { title: 'Preview Raw Finger' } },
       { path: 'attendance/deteksi', name: 'attendance.deteksi', component: () => import('../Pages/Admin/Attendance/Deteksi/Index.vue'), meta: { title: 'Deteksi Kehadiran' } },
-      { path: 'attendance/roster', name: 'attendance.roster', component: RosterIndex, meta: { title: 'Roster' } },
+      { path: 'attendance/roster', name: 'attendance.roster', redirect: '/admin/schedule/roster', meta: { title: 'Roster' } },
       { path: 'attendance/sync', name: 'attendance.sync', component: SyncKehadiran, meta: { title: 'Sync Kehadiran' } },
       { path: 'attendance/audit', name: 'attendance.audit', component: AttendanceAudit, meta: { title: 'Hasil Audit Kehadiran' } },
       { path: 'attendance/manual-sync', name: 'attendance.manual-sync', component: ManualSync, meta: { title: 'Manual Sync' } },
@@ -254,7 +252,6 @@ const routes = [
       { path: 'schedule/calendars/:id', name: 'schedule.calendars.show', component: CalendarsShow, meta: { title: 'Detail Kalender' } },
       { path: 'schedule/roster', name: 'schedule.roster', component: ScheduleRoster, meta: { title: 'Roster' } },
       { path: 'schedule/roster/generate', name: 'schedule.roster.generate', component: RosterGenerate, meta: { title: 'Generate Roster' } },
-      { path: 'schedule/roster/import', name: 'schedule.roster.import', component: RosterImport, meta: { title: 'Import Roster' } },
       // Papan kanban karyawan per pola kerja — dibuka dari tombol "Kelola WP" di halaman Roster.
       { path: 'schedule/pengelolaan-pola-kerja', name: 'schedule.work-pattern-assignments', component: WorkPatternAssignments, meta: { title: 'Pengelolaan Pola Kerja' } },
       // Group Pola Kerja — grup sistem modul Jadwal, dibuka dari halaman Pola Kerja.
@@ -406,16 +403,15 @@ const ROUTE_PERMISSIONS = {
   'non-employee.data': { permission: 'view non employees' },
   'non-employee.pph': { permission: 'view non employees' },
   'non-employee.laporan': { permission: 'view non employees' },
-  'schedule.work-patterns': { permission: 'view work patterns' },
-  'schedule.work-patterns.details': { permission: 'view work patterns' },
-  'schedule.shifts': { permission: 'view shifts' },
-  'schedule.calendars': { permission: 'view calendars' },
-  'schedule.calendars.show': { permission: 'view calendars' },
-  'schedule.roster': { permission: 'view rosters' },
-  'schedule.roster.generate': { permission: 'generate rosters' },
-  'schedule.roster.import': { permission: 'import rosters' },
-  'schedule.work-pattern-assignments': { permission: 'view rosters' },
-  'schedule.work-pattern-groups': { permission: 'view rosters' },
+  'schedule.work-patterns': { resource: 'work_patterns', scope: 'view' },
+  'schedule.work-patterns.details': { resource: 'work_patterns', scope: 'view' },
+  'schedule.shifts': { resource: 'shifts', scope: 'view' },
+  'schedule.calendars': { resource: 'calendars', scope: 'view' },
+  'schedule.calendars.show': { resource: 'calendars', scope: 'view' },
+  'schedule.roster': { resource: 'rosters', scope: 'view' },
+  'schedule.roster.generate': { resource: 'rosters', scope: 'create' },
+  'schedule.work-pattern-assignments': { resource: 'rosters', scope: 'update' },
+  'schedule.work-pattern-groups': { resource: 'rosters', scope: 'update' },
   'statistik': { permission: 'view reports' },
   'reports': { permission: 'view reports' },
   'reports.uang-makan': { permission: 'view reports' },

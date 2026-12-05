@@ -6,7 +6,7 @@
         <h1 class="text-xl font-semibold text-(--text-main)">Kalender Kerja</h1>
         <p class="text-sm text-(--text-muted) mt-1">Kelola kalender kerja dan hari libur perusahaan</p>
       </div>
-      <BaseButton v-if="canManage" variant="primary" @click="openForm(null)">
+      <BaseButton :disabled="!canCreateCalendar" variant="primary" @click="!canCreateCalendar ? null : openForm(null)">
         <template #icon-left>
           <IconPlus class="w-4 h-4" />
         </template>
@@ -47,15 +47,17 @@
         <!-- Card actions on hover -->
         <div v-if="canManage" class="absolute top-4 right-4 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
           <button
-            @click="openForm(cal)"
-            class="p-1 text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 rounded transition-colors"
+            :disabled="!canUpdateCalendar"
+            @click="!canUpdateCalendar ? null : openForm(cal)"
+            class="p-1 text-(--text-muted) hover:text-(--primary) hover:bg-(--primary)/10 rounded transition-colors disabled:opacity-40"
             title="Edit"
           >
             <IconPencil class="w-4 h-4" />
           </button>
           <button
-            @click="confirmDelete = cal"
-            class="p-1 text-(--text-muted) hover:text-red-500 hover:bg-red-50 rounded transition-colors"
+            :disabled="!canDeleteCalendar"
+            @click="!canDeleteCalendar ? null : (confirmDelete = cal)"
+            class="p-1 text-(--text-muted) hover:text-red-500 hover:bg-red-50 rounded transition-colors disabled:opacity-40"
             title="Hapus"
           >
             <IconTrash class="w-4 h-4" />
@@ -155,7 +157,7 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useScheduleStore } from '../../../../Stores/schedule'
-import { useAuth } from '../../../../composables/useAuth'
+import { usePermissionStore } from '../../../../Stores/permission'
 import { useNotificationStore } from '../../../../Stores/notification'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
@@ -165,14 +167,14 @@ import ConfirmDialog from '../../../../Components/ConfirmDialog.vue'
 import { IconPlus, IconPencil, IconTrash } from '../../../../Components/Icons/index.js'
 
 const store = useScheduleStore()
-const auth = useAuth()
+const permission = usePermissionStore()
 const router = useRouter()
 const notificationStore = useNotificationStore()
 
-// API kalender menuntut `manage calendars`, jadi tombol yang mengubah data disembunyikan bagi
-// yang tidak memegangnya. `auth.isReadOnly` tidak dipakai di sini karena artinya "tidak punya
-// izin mengubah apa pun" — terlalu longgar untuk halaman yang butuh satu izin tertentu.
-const canManage = computed(() => auth.can('manage calendars'))
+const canCreateCalendar = computed(() => permission.canCreate('calendars'))
+const canUpdateCalendar = computed(() => permission.canUpdate('calendars'))
+const canDeleteCalendar = computed(() => permission.canDelete('calendars'))
+const canManage = computed(() => canCreateCalendar.value || canUpdateCalendar.value || canDeleteCalendar.value)
 
 onMounted(() => {
   store.fetchCalendars()

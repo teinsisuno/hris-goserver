@@ -102,6 +102,22 @@ func (s *Service) EnsureGroupMember(employeeID, groupID, workBaseID int64, actor
 	}).Error
 }
 
+// RemoveGroupMembers soft-deletes an employee's membership in the given
+// system groups. Schedule owns the pattern/group decision but never writes the
+// Employee table directly.
+func (s *Service) RemoveGroupMembers(employeeID int64, groupIDs []int64, actor any) error {
+	if len(groupIDs) == 0 {
+		return nil
+	}
+	return s.DB.Table("employee_group_members").
+		Where("employee_id = ? AND deleted_at IS NULL AND employee_group_master_id IN ?", employeeID, groupIDs).
+		Updates(map[string]any{
+			"deleted_at": gorm.Expr("NOW()"),
+			"updated_by": actor,
+			"updated_at": gorm.Expr("NOW()"),
+		}).Error
+}
+
 func limitGroupCode(s string, max int) string {
 	runes := []rune(s)
 	if len(runes) <= max {

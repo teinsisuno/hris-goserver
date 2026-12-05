@@ -6,7 +6,6 @@ import { useWorkBaseStore } from '../../../../Stores/workBase'
 import { useNotificationStore } from '../../../../Stores/notification'
 import { usePermissionStore } from '../../../../Stores/permission'
 import { useApi } from '../../../../composables/useApi'
-import { useAuth } from '../../../../composables/useAuth'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import ConfirmDialog from '../../../../Components/ConfirmDialog.vue'
 import PageTabs from '../../../../Components/PageTabs.vue'
@@ -33,7 +32,6 @@ const store = useScheduleStore()
 const workBase = useWorkBaseStore()
 const notification = useNotificationStore()
 const permission = usePermissionStore()
-const auth = useAuth()
 const { get, post } = useApi()
 
 // ─── Konteks work_base ───────────────────────
@@ -105,7 +103,7 @@ const showConfirm = ref(false)
 // Hanya berisi penyimpangan dari data server: { [employeeId]: patternId }.
 const localAssignment = ref({})
 
-const canEdit = computed(() => !auth.isReadOnly && permission.can('manage rosters'))
+const canEdit = computed(() => permission.canUpdate('rosters'))
 
 const patternList = computed(() =>
   store.workPatterns.filter((pattern) => pattern.is_active !== false && pattern.is_active !== 0)

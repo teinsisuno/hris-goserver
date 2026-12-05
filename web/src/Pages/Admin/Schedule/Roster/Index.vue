@@ -61,19 +61,19 @@
     <div class="bg-(--bg-card) border border-(--border-soft) rounded-md p-3 flex gap-3 items-center flex-wrap justify-between">
       <div class="flex items-center gap-2 border-r border-(--border-soft) pr-3">
         <button
-          @click="auth.isReadOnly ? null : (showImportModal = true)"
-          :disabled="auth.isReadOnly"
+          @click="!canCreateRoster ? null : (showImportModal = true)"
+          :disabled="!canCreateRoster"
           class="h-10 px-4 font-semibold rounded-md flex items-center text-xs transition-colors"
-          :class="auth.isReadOnly ? 'bg-emerald-50/50 text-emerald-600/50 cursor-not-allowed dark:bg-emerald-500/5 dark:text-emerald-400/50' : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400'"
+          :class="!canCreateRoster ? 'bg-emerald-50/50 text-emerald-600/50 cursor-not-allowed dark:bg-emerald-500/5 dark:text-emerald-400/50' : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-400'"
         >
           Import Excel
         </button>
 
         <button
-          @click="updateRosterCuti"
-          :disabled="auth.isReadOnly || updatingCuti"
+          @click="canUpdateRoster ? updateRosterCuti() : null"
+          :disabled="!canUpdateRoster || updatingCuti"
           class="h-10 px-4 font-semibold rounded-md flex items-center text-xs transition-colors"
-          :class="auth.isReadOnly || updatingCuti ? 'bg-amber-50/50 text-amber-600/50 cursor-not-allowed dark:bg-amber-500/5 dark:text-amber-400/50' : 'bg-amber-50 text-amber-600 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-400'"
+          :class="!canUpdateRoster || updatingCuti ? 'bg-amber-50/50 text-amber-600/50 cursor-not-allowed dark:bg-amber-500/5 dark:text-amber-400/50' : 'bg-amber-50 text-amber-600 hover:bg-amber-100 dark:bg-amber-500/10 dark:text-amber-400'"
         >
           <span v-if="updatingCuti" class="inline-block w-4 h-4 border-2 border-amber-600 border-t-transparent rounded-full animate-spin mr-2"></span>
           {{ updatingCuti ? 'Mengupdate...' : 'Update Cuti' }}
@@ -160,7 +160,7 @@
                 :key="idx"
                 @click="openOverrideModal(emp, day, idx)"
                 class="px-0 py-1 text-center border-r border-(--border-soft)/30 transition-colors"
-                :class="auth.isReadOnly ? 'cursor-default' : 'cursor-pointer hover:bg-(--primary-glow)/10'"
+                :class="!canUpdateRoster ? 'cursor-default' : 'cursor-pointer hover:bg-(--primary-glow)/10'"
               >
                 <div class="flex justify-center items-center h-8">
                   <span
@@ -223,6 +223,9 @@
               <p class="text-xs text-(--text-muted)">
                 Upload file Excel (.xlsx) format matriks roster. <strong>Baris 2</strong> header: NIP, WP, 1-31.
               </p>
+              <button type="button" class="mt-1 text-xs text-(--primary) hover:underline" @click="downloadTemplate">
+                Download template CSV
+              </button>
             </div>
 
             <!-- Periode -->
@@ -413,21 +416,21 @@ import { useScheduleStore } from '../../../../Stores/schedule'
 import { useWorkBaseStore } from '../../../../Stores/workBase'
 import { usePermissionStore } from '../../../../Stores/permission'
 import { useApi } from '../../../../composables/useApi'
-import { useAuth } from '../../../../composables/useAuth'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
 import BaseModal from '../../../../Components/BaseModal.vue'
 import PageTabs from '../../../../Components/PageTabs.vue'
 
 const store = useScheduleStore()
-const auth = useAuth()
 const router = useRouter()
 const permission = usePermissionStore()
+const canCreateRoster = computed(() => permission.canCreate('rosters'))
+const canUpdateRoster = computed(() => permission.canUpdate('rosters'))
 
 // Tombol "Kelola WP" menuju halaman Pengelolaan Pola Kerja — halaman yang bisa dibaca
 // siapa pun yang boleh melihat roster, tetapi hanya bisa ditulis dengan `manage rosters`
 // (ditegakkan lagi di halaman itu dan di endpoint-nya).
-const canOpenPatternBoard = computed(() => permission.can('view rosters'))
+const canOpenPatternBoard = computed(() => permission.canView('rosters'))
 
 // Periode awal mengikuti bulan berjalan. Sebelumnya ditulis tetap '2026-06', sehingga halaman
 // selalu membuka Juni 2026 apa pun tanggal hari ini.
@@ -592,7 +595,7 @@ function getShiftStyle(scheduleDay) {
 }
 
 function openOverrideModal(employee, dayInfo, dayIndex) {
-  if (auth.isReadOnly) return
+  if (!canUpdateRoster.value) return
 
   const cell = employee.schedule[dayIndex]
 
@@ -620,7 +623,8 @@ async function applyOverride(newShift) {
     employee_id: editingCell.value.employeeId,
     date: dateStr,
     shift_id: newShift.id || null,
-    is_off: !!newShift.is_off
+    is_off: !!newShift.is_off,
+    work_base_id: activeWorkBaseId.value || null,
   }
 
   try {
@@ -670,6 +674,10 @@ function clearImportFile() {
 
 async function handleImport() {
   if (!importFile.value) return
+  if (!activeWorkBaseId.value) {
+    importResult.value = { success: false, message: 'Pilih work base terlebih dahulu.' }
+    return
+  }
 
   importing.value = true
   importResult.value = null
@@ -711,6 +719,29 @@ function formatBytes(bytes) {
   return (bytes / 1048576).toFixed(1) + ' MB'
 }
 
+async function downloadTemplate() {
+  const params = new URLSearchParams({
+    year: importYear.value,
+    month: importMonth.value,
+  })
+  const token = localStorage.getItem('token')
+  try {
+    const res = await fetch(`/api/schedule/roster/import/template?${params.toString()}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) throw new Error('Template gagal diunduh.')
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `template-roster-${importYear.value}-${String(importMonth.value).padStart(2, '0')}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+  } catch (error) {
+    alert(error.message || 'Template gagal diunduh.')
+  }
+}
+
 // ─── Update Cuti ─────────────────────────────
 async function updateRosterCuti() {
   if (!confirm(`Update cuti untuk periode ${monthLabels[prevMonthIndex.value]} ${prevMonthYear.value} s/d ${monthLabels[selectedMonth.value - 1]} ${selectedYear.value}?`)) return
@@ -722,6 +753,7 @@ async function updateRosterCuti() {
     const response = await post('/api/schedule/roster/update-cuti', {
       year: selectedYear.value,
       month: selectedMonth.value,
+      work_base_id: activeWorkBaseId.value || null,
     })
 
     alert(response.message || 'Update cuti berhasil!')

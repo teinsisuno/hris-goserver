@@ -140,8 +140,8 @@ func (h *handler) workPatternGroupBulkUpdate(w http.ResponseWriter, r *http.Requ
 	}
 	verr := vErrors{}
 	workBaseID, wok := asInt(m["work_base_id"])
-	if !present(m, "work_base_id") || !wok || !h.recordExists("work_bases", workBaseID) {
-		verr.add("work_base_id", "The selected work base id is invalid.")
+	if !present(m, "work_base_id") || !wok || !h.activeWorkBase(workBaseID) {
+		verr.add("work_base_id", "The selected work base id is invalid or inactive.")
 	}
 	rawChanges, cok := m["changes"].([]any)
 	if !present(m, "changes") || !cok || len(rawChanges) == 0 {
@@ -327,10 +327,9 @@ func applyGroupChange(tx *gorm.DB, employeeID int64, patternID *int64, workBaseI
 	}
 
 	if len(current) > 0 {
-		tx.Table("employee_group_members").
-			Where("employee_id = ? AND deleted_at IS NULL AND employee_group_master_id IN ?",
-				employeeID, current).
-			Updates(map[string]any{"deleted_at": gorm.Expr("NOW()"), "updated_at": gorm.Expr("NOW()")})
+		if err := employeedata.NewService(tx).RemoveGroupMembers(employeeID, current, actor); err != nil {
+			return nil, err
+		}
 	}
 
 	if targetID == 0 {

@@ -2,7 +2,6 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../../../composables/useApi'
-import { useAuth } from '../../../../composables/useAuth'
 import { useNotificationStore } from '../../../../Stores/notification'
 import { usePermissionStore } from '../../../../Stores/permission'
 import { useWorkBaseStore } from '../../../../Stores/workBase'
@@ -32,7 +31,6 @@ const ENDPOINT = '/api/schedule/work-pattern-groups'
 const route = useRoute()
 const router = useRouter()
 const { get, post } = useApi()
-const auth = useAuth()
 const notification = useNotificationStore()
 const permission = usePermissionStore()
 const workBase = useWorkBaseStore()
@@ -75,7 +73,7 @@ const showConfirm = ref(false)
 // Hanya berisi penyimpangan dari data server: { [employeeId]: 'unplaced' | patternId }.
 const localAssignment = ref({})
 
-const canEdit = computed(() => !auth.isReadOnly && permission.can('manage rosters'))
+const canEdit = computed(() => permission.canUpdate('rosters'))
 
 /**
  * Kolom papan: satu penampung "Tanpa Group" + satu kolom per pola kerja aktif.

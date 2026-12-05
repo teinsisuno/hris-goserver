@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+
+	"hris/internal/modules/schedule"
 )
 
 type RequestInput struct {
@@ -659,21 +661,24 @@ func (s *Service) settleApproval(tx *gorm.DB, req *LeaveRequest, typ *LeaveType,
 }
 
 func (s *Service) applyRoster(tx *gorm.DB, req *LeaveRequest, typ *LeaveType) error {
-	isLeave, isPermit := 0, 0
+	category := ""
 	if typ.isLeaveCategory() {
-		isLeave = 1
+		category = "leave"
+	} else if typ.isPermitCategory() {
+		category = "permit"
 	}
-	if typ.isPermitCategory() {
-		isPermit = 1
-	}
-	return tx.Exec(`UPDATE sch_employee_shift_rosters SET external_code = ?, is_leave = ?, is_permit = ?,
-		leave_id = ?, updated_at = NOW() WHERE employee_id = ? AND date BETWEEN ? AND ?`,
-		typ.Code, isLeave, isPermit, req.ID, req.EmployeeID, req.StartDate.Str(), req.EndDate.Str()).Error
+	return schedule.NewService(tx).ApplyLeave(tx, schedule.LeaveRosterInput{
+		EmployeeID: req.EmployeeID,
+		LeaveID:    req.ID,
+		Code:       typ.Code,
+		Category:   category,
+		StartDate:  req.StartDate.Str(),
+		EndDate:    req.EndDate.Str(),
+	})
 }
 
 func (s *Service) clearRoster(tx *gorm.DB, req *LeaveRequest) error {
-	return tx.Exec(`UPDATE sch_employee_shift_rosters SET external_code = NULL, is_leave = 0, is_permit = 0,
-		leave_id = NULL, updated_at = NOW() WHERE employee_id = ? AND leave_id = ?`, req.EmployeeID, req.ID).Error
+	return schedule.NewService(tx).ClearLeave(tx, req.EmployeeID, req.ID, nil)
 }
 
 func (s *Service) generateDocumentNumber(tx *gorm.DB, req *LeaveRequest, typ *LeaveType) string {

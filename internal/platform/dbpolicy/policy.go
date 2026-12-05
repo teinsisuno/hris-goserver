@@ -196,6 +196,15 @@ func DefaultRegistry() *Registry {
 	for _, table := range []string{"pay_periods", "pay_records", "salary_components"} {
 		mustRegister(r, Rule{Table: table, Owner: OwnerPayroll, ReadAll: true})
 	}
+	// M4 Schedule: the module owns every schedule-domain table. Other modules
+	// may read them through the service contract, but writes stay in Schedule.
+	for _, table := range []string{
+		"sch_work_patterns", "sch_work_pattern_details", "sch_work_pattern_types",
+		"sch_shifts", "sch_working_calendars", "sch_holidays",
+		"sch_employee_shift_rosters",
+	} {
+		mustRegister(r, Rule{Table: table, Owner: OwnerSchedule, ReadAll: true})
+	}
 	return r
 }
 
