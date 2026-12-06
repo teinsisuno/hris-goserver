@@ -197,3 +197,28 @@ func TestUnknownTable(t *testing.T) {
 		t.Fatalf("err = %v, want ErrUnknownTable", err)
 	}
 }
+
+func TestDefaultRegistryKasbonTable(t *testing.T) {
+	r := DefaultRegistry()
+	rule, ok := r.Rule("employee_kasbon")
+	if !ok {
+		t.Fatal("employee_kasbon tidak terdaftar")
+	}
+	if rule.Owner != Owner("kasbon") {
+		t.Fatalf("employee_kasbon owner = %s, want kasbon", rule.Owner)
+	}
+	if err := r.CheckWrite(Owner("kasbon"), "employee_kasbon", nil); err != nil {
+		t.Fatalf("kasbon harus boleh menulis employee_kasbon: %v", err)
+	}
+	if err := r.CheckWrite(OwnerPayroll, "employee_kasbon", nil); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("payroll tidak boleh menulis employee_kasbon, err = %v", err)
+	}
+	if err := r.CheckRead(OwnerPayroll, "employee_kasbon", nil); err != nil {
+		t.Fatalf("payroll harus boleh membaca employee_kasbon: %v", err)
+	}
+	for _, table := range []string{"employees", "employee_period_members", "pay_periods", "pay_records", "work_bases"} {
+		if err := r.CheckWrite(Owner("kasbon"), table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("kasbon tidak boleh menulis %s, err = %v", table, err)
+		}
+	}
+}

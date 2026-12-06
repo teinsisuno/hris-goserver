@@ -29,10 +29,7 @@ func TestPermissionScopeOrgAndDashboard(t *testing.T) {
 		{"view supervisor dashboard", "supervisor.dashboard", ScopeView, true},
 		{"switch application", "dashboard.switch", ScopeView, true},
 		{"adjust supervisor attendance", "supervisor_attendance", ScopeUpdate, true},
-		{"disburse kasbon", "kasbon", ScopeUpdate, true},
-		{"pay kasbon installments", "kasbon", ScopeUpdate, true},
 		{"pay supervisor contracts", "supervisor_contracts", ScopeUpdate, true},
-		{"push kasbon to payroll", "kasbon", ScopeUpdate, true},
 	}
 	for _, c := range cases {
 		resource, scope, ok := PermissionScope(c.permission)
@@ -171,8 +168,8 @@ func TestApplyScopePolicyNoLegacyFallback(t *testing.T) {
 }
 
 func TestResourceCatalogCount(t *testing.T) {
-	if len(Resources()) != 23 {
-		t.Fatalf("katalog = %d resource, want 23", len(Resources()))
+	if len(Resources()) != 24 {
+		t.Fatalf("katalog = %d resource, want 24", len(Resources()))
 	}
 	if _, ok := LookupResource("departments"); !ok {
 		t.Fatal("departments harus ada di katalog")
