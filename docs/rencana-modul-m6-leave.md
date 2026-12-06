@@ -947,3 +947,23 @@ Review independen menemukan tiga isu kritis dan beberapa isu penting. Tindakan:
 | R-15 | Import bisa memilih karyawan deleted | Filter `deleted_at IS NULL` |
 
 **Utang tes yang dicatat (tidak memblokir M6):** tes integrasi DB untuk `Close`/`CarryForward`/`ExpireStaleCarryForward` (positif, negatif, auto=false, tanpa next, next closed) dan paritas angka slip Payroll sebelum/sesudah. Ini masuk checklist G-CORE.
+
+---
+
+## 17. Operasional yang Sudah Dijalankan (6 Desember 2026)
+
+Langkah DB lokal dijalankan pada `hris_go` setelah review dan merge lokal ke `master`.
+
+| Langkah | Hasil |
+|---------|--------|
+| Backup DB | `C:/Users/TENGKU/AppData/Local/Temp/hris_go-m6-backup-20261206-200810.sql` (277 MB) |
+| `scripts/2026-12-05-m3-employee-integrity.sql` | berhasil; unique index `employee_period_members_unique`, `karyawan_titipan_rosters_unique`, index `employee_salaries_employee_effective`, `employee_contracts_employee_latest` terpasang |
+| `scripts/2026-12-05-m4-schedule-integrity.sql` | berhasil; unique index roster/holiday dan index pendukung terpasang. Laporan menemukan **4.343 baris roster** yang merujuk `work_pattern_id=24` yang sudah soft-deleted (data historis; tidak dibersihkan otomatis) |
+| `scripts/2026-12-05-m5-kasbon-integrity.sql` | tidak ada temuan |
+| `scripts/2026-12-06-m6-leave-integrity.sql` | temuan historis tetap: 931 usage non-decrement, 321/12 grup negatif, periode 3 closed +1.016, 3 approved 0 hari |
+| `migrate-scopes -dry-run -report -preserve-existing` | `unknown=0`, `new_scope_rows=65`; resource cuti muncul: `leave` 5 role, `leave_quota` 2, `leave_settings` 1, `leave_types` 1 |
+| `migrate-scopes -apply -preserve-existing` | selesai; `permission_scopes` 43 → **108 baris**, 27 resource |
+| Verifikasi role | `hrmanager` leave/leave_types/leave_settings All + leave_quota V+C; `hrbranch` leave All + leave_quota V+C; `hr_ast`/`hrb_ast`/`manajemen` leave V; `management` tanpa baris |
+| Push `master` | **belum berhasil** — koneksi ke GitHub tidak tersedia (`Could not resolve host: github.com`) |
+
+**Catatan:** server aplikasi yang sedang berjalan belum di-restart dengan binary M6; restart/deploy terpisah saat koneksi dan waktu memungkinkan. Data historis yang dilaporkan skrip tidak diubah otomatis.
