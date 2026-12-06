@@ -198,7 +198,7 @@
           <BaseButton
             variant="primary"
             size="sm"
-            @click="!canEditPeriods ? null : openPeriodForm(null)"
+            @click="!canCreatePeriods ? null : openPeriodForm(null)"
             :disabled="!canEditPeriods"
             :class="!canEditPeriods ? 'opacity-50 cursor-not-allowed' : ''"
           >
@@ -226,6 +226,7 @@
         <template #item.actions="{ item }">
           <div class="flex items-center gap-1">
             <BaseButton
+              v-if="item.status === 'closed'"
               variant="ghost" size="sm"
               @click="!canEditPeriods ? null : runCarryForward(item)"
               :disabled="!canEditPeriods"
@@ -254,11 +255,11 @@
             </BaseButton>
             <BaseButton
               variant="ghost" size="sm"
-              @click="!canEditPeriods ? null : confirmDeletePeriod(item)"
-              :disabled="!canEditPeriods"
+              @click="!canDeletePeriods ? null : confirmDeletePeriod(item)"
+              :disabled="!canDeletePeriods"
             >
               <template #icon-left>
-                <i class="bx bx-trash text-lg" :class="!canEditPeriods ? '' : 'text-(--danger)'"></i>
+                <i class="bx bx-trash text-lg" :class="!canDeletePeriods ? '' : 'text-(--danger)'"></i>
               </template>
             </BaseButton>
           </div>
@@ -358,7 +359,9 @@ const notify = useNotification()
 const permission = usePermission()
 
 const canGenerate = computed(() => permission.canCreate('leave_quota'))
-const canEditPeriods = computed(() => permission.canCreate('leave_settings') || permission.canUpdate('leave_settings') || permission.canDelete('leave_settings'))
+const canCreatePeriods = computed(() => permission.canCreate('leave_settings'))
+const canEditPeriods = computed(() => permission.canUpdate('leave_settings'))
+const canDeletePeriods = computed(() => permission.canDelete('leave_settings'))
 const workBase = useWorkBaseStore()
 
 const periods = ref([])

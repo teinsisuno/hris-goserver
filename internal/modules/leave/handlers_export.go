@@ -10,10 +10,19 @@ import (
 	"hris/internal/httpx"
 )
 
-func (h *handler) buildExportData(r *http.Request) ([]LeaveRequest, string) {
-	leavePeriodID, hasLeave, _ := queryID(r, "leave_period_id")
-	payPeriodID, hasPay, _ := queryID(r, "pay_period_id")
-	workBaseID, hasWB, _ := queryID(r, "work_base_id")
+func (h *handler) buildExportData(r *http.Request) ([]LeaveRequest, string, error) {
+	leavePeriodID, hasLeave, validLeave := queryID(r, "leave_period_id")
+	if !validLeave {
+		return nil, "", fmt.Errorf("Periode cuti tidak valid.")
+	}
+	payPeriodID, hasPay, validPay := queryID(r, "pay_period_id")
+	if !validPay {
+		return nil, "", fmt.Errorf("Periode gaji tidak valid.")
+	}
+	workBaseID, hasWB, validWB := queryID(r, "work_base_id")
+	if !validWB {
+		return nil, "", fmt.Errorf("Work base tidak valid.")
+	}
 
 	var leavePeriod *LeavePeriod
 	var payPeriodStart, payPeriodEnd, payPeriodName string
@@ -80,12 +89,14 @@ func (h *handler) buildExportData(r *http.Request) ([]LeaveRequest, string) {
 	}
 
 	var rows []LeaveRequest
-	h.db().Raw("SELECT lr.* FROM leave_requests lr WHERE "+strings.Join(conds, " AND ")+" ORDER BY lr.start_date DESC", args...).Scan(&rows)
+	if err := h.db().Raw("SELECT lr.* FROM leave_requests lr WHERE "+strings.Join(conds, " AND ")+" ORDER BY lr.start_date DESC", args...).Scan(&rows).Error; err != nil {
+		return nil, "", err
+	}
 	if rows == nil {
 		rows = []LeaveRequest{}
 	}
 	h.hydrateList(rows, placementOn)
-	return rows, periodName
+	return rows, periodName, nil
 }
 
 func exportStatusLabel(status string) string {
@@ -97,7 +108,11 @@ func exportStatusLabel(status string) string {
 }
 
 func (h *handler) exportRequests(w http.ResponseWriter, r *http.Request) {
-	rows, periodName := h.buildExportData(r)
+	rows, periodName, err := h.buildExportData(r)
+	if err != nil {
+		httpx.Err(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	filename := "Pengajuan_Cuti" + suffixPeriod(periodName) + ".xlsx"
 
 	f := excelize.NewFile()
@@ -156,7 +171,11 @@ func (h *handler) exportRequests(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) exportRequestsPDF(w http.ResponseWriter, r *http.Request) {
-	rows, periodName := h.buildExportData(r)
+	rows, periodName, err := h.buildExportData(r)
+	if err != nil {
+		httpx.Err(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	companyName := ""
 	var company struct {
 		Name *string `gorm:"column:name"`

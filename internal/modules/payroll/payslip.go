@@ -293,19 +293,54 @@ func (h *handler) leaveBalances(p *PeriodData, empIDs []int64) map[int64]int {
 	if len(empIDs) == 0 {
 		return out
 	}
-	svc := leavemodule.NewReadService(h.deps.DB)
-	lp, err := svc.PeriodForRange(p.StartDate, p.EndDate)
-	if err != nil {
-		lp, err = svc.ActivePeriod()
+	// Preserve the old slip semantics: the active leave period overlapping the
+	// pay period first, then the latest active period. The ledger fallback is
+	// now restricted to the CT decrement type through ReadService.
+	var lpID int64
+	if p.StartDate != "" && p.EndDate != "" {
+		_ = h.deps.DB.Table("leave_periods").Select("id").
+			Where("status = 'active' AND DATE(start_date) <= ? AND DATE(end_date) >= ?", p.EndDate, p.StartDate).
+			Order("start_date DESC").Limit(1).Scan(&lpID).Error
 	}
-	if err != nil {
+	if lpID == 0 {
+		_ = h.deps.DB.Table("leave_periods").Select("id").
+			Where("status = 'active'").Order("start_date DESC").Limit(1).Scan(&lpID).Error
+	}
+	if lpID == 0 {
 		return out
 	}
-	ct, err := svc.TypeByCode("CT")
-	if err != nil {
+	var ctID int64
+	_ = h.deps.DB.Table("leave_types").Select("id").Where("code = ?", "CT").Limit(1).Scan(&ctID).Error
+	if ctID == 0 {
 		return out
 	}
-	balances, err := svc.BalancesForType(lp.ID, ct.ID, empIDs)
+
+	var latest []struct {
+		EmployeeID int64           `gorm:"column:employee_id"`
+		Sisa       sql.NullFloat64 `gorm:"column:sisa_cuti"`
+	}
+	h.deps.DB.Raw(`SELECT employee_id, sisa_cuti FROM leave_requests WHERE id IN (
+			SELECT MAX(id) FROM leave_requests
+			WHERE leave_period_id = ? AND leave_type_id = ? AND sisa_cuti IS NOT NULL
+				AND deleted_at IS NULL AND employee_id IN ?
+			GROUP BY employee_id)
+		AND deleted_at IS NULL`, lpID, ctID, empIDs).Scan(&latest)
+	for _, row := range latest {
+		if row.Sisa.Valid {
+			out[row.EmployeeID] = int(row.Sisa.Float64)
+		}
+	}
+
+	missing := []int64{}
+	for _, id := range empIDs {
+		if _, ok := out[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) == 0 {
+		return out
+	}
+	balances, err := leavemodule.NewReadService(h.deps.DB).BalancesForType(lpID, ctID, missing)
 	if err != nil {
 		return out
 	}

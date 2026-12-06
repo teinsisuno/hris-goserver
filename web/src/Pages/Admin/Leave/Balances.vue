@@ -69,8 +69,9 @@
         :loading="loading"
         emptyText="Tidak ada data saldo cuti untuk periode ini."
       >
-        <template #item.entitlement="{ value }">
-          <span class="font-medium text-(--primary)">{{ formatDays(value) }} hari</span>
+        <template #item.entitlement="{ item }">
+          <span v-if="item.not_generated" class="text-xs font-medium text-(--warning)">Belum di-generate</span>
+          <span v-else class="font-medium text-(--primary)">{{ formatDays(item.entitlement) }} hari</span>
         </template>
         <template #item.used="{ value }">
           <span class="font-medium text-(--warning)">{{ formatDays(value) }} hari</span>

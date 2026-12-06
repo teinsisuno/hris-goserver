@@ -37,19 +37,25 @@ func (h *handler) computeBalances(period *LeavePeriod, workBaseID *int64) []map[
 		Order("sort_order, name").Scan(&orderedTypes)
 
 	ledger := h.ledger()
+	svc := h.service()
 	rows := []map[string]any{}
 	for _, typ := range orderedTypes {
 		balances := ledger.BalancesFor(ids, typ.ID, period.ID)
 		pending := sumRequestsByEmployee(h.db(), ids, typ.ID, period.ID, "pending")
 		used := sumRequestsByEmployee(h.db(), ids, typ.ID, period.ID, "approved")
 		entitlements := accruedEntitlements(h.db(), ids, typ.ID, period.ID)
+		policyEntitlement := 0.0
+		if policy := svc.policyFor(typ.ID); policy != nil {
+			policyEntitlement = policy.EntitlementDays
+		}
 
 		for _, emp := range employees {
 			balance := balances[emp.ID]
 			onHold := pending[emp.ID]
 			usedDays := used[emp.ID]
 			entitlement := entitlements[emp.ID]
-			if entitlement == 0 && balance == 0 && onHold == 0 && usedDays == 0 {
+			notGenerated := entitlement == 0 && policyEntitlement > 0
+			if entitlement == 0 && balance == 0 && onHold == 0 && usedDays == 0 && policyEntitlement == 0 {
 				continue
 			}
 			deptName, posName := "-", "-"
@@ -66,20 +72,22 @@ func (h *handler) computeBalances(period *LeavePeriod, workBaseID *int64) []map[
 				}
 			}
 			rows = append(rows, map[string]any{
-				"employee_id":     emp.ID,
-				"employee_name":   emp.Name,
-				"nip":             emp.Nip,
-				"department_name": deptName,
-				"position_name":   posName,
-				"join_date":       joinDate,
-				"leave_type_id":   typ.ID,
-				"leave_type_code": typ.Code,
-				"leave_type_name": typ.Name,
-				"entitlement":     round2(entitlement),
-				"used":            round2(usedDays),
-				"pending":         round2(onHold),
-				"balance":         round2(balance),
-				"available":       round2(balance - onHold),
+				"employee_id":        emp.ID,
+				"employee_name":      emp.Name,
+				"nip":                emp.Nip,
+				"department_name":    deptName,
+				"position_name":      posName,
+				"join_date":          joinDate,
+				"leave_type_id":      typ.ID,
+				"leave_type_code":    typ.Code,
+				"leave_type_name":    typ.Name,
+				"entitlement":        round2(entitlement),
+				"policy_entitlement": round2(policyEntitlement),
+				"not_generated":      notGenerated,
+				"used":               round2(usedDays),
+				"pending":            round2(onHold),
+				"balance":            round2(balance),
+				"available":          round2(balance - onHold),
 			})
 		}
 	}

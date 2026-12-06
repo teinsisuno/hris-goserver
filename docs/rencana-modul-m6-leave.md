@@ -865,7 +865,7 @@ User menyetujui D1–D12 pada 6 Desember 2026. Keputusan final:
 ### 16.5 Kalender
 
 - `resolver.go` — `weekendFor` memakai `schedule.Service.WeekendDays`; `isHoliday` memakai `schedule.Service.HolidaysInRange` per tahun.
-- `handlers_misc.go` — `is_weekend` dari `WeekendDays` (bukan hardcode Sabtu); holiday memakai kalender aktif; rentang maksimum 62 hari.
+- `handlers_misc.go` — `is_weekend` dari `WeekendDays` (bukan hardcode Sabtu); holiday memakai kalender aktif; rentang maksimum 62 hari; carry forward manual hanya untuk periode yang sudah ditutup.
 - `Calendar.vue` — navigasi bulan memakai `setDate(1)` sebelum `setMonth`.
 
 ### 16.6 Frontend
@@ -923,3 +923,27 @@ User menyetujui D1–D12 pada 6 Desember 2026. Keputusan final:
 10. Verifikasi gate M6 penuh tetap digabung ke G-CORE.
 
 **Catatan:** M6 tidak menyentuh engine/tabel/route Supervisor, tidak mengubah skema, tidak menambah DSN/pool kedua, dan tidak mengubah definisi karyawan aktif (SCH-01).
+
+### 16.11 Temuan review independen dan perbaikan
+
+Review independen menemukan tiga isu kritis dan beberapa isu penting. Tindakan:
+
+| ID | Temuan | Tindakan |
+|----|--------|----------|
+| R-1 | Periode closed bisa dibuka lagi lewat `PUT status=recap` | `updatePeriod` menolak seluruh perubahan pada periode closed |
+| R-2 | Expiry carry forward bisa menghanguskan accrual baru | `expireAmount` mengurangi pemakaian sejak carry (FIFO); idempotency key memuat `entry.ID`; tes `TestExpireAmountKeepsFreshAccrual` |
+| R-3 | Carry/close memilih periode berikutnya yang sudah closed atau tumpang tindih | Target harus `start_date > period.EndDate` dan `status <> 'closed'` |
+| R-4 | Export panic pada `leave_period_id`/`pay_period_id`/`work_base_id` non-angka | `buildExportData` mengembalikan error; handler 422 |
+| R-5 | `isHrViewer` memakai permission string lama | Memakai `CanScope("leave", View)` |
+| R-6 | Normalize bisa menulis ke/dari periode closed | Target dan sumber closed ditolak |
+| R-7 | Validasi periode tumpang tindih belum ada | `periodOverlaps` dipakai di create/update |
+| R-8 | Saldo slip Payroll berubah sumber/periode | Dikembalikan ke semantik lama (periode aktif + snapshot `sisa_cuti`), fallback ledger CT lewat `ReadService.BalancesForType` |
+| R-9 | Tes belum menyentuh `Close`/`CarryForward`/`Expire` DB dan matriks guard | Tes pure `expireAmount`/`AssertAllowed` ditambahkan; tes DB-backed Close/Carry/Expire dan paritas payroll dicatat sebagai utang tes G-CORE |
+| R-10 | Cancel menerima status rejected | Hanya pending/approved |
+| R-11 | `mode=team` tanpa work base | 422 |
+| R-12 | Error `Activate` diabaikan setelah insert | Diperiksa dan dikembalikan |
+| R-13 | `balanceScope` menyembunyikan jenis soft-deleted | Join tidak lagi mensyaratkan `lt.deleted_at IS NULL` |
+| R-14 | `updateTanggalMasuk` mengabaikan error | Error dan `updated_by` ditangani |
+| R-15 | Import bisa memilih karyawan deleted | Filter `deleted_at IS NULL` |
+
+**Utang tes yang dicatat (tidak memblokir M6):** tes integrasi DB untuk `Close`/`CarryForward`/`ExpireStaleCarryForward` (positif, negatif, auto=false, tanpa next, next closed) dan paritas angka slip Payroll sebelum/sesudah. Ini masuk checklist G-CORE.

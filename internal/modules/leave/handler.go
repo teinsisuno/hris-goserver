@@ -169,7 +169,9 @@ func (h *handler) isHrViewer(r *http.Request) bool {
 	if u == nil {
 		return false
 	}
-	return u.Can("view leave") || u.Can("approve leave") || u.Can("manage leave")
+	// The route guard already requires the `leave` view scope. Keep the data
+	// scoping decision on the same source of truth instead of legacy strings.
+	return u.CanScope("leave", auth.ScopeView)
 }
 
 func (h *handler) viewerEmployeeID(r *http.Request) *int64 {

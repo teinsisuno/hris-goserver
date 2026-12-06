@@ -22,7 +22,7 @@ func NewLedger(db *gorm.DB) *Ledger { return &Ledger{db: db} }
 // balanceScope keeps only quota-managed (decrement) types. Ledger rows for
 // none/increment types are historical noise from before M6 and must never be
 // read as a balance.
-const balanceScope = `JOIN leave_types lt ON lt.id = el.leave_type_id AND lt.balance_type = 'decrement' AND lt.deleted_at IS NULL`
+const balanceScope = `JOIN leave_types lt ON lt.id = el.leave_type_id AND lt.balance_type = 'decrement'`
 
 func (l *Ledger) Balance(employeeID, typeID, periodID int64) float64 {
 	var row struct {
@@ -262,8 +262,8 @@ func expiryKey(employeeID, typeID, periodID int64, reason string) string {
 	}
 	return "expiry:" + reason + ":" + itoa(int(employeeID)) + ":" + itoa(int(typeID)) + ":" + itoa(int(periodID))
 }
-func carryForwardExpiryKey(employeeID, typeID, periodID int64) string {
-	return "expiry:carry_forward:" + itoa(int(employeeID)) + ":" + itoa(int(typeID)) + ":" + itoa(int(periodID))
+func carryForwardExpiryKey(entryID, employeeID, typeID, periodID int64) string {
+	return "expiry:carry_forward:" + itoa(int(entryID)) + ":" + itoa(int(employeeID)) + ":" + itoa(int(typeID)) + ":" + itoa(int(periodID))
 }
 func initialKey(employeeID, typeID, periodID int64) string {
 	return "initial:" + itoa(int(employeeID)) + ":" + itoa(int(typeID)) + ":" + itoa(int(periodID))

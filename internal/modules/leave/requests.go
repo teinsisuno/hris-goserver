@@ -270,8 +270,8 @@ func (s *Service) Reject(req *LeaveRequest, userID int64, reason string) (*Leave
 }
 
 func (s *Service) Cancel(req *LeaveRequest, userID int64) (*LeaveRequest, error) {
-	if req.Status == "cancelled" {
-		return nil, fmt.Errorf("Pengajuan ini sudah dibatalkan.")
+	if req.Status != "pending" && req.Status != "approved" {
+		return nil, fmt.Errorf("Hanya pengajuan pending atau approved yang dapat dibatalkan.")
 	}
 	if err := s.closeGuard(req.periodID()); err != nil {
 		return nil, err
@@ -457,6 +457,9 @@ func (s *Service) NormalizePeriods(periodID int64) (map[string]any, error) {
 	if period == nil {
 		return nil, fmt.Errorf("Periode cuti tidak ditemukan.")
 	}
+	if period.isClosed() {
+		return nil, fmt.Errorf("Periode \"%s\" sudah ditutup; normalisasi tidak diizinkan.", period.Name)
+	}
 	// Only requests whose whole range sits inside the target period can move.
 	// A request that merely overlaps would push days from the source period.
 	var ids []int64
@@ -465,6 +468,18 @@ func (s *Service) NormalizePeriods(periodID int64) (map[string]any, error) {
 			period.StartDate.Str(), period.EndDate.Str(), period.ID).
 		Pluck("id", &ids).Error; err != nil {
 		return nil, err
+	}
+	if len(ids) > 0 {
+		var closedSources int64
+		if err := s.db.Table("leave_requests r").
+			Joins("JOIN leave_periods p ON p.id = r.leave_period_id").
+			Where("r.id IN ? AND p.status = ?", ids, "closed").
+			Count(&closedSources).Error; err != nil {
+			return nil, err
+		}
+		if closedSources > 0 {
+			return nil, fmt.Errorf("Ada pengajuan dari periode yang sudah ditutup; normalisasi dibatalkan.")
+		}
 	}
 
 	if len(ids) > 0 {

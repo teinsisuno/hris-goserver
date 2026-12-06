@@ -652,9 +652,12 @@ func (h *handler) updateTanggalMasuk(w http.ResponseWriter, r *http.Request) {
 	}
 	note["tanggal_masuk"] = tanggal
 	encoded, _ := jsonMarshal(note)
-	h.db().Table("leave_requests").Where("id = ?", id).Updates(map[string]any{
-		"note": encoded, "updated_at": sqlNow(),
-	})
+	if err := h.db().Table("leave_requests").Where("id = ?", id).Updates(map[string]any{
+		"note": encoded, "updated_by": h.userID(r), "updated_at": sqlNow(),
+	}).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan tanggal masuk.")
+		return
+	}
 	fresh := h.service().findRequest(id)
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Tanggal masuk berhasil diupdate.", "data": fresh})
 }

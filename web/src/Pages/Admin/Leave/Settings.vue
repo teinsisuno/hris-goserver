@@ -14,9 +14,9 @@
           <BaseButton 
             variant="primary" 
             size="sm" 
-            @click="!canEditTypes ? null : openLeaveTypeForm(null)"
-            :disabled="!canEditTypes"
-            :class="!canEditTypes ? 'opacity-50 cursor-not-allowed' : ''"
+            @click="!canCreateTypes ? null : openLeaveTypeForm(null)"
+            :disabled="!canCreateTypes"
+            :class="!canCreateTypes ? 'opacity-50 cursor-not-allowed' : ''"
           >
             <template #icon-left>
               <IconPlus class="w-4 h-4" />
@@ -56,11 +56,11 @@
               <BaseButton 
                 variant="ghost" 
                 size="sm" 
-                @click="!canEditTypes ? null : deleteLeaveType(item)"
-                :disabled="!canEditTypes"
-                :class="!canEditTypes ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
+                @click="!canDeleteTypes ? null : deleteLeaveType(item)"
+                :disabled="!canDeleteTypes"
+                :class="!canDeleteTypes ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
               >
-                <IconTrash class="w-4 h-4" :class="!canEditTypes ? '' : 'text-(--danger)'" />
+                <IconTrash class="w-4 h-4" :class="!canDeleteTypes ? '' : 'text-(--danger)'" />
               </BaseButton>
             </div>
           </template>
@@ -90,11 +90,11 @@
                  <BaseButton 
                    variant="ghost" 
                    size="sm" 
-                   @click="!canEditSettings ? null : deletePolicy(item)"
-                   :disabled="!canEditSettings"
-                   :class="!canEditSettings ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
+                   @click="!canDeleteSettings ? null : deletePolicy(item)"
+                   :disabled="!canDeleteSettings"
+                   :class="!canDeleteSettings ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
                  >
-                   <IconTrash class="w-4 h-4" :class="!canEditSettings ? '' : 'text-(--danger)'" />
+                   <IconTrash class="w-4 h-4" :class="!canDeleteSettings ? '' : 'text-(--danger)'" />
                  </BaseButton>
                </div>
              </template>
@@ -103,9 +103,9 @@
              <BaseButton 
                variant="outline" 
                size="sm" 
-               @click="!canEditSettings ? null : openPolicyForm(null)"
-               :disabled="!canEditSettings"
-               :class="!canEditSettings ? 'opacity-50 cursor-not-allowed' : ''"
+               @click="!canCreateSettings ? null : openPolicyForm(null)"
+               :disabled="!canCreateSettings"
+               :class="!canCreateSettings ? 'opacity-50 cursor-not-allowed' : ''"
              >Tambah Kebijakan</BaseButton>
           </div>
         </div>
@@ -138,11 +138,11 @@
                    v-if="item.status !== 'closed'"
                    variant="ghost"
                    size="sm"
-                   @click="!canEditSettings ? null : deletePeriod(item)"
-                   :disabled="!canEditSettings"
-                   :class="!canEditSettings ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
+                   @click="!canDeleteSettings ? null : deletePeriod(item)"
+                   :disabled="!canDeleteSettings"
+                   :class="!canDeleteSettings ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
                  >
-                   <IconTrash class="w-4 h-4" :class="!canEditSettings ? '' : 'text-(--danger)'" />
+                   <IconTrash class="w-4 h-4" :class="!canDeleteSettings ? '' : 'text-(--danger)'" />
                  </BaseButton>
                </div>
              </template>
@@ -151,9 +151,9 @@
             <BaseButton 
               variant="primary" 
               size="sm" 
-              @click="!canEditSettings ? null : openPeriodForm(null)"
-              :disabled="!canEditSettings"
-              :class="!canEditSettings ? 'opacity-50 cursor-not-allowed' : ''"
+              @click="!canCreateSettings ? null : openPeriodForm(null)"
+              :disabled="!canCreateSettings"
+              :class="!canCreateSettings ? 'opacity-50 cursor-not-allowed' : ''"
             >Tambah Periode</BaseButton>
           </div>
         </div>
@@ -266,8 +266,12 @@ const auth = useAuth()
 const notify = useNotification()
 const permission = usePermission()
 
-const canEditTypes = computed(() => permission.canCreate('leave_types') || permission.canUpdate('leave_types'))
-const canEditSettings = computed(() => permission.canCreate('leave_settings') || permission.canUpdate('leave_settings'))
+const canCreateTypes = computed(() => permission.canCreate('leave_types'))
+const canEditTypes = computed(() => permission.canUpdate('leave_types'))
+const canDeleteTypes = computed(() => permission.canDelete('leave_types'))
+const canCreateSettings = computed(() => permission.canCreate('leave_settings'))
+const canEditSettings = computed(() => permission.canUpdate('leave_settings'))
+const canDeleteSettings = computed(() => permission.canDelete('leave_settings'))
 
 // State Data
 const leaveTypes = ref([])

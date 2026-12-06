@@ -216,6 +216,12 @@ func (h *handler) carryForwardRun(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
+	if !period.isClosed() {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+			"message": "Carry forward manual hanya untuk periode yang sudah ditutup. Tutup periode lewat Rekap Cuti lebih dulu.",
+		})
+		return
+	}
 	result, err := h.periods().CarryForward(period, h.userID(r))
 	if err != nil {
 		httpx.Err(w, http.StatusUnprocessableEntity, err.Error())
@@ -282,6 +288,10 @@ func (h *handler) calendar(w http.ResponseWriter, r *http.Request) {
 	}
 	if hasWB && !recordExists(h.db(), "work_bases", *workBaseID) {
 		fieldError(w, "work_base_id", "Work base tidak ditemukan.")
+		return
+	}
+	if mode == "team" && !hasWB {
+		fieldError(w, "work_base_id", "Mode kalender tim wajib memilih work base.")
 		return
 	}
 	leavePeriodID, hasPeriod, valid := queryID(r, "leave_period_id")

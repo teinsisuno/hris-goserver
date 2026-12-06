@@ -428,6 +428,17 @@ func (h *handler) storePeriod(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	start, _ := values["start_date"].(string)
+	end, _ := values["end_date"].(string)
+	if overlap, err := h.periodOverlaps(0, start, end); err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa periode: "+err.Error())
+		return
+	} else if overlap {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+			"message": "Rentang periode tumpang tindih dengan periode lain.",
+		})
+		return
+	}
 	values["uuid"] = uuid()
 	values["created_by"] = h.userID(r)
 	values["updated_by"] = h.userID(r)
@@ -438,7 +449,10 @@ func (h *handler) storePeriod(w http.ResponseWriter, r *http.Request) {
 	var created LeavePeriod
 	h.db().Table("leave_periods").Order("id DESC").Limit(1).Take(&created)
 	if created.Status == "active" {
-		_ = h.periods().Activate(&created, h.userID(r))
+		if err := h.periods().Activate(&created, h.userID(r)); err != nil {
+			httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{"message": err.Error()})
+			return
+		}
 		h.db().Table("leave_periods").Where("id = ?", created.ID).Take(&created)
 	}
 	httpx.JSON(w, http.StatusCreated, httpx.H{"message": "Periode dibuat.", "data": created})
@@ -455,6 +469,12 @@ func (h *handler) updatePeriod(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
+	if period.isClosed() {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+			"message": "Periode yang sudah ditutup bersifat tetap dan tidak bisa diubah.",
+		})
+		return
+	}
 	body, ok := decodeBody(w, r)
 	if !ok {
 		return
@@ -462,6 +482,17 @@ func (h *handler) updatePeriod(w http.ResponseWriter, r *http.Request) {
 	values, errs := validatePeriodBody(body)
 	if len(errs) > 0 {
 		httpx.Validation(w, errs)
+		return
+	}
+	start, _ := values["start_date"].(string)
+	end, _ := values["end_date"].(string)
+	if overlap, err := h.periodOverlaps(id, start, end); err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa periode: "+err.Error())
+		return
+	} else if overlap {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+			"message": "Rentang periode tumpang tindih dengan periode lain.",
+		})
 		return
 	}
 	if values["status"] == "closed" {
@@ -519,6 +550,17 @@ func (h *handler) destroyPeriod(w http.ResponseWriter, r *http.Request) {
 	}
 	h.db().Table("leave_periods").Where("id = ?", id).Update("deleted_at", sqlNow())
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Periode dihapus."})
+}
+
+func (h *handler) periodOverlaps(id int64, start, end string) (bool, error) {
+	var count int64
+	q := h.db().Table("leave_periods").
+		Where("deleted_at IS NULL AND start_date <= ? AND end_date >= ?", end, start)
+	if id > 0 {
+		q = q.Where("id <> ?", id)
+	}
+	err := q.Count(&count).Error
+	return count > 0, err
 }
 
 func validatePeriodBody(body map[string]any) (map[string]any, map[string][]string) {

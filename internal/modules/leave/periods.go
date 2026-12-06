@@ -103,7 +103,7 @@ func (p *PeriodService) Close(period *LeavePeriod, userID int64) (map[string]any
 	if period.IsCarryForward {
 		var np LeavePeriod
 		if err := p.db.Table("leave_periods").
-			Where("start_date > ? AND deleted_at IS NULL", period.StartDate.Str()).
+			Where("start_date > ? AND status <> ? AND deleted_at IS NULL", period.EndDate.Str(), "closed").
 			Order("start_date ASC").Limit(1).Take(&np).Error; err == nil {
 			next = &np
 		}
@@ -229,9 +229,9 @@ func (p *PeriodService) Close(period *LeavePeriod, userID int64) (map[string]any
 func (p *PeriodService) CarryForward(period *LeavePeriod, userID int64) (map[string]any, error) {
 	var next LeavePeriod
 	if err := p.db.Table("leave_periods").
-		Where("start_date > ? AND deleted_at IS NULL", period.StartDate.Str()).
+		Where("start_date > ? AND status <> ? AND deleted_at IS NULL", period.EndDate.Str(), "closed").
 		Order("start_date ASC").Limit(1).Take(&next).Error; err != nil {
-		return nil, fmt.Errorf("Tidak ada periode berikutnya untuk carry forward.")
+		return nil, fmt.Errorf("Tidak ada periode berikutnya yang masih terbuka untuk carry forward.")
 	}
 
 	carried, skipped, negative := 0, 0, 0
@@ -318,8 +318,23 @@ func (p *PeriodService) policiesByType(tx *gorm.DB) map[int64]*LeavePolicy {
 	return out
 }
 
+// expireAmount returns how much of one carry-forward entry is still unused.
+// Usage is assumed FIFO: carry is consumed before fresh accrual, so the
+// amount consumed since the carry must be subtracted before expiring.
+func expireAmount(entryAmount, consumed, balance float64) float64 {
+	remaining := entryAmount - consumed
+	if remaining <= 0 || balance <= 0 {
+		return 0
+	}
+	if remaining > balance {
+		remaining = balance
+	}
+	return round2(remaining)
+}
+
 // ExpireStaleCarryForward debits only the remaining (not yet consumed) portion
-// of each expired carry-forward entry — never the whole period balance.
+// of each expired carry-forward entry — never fresh accrual or the whole period
+// balance.
 func (p *PeriodService) ExpireStaleCarryForward(userID int64) (map[string]any, error) {
 	todayStr := today()
 	var entries []EmployeeLeave
@@ -338,13 +353,30 @@ func (p *PeriodService) ExpireStaleCarryForward(userID int64) (map[string]any, e
 		if balance <= 0 {
 			continue
 		}
-		sisa := balance
-		if entry.Amount > 0 && sisa > entry.Amount {
-			sisa = entry.Amount
+		cutoff := entry.EffectiveDate.Str()
+		var consumed struct {
+			Total *float64 `gorm:"column:total"`
+		}
+		if err := p.db.Table("employee_leaves").
+			Select("COALESCE(SUM(-amount),0) AS total").
+			Where(`employee_id = ? AND leave_type_id = ? AND leave_period_id = ? AND deleted_at IS NULL
+				AND id <> ? AND amount < 0 AND transaction_type IN ('usage','adjustment')
+				AND (effective_date IS NULL OR effective_date >= ?)`,
+				entry.EmployeeID, entry.LeaveTypeID, entry.LeavePeriodID, entry.ID, cutoff).
+			Take(&consumed).Error; err != nil {
+			return nil, err
+		}
+		used := 0.0
+		if consumed.Total != nil {
+			used = *consumed.Total
+		}
+		sisa := expireAmount(entry.Amount, used, balance)
+		if sisa <= 0 {
+			continue
 		}
 		desc := "Bawaan kedaluwarsa " + entry.ExpiresAt.Str()
 		posted, err := p.ledger.Debit(entry.EmployeeID, entry.LeaveTypeID, entry.LeavePeriodID, "expiry", sisa,
-			carryForwardExpiryKey(entry.EmployeeID, entry.LeaveTypeID, entry.LeavePeriodID),
+			carryForwardExpiryKey(entry.ID, entry.EmployeeID, entry.LeaveTypeID, entry.LeavePeriodID),
 			EntryOptions{EffectiveDate: &todayStr, Description: &desc}, userID)
 		if err != nil {
 			return nil, err

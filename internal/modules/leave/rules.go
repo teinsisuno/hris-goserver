@@ -116,13 +116,15 @@ func (r *RuleService) AssertAllowed(typ *LeaveType, employeeID int64, period *Le
 			period.StartDate.Time.Format("02/01/2006"), period.EndDate.Time.Format("02/01/2006"))})
 	}
 
-	gender := r.GenderOf(employeeID)
-	if typ.ApplicableGender != "all" && gender != nil && typ.ApplicableGender != *gender {
-		who := "karyawan laki-laki"
-		if typ.ApplicableGender == "female" {
-			who = "karyawan perempuan"
+	if typ.ApplicableGender != "all" {
+		gender := r.GenderOf(employeeID)
+		if gender != nil && typ.ApplicableGender != *gender {
+			who := "karyawan laki-laki"
+			if typ.ApplicableGender == "female" {
+				who = "karyawan perempuan"
+			}
+			violations = append(violations, Violation{"gender", fmt.Sprintf("Jenis cuti \"%s\" hanya berlaku untuk %s.", typ.Name, who)})
 		}
-		violations = append(violations, Violation{"gender", fmt.Sprintf("Jenis cuti \"%s\" hanya berlaku untuk %s.", typ.Name, who)})
 	}
 
 	requiredMonths := typ.MinServiceMonths

@@ -23,6 +23,20 @@ func TestPlanCloseAutoCarryOffLeavesBalance(t *testing.T) {
 	}
 }
 
+func TestExpireAmountKeepsFreshAccrual(t *testing.T) {
+	// Carry entry 5, usage since carry 2, current balance 13 -> expire 3,
+	// leaving the 10 fresh days untouched.
+	if got := expireAmount(5, 2, 13); got != 3 {
+		t.Fatalf("expireAmount(5,2,13) = %v, want 3", got)
+	}
+	if got := expireAmount(5, 5, 13); got != 0 {
+		t.Fatalf("fully consumed carry = %v, want 0", got)
+	}
+	if got := expireAmount(5, 0, 2); got != 2 {
+		t.Fatalf("balance cap = %v, want 2", got)
+	}
+}
+
 func TestOnlyDecrementConsumesBalance(t *testing.T) {
 	if !(&LeaveType{BalanceType: "decrement"}).consumesBalance() {
 		t.Fatal("decrement harus consumesBalance")

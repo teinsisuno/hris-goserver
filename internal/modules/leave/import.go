@@ -335,7 +335,7 @@ func (p *importParser) findEmployee(nip, nama string) *int64 {
 			ID int64 `gorm:"column:id"`
 		}
 		if err := p.db.Table("employees").Select("id").
-			Where("nip = ? OR employee_code = ?", nip, nip).Take(&row).Error; err == nil {
+			Where("(nip = ? OR employee_code = ?) AND deleted_at IS NULL", nip, nip).Take(&row).Error; err == nil {
 			return &row.ID
 		}
 		return nil
@@ -344,7 +344,7 @@ func (p *importParser) findEmployee(nip, nama string) *int64 {
 	if !p.empLoaded {
 		p.empByName = map[string][]employeeRef{}
 		var rows []employeeRef
-		p.db.Table("employees").Select("id, name").Scan(&rows)
+		p.db.Table("employees").Select("id, name").Where("deleted_at IS NULL").Scan(&rows)
 		for _, r := range rows {
 			key := normalizeName(r.Name)
 			p.empByName[key] = append(p.empByName[key], r)
