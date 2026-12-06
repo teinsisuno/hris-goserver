@@ -14,6 +14,7 @@ import (
 	"hris/internal/auth"
 	"hris/internal/httpx"
 	employeesmodule "hris/internal/modules/employees"
+	leavemodule "hris/internal/modules/leave"
 )
 
 // ─── Segments & computed rows ─────────────────────────────────────────────
@@ -1089,34 +1090,9 @@ func (h *handler) rosterMap(empID int64, start, end string) map[string]string {
 }
 
 func (h *handler) unpaidLeaveDays(empID int64, segStart, segEnd string) int {
-	var rows []struct {
-		Start string `gorm:"column:start_date"`
-		End   string `gorm:"column:end_date"`
-	}
-	h.deps.DB.Table("leave_requests lr").
-		Select(`COALESCE(DATE_FORMAT(lr.start_date,'%Y-%m-%d'),'') AS start_date,
-			COALESCE(DATE_FORMAT(lr.end_date,'%Y-%m-%d'),'') AS end_date`).
-		Joins("JOIN leave_types lt ON lt.id = lr.leave_type_id").
-		Where(`lr.employee_id = ? AND lr.deleted_at IS NULL AND lr.status = 'approved' AND lt.is_paid = 0
-			AND (
-				(lr.start_date BETWEEN ? AND ?) OR (lr.end_date BETWEEN ? AND ?)
-				OR (lr.start_date <= ? AND lr.end_date >= ?)
-			)`, empID, segStart, segEnd, segStart, segEnd, segStart, segEnd).
-		Scan(&rows)
-	total := 0
-	for _, l := range rows {
-		from := l.Start
-		if from < segStart {
-			from = segStart
-		}
-		to := l.End
-		if to > segEnd {
-			to = segEnd
-		}
-		if to < from {
-			continue
-		}
-		total += daysBetween(from, to) + 1
+	total, err := leavemodule.NewReadService(h.deps.DB).UnpaidLeaveDays(empID, segStart, segEnd)
+	if err != nil {
+		return 0
 	}
 	return total
 }

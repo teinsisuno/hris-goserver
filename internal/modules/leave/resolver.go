@@ -1,9 +1,11 @@
 package leave
 
 import (
-	"encoding/json"
+	"fmt"
 
 	"gorm.io/gorm"
+
+	"hris/internal/modules/schedule"
 )
 
 type dayPlan struct {
@@ -47,19 +49,20 @@ type DayResolver struct {
 	patterns     map[int64][]patternDetail
 	patternDone  map[int64]bool
 	holidays     map[string]bool
-	holidaysDone bool
+	holidayYears map[int]bool
 	weekends     map[int][]int
 }
 
 func NewDayResolver(db *gorm.DB, settings *LeaveSettings) *DayResolver {
 	return &DayResolver{
-		db:          db,
-		settings:    settings,
-		rosters:     map[int64]*rosterSnapshot{},
-		patterns:    map[int64][]patternDetail{},
-		patternDone: map[int64]bool{},
-		holidays:    map[string]bool{},
-		weekends:    map[int][]int{},
+		db:           db,
+		settings:     settings,
+		rosters:      map[int64]*rosterSnapshot{},
+		patterns:     map[int64][]patternDetail{},
+		patternDone:  map[int64]bool{},
+		holidays:     map[string]bool{},
+		holidayYears: map[int]bool{},
+		weekends:     map[int][]int{},
 	}
 }
 
@@ -261,15 +264,17 @@ func (r *DayResolver) patternFor(employeeID int64) []patternDetail {
 }
 
 func (r *DayResolver) isHoliday(date string) bool {
-	if !r.holidaysDone {
-		var rows []struct {
-			Date Date `gorm:"column:date"`
+	t, ok := parseDate(date)
+	if !ok {
+		return false
+	}
+	year := t.Year()
+	if !r.holidayYears[year] {
+		svc := schedule.NewService(r.db)
+		for d := range svc.HolidaysInRange(fmt.Sprintf("%d-01-01", year), fmt.Sprintf("%d-12-31", year)) {
+			r.holidays[d] = true
 		}
-		r.db.Table("sch_holidays").Select("date").Where("deleted_at IS NULL").Scan(&rows)
-		for _, row := range rows {
-			r.holidays[row.Date.Str()] = true
-		}
-		r.holidaysDone = true
+		r.holidayYears[year] = true
 	}
 	return r.holidays[date]
 }
@@ -282,33 +287,9 @@ func (r *DayResolver) weekendFor(date string) []int {
 	if v, ok := r.weekends[year]; ok {
 		return v
 	}
-
-	var rawRow struct {
-		WeekendDays *string `gorm:"column:weekend_days"`
-	}
-	r.db.Table("sch_working_calendars").Select("weekend_days").
-		Where("year = ? AND is_active = 1 AND deleted_at IS NULL", year).Order("id").Limit(1).Scan(&rawRow)
-	if rawRow.WeekendDays == nil {
-		r.db.Table("sch_working_calendars").Select("weekend_days").
-			Where("is_active = 1 AND deleted_at IS NULL").Order("year DESC").Limit(1).Scan(&rawRow)
-	}
-
-	result := defaultWeekend
-	raw := rawRow.WeekendDays
-	if raw != nil && *raw != "" && *raw != "null" {
-		var nums []int
-		if json.Unmarshal([]byte(*raw), &nums) == nil && len(nums) > 0 {
-			result = nums
-		} else {
-			var strs []string
-			if json.Unmarshal([]byte(*raw), &strs) == nil && len(strs) > 0 {
-				out := make([]int, 0, len(strs))
-				for _, s := range strs {
-					out = append(out, atoiOr(s, 0))
-				}
-				result = out
-			}
-		}
+	result := schedule.NewService(r.db).WeekendDays(year)
+	if len(result) == 0 {
+		result = defaultWeekend
 	}
 	r.weekends[year] = result
 	return result
@@ -346,14 +327,4 @@ func containsInt(list []int, v int) bool {
 		}
 	}
 	return false
-}
-
-func normalizeDateString(s string) string {
-	if t, ok := parseAnyTime(s); ok {
-		return t.Format("2006-01-02")
-	}
-	if len(s) >= 10 {
-		return s[:10]
-	}
-	return s
 }

@@ -5,9 +5,24 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"hris/internal/httpx"
+	"hris/internal/modules/schedule"
 )
+
+const maxCalendarRangeDays = 62
+
+func calendarRangeDays(start, end time.Time) int {
+	if end.Before(start) {
+		return 0
+	}
+	return int(end.Sub(start).Hours()/24) + 1
+}
+
+func calendarRangeTooLong(start, end time.Time) bool {
+	return calendarRangeDays(start, end) > maxCalendarRangeDays
+}
 
 // ── Kuota ────────────────────────────────────────────────────────────────
 
@@ -84,7 +99,11 @@ func (h *handler) generateQuota(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := h.accrual().Seed(period, policy, wb, h.userID(r))
+	result, err := h.accrual().Seed(period, policy, wb, h.userID(r))
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menyemai kuota: "+err.Error())
+		return
+	}
 	// A scoped generate can leave employees in other work bases due. Refresh
 	// the notification list immediately instead of waiting for the daily scan.
 	h.notifyAnniversaries()
@@ -182,6 +201,45 @@ func (h *handler) normalizePeriod(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": message, "data": result})
 }
 
+func (h *handler) carryForwardRun(w http.ResponseWriter, r *http.Request) {
+	body, ok := decodeBody(w, r)
+	if !ok {
+		return
+	}
+	periodID, okPeriod := bodyInt64(body, "leave_period_id")
+	if !okPeriod || !recordExists(h.db(), "leave_periods", *periodID) {
+		fieldError(w, "leave_period_id", "Periode cuti wajib dipilih dan harus valid.")
+		return
+	}
+	period := h.periods().Find(*periodID)
+	if period == nil {
+		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
+		return
+	}
+	result, err := h.periods().CarryForward(period, h.userID(r))
+	if err != nil {
+		httpx.Err(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, httpx.H{
+		"message": fmt.Sprintf("Carry forward %s: %d karyawan×jenis dibawa ke %s, %d dilewati, %d saldo minus ditransfer.",
+			period.Name, result["carried"], result["next_period"], result["skipped"], result["negative"]),
+		"data": result,
+	})
+}
+
+func (h *handler) carryForwardExpire(w http.ResponseWriter, r *http.Request) {
+	result, err := h.periods().ExpireStaleCarryForward(h.userID(r))
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghanguskan bawaan kedaluwarsa: "+err.Error())
+		return
+	}
+	httpx.JSON(w, http.StatusOK, httpx.H{
+		"message": fmt.Sprintf("%d entri bawaan kedaluwarsa dihanguskan (%s hari).", result["expired"], formatNumber(result["days"].(float64))),
+		"data":    result,
+	})
+}
+
 // ── Kalender ─────────────────────────────────────────────────────────────
 
 func (h *handler) calendar(w http.ResponseWriter, r *http.Request) {
@@ -199,6 +257,10 @@ func (h *handler) calendar(w http.ResponseWriter, r *http.Request) {
 	}
 	if endTime.Before(startTime) {
 		fieldError(w, "end", "Tanggal selesai harus setelah atau sama dengan tanggal mulai.")
+		return
+	}
+	if calendarRangeTooLong(startTime, endTime) {
+		fieldError(w, "end", "Rentang kalender maksimal 62 hari. Persempit tanggal lalu coba lagi.")
 		return
 	}
 	start := startTime.Format("2006-01-02")
@@ -359,9 +421,18 @@ func (h *handler) calendar(w http.ResponseWriter, r *http.Request) {
 		IsNationalHoliday bool    `gorm:"column:is_national_holiday"`
 		IsCompanyHoliday  bool    `gorm:"column:is_company_holiday"`
 	}
-	h.db().Table("sch_holidays").
-		Select("date, name, is_national_holiday, is_company_holiday").
-		Where("date BETWEEN ? AND ? AND deleted_at IS NULL", start, end).Scan(&holRows)
+	// Use the same canonical calendar as schedule.Service.HolidaysInRange so
+	// the leave calendar cannot disagree with the attendance resolver.
+	h.db().Raw(`SELECT DATE_FORMAT(h.date,'%Y-%m-%d') AS date, h.name,
+			h.is_national_holiday, h.is_company_holiday
+		FROM sch_holidays h
+		JOIN sch_working_calendars c ON c.id = h.working_calendar_id AND c.deleted_at IS NULL
+		WHERE h.deleted_at IS NULL AND h.date BETWEEN ? AND ?
+		  AND c.id = (
+			SELECT c2.id FROM sch_working_calendars c2
+			WHERE c2.year = YEAR(h.date) AND c2.deleted_at IS NULL
+			ORDER BY c2.is_active DESC, c2.id DESC LIMIT 1
+		  )`, start, end).Scan(&holRows)
 	for _, hrow := range holRows {
 		htype := "perusahaan"
 		if hrow.IsNationalHoliday {
@@ -376,6 +447,16 @@ func (h *handler) calendar(w http.ResponseWriter, r *http.Request) {
 	threshold := h.settings().Int("calendar_density_warning")
 	if threshold < 1 {
 		threshold = 1
+	}
+
+	weekends := map[int][]int{}
+	weekendFor := func(d time.Time) []int {
+		if v, ok := weekends[d.Year()]; ok {
+			return v
+		}
+		v := schedule.NewService(h.db()).WeekendDays(d.Year())
+		weekends[d.Year()] = v
+		return v
 	}
 
 	days := []map[string]any{}
@@ -399,7 +480,7 @@ func (h *handler) calendar(w http.ResponseWriter, r *http.Request) {
 		days = append(days, map[string]any{
 			"date":         date,
 			"day_of_week":  dow,
-			"is_weekend":   dow == 0 || dow == 6,
+			"is_weekend":   containsInt(weekendFor(d), dow),
 			"is_holiday":   holiday,
 			"holiday_name": holidayName,
 			"holiday_type": holidayType,

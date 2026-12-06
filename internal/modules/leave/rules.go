@@ -82,7 +82,13 @@ func (r *RuleService) ServiceMonths(employeeID int64, on *time.Time) int {
 	return total
 }
 
-func (r *RuleService) AssertAllowed(typ *LeaveType, employeeID int64, period *LeavePeriod, startDate, endDate string, daysCharged float64, hasAttachment bool, ignoreRequestID *int64) []Violation {
+// periodCoversRange requires both endpoints to sit inside the period. A range
+// that only overlaps the period would charge days owned by another period.
+func periodCoversRange(period *LeavePeriod, start, end Date) bool {
+	return period.covers(start.Str()) && period.covers(end.Str())
+}
+
+func (r *RuleService) AssertAllowed(typ *LeaveType, employeeID int64, period *LeavePeriod, startDate, endDate string, daysCharged float64, hasAttachment bool, ignoreRequestID *int64, enforceTiming, enforceAttachment bool) []Violation {
 	var violations []Violation
 	start, okStart := parseDate(startDate)
 	end, okEnd := parseDate(endDate)
@@ -103,7 +109,7 @@ func (r *RuleService) AssertAllowed(typ *LeaveType, employeeID int64, period *Le
 		violations = append(violations, Violation{"type_inactive", fmt.Sprintf("Jenis cuti \"%s\" sedang tidak aktif.", typ.Name)})
 	}
 
-	if !period.covers(start.Format("2006-01-02")) && !period.covers(end.Format("2006-01-02")) {
+	if !periodCoversRange(period, Date{Time: start}, Date{Time: end}) {
 		violations = append(violations, Violation{"out_of_period", fmt.Sprintf(
 			"Rentang %s s/d %s berada di luar periode \"%s\" (%s s/d %s).",
 			start.Format("02/01/2006"), end.Format("02/01/2006"), period.Name,
@@ -132,23 +138,25 @@ func (r *RuleService) AssertAllowed(typ *LeaveType, employeeID int64, period *Le
 		}
 	}
 
-	now := time.Now()
-	todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
-	startDay := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.Local)
+	if enforceTiming {
+		now := time.Now()
+		todayStart := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+		startDay := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.Local)
 
-	if startDay.Before(todayStart) && !r.settings.Bool("allow_backdated") {
-		violations = append(violations, Violation{"backdated", "Tanggal mulai sudah lewat. Pengajuan tanggal lampau tidak diizinkan."})
-	}
+		if startDay.Before(todayStart) && !r.settings.Bool("allow_backdated") {
+			violations = append(violations, Violation{"backdated", "Tanggal mulai sudah lewat. Pengajuan tanggal lampau tidak diizinkan."})
+		}
 
-	noticeDays := typ.MinNoticeDays
-	if noticeDays == 0 {
-		noticeDays = r.settings.Int("default_min_notice_days")
-	}
-	if noticeDays > 0 {
-		earliest := todayStart.AddDate(0, 0, noticeDays)
-		if startDay.Before(earliest) && !startDay.Before(todayStart) {
-			violations = append(violations, Violation{"min_notice", fmt.Sprintf(
-				"Pengajuan \"%s\" minimal %d hari sebelum tanggal mulai.", typ.Name, noticeDays)})
+		noticeDays := typ.MinNoticeDays
+		if noticeDays == 0 {
+			noticeDays = r.settings.Int("default_min_notice_days")
+		}
+		if noticeDays > 0 {
+			earliest := todayStart.AddDate(0, 0, noticeDays)
+			if startDay.Before(earliest) && !startDay.Before(todayStart) {
+				violations = append(violations, Violation{"min_notice", fmt.Sprintf(
+					"Pengajuan \"%s\" minimal %d hari sebelum tanggal mulai.", typ.Name, noticeDays)})
+			}
 		}
 	}
 
@@ -166,7 +174,7 @@ func (r *RuleService) AssertAllowed(typ *LeaveType, employeeID int64, period *Le
 		}
 	}
 
-	needsAttachment := typ.RequiresAttachment || r.settings.Bool("attachment_required_by_default")
+	needsAttachment := enforceAttachment && (typ.RequiresAttachment || r.settings.Bool("attachment_required_by_default"))
 	if needsAttachment && !hasAttachment {
 		hint := "dokumen pendukung"
 		if typ.AttachmentHint != nil && *typ.AttachmentHint != "" {

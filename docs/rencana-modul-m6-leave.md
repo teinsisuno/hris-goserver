@@ -816,3 +816,110 @@ User menyetujui D1–D12 pada 6 Desember 2026. Keputusan final:
 | D10 | Payroll memakai `leave.ReadService` | Disetujui & dieksekusi |
 | D11 | `view leave` = back-office; tidak ada self-service | Disetujui & dieksekusi |
 | D12 | Verifikasi G-M6 digabung ke G-CORE | Disetujui & dieksekusi |
+
+---
+
+## 16. Hasil Implementasi M6
+
+**Branch:** `m6-leave` (dibuat dari `master` 7e28fb2, 6 Desember 2026).
+**Status:** seluruh paket M6-01–M6-09 dieksekusi. Verifikasi gate penuh tetap digabung ke G-CORE.
+
+### 16.1 RBAC dan route
+
+- `internal/auth/catalog.go` — empat resource baru: `leave` (All), `leave_types` (All), `leave_settings` (All), `leave_quota` (V+C). Jumlah katalog menjadi **28**.
+- `internal/auth/rbac_v2_test.go` — jumlah katalog 28.
+- `internal/auth/m6_scopes_test.go` — katalog, pemetaan delapan permission lama, dan sanitasi `leave_quota`.
+- `internal/auth/middleware.go` — helper `RequireAnyResourceScope` untuk endpoint referensi bersama (types/policies/periods).
+- `internal/auth/m6_middleware_test.go` — tes any-of resource/scope.
+- `internal/modules/leave/module.go` — seluruh 47 route memakai `RequireView/Create/Update/Delete` atau `RequireAnyScope`; group memakai `RequireManagementReadOnly`; `RequirePermission` dihapus.
+- Empat route change-request dihapus; dua route carry-forward manual ditambahkan.
+- `internal/modules/leave/module_route_test.go` — mengunci 47 route dan memastikan route change-request tidak terdaftar.
+
+### 16.2 Kepemilikan tabel
+
+- `internal/platform/dbpolicy/policy.go` — delapan tabel cuti terdaftar `OwnerLeave` + `ReadAll: true`.
+- `internal/platform/dbpolicy/policy_test.go` — tes tulis/baca tabel cuti dan larangan tulis ke tabel Employee/Payroll/Schedule.
+- `admin.leave` sudah ada di `pagesettings/registry.go`; tidak berubah.
+
+### 16.3 Ledger, saldo, dan periode
+
+- `ledger.go` — `Post`/`Credit`/`Debit` mengembalikan `(*EmployeeLeave, error)`; hanya duplicate-key yang idempoten; error lain diteruskan.
+- `Balance`/`BalancesFor`/`History` membatasi saldo ke `balance_type = decrement` melalui `balanceScope`.
+- `PostUsage`/`ReverseUsage` menerima `*LeaveType` dan tidak menulis ledger untuk jenis non-decrement.
+- `accrual.go` — `Seed` mengembalikan error; `seedFor` meneruskan error; `is_generated` hanya di-set setelah commit.
+- `periods.go` — `planClose` menangani saldo positif/negatif dan `auto_carry_forward_on_close=false`; saldo negatif di-carry sebagai entri negatif atau dicatat di `recap_notes`; `CarryForward` manual dan `ExpireStaleCarryForward` tersedia; semua error ledger dipropagasi.
+- `requests.go` — normalize hanya memindahkan pengajuan yang seluruh rentangnya di dalam periode target dan menghitung ulang `sisa_cuti`; kalibrasi dibatasi periode non-closed dan memeriksa error.
+- `handlers_balances.go` — adjustment hanya jenis `decrement`, batas ±365 hari, menolak saldo minus bila kebijakan tidak mengizinkan; entitlement dihitung dari accrual/initial, bukan policy.
+- `handlers_settings.go` — `PUT /periods/{id}` menolak `status=closed`; `GET /types` mendukung `include_inactive=1`.
+
+### 16.4 Pengajuan, approval, import, lampiran
+
+- `rules.go` — validasi periode memakai `periodCoversRange` (kedua ujung); parameter `enforceTiming`/`enforceAttachment`.
+- `requests.go` — `Approve` mengembalikan violations, memvalidasi ulang saldo/tipe/lampiran, menolak 0 hari, memperbarui `days_requested`/`days_calendar`/`days_working`, dan hanya memposting usage untuk `decrement`.
+- `Cancel`/`Reject`/`Update`/`ImportApproved` memakai `closeGuard`; pembatalan hanya me-reverse usage jenis `decrement`.
+- `handlers_requests.go` — bulk `ids` wajib angka (objek ditolak 422); conflicts/violations dihitung gagal; filter status mendukung daftar (`pending,approved`).
+- Lampiran: submit boleh membuat pending tanpa dokumen; approve memeriksa `leave_documents` nyata; approve-and-print menolak jenis wajib lampiran.
+- `print.go` — pengajuan pending dicetak sebagai `DRAFT`; nomor final disimpan saat approve.
+- `import.go`/`handlers_export.go` — periode closed dikecualikan; export pay period memakai irisan; status export mendukung daftar.
+
+### 16.5 Kalender
+
+- `resolver.go` — `weekendFor` memakai `schedule.Service.WeekendDays`; `isHoliday` memakai `schedule.Service.HolidaysInRange` per tahun.
+- `handlers_misc.go` — `is_weekend` dari `WeekendDays` (bukan hardcode Sabtu); holiday memakai kalender aktif; rentang maksimum 62 hari.
+- `Calendar.vue` — navigasi bulan memakai `setDate(1)` sebelum `setMonth`.
+
+### 16.6 Frontend
+
+- `router/index.js` — route cuti memakai `meta.resource`/`meta.scope`.
+- `Sidebar.vue` — item cuti memakai `resource`; Pengaturan Cuti `leave_settings`.
+- `RolePermissionsTab.vue` — grup Cuti berisi empat resource.
+- `Settings.vue` — form jenis cuti mengirim `day_count_basis`, `applicable_gender`, `is_active`; form kebijakan mengirim `accrual_method`, `carry_forward_mode`, `min_service_months`; checkbox dipetakan ke field sebenarnya; kolom tipe cuti memakai slot; error validasi ditampilkan; status periode tidak lagi menawarkan `closed`.
+- `Generate.vue` — `api.destroy`; tombol generate `leave_quota`; CRUD/close/carry periode `leave_settings`; tombol carry/expiry manual.
+- `Requests.vue` — bulk mengirim ID; tombol memakai `canCreate`/`canUpdate`; pagination reset saat periode berubah.
+- `Cancellations.vue` — filter status di server; export PDF disambungkan; export Excel memeriksa `res.ok`; tombol cancel `canUpdate('leave')`; bulk mengirim ID.
+- `Balances.vue` — PDF stub dihapus; export memeriksa `res.ok`; adjustment/normalize/calibrate `leave_settings`.
+- `Recap.vue` — tombol tutup periode `leave_settings`; narasi carry diperbaiki; pratinjau menampilkan saldo negatif.
+- `Ledger.vue` — pending di-reset; semua halaman karyawan dimuat; label saldo diperjelas; indikator 200 mutasi.
+- `Supervisor/Leave/Generate.vue`, `Supervisor/Leave/Requests.vue`, `Supervisor/Leave/Cancellations.vue` — perbaikan `api.destroy` dan payload bulk; arsitektur Supervisor tidak diubah.
+
+### 16.7 Service kontrak dan Payroll
+
+- `internal/modules/leave/read_service.go` — `ReadService` dengan `ApprovedDaysInRange`, `ApprovedPermit`, `Types`, `TypeByCode`, `ActivePeriod`, `PeriodForDate`, `PeriodForRange`, `Balance`, `BalancesForPeriod`, `BalancesForType`, `UnpaidLeaveDays`.
+- `internal/modules/leave/read_service_test.go` — tes integrasi (`HRIS_LEAVE_IT=1`) membandingkan hasil service dengan query langsung.
+- `payroll/payslip.go` — saldo cuti slip memakai `ReadService.BalancesForType` (CT, `decrement`), tidak lagi menjumlahkan semua jenis.
+- `payroll/gaji.go` — cuti tidak dibayar memakai `ReadService.UnpaidLeaveDays`.
+
+### 16.8 Pembersihan
+
+- Route/handler/model change-request dihapus dari modul Cuti; tabel `leave_change_requests` dibiarkan dengan catatan sunset.
+- Helper mati dihapus: `bodyBool`, `toAnyList`, `ptr`, `timePtr`, `normalizeDateString`, `LeaveRequestDay.charged`.
+- `scripts/api-paths.json` — dua endpoint carry-forward ditambahkan.
+- `scripts/2026-12-06-m6-leave-integrity.sql` — laporan read-only; dijalankan pada DB lokal dan tidak menemukan pelanggaran baru selain temuan historis yang sudah tercatat.
+
+### 16.9 Verifikasi yang sudah dijalankan
+
+- `go build ./...` — lulus.
+- `go test ./...` — lulus (seluruh paket).
+- `go vet ./...` — lulus.
+- `gofmt` pada file yang diubah — bersih.
+- `npm run build` di `web/` — lulus (`✓ built in 4.59s`).
+- `node --test src/utils/permissionScopes.test.js` — 3/3 lulus.
+- `HRIS_LEAVE_IT=1 go test ./internal/modules/leave -run TestReadService -v` — 2/2 lulus.
+- `go run ./cmd/migrate-scopes -dry-run -report -preserve-existing` — `unknown_permissions=0`, `new_scope_rows=65`, resource `leave` (5 role), `leave_quota` (2), `leave_settings` (1), `leave_types` (1); `-apply` **belum** dijalankan.
+- `go run ./cmd/routedump` — 47 route cuti terdaftar (termasuk dua carry-forward; change-request tidak ada).
+- `mysql hris_go < scripts/2026-12-06-m6-leave-integrity.sql` — laporan berjalan; temuan historis: 931 usage non-decrement, 321/12 grup negatif, periode 3 closed dengan +1.016, 3 approved 0 hari.
+
+### 16.10 Langkah operasional yang belum dijalankan (butuh DB)
+
+1. Backup DB.
+2. Jalankan skrip integritas M3/M4/M5 yang masih tertunda (bila belum) dan `scripts/2026-12-06-m6-leave-integrity.sql`.
+3. `go run ./cmd/migrate-scopes -dry-run -report -preserve-existing`; pastikan `unknown=0`.
+4. `go run ./cmd/migrate-scopes -apply -preserve-existing` **sebelum** binary baru melayani trafik.
+5. Uji login superadmin, `hrmanager`, `hrbranch`, `hr_ast`, `manajemen`, `management`, V-only, no-V.
+6. Uji halaman Settings (buat jenis/kebijakan), Requests (submit/approve/reject/cancel/bulk/import), Cancellations, Balances, Recap, Calendar, Ledger, Generate.
+7. Uji periode closed: approve/cancel/import/adjustment/generate/edit ditolak.
+8. Uji carry/expiry manual dan scheduler expiry.
+9. Uji Payroll: saldo slip dan cuti tidak dibayar sama untuk CT `decrement`.
+10. Verifikasi gate M6 penuh tetap digabung ke G-CORE.
+
+**Catatan:** M6 tidak menyentuh engine/tabel/route Supervisor, tidak mengubah skema, tidak menambah DSN/pool kedua, dan tidak mengubah definisi karyawan aktif (SCH-01).

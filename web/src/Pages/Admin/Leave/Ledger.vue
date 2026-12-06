@@ -49,7 +49,7 @@
     <!-- Ringkasan saldo -->
     <div v-if="filters.employee_id" class="grid grid-cols-2 md:grid-cols-4 gap-4">
       <BaseCard>
-        <p class="text-xs text-(--text-muted)">Saldo Saat Ini</p>
+        <p class="text-xs text-(--text-muted)">Saldo jenis/periode terpilih</p>
         <p class="text-2xl font-bold text-(--text-main)">{{ formatDays(summary.balance) }} <span class="text-sm font-normal">hari</span></p>
       </BaseCard>
       <BaseCard>
@@ -95,6 +95,9 @@
           <span v-else class="text-(--text-soft)">—</span>
         </template>
       </DataTable>
+      <p v-if="entries.length >= 200" class="text-xs text-(--text-muted) mt-3">
+        Menampilkan 200 mutasi terbaru. Riwayat lebih lama tidak ditampilkan di halaman ini.
+      </p>
     </BaseCard>
 
     <!-- Modal koreksi manual -->
@@ -219,10 +222,18 @@ function formatDate(value) {
 
 async function fetchEmployees() {
   try {
-    // Status akun, bukan keanggotaan periode (lihat `EmployeeApiController`).
-    const res = await api.get('/api/v1/employees?account_active=1&per_page=100&all_work_bases=1')
-    const list = res.data || []
-    employeeOptions.value = list.map((e) => ({ value: e.id, label: `${e.name} (${e.nip})`, name: e.name, nip: e.nip }))
+    // Status akun, bukan keanggotaan periode. Ambil semua halaman agar karyawan
+    // di atas 100 orang tetap bisa dipilih (L-02).
+    const collected = []
+    let page = 1
+    let lastPage = 1
+    do {
+      const res = await api.get(`/api/v1/employees?account_active=1&per_page=100&all_work_bases=1&page=${page}`)
+      collected.push(...(res.data || []))
+      lastPage = res.meta?.last_page || 1
+      page++
+    } while (page <= lastPage)
+    employeeOptions.value = collected.map((e) => ({ value: e.id, label: `${e.name} (${e.nip})`, name: e.name, nip: e.nip }))
   } catch {
     notify.error('Gagal memuat daftar karyawan.')
   }
@@ -271,6 +282,8 @@ async function loadLedger() {
 
 /** "Menunggu" tidak ada di buku besar (belum terjadi) — diambil dari saldo tersedia. */
 async function loadPending() {
+  // Always reset first: stale pending from a previous type/period is misleading.
+  pending.value = 0
   if (!filters.leave_type_id || !filters.leave_period_id) return
   try {
     const res = await api.get(

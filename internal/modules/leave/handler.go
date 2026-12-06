@@ -121,14 +121,6 @@ func bodyString(body map[string]any, key string) (string, bool) {
 	return s, ok
 }
 
-func bodyBool(body map[string]any, key string) (bool, bool) {
-	v, ok := body[key]
-	if !ok || v == nil {
-		return false, false
-	}
-	return boolOf(v), true
-}
-
 func parsePathID(r *http.Request, key string) (int64, bool) {
 	n, err := strconv.ParseInt(chi.URLParam(r, key), 10, 64)
 	if err != nil || n <= 0 {
@@ -227,11 +219,3 @@ func writeConflicts(w http.ResponseWriter, conflicts []Conflict) {
 func jsonUnmarshal(b []byte, v any) error { return json.Unmarshal(b, v) }
 
 func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }
-
-func toAnyList(ids []int64) any {
-	out := make([]any, 0, len(ids))
-	for _, id := range ids {
-		out = append(out, id)
-	}
-	return out
-}

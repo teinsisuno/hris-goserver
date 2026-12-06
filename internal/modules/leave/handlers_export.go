@@ -55,17 +55,28 @@ func (h *handler) buildExportData(r *http.Request) ([]LeaveRequest, string) {
 		args = append(args, windowStart, windowEnd, windowStart, windowEnd, windowStart, windowEnd)
 	}
 	if payPeriodName != "" {
-		conds = append(conds, "(lr.start_date BETWEEN ? AND ? OR lr.end_date BETWEEN ? AND ?)")
-		args = append(args, payPeriodStart, payPeriodEnd, payPeriodStart, payPeriodEnd)
+		conds = append(conds, "(lr.start_date <= ? AND lr.end_date >= ?)")
+		args = append(args, payPeriodEnd, payPeriodStart)
 	}
 	if hasWB && windowStart != "" {
 		conds = append(conds, `EXISTS (SELECT 1 FROM employee_work_histories wh WHERE wh.employee_id = lr.employee_id
 			AND wh.deleted_at IS NULL AND wh.work_base_id = ? AND wh.start_date <= ? AND (wh.end_date IS NULL OR wh.end_date >= ?))`)
 		args = append(args, *workBaseID, windowEnd, windowStart)
 	}
-	if status := httpx.Query(r, "status"); status != "" {
-		conds = append(conds, "lr.status = ?")
-		args = append(args, status)
+	if status := strings.TrimSpace(httpx.Query(r, "status")); status != "" {
+		parts := strings.Split(status, ",")
+		statuses := make([]string, 0, len(parts))
+		for _, part := range parts {
+			part = strings.TrimSpace(part)
+			switch part {
+			case "pending", "approved", "rejected", "cancelled":
+				statuses = append(statuses, part)
+			}
+		}
+		if len(statuses) > 0 {
+			conds = append(conds, "lr.status IN ?")
+			args = append(args, statuses)
+		}
 	}
 
 	var rows []LeaveRequest

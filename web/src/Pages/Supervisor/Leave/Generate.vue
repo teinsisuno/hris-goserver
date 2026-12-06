@@ -327,7 +327,7 @@ function confirmDeletePeriod(item) {
 async function executeDeletePeriod() {
   confirmDelete.show = false
   try {
-    await api.delete(`/api/v1/leave/periods/${confirmDelete.id}`)
+    await api.destroy(`/api/v1/leave/periods/${confirmDelete.id}`)
     notify.success('Periode berhasil dihapus.')
     await fetchPeriods()
   } catch (err) {

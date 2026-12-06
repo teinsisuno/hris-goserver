@@ -643,7 +643,7 @@ async function executeBulkApprove() {
   if (!confirm(`Setujui ${selectedIds.value.length} pengajuan cuti?`)) return
   bulkProcessing.value = true
   try {
-    const res = await api.post('/api/v1/leave/requests/bulk-approve', { ids: selectedIds.value })
+    const res = await api.post('/api/v1/leave/requests/bulk-approve', { ids: selectedIds.value.map((item) => item.id) })
     notify.success(res.message || 'Bulk approve berhasil.')
     cancelBulkMode()
     fetchRequests()

@@ -163,10 +163,10 @@
 
           <BaseButton
             variant="primary"
-            @click="auth.isReadOnly ? null : (showConfirmGenerate = true)"
+            @click="!canGenerate ? null : (showConfirmGenerate = true)"
             :loading="generating"
-            :disabled="auth.isReadOnly || !selectedPeriodId || !selectedPolicyId || generating || !preview"
-            :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed' : ''"
+            :disabled="!canGenerate || !selectedPeriodId || !selectedPolicyId || generating || !preview"
+            :class="!canGenerate ? 'opacity-50 cursor-not-allowed' : ''"
           >
             <template #icon-left><i class="bx bx-magic-wand text-base"></i></template>
             Proses Generate Kuota
@@ -183,16 +183,29 @@
     <BaseCard>
       <template #title>Daftar Periode Cuti</template>
       <template #actions>
-        <BaseButton
-          variant="primary"
-          size="sm"
-          @click="auth.isReadOnly ? null : openPeriodForm(null)"
-          :disabled="auth.isReadOnly"
-          :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed' : ''"
-        >
-          <template #icon-left><i class="bx bx-plus text-base"></i></template>
-          Tambah Periode
-        </BaseButton>
+        <div class="flex items-center gap-2">
+          <BaseButton
+            variant="secondary"
+            size="sm"
+            @click="!canEditPeriods ? null : expireCarryForward()"
+            :disabled="!canEditPeriods"
+            :class="!canEditPeriods ? 'opacity-50 cursor-not-allowed' : ''"
+            title="Hanguskan sisa bawaan yang sudah kedaluwarsa"
+          >
+            <template #icon-left><i class="bx bx-time-five text-base"></i></template>
+            Hanguskan Bawaan Kedaluwarsa
+          </BaseButton>
+          <BaseButton
+            variant="primary"
+            size="sm"
+            @click="!canEditPeriods ? null : openPeriodForm(null)"
+            :disabled="!canEditPeriods"
+            :class="!canEditPeriods ? 'opacity-50 cursor-not-allowed' : ''"
+          >
+            <template #icon-left><i class="bx bx-plus text-base"></i></template>
+            Tambah Periode
+          </BaseButton>
+        </div>
       </template>
 
       <DataTable
@@ -213,30 +226,38 @@
         <template #item.actions="{ item }">
           <div class="flex items-center gap-1">
             <BaseButton
+              variant="ghost" size="sm"
+              @click="!canEditPeriods ? null : runCarryForward(item)"
+              :disabled="!canEditPeriods"
+              title="Jalankan carry forward manual"
+            >
+              <template #icon-left><i class="bx bx-right-arrow-alt text-lg text-(--primary)"></i></template>
+            </BaseButton>
+            <BaseButton
               v-if="item.status !== 'closed'"
               variant="ghost" size="sm"
-              @click="auth.isReadOnly ? null : confirmClosePeriod(item)"
-              :disabled="auth.isReadOnly"
+              @click="!canEditPeriods ? null : confirmClosePeriod(item)"
+              :disabled="!canEditPeriods"
               title="Akhiri & tutup periode"
             >
               <template #icon-left><i class="bx bx-lock-alt text-lg text-(--warning)"></i></template>
             </BaseButton>
             <BaseButton
               variant="ghost" size="sm"
-              @click="auth.isReadOnly ? null : openPeriodForm(item)"
-              :disabled="auth.isReadOnly"
+              @click="!canEditPeriods ? null : openPeriodForm(item)"
+              :disabled="!canEditPeriods"
             >
               <template #icon-left>
-                <i class="bx bx-edit text-lg" :class="auth.isReadOnly ? '' : 'text-(--primary)'"></i>
+                <i class="bx bx-edit text-lg" :class="!canEditPeriods ? '' : 'text-(--primary)'"></i>
               </template>
             </BaseButton>
             <BaseButton
               variant="ghost" size="sm"
-              @click="auth.isReadOnly ? null : confirmDeletePeriod(item)"
-              :disabled="auth.isReadOnly"
+              @click="!canEditPeriods ? null : confirmDeletePeriod(item)"
+              :disabled="!canEditPeriods"
             >
               <template #icon-left>
-                <i class="bx bx-trash text-lg" :class="auth.isReadOnly ? '' : 'text-(--danger)'"></i>
+                <i class="bx bx-trash text-lg" :class="!canEditPeriods ? '' : 'text-(--danger)'"></i>
               </template>
             </BaseButton>
           </div>
@@ -327,11 +348,16 @@ import DataTable from '../../../Components/Table/DataTable.vue'
 import { useApi } from '../../../composables/useApi'
 import { useAuth } from '../../../composables/useAuth'
 import { useNotification } from '../../../composables/useNotification'
+import { usePermission } from '../../../composables/usePermission'
 import { useWorkBaseStore } from '../../../Stores/workBase'
 
 const api = useApi()
 const auth = useAuth()
 const notify = useNotification()
+const permission = usePermission()
+
+const canGenerate = computed(() => permission.canCreate('leave_quota'))
+const canEditPeriods = computed(() => permission.canCreate('leave_settings') || permission.canUpdate('leave_settings') || permission.canDelete('leave_settings'))
 const workBase = useWorkBaseStore()
 
 const periods = ref([])
@@ -506,11 +532,32 @@ function confirmDeletePeriod(item) {
 async function executeDeletePeriod() {
   confirmDelete.show = false
   try {
-    await api.delete(`/api/v1/leave/periods/${confirmDelete.id}`)
+    await api.destroy(`/api/v1/leave/periods/${confirmDelete.id}`)
     notify.success('Periode dihapus.')
     await fetchPeriods()
   } catch (err) {
     notify.error(err.message || 'Gagal menghapus periode.')
+  }
+}
+
+async function runCarryForward(item) {
+  if (!confirm(`Jalankan carry forward manual untuk periode "${item.name}" ke periode berikutnya?`)) return
+  try {
+    const res = await api.post('/api/v1/leave/carry-forward/run', { leave_period_id: item.id })
+    notify.success(res.message || 'Carry forward selesai.')
+    fetchPeriods()
+  } catch (err) {
+    notify.error(err.message || 'Gagal menjalankan carry forward.')
+  }
+}
+
+async function expireCarryForward() {
+  if (!confirm('Hanguskan sisa bawaan yang sudah melewati tanggal kedaluwarsa?')) return
+  try {
+    const res = await api.post('/api/v1/leave/carry-forward/expire', {})
+    notify.success(res.message || 'Bawaan kedaluwarsa dihanguskan.')
+  } catch (err) {
+    notify.error(err.message || 'Gagal menghanguskan bawaan kedaluwarsa.')
   }
 }
 

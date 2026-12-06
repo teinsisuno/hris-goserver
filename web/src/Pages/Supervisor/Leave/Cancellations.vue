@@ -293,7 +293,7 @@ async function confirmBulkCancelAction() {
   confirmBulkCancel.show = false
   bulkProcessing.value = true
   try {
-    const res = await api.post('/api/v1/leave/requests/bulk-cancel', { ids: selectedIds.value })
+    const res = await api.post('/api/v1/leave/requests/bulk-cancel', { ids: selectedIds.value.map((item) => item.id) })
     notify.success(res.message || 'Pembatalan berhasil.')
     cancelBulkMode()
     fetchRequests()

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"hris/internal/httpx"
+	leavemodule "hris/internal/modules/leave"
 )
 
 type payslipRecord struct {
@@ -292,60 +293,24 @@ func (h *handler) leaveBalances(p *PeriodData, empIDs []int64) map[int64]int {
 	if len(empIDs) == 0 {
 		return out
 	}
-	var lpID int64
-	if p.StartDate != "" && p.EndDate != "" {
-		_ = h.deps.DB.Table("leave_periods").Select("id").
-			Where("status = 'active' AND DATE(start_date) <= ? AND DATE(end_date) >= ?", p.EndDate, p.StartDate).
-			Order("start_date DESC").Limit(1).Scan(&lpID).Error
+	svc := leavemodule.NewReadService(h.deps.DB)
+	lp, err := svc.PeriodForRange(p.StartDate, p.EndDate)
+	if err != nil {
+		lp, err = svc.ActivePeriod()
 	}
-	if lpID == 0 {
-		_ = h.deps.DB.Table("leave_periods").Select("id").
-			Where("status = 'active'").Order("start_date DESC").Limit(1).Scan(&lpID).Error
-	}
-	if lpID == 0 {
+	if err != nil {
 		return out
 	}
-	var ctID int64
-	_ = h.deps.DB.Table("leave_types").Select("id").Where("code = ?", "CT").Limit(1).Scan(&ctID).Error
-	if ctID == 0 {
+	ct, err := svc.TypeByCode("CT")
+	if err != nil {
 		return out
 	}
-
-	var latest []struct {
-		EmployeeID int64           `gorm:"column:employee_id"`
-		Sisa       sql.NullFloat64 `gorm:"column:sisa_cuti"`
-	}
-	h.deps.DB.Raw(`SELECT employee_id, sisa_cuti FROM leave_requests WHERE id IN (
-			SELECT MAX(id) FROM leave_requests
-			WHERE leave_period_id = ? AND leave_type_id = ? AND sisa_cuti IS NOT NULL
-				AND deleted_at IS NULL AND employee_id IN ?
-			GROUP BY employee_id)
-		AND deleted_at IS NULL`, lpID, ctID, empIDs).Scan(&latest)
-	for _, row := range latest {
-		if row.Sisa.Valid {
-			out[row.EmployeeID] = int(row.Sisa.Float64)
-		}
-	}
-
-	missing := []int64{}
-	for _, id := range empIDs {
-		if _, ok := out[id]; !ok {
-			missing = append(missing, id)
-		}
-	}
-	if len(missing) == 0 {
+	balances, err := svc.BalancesForType(lp.ID, ct.ID, empIDs)
+	if err != nil {
 		return out
 	}
-	var sums []struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		Total      float64 `gorm:"column:total"`
-	}
-	h.deps.DB.Table("employee_leaves").
-		Select("employee_id, COALESCE(SUM(amount),0) AS total").
-		Where("leave_period_id = ? AND deleted_at IS NULL AND employee_id IN ?", lpID, missing).
-		Group("employee_id").Scan(&sums)
-	for _, row := range sums {
-		out[row.EmployeeID] = int(row.Total)
+	for id, value := range balances {
+		out[id] = int(value)
 	}
 	return out
 }

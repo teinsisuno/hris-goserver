@@ -40,7 +40,11 @@ func (h *handler) updateModuleSettings(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) getTypes(w http.ResponseWriter, r *http.Request) {
 	var types []LeaveType
-	h.db().Table("leave_types").Where("deleted_at IS NULL").Order("sort_order, name").Scan(&types)
+	q := h.db().Table("leave_types").Where("deleted_at IS NULL")
+	if httpx.Query(r, "include_inactive") != "1" {
+		q = q.Where("is_active = 1")
+	}
+	q.Order("sort_order, name").Scan(&types)
 	if types == nil {
 		types = []LeaveType{}
 	}
@@ -444,6 +448,12 @@ func (h *handler) updatePeriod(w http.ResponseWriter, r *http.Request) {
 	values, errs := validatePeriodBody(body)
 	if len(errs) > 0 {
 		httpx.Validation(w, errs)
+		return
+	}
+	if values["status"] == "closed" {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+			"message": "Periode hanya bisa ditutup lewat tombol Tutup Periode di Rekap Cuti agar carry forward dan expiry berjalan.",
+		})
 		return
 	}
 	if period.isClosed() && values["status"] == "active" {

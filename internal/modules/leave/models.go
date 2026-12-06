@@ -354,8 +354,6 @@ type LeaveRequestDay struct {
 	UpdatedBy      *int64  `gorm:"column:updated_by" json:"updated_by"`
 }
 
-func (d *LeaveRequestDay) charged() bool { return d.Portion > 0 }
-
 type LeaveDocument struct {
 	ID             int64   `gorm:"column:id" json:"id"`
 	UUID           *string `gorm:"column:uuid" json:"uuid"`
@@ -371,27 +369,6 @@ type LeaveDocument struct {
 	DeletedAt      NTime   `gorm:"column:deleted_at" json:"deleted_at"`
 	CreatedBy      *int64  `gorm:"column:created_by" json:"created_by"`
 	UpdatedBy      *int64  `gorm:"column:updated_by" json:"updated_by"`
-}
-
-type LeaveChangeRequest struct {
-	ID               int64         `gorm:"column:id" json:"id"`
-	UUID             *string       `gorm:"column:uuid" json:"uuid"`
-	LeaveRequestID   int64         `gorm:"column:leave_request_id" json:"leave_request_id"`
-	NewStartDate     Date          `gorm:"column:new_start_date" json:"new_start_date"`
-	NewEndDate       Date          `gorm:"column:new_end_date" json:"new_end_date"`
-	NewDaysRequested float64       `gorm:"column:new_days_requested" json:"new_days_requested"`
-	NewDaysCalendar  float64       `gorm:"column:new_days_calendar" json:"new_days_calendar"`
-	NewDaysWorking   float64       `gorm:"column:new_days_working" json:"new_days_working"`
-	Reason           *string       `gorm:"column:reason" json:"reason"`
-	Status           string        `gorm:"column:status" json:"status"`
-	RejectionReason  *string       `gorm:"column:rejection_reason" json:"rejection_reason"`
-	ApprovedBy       *int64        `gorm:"column:approved_by" json:"approved_by"`
-	ApprovedAt       NTime         `gorm:"column:approved_at" json:"approved_at"`
-	CreatedBy        *int64        `gorm:"column:created_by" json:"created_by"`
-	UpdatedBy        *int64        `gorm:"column:updated_by" json:"updated_by"`
-	CreatedAt        NTime         `gorm:"column:created_at" json:"created_at"`
-	UpdatedAt        NTime         `gorm:"column:updated_at" json:"updated_at"`
-	LeaveRequest     *LeaveRequest `gorm:"-" json:"leave_request"`
 }
 
 type EmployeeLeave struct {
@@ -596,8 +573,6 @@ func nullableUserID(id int64) any {
 	}
 	return id
 }
-
-func timePtr(t time.Time) NTime { return NTime{Time: t, Valid: true} }
 
 func sqlNow() time.Time { return time.Now() }
 

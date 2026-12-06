@@ -72,7 +72,7 @@ func (a *AccrualService) Preview(period *LeavePeriod, policy *LeavePolicy, workB
 	}
 }
 
-func (a *AccrualService) Seed(period *LeavePeriod, policy *LeavePolicy, workBaseID *int64, userID int64) map[string]any {
+func (a *AccrualService) Seed(period *LeavePeriod, policy *LeavePolicy, workBaseID *int64, userID int64) (map[string]any, error) {
 	employees := a.eligibleEmployees(period, policy, workBaseID)
 	seeded, skipped := 0, 0
 	days := 0.0
@@ -80,7 +80,10 @@ func (a *AccrualService) Seed(period *LeavePeriod, policy *LeavePolicy, workBase
 	err := a.db.Transaction(func(tx *gorm.DB) error {
 		ledger := NewLedger(tx)
 		for i := range employees {
-			ok, d := seedFor(tx, ledger, &employees[i], period, policy, userID)
+			ok, d, err := seedFor(tx, ledger, &employees[i], period, policy, userID)
+			if err != nil {
+				return err
+			}
 			if ok {
 				seeded++
 				days += d
@@ -89,51 +92,58 @@ func (a *AccrualService) Seed(period *LeavePeriod, policy *LeavePolicy, workBase
 			}
 		}
 		if seeded > 0 {
-			tx.Table("leave_periods").Where("id = ?", period.ID).Update("is_generated", true)
+			if err := tx.Table("leave_periods").Where("id = ?", period.ID).Update("is_generated", true).Error; err != nil {
+				return err
+			}
 		}
 		return nil
 	})
-	_ = err
+	if err != nil {
+		return nil, err
+	}
 
 	return map[string]any{
 		"seeded":  seeded,
 		"skipped": skipped,
 		"days":    round2(days),
 		"scope":   a.scopeSummary(period, workBaseID),
-	}
+	}, nil
 }
 
-func (a *AccrualService) SeedForEmployee(emp *Employee, period *LeavePeriod, policy *LeavePolicy, userID int64) (bool, float64) {
+func (a *AccrualService) SeedForEmployee(emp *Employee, period *LeavePeriod, policy *LeavePolicy, userID int64) (bool, float64, error) {
 	return seedFor(a.db, a.ledger, emp, period, policy, userID)
 }
 
-func seedFor(db *gorm.DB, ledger *Ledger, emp *Employee, period *LeavePeriod, policy *LeavePolicy, userID int64) (bool, float64) {
+func seedFor(db *gorm.DB, ledger *Ledger, emp *Employee, period *LeavePeriod, policy *LeavePolicy, userID int64) (bool, float64, error) {
 	var typ struct {
 		ID int64 `gorm:"column:id"`
 	}
 	if err := db.Table("leave_types").Select("id").Where("id = ? AND deleted_at IS NULL", policy.LeaveTypeID).Take(&typ).Error; err != nil {
-		return false, 0
+		return false, 0, nil
 	}
 	// "Generate ulang" hanya boleh memberi kuota kepada karyawan yang belum
 	// pernah menerima jatah untuk jenis & periode ini, bukan hanya yang
 	// saldonya masih bukan nol.
 	if hasAccrualFor(db, emp.ID, typ.ID, period.ID) {
-		return false, 0
+		return false, 0, nil
 	}
 	svc := &AccrualService{db: db}
 	days := svc.entitlementFor(emp, period, policy)
 	if days <= 0 {
-		return false, 0
+		return false, 0, nil
 	}
 	effective := period.StartDate.Str()
 	desc := "Jatah " + policy.Name + " — " + period.Name
-	posted := ledger.Credit(emp.ID, typ.ID, period.ID, "accrual", days,
+	posted, err := ledger.Credit(emp.ID, typ.ID, period.ID, "accrual", days,
 		accrualKey(emp.ID, typ.ID, period.ID, "generate"),
 		EntryOptions{EffectiveDate: &effective, Description: &desc}, userID)
-	if posted == nil {
-		return false, 0
+	if err != nil {
+		return false, 0, err
 	}
-	return true, days
+	if posted == nil {
+		return false, 0, nil
+	}
+	return true, days, nil
 }
 
 func (a *AccrualService) entitlementFor(emp *Employee, period *LeavePeriod, policy *LeavePolicy) float64 {

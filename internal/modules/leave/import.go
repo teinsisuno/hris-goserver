@@ -389,7 +389,7 @@ func (p *importParser) findType(raw string) *LeaveType {
 func (p *importParser) periodFor(date string) *LeavePeriod {
 	if !p.periodReady {
 		var rows []LeavePeriod
-		p.db.Table("leave_periods").Where("deleted_at IS NULL").Order("start_date").Scan(&rows)
+		p.db.Table("leave_periods").Where("deleted_at IS NULL AND status <> ?", "closed").Order("start_date").Scan(&rows)
 		p.periodCache = rows
 		p.periodReady = true
 	}

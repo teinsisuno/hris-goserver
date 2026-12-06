@@ -19,12 +19,18 @@ type Ledger struct{ db *gorm.DB }
 
 func NewLedger(db *gorm.DB) *Ledger { return &Ledger{db: db} }
 
+// balanceScope keeps only quota-managed (decrement) types. Ledger rows for
+// none/increment types are historical noise from before M6 and must never be
+// read as a balance.
+const balanceScope = `JOIN leave_types lt ON lt.id = el.leave_type_id AND lt.balance_type = 'decrement' AND lt.deleted_at IS NULL`
+
 func (l *Ledger) Balance(employeeID, typeID, periodID int64) float64 {
 	var row struct {
 		Total *float64 `gorm:"column:total"`
 	}
-	l.db.Table("employee_leaves").Select("SUM(amount) AS total").
-		Where("employee_id = ? AND leave_type_id = ? AND leave_period_id = ? AND deleted_at IS NULL",
+	l.db.Table("employee_leaves el").Select("SUM(el.amount) AS total").
+		Joins(balanceScope).
+		Where("el.employee_id = ? AND el.leave_type_id = ? AND el.leave_period_id = ? AND el.deleted_at IS NULL",
 			employeeID, typeID, periodID).Take(&row)
 	if row.Total == nil {
 		return 0
@@ -41,11 +47,12 @@ func (l *Ledger) BalancesFor(employeeIDs []int64, typeID, periodID int64) map[in
 		EmployeeID int64   `gorm:"column:employee_id"`
 		Saldo      float64 `gorm:"column:saldo"`
 	}
-	l.db.Table("employee_leaves").
-		Select("employee_id, SUM(amount) AS saldo").
-		Where("employee_id IN ? AND leave_type_id = ? AND leave_period_id = ? AND deleted_at IS NULL",
+	l.db.Table("employee_leaves el").
+		Select("el.employee_id, SUM(el.amount) AS saldo").
+		Joins(balanceScope).
+		Where("el.employee_id IN ? AND el.leave_type_id = ? AND el.leave_period_id = ? AND el.deleted_at IS NULL",
 			employeeIDs, typeID, periodID).
-		Group("employee_id").Scan(&rows)
+		Group("el.employee_id").Scan(&rows)
 	for _, r := range rows {
 		out[r.EmployeeID] = r.Saldo
 	}
@@ -73,11 +80,13 @@ func (l *Ledger) Available(employeeID, typeID, periodID int64, except *int64) fl
 	return l.Balance(employeeID, typeID, periodID) - l.PendingDays(employeeID, typeID, periodID, except)
 }
 
-// Post writes one signed mutation. Returns nil when the idempotency key exists.
-func (l *Ledger) Post(employeeID, typeID, periodID int64, txType string, amount float64, key string, opts EntryOptions, userID int64) *EmployeeLeave {
+// Post writes one signed mutation. A nil entry with nil error means the
+// idempotency key already exists. Any other insert error is returned so the
+// caller can roll back the whole operation.
+func (l *Ledger) Post(employeeID, typeID, periodID int64, txType string, amount float64, key string, opts EntryOptions, userID int64) (*EmployeeLeave, error) {
 	var existingID int64
 	if err := l.db.Table("employee_leaves").Select("id").Where("idempotency_key = ?", key).Take(&existingID).Error; err == nil {
-		return nil
+		return nil, nil
 	}
 
 	effective := today()
@@ -93,36 +102,45 @@ func (l *Ledger) Post(employeeID, typeID, periodID int64, txType string, amount 
 		opts.ReferenceType, opts.ReferenceID, effective, opts.ExpiresAt, opts.Description,
 		nullableUserID(userID), nullableUserID(userID))
 	if res.Error != nil {
-		// Unique key race — the other writer already recorded it.
-		return nil
+		if isDuplicate(res.Error) {
+			// Unique key race — the other writer already recorded it.
+			return nil, nil
+		}
+		return nil, res.Error
 	}
 
 	var entry EmployeeLeave
-	l.db.Table("employee_leaves").Where("idempotency_key = ?", key).Take(&entry)
+	if err := l.db.Table("employee_leaves").Where("idempotency_key = ?", key).Take(&entry).Error; err != nil {
+		return nil, err
+	}
 	after := l.Balance(employeeID, typeID, periodID)
-	l.db.Table("employee_leaves").Where("id = ?", entry.ID).Update("amount_after", round2(after))
+	if err := l.db.Table("employee_leaves").Where("id = ?", entry.ID).Update("amount_after", round2(after)).Error; err != nil {
+		return nil, err
+	}
 	entry.AmountAfter = &after
 	entry.Amount = round2(amount)
-	return &entry
+	return &entry, nil
 }
 
-func (l *Ledger) Credit(employeeID, typeID, periodID int64, txType string, amount float64, key string, opts EntryOptions, userID int64) *EmployeeLeave {
+func (l *Ledger) Credit(employeeID, typeID, periodID int64, txType string, amount float64, key string, opts EntryOptions, userID int64) (*EmployeeLeave, error) {
 	if amount < 0 {
 		amount = -amount
 	}
 	return l.Post(employeeID, typeID, periodID, txType, amount, key, opts, userID)
 }
 
-func (l *Ledger) Debit(employeeID, typeID, periodID int64, txType string, amount float64, key string, opts EntryOptions, userID int64) *EmployeeLeave {
+func (l *Ledger) Debit(employeeID, typeID, periodID int64, txType string, amount float64, key string, opts EntryOptions, userID int64) (*EmployeeLeave, error) {
 	if amount < 0 {
 		amount = -amount
 	}
 	return l.Post(employeeID, typeID, periodID, txType, -amount, key, opts, userID)
 }
 
-func (l *Ledger) PostUsage(req *LeaveRequest, userID int64) *EmployeeLeave {
-	if req.DaysRequested <= 0 || req.LeavePeriodID == nil {
-		return nil
+// PostUsage writes the quota deduction for one approved request. Types that do
+// not consume quota (none/increment) never get a usage entry.
+func (l *Ledger) PostUsage(req *LeaveRequest, typ *LeaveType, userID int64) (*EmployeeLeave, error) {
+	if typ == nil || !typ.consumesBalance() || req.DaysRequested <= 0 || req.LeavePeriodID == nil {
+		return nil, nil
 	}
 	refType := "leave_request"
 	refID := req.ID
@@ -132,9 +150,11 @@ func (l *Ledger) PostUsage(req *LeaveRequest, userID int64) *EmployeeLeave {
 		usageKey(req.ID), EntryOptions{ReferenceType: &refType, ReferenceID: &refID, EffectiveDate: &effective, Description: &desc}, userID)
 }
 
-func (l *Ledger) ReverseUsage(req *LeaveRequest, userID int64) *EmployeeLeave {
-	if req.DaysRequested <= 0 || req.LeavePeriodID == nil {
-		return nil
+// ReverseUsage credits back the quota of a cancelled approved request. Types
+// that never wrote a usage entry are not reversed.
+func (l *Ledger) ReverseUsage(req *LeaveRequest, typ *LeaveType, userID int64) (*EmployeeLeave, error) {
+	if typ == nil || !typ.consumesBalance() || req.DaysRequested <= 0 || req.LeavePeriodID == nil {
+		return nil, nil
 	}
 	refType := "leave_request"
 	refID := req.ID

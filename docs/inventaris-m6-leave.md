@@ -2,7 +2,7 @@
 
 **Tanggal:** 6 Desember 2026
 **Paket kerja:** M6-01 (baseline inventory)
-**Status:** baseline M6-01 — belum dieksekusi; rencana teknis ada di `docs/rencana-modul-m6-leave.md` dan menunggu review user.
+**Status:** baseline M6-01 — dieksekusi 6 Desember 2026 pada branch `m6-leave`; hasil implementasi ada di `docs/rencana-modul-m6-leave.md` §16. Angka di bawah adalah baseline sebelum perubahan.
 **Dasar:** `docs/rencana_pengerjaan_upgrade_v2.md` §10A (M6 Leave), `docs/catatanku.md`, `docs/laporan-bug-modul-cuti.md`, `docs/rencana-modul-m5-kasbon.md` §5–§6 dan §16, `docs/inventaris-m5-kasbon.md`, `docs/rencana-modul-m4-schedule.md` §5–§6 dan §16, `docs/inventaris-m4-schedule.md`, `docs/rencana-modul-m3-employee.md` §5–§6 dan §16, `docs/inventaris-m3-employee.md`, `docs/rencana-modul-m2-org.md`.
 **Cakupan:** `internal/modules/leave/**`, route `/api/v1/leave/*`, tabel cuti, permission lama, halaman Admin/Supervisor Leave, menu/route cuti, serta pemakaian lintas modul (Schedule, Attendance, Payroll, Dashboard, Reports, Misc).
 **Metode:** pembacaan kode Go/Vue, pencocokan route dengan `cmd/routedump` (registrasi route), grep pemakaian lintas modul, serta verifikasi **read-only** pada salinan DB lokal `hris_go` (skema, permission, role grant, isi tabel) pada 6 Desember 2026. Tidak ada `ALTER`, `DELETE`, atau penulisan lain ke DB.
