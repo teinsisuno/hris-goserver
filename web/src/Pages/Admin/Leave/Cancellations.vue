@@ -357,7 +357,6 @@ async function executeSingleCancel() {
 
 // --- Export ---
 function exportExcel() {
-  const token = localStorage.getItem('token')
   const params = new URLSearchParams()
   if (selectedPeriodId.value) params.append('leave_period_id', selectedPeriodId.value)
   params.append('status', filters.status || 'pending,approved')
@@ -367,7 +366,6 @@ function exportExcel() {
 }
 
 function exportPdf() {
-  const token = localStorage.getItem('token')
   const params = new URLSearchParams()
   if (selectedPeriodId.value) params.append('leave_period_id', selectedPeriodId.value)
   params.append('status', filters.status || 'pending,approved')

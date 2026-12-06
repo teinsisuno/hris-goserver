@@ -241,7 +241,7 @@ async function fetchEmployees() {
 
 async function fetchLeaveTypes() {
   try {
-    const res = await api.get('/api/v1/leave/types')
+    const res = await api.get('/api/v1/leave/types?include_inactive=1')
     leaveTypes.value = res.data || []
   } catch {
     notify.error('Gagal memuat jenis cuti.')

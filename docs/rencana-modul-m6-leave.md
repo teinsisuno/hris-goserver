@@ -847,10 +847,10 @@ User menyetujui D1–D12 pada 6 Desember 2026. Keputusan final:
 - `Balance`/`BalancesFor`/`History` membatasi saldo ke `balance_type = decrement` melalui `balanceScope`.
 - `PostUsage`/`ReverseUsage` menerima `*LeaveType` dan tidak menulis ledger untuk jenis non-decrement.
 - `accrual.go` — `Seed` mengembalikan error; `seedFor` meneruskan error; `is_generated` hanya di-set setelah commit.
-- `periods.go` — `planClose` menangani saldo positif/negatif dan `auto_carry_forward_on_close=false`; saldo negatif di-carry sebagai entri negatif atau dicatat di `recap_notes`; `CarryForward` manual dan `ExpireStaleCarryForward` tersedia; semua error ledger dipropagasi.
+- `periods.go` — `planClose` menangani saldo positif/negatif dan `auto_carry_forward_on_close=false`; saldo negatif di-carry sebagai entri negatif atau dicatat di `recap_notes`; `CarryForward` manual dan `ExpireStaleCarryForward` tersedia; semua error ledger dipropagasi. `notify.go` menjalankan expiry bawaan pada scheduler harian.
 - `requests.go` — normalize hanya memindahkan pengajuan yang seluruh rentangnya di dalam periode target dan menghitung ulang `sisa_cuti`; kalibrasi dibatasi periode non-closed dan memeriksa error.
 - `handlers_balances.go` — adjustment hanya jenis `decrement`, batas ±365 hari, menolak saldo minus bila kebijakan tidak mengizinkan; entitlement dihitung dari accrual/initial, bukan policy.
-- `handlers_settings.go` — `PUT /periods/{id}` menolak `status=closed`; `GET /types` mendukung `include_inactive=1`.
+- `handlers_settings.go` — `PUT /periods/{id}` menolak `status=closed`; `GET /types` mendukung `include_inactive=1`. `Activate` menolak menutup periode aktif lain secara diam-diam; periode aktif baru harus menunggu periode lama ditutup lewat Rekap Cuti.
 
 ### 16.4 Pengajuan, approval, import, lampiran
 

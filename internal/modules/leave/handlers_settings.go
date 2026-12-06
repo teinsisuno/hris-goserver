@@ -420,6 +420,14 @@ func (h *handler) storePeriod(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if values["status"] == "active" {
+		if active := h.periods().Active(); active != nil {
+			httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+				"message": "Masih ada periode aktif. Tutup periode itu lewat Rekap Cuti sebelum membuat periode aktif baru.",
+			})
+			return
+		}
+	}
 	values["uuid"] = uuid()
 	values["created_by"] = h.userID(r)
 	values["updated_by"] = h.userID(r)
@@ -468,12 +476,23 @@ func (h *handler) updatePeriod(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if values["status"] == "active" && period.Status != "active" {
+		if active := h.periods().Active(); active != nil {
+			httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+				"message": "Masih ada periode aktif lain. Tutup periode itu lewat Rekap Cuti sebelum mengaktifkan periode ini.",
+			})
+			return
+		}
+	}
 	values["updated_by"] = h.userID(r)
 	values["updated_at"] = sqlNow()
 	h.db().Table("leave_periods").Where("id = ?", id).Updates(values)
 
 	if period2 := h.periods().Find(id); period2 != nil && period2.Status == "active" {
-		_ = h.periods().Activate(period2, h.userID(r))
+		if err := h.periods().Activate(period2, h.userID(r)); err != nil {
+			httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{"message": err.Error()})
+			return
+		}
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Periode diperbarui.", "data": h.periods().Find(id)})
 }

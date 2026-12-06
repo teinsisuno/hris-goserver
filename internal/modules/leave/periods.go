@@ -56,14 +56,20 @@ func (p *PeriodService) Resolve(id *int64) (*LeavePeriod, error) {
 	return period, nil
 }
 
+// Activate makes one period active. It refuses to silently close another
+// active period: that would bypass Close and its carry/expiry step.
 func (p *PeriodService) Activate(period *LeavePeriod, userID int64) error {
-	return p.db.Transaction(func(tx *gorm.DB) error {
-		tx.Table("leave_periods").
-			Where("id <> ? AND status = ? AND deleted_at IS NULL", period.ID, "active").
-			Updates(map[string]any{"status": "closed", "closed_at": sqlNow(), "closed_by": userID, "updated_by": userID})
-		return tx.Table("leave_periods").Where("id = ?", period.ID).
-			Updates(map[string]any{"status": "active", "updated_by": userID}).Error
-	})
+	var other int64
+	if err := p.db.Table("leave_periods").
+		Where("id <> ? AND status = ? AND deleted_at IS NULL", period.ID, "active").
+		Count(&other).Error; err != nil {
+		return err
+	}
+	if other > 0 {
+		return fmt.Errorf("Masih ada periode aktif lain. Tutup periode itu lewat Rekap Cuti sebelum mengaktifkan periode ini.")
+	}
+	return p.db.Table("leave_periods").Where("id = ?", period.ID).
+		Updates(map[string]any{"status": "active", "updated_by": userID}).Error
 }
 
 type closePlan struct {
