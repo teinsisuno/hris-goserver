@@ -1,6 +1,33 @@
 package kasbon
 
-import "testing"
+import (
+	"database/sql"
+	"testing"
+
+	"gorm.io/driver/mysql"
+	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
+)
+
+func TestAmountsForPeriodReturnsScanError(t *testing.T) {
+	sqlDB, err := sql.Open("mysql", "root@tcp(127.0.0.1:1)/tidak_ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gdb, err := gorm.Open(
+		mysql.New(mysql.Config{Conn: sqlDB, SkipInitializeWithVersion: true}),
+		&gorm.Config{DisableAutomaticPing: true, Logger: logger.Default.LogMode(logger.Silent)},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sqlDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewService(gdb).AmountsForPeriod(1); err == nil {
+		t.Fatal("koneksi tertutup harus menghasilkan error, bukan peta kosong")
+	}
+}
 
 func TestAmountMapKeepsAllRowsAndLastDuplicate(t *testing.T) {
 	got := amountMap([]kasbonAmount{

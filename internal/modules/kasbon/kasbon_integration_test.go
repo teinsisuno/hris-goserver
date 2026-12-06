@@ -45,16 +45,30 @@ func TestKasbonSaveIndexIntegration(t *testing.T) {
 			WHERE pr.pay_period_id = m.pay_period_id AND pr.employee_id = m.employee_id
 			  AND pr.status = 'locked' AND pr.deleted_at IS NULL
 		)
+		AND NOT EXISTS (
+			SELECT 1 FROM employee_kasbon k
+			WHERE k.employee_id = m.employee_id AND k.pay_period_id = m.pay_period_id
+		)
 		ORDER BY m.id DESC LIMIT 1`).Scan(&f).Error
 	if err != nil || f.EmployeeID == 0 {
-		t.Skip("tidak ada fixture Karyawan Periode yang terbuka")
+		t.Skip("tidak ada fixture Karyawan Periode yang terbuka dan belum punya kasbon")
 	}
 
-	cleanup := func() {
+	// The fixture starts without a kasbon row, so any row for this pair is
+	// created by this test. Delete only the row we created, never pre-existing
+	// production data.
+	var createdID int64
+	wrote := false
+	t.Cleanup(func() {
+		if !wrote {
+			return
+		}
+		if createdID != 0 {
+			gdb.Exec("DELETE FROM employee_kasbon WHERE id = ?", createdID)
+			return
+		}
 		gdb.Exec("DELETE FROM employee_kasbon WHERE employee_id = ? AND pay_period_id = ?", f.EmployeeID, f.PayPeriodID)
-	}
-	cleanup()
-	t.Cleanup(cleanup)
+	})
 
 	h := &handler{deps: &core.Deps{DB: gdb, Auth: auth.NewManager(gdb)}}
 	ctx := auth.WithUser(context.Background(), &auth.User{ID: 1})
@@ -78,17 +92,20 @@ func TestKasbonSaveIndexIntegration(t *testing.T) {
 	if rec := save(12345.675, "  m5 it  "); rec.Code != http.StatusOK {
 		t.Fatalf("save status = %d, body = %s", rec.Code, rec.Body.String())
 	}
+	wrote = true
 	var row struct {
+		ID        int64   `gorm:"column:id"`
 		Amount    float64 `gorm:"column:amount"`
 		Notes     *string `gorm:"column:notes"`
 		DeletedAt *string `gorm:"column:deleted_at"`
 	}
 	if err := gdb.Table("employee_kasbon").
-		Select("amount, notes, deleted_at").
+		Select("id, amount, notes, deleted_at").
 		Where("employee_id = ? AND pay_period_id = ?", f.EmployeeID, f.PayPeriodID).
 		Take(&row).Error; err != nil {
 		t.Fatalf("read row: %v", err)
 	}
+	createdID = row.ID
 	if row.Amount != 12345.68 {
 		t.Fatalf("amount = %v, want 12345.68", row.Amount)
 	}
@@ -98,7 +115,11 @@ func TestKasbonSaveIndexIntegration(t *testing.T) {
 	if row.DeletedAt != nil {
 		t.Fatal("baris baru tidak boleh soft-deleted")
 	}
-	if got := NewService(gdb).AmountsForPeriod(f.PayPeriodID)[f.EmployeeID]; got != 12345.68 {
+	amounts, err := NewService(gdb).AmountsForPeriod(f.PayPeriodID)
+	if err != nil {
+		t.Fatalf("service amount: %v", err)
+	}
+	if got := amounts[f.EmployeeID]; got != 12345.68 {
 		t.Fatalf("service amount = %v, want 12345.68", got)
 	}
 

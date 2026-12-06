@@ -887,7 +887,7 @@ func tenureYearsAt(db *gorm.DB, employeeID int64, until string) (int, bool) {
 
 // ─── Kasbon / BPJS ────────────────────────────────────────────────────────
 
-func kasbonForPeriod(db *gorm.DB, periodID int64) map[int64]float64 {
+func kasbonForPeriod(db *gorm.DB, periodID int64) (map[int64]float64, error) {
 	return kasbon.NewService(db).AmountsForPeriod(periodID)
 }
 

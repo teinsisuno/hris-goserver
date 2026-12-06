@@ -17,14 +17,18 @@ type kasbonAmount struct {
 }
 
 // AmountsForPeriod returns the active kasbon amount per employee for one pay
-// period. A zero amount is included, matching the payroll calculation.
-func (s *Service) AmountsForPeriod(periodID int64) map[int64]float64 {
+// period. A zero amount is included, matching the payroll calculation. A read
+// error must reach the caller: treating a failed read as "no kasbon" would let
+// payroll run without deductions.
+func (s *Service) AmountsForPeriod(periodID int64) (map[int64]float64, error) {
 	var rows []kasbonAmount
-	s.DB.Table("employee_kasbon").
+	if err := s.DB.Table("employee_kasbon").
 		Select("employee_id, amount").
 		Where("pay_period_id = ? AND deleted_at IS NULL", periodID).
-		Scan(&rows)
-	return amountMap(rows)
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	return amountMap(rows), nil
 }
 
 func amountMap(rows []kasbonAmount) map[int64]float64 {
