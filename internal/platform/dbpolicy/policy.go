@@ -209,6 +209,14 @@ func DefaultRegistry() *Registry {
 	// M5 Kasbon: the module owns employee_kasbon. Payroll reads it through
 	// the Kasbon service; writes stay in Kasbon.
 	mustRegister(r, Rule{Table: "employee_kasbon", Owner: OwnerKasbon, ReadAll: true})
+	// M6 Leave: the module owns every leave-domain table. Other modules may
+	// read them (read-all) but writes stay in Leave.
+	for _, table := range []string{
+		"leave_types", "leave_policies", "leave_periods", "leave_requests",
+		"leave_request_days", "leave_documents", "leave_change_requests", "employee_leaves",
+	} {
+		mustRegister(r, Rule{Table: table, Owner: OwnerLeave, ReadAll: true})
+	}
 	return r
 }
 

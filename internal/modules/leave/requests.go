@@ -60,7 +60,7 @@ func (s *Service) Submit(in RequestInput, userID int64) (*LeaveRequest, []Violat
 	}
 	summary := s.resolver.Summarise(in.EmployeeID, in.StartDate, in.EndDate, typ)
 
-	violations := s.rules.AssertAllowed(typ, in.EmployeeID, period, in.StartDate, in.EndDate, summary.DaysCharged, in.HasAttachment, nil)
+	violations := s.rules.AssertAllowed(typ, in.EmployeeID, period, in.StartDate, in.EndDate, summary.DaysCharged, in.HasAttachment, nil, true, false)
 	if len(violations) > 0 {
 		return nil, violations, nil, nil
 	}
@@ -102,7 +102,9 @@ func (s *Service) ApproveAndPrint(in RequestInput, userID int64) (*LeaveRequest,
 	}
 	summary := s.resolver.Summarise(in.EmployeeID, in.StartDate, in.EndDate, typ)
 
-	violations := s.rules.AssertAllowed(typ, in.EmployeeID, period, in.StartDate, in.EndDate, summary.DaysCharged, in.HasAttachment, nil)
+	// Approve-and-print creates the request and approves it in one step, so no
+	// document can exist yet. Required attachments must use the pending flow.
+	violations := s.rules.AssertAllowed(typ, in.EmployeeID, period, in.StartDate, in.EndDate, summary.DaysCharged, false, nil, true, true)
 	if len(violations) > 0 {
 		return nil, violations, nil, nil
 	}
@@ -156,11 +158,14 @@ func (s *Service) Update(req *LeaveRequest, in RequestInput, userID int64) (*Lea
 	if period == nil {
 		return nil, nil, nil, fmt.Errorf("Tidak ada periode cuti yang aktif. Buat periodenya lebih dulu di halaman Generate Cuti Tahunan.")
 	}
+	if period.isClosed() {
+		return nil, nil, nil, fmt.Errorf("Periode \"%s\" sudah ditutup dan tidak bisa diubah.", period.Name)
+	}
 
 	summary := s.resolver.Summarise(in.EmployeeID, in.StartDate, in.EndDate, typ)
 	hasAttachment := s.hasDocuments(req.ID)
 	ignore := req.ID
-	violations := s.rules.AssertAllowed(typ, in.EmployeeID, period, in.StartDate, in.EndDate, summary.DaysCharged, hasAttachment, &ignore)
+	violations := s.rules.AssertAllowed(typ, in.EmployeeID, period, in.StartDate, in.EndDate, summary.DaysCharged, hasAttachment, &ignore, true, true)
 	if len(violations) > 0 {
 		return nil, violations, nil, nil
 	}
@@ -196,41 +201,60 @@ func (s *Service) Update(req *LeaveRequest, in RequestInput, userID int64) (*Lea
 
 // ── Keputusan ────────────────────────────────────────────────────────────
 
-func (s *Service) Approve(req *LeaveRequest, userID int64) (*LeaveRequest, []Conflict, error) {
+func (s *Service) Approve(req *LeaveRequest, userID int64) (*LeaveRequest, []Conflict, []Violation, error) {
 	if !req.isPending() {
-		return nil, nil, fmt.Errorf("Hanya pengajuan dengan status pending yang dapat disetujui.")
+		return nil, nil, nil, fmt.Errorf("Hanya pengajuan dengan status pending yang dapat disetujui.")
 	}
 	typ, err := s.loadType(req.LeaveTypeID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("Jenis cuti tidak ditemukan.")
+		return nil, nil, nil, fmt.Errorf("Jenis cuti tidak ditemukan.")
+	}
+	if err := s.closeGuard(req.periodID()); err != nil {
+		return nil, nil, nil, err
+	}
+	period := s.periods.Find(req.periodID())
+	if period == nil {
+		return nil, nil, nil, fmt.Errorf("Periode cuti tidak ditemukan.")
+	}
+	summary := s.resolver.Summarise(req.EmployeeID, req.StartDate.Str(), req.EndDate.Str(), typ)
+	violations := s.rules.AssertAllowed(typ, req.EmployeeID, period, req.StartDate.Str(), req.EndDate.Str(),
+		summary.DaysCharged, s.hasDocuments(req.ID), &req.ID, false, true)
+	if len(violations) > 0 {
+		return nil, nil, violations, nil
 	}
 	if conflicts := s.assertNoOverlap(req.EmployeeID, req.StartDate.Str(), req.EndDate.Str(), &req.ID); len(conflicts) > 0 {
-		return nil, conflicts, nil
+		return nil, conflicts, nil, nil
 	}
 	err = s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Exec(`UPDATE leave_requests SET status = 'approved', approved_by = ?, approved_at = NOW(), updated_at = NOW() WHERE id = ?`,
-			userID, req.ID).Error; err != nil {
+		if err := tx.Exec(`UPDATE leave_requests SET status = 'approved', approved_by = ?, approved_at = NOW(),
+			days_requested = ?, days_calendar = ?, days_working = ?, day_count_basis = ?, updated_at = NOW() WHERE id = ?`,
+			userID, summary.DaysCharged, summary.DaysCalendar, summary.DaysWorking, typ.DayCountBasis, req.ID).Error; err != nil {
 			return err
 		}
-		summary := s.resolver.Summarise(req.EmployeeID, req.StartDate.Str(), req.EndDate.Str(), typ)
+		req.DaysRequested = summary.DaysCharged
+		req.DaysCalendar = float64(summary.DaysCalendar)
+		req.DaysWorking = float64(summary.DaysWorking)
 		if err := s.syncDays(tx, req, summary.Days, userID); err != nil {
 			return err
 		}
 		return s.settleApproval(tx, req, typ, userID)
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	updated := s.findRequest(req.ID)
 	if updated != nil {
 		s.hydrateRequest(updated, true, false)
 	}
-	return updated, nil, nil
+	return updated, nil, nil, nil
 }
 
 func (s *Service) Reject(req *LeaveRequest, userID int64, reason string) (*LeaveRequest, error) {
 	if !req.isPending() {
 		return nil, fmt.Errorf("Hanya pengajuan dengan status pending yang dapat ditolak.")
+	}
+	if err := s.closeGuard(req.periodID()); err != nil {
+		return nil, err
 	}
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Exec(`UPDATE leave_requests SET status = 'rejected', rejection_reason = ?, approved_by = ?, approved_at = NOW(), updated_at = NOW() WHERE id = ?`,
@@ -246,9 +270,13 @@ func (s *Service) Reject(req *LeaveRequest, userID int64, reason string) (*Leave
 }
 
 func (s *Service) Cancel(req *LeaveRequest, userID int64) (*LeaveRequest, error) {
-	if req.Status == "cancelled" {
-		return nil, fmt.Errorf("Pengajuan ini sudah dibatalkan.")
+	if req.Status != "pending" && req.Status != "approved" {
+		return nil, fmt.Errorf("Hanya pengajuan pending atau approved yang dapat dibatalkan.")
 	}
+	if err := s.closeGuard(req.periodID()); err != nil {
+		return nil, err
+	}
+	typ := s.typeByIDLite(req.LeaveTypeID)
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		wasApproved := req.Status == "approved"
 		if err := tx.Exec(`UPDATE leave_requests SET status = 'cancelled', cancelled_by = ?, cancelled_at = NOW(), updated_at = NOW() WHERE id = ?`,
@@ -259,9 +287,13 @@ func (s *Service) Cancel(req *LeaveRequest, userID int64) (*LeaveRequest, error)
 			return err
 		}
 		if wasApproved {
-			NewLedger(tx).ReverseUsage(req, userID)
+			if _, err := NewLedger(tx).ReverseUsage(req, typ, userID); err != nil {
+				return err
+			}
 			balance := NewLedger(tx).Balance(req.EmployeeID, req.LeaveTypeID, req.periodID())
-			tx.Table("leave_requests").Where("id = ?", req.ID).Update("sisa_cuti", round2(balance))
+			if err := tx.Table("leave_requests").Where("id = ?", req.ID).Update("sisa_cuti", round2(balance)).Error; err != nil {
+				return err
+			}
 		}
 		return s.clearRoster(tx, req, userID)
 	})
@@ -269,159 +301,6 @@ func (s *Service) Cancel(req *LeaveRequest, userID int64) (*LeaveRequest, error)
 		return nil, err
 	}
 	return s.findRequest(req.ID), nil
-}
-
-// ── Perubahan cuti ───────────────────────────────────────────────────────
-
-func (s *Service) SubmitChange(original *LeaveRequest, newStart, newEnd, reason string, userID int64) (*LeaveChangeRequest, error) {
-	if original.Status != "approved" {
-		return nil, fmt.Errorf("Hanya cuti yang sudah disetujui yang dapat diajukan perubahannya.")
-	}
-	var pending int64
-	s.db.Table("leave_change_requests").Where("leave_request_id = ? AND status = 'pending'", original.ID).Count(&pending)
-	if pending > 0 {
-		return nil, fmt.Errorf("Sudah ada pengajuan perubahan cuti yang masih pending untuk cuti ini.")
-	}
-	typ, err := s.loadType(original.LeaveTypeID)
-	if err != nil {
-		return nil, err
-	}
-	summary := s.resolver.Summarise(original.EmployeeID, newStart, newEnd, typ)
-	if summary.DaysCharged <= 0 {
-		return nil, fmt.Errorf("Rentang tanggal baru tidak memuat hari kerja (Sabtu, Minggu, atau hari libur).")
-	}
-
-	change := &LeaveChangeRequest{
-		UUID:             ptr(uuid()),
-		LeaveRequestID:   original.ID,
-		NewDaysRequested: summary.DaysCharged,
-		NewDaysCalendar:  float64(summary.DaysCalendar),
-		NewDaysWorking:   float64(summary.DaysWorking),
-		Reason:           &reason,
-		Status:           "pending",
-	}
-	if d, ok := parseDate(newStart); ok {
-		change.NewStartDate = Date{Time: d}
-	}
-	if d, ok := parseDate(newEnd); ok {
-		change.NewEndDate = Date{Time: d}
-	}
-
-	res := s.db.Exec(`INSERT INTO leave_change_requests
-		(uuid, leave_request_id, new_start_date, new_end_date, new_days_requested, new_days_calendar, new_days_working,
-		 reason, status, created_by, updated_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, NOW(), NOW())`,
-		change.UUID, original.ID, newStart, newEnd, summary.DaysCharged, summary.DaysCalendar, summary.DaysWorking,
-		reason, userID, userID)
-	if res.Error != nil {
-		return nil, res.Error
-	}
-	var id int64
-	s.db.Raw("SELECT LAST_INSERT_ID()").Scan(&id)
-	change.ID = id
-	return change, nil
-}
-
-func (s *Service) ApproveChange(change *LeaveChangeRequest, userID int64) (*LeaveChangeRequest, []Conflict, error) {
-	if change.Status != "pending" {
-		return nil, nil, fmt.Errorf("Hanya pengajuan perubahan dengan status pending yang dapat disetujui.")
-	}
-	original := s.findRequest(change.LeaveRequestID)
-	if original == nil {
-		return nil, nil, fmt.Errorf("Pengajuan cuti tidak ditemukan.")
-	}
-	typ, err := s.loadType(original.LeaveTypeID)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	newStart := change.NewStartDate.Str()
-	newEnd := change.NewEndDate.Str()
-	summary := s.resolver.Summarise(original.EmployeeID, newStart, newEnd, typ)
-	if summary.DaysCharged <= 0 {
-		return nil, nil, fmt.Errorf("Rentang tanggal baru tidak memuat hari kerja (Sabtu, Minggu, atau hari libur).")
-	}
-	if conflicts := s.assertNoOverlap(original.EmployeeID, newStart, newEnd, &original.ID); len(conflicts) > 0 {
-		return nil, conflicts, nil
-	}
-
-	newDays := summary.DaysCharged
-	oldDays := original.DaysRequested
-	diff := round2(newDays - oldDays)
-
-	if diff > 0 && typ.consumesBalance() {
-		allowNegative := s.settings.Bool("allow_negative_balance")
-		if pol := s.policyFor(typ.ID); pol != nil {
-			allowNegative = pol.AllowNegativeBalance
-		}
-		if !allowNegative && diff > s.ledger.Balance(original.EmployeeID, typ.ID, original.periodID()) {
-			return nil, nil, fmt.Errorf("Saldo cuti tidak mencukupi untuk penambahan hari pada perubahan cuti ini.")
-		}
-	}
-
-	err = s.db.Transaction(func(tx *gorm.DB) error {
-		txLedger := NewLedger(tx)
-		if err := tx.Exec(`UPDATE leave_change_requests SET status = 'approved', approved_by = ?, approved_at = NOW(), updated_at = NOW() WHERE id = ?`,
-			userID, change.ID).Error; err != nil {
-			return err
-		}
-		if typ.consumesBalance() && diff != 0 {
-			key := fmt.Sprintf("change:%d:%d", change.ID, original.ID)
-			refType := "leave_request"
-			refID := original.ID
-			if diff > 0 {
-				effective := newStart
-				desc := fmt.Sprintf("Tambahan hari dari perubahan cuti #%d", change.ID)
-				txLedger.Debit(original.EmployeeID, typ.ID, original.periodID(), "usage", diff, key,
-					EntryOptions{ReferenceType: &refType, ReferenceID: &refID, EffectiveDate: &effective, Description: &desc}, userID)
-			} else {
-				effective := today()
-				desc := fmt.Sprintf("Pengurangan hari dari perubahan cuti #%d", change.ID)
-				txLedger.Credit(original.EmployeeID, typ.ID, original.periodID(), "adjustment", -diff, key,
-					EntryOptions{ReferenceType: &refType, ReferenceID: &refID, EffectiveDate: &effective, Description: &desc}, userID)
-			}
-		}
-		if err := s.clearRoster(tx, original, userID); err != nil {
-			return err
-		}
-		if err := tx.Exec(`UPDATE leave_requests SET start_date = ?, end_date = ?, tanggal_transaksi = ?,
-			days_requested = ?, days_calendar = ?, days_working = ?, updated_by = ?, updated_at = NOW() WHERE id = ?`,
-			newStart, newEnd, newStart, summary.DaysCharged, summary.DaysCalendar, summary.DaysWorking,
-			userID, original.ID).Error; err != nil {
-			return err
-		}
-		original.StartDate = Date{Time: change.NewStartDate.Time}
-		original.EndDate = Date{Time: change.NewEndDate.Time}
-		original.DaysRequested = summary.DaysCharged
-		if err := s.syncDays(tx, original, summary.Days, userID); err != nil {
-			return err
-		}
-		if err := s.applyRoster(tx, original, typ, userID); err != nil {
-			return err
-		}
-		balance := txLedger.Balance(original.EmployeeID, typ.ID, original.periodID())
-		return tx.Table("leave_requests").Where("id = ?", original.ID).Update("sisa_cuti", round2(balance)).Error
-	})
-	if err != nil {
-		return nil, nil, err
-	}
-	s.db.Table("leave_change_requests").Where("id = ?", change.ID).Take(change)
-	return change, nil, nil
-}
-
-func (s *Service) RejectChange(change *LeaveChangeRequest, userID int64, reason string) (*LeaveChangeRequest, error) {
-	if change.Status != "pending" {
-		return nil, fmt.Errorf("Hanya pengajuan perubahan dengan status pending yang dapat ditolak.")
-	}
-	err := s.db.Table("leave_change_requests").Where("id = ?", change.ID).Updates(map[string]any{
-		"status": "rejected", "rejection_reason": reason, "approved_by": userID,
-		"approved_at": sqlNow(), "updated_at": sqlNow(),
-	}).Error
-	if err != nil {
-		return nil, err
-	}
-	s.db.Table("leave_change_requests").Where("id = ?", change.ID).Take(change)
-	return change, nil
 }
 
 // ImportApproved backfills one already-occurred working day as an approved
@@ -437,6 +316,9 @@ func (s *Service) ImportApproved(employeeID, typeID, periodID int64, date, reaso
 	if period == nil {
 		return fmt.Errorf("Periode cuti tidak ditemukan.")
 	}
+	if period.isClosed() {
+		return fmt.Errorf("Periode \"%s\" sudah ditutup dan tidak bisa diimpor.", period.Name)
+	}
 	d, ok := parseDate(date)
 	if !ok {
 		return fmt.Errorf("Tanggal %s tidak valid.", date)
@@ -447,6 +329,19 @@ func (s *Service) ImportApproved(employeeID, typeID, periodID int64, date, reaso
 	}
 	if !isWorking || portion <= 0 {
 		return fmt.Errorf("Tanggal %s adalah hari libur dan tidak dapat diimpor sebagai cuti.", date)
+	}
+	if typ.consumesBalance() {
+		allowNegative := s.settings.Bool("allow_negative_balance")
+		if pol := s.policyFor(typ.ID); pol != nil {
+			allowNegative = pol.AllowNegativeBalance
+		}
+		if !allowNegative {
+			available := s.ledger.Available(employeeID, typ.ID, periodID, nil)
+			if portion > available {
+				return fmt.Errorf("Saldo cuti tidak mencukupi untuk tanggal %s: tersedia %s hari, diminta %s hari.",
+					date, formatDays(available), formatDays(portion))
+			}
+		}
 	}
 	daysWorking := 0
 	if isWorking {
@@ -491,6 +386,9 @@ func (s *Service) CalibrateBalances(periodID *int64) (map[string]any, error) {
 	if period == nil {
 		return nil, fmt.Errorf("Tidak ada periode cuti.")
 	}
+	if period.isClosed() {
+		return nil, fmt.Errorf("Periode \"%s\" sudah ditutup; kalibrasi tidak diizinkan.", period.Name)
+	}
 	var typ LeaveType
 	if err := s.db.Table("leave_types").Where("code = 'CT' AND deleted_at IS NULL").Take(&typ).Error; err != nil {
 		return nil, fmt.Errorf("Jenis cuti CT tidak ditemukan.")
@@ -504,30 +402,42 @@ func (s *Service) CalibrateBalances(periodID *int64) (map[string]any, error) {
 	employeeCount, requestCount := 0, 0
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		txLedger := NewLedger(tx)
-		tx.Exec(`DELETE FROM employee_leaves WHERE leave_period_id = ? AND leave_type_id = ?
-			AND transaction_type IN ('usage','adjustment') AND reference_type = 'leave_request'`, period.ID, typ.ID)
+		if err := tx.Exec(`DELETE FROM employee_leaves WHERE leave_period_id = ? AND leave_type_id = ?
+			AND transaction_type IN ('usage','adjustment') AND reference_type = 'leave_request'`, period.ID, typ.ID).Error; err != nil {
+			return err
+		}
 
 		var employees []int64
-		tx.Table("employee_leaves").Where("leave_period_id = ? AND leave_type_id = ? AND transaction_type = 'accrual' AND deleted_at IS NULL",
-			period.ID, typ.ID).Distinct().Pluck("employee_id", &employees)
+		if err := tx.Table("employee_leaves").Where("leave_period_id = ? AND leave_type_id = ? AND transaction_type = 'accrual' AND deleted_at IS NULL",
+			period.ID, typ.ID).Distinct().Pluck("employee_id", &employees).Error; err != nil {
+			return err
+		}
 
 		effective := period.StartDate.Str()
 		desc := "Saldo awal hasil kalibrasi"
 		for _, empID := range employees {
-			txLedger.Credit(empID, typ.ID, period.ID, "initial", entitlement,
+			if _, err := txLedger.Credit(empID, typ.ID, period.ID, "initial", entitlement,
 				initialKey(empID, typ.ID, period.ID),
-				EntryOptions{EffectiveDate: &effective, Description: &desc}, 0)
+				EntryOptions{EffectiveDate: &effective, Description: &desc}, 0); err != nil {
+				return err
+			}
 		}
 
 		var requests []LeaveRequest
-		tx.Table("leave_requests").
+		if err := tx.Table("leave_requests").
 			Where("leave_period_id = ? AND leave_type_id = ? AND status = 'approved' AND deleted_at IS NULL", period.ID, typ.ID).
-			Order("start_date").Scan(&requests)
+			Order("start_date").Scan(&requests).Error; err != nil {
+			return err
+		}
 		for i := range requests {
-			txLedger.PostUsage(&requests[i], 0)
+			if _, err := txLedger.PostUsage(&requests[i], &typ, 0); err != nil {
+				return err
+			}
 			requestCount++
 			balance := txLedger.Balance(requests[i].EmployeeID, typ.ID, period.ID)
-			tx.Table("leave_requests").Where("id = ?", requests[i].ID).Update("sisa_cuti", round2(balance))
+			if err := tx.Table("leave_requests").Where("id = ?", requests[i].ID).Update("sisa_cuti", round2(balance)).Error; err != nil {
+				return err
+			}
 		}
 		employeeCount = len(employees)
 		return nil
@@ -547,20 +457,55 @@ func (s *Service) NormalizePeriods(periodID int64) (map[string]any, error) {
 	if period == nil {
 		return nil, fmt.Errorf("Periode cuti tidak ditemukan.")
 	}
+	if period.isClosed() {
+		return nil, fmt.Errorf("Periode \"%s\" sudah ditutup; normalisasi tidak diizinkan.", period.Name)
+	}
+	// Only requests whose whole range sits inside the target period can move.
+	// A request that merely overlaps would push days from the source period.
 	var ids []int64
-	s.db.Table("leave_requests").
-		Where("(start_date BETWEEN ? AND ? OR end_date BETWEEN ? AND ?) AND leave_period_id <> ? AND deleted_at IS NULL",
-			period.StartDate.Str(), period.EndDate.Str(), period.StartDate.Str(), period.EndDate.Str(), period.ID).
-		Pluck("id", &ids)
+	if err := s.db.Table("leave_requests").
+		Where("start_date >= ? AND end_date <= ? AND leave_period_id <> ? AND deleted_at IS NULL",
+			period.StartDate.Str(), period.EndDate.Str(), period.ID).
+		Pluck("id", &ids).Error; err != nil {
+		return nil, err
+	}
+	if len(ids) > 0 {
+		var closedSources int64
+		if err := s.db.Table("leave_requests r").
+			Joins("JOIN leave_periods p ON p.id = r.leave_period_id").
+			Where("r.id IN ? AND p.status = ?", ids, "closed").
+			Count(&closedSources).Error; err != nil {
+			return nil, err
+		}
+		if closedSources > 0 {
+			return nil, fmt.Errorf("Ada pengajuan dari periode yang sudah ditutup; normalisasi dibatalkan.")
+		}
+	}
 
 	if len(ids) > 0 {
 		err := s.db.Transaction(func(tx *gorm.DB) error {
 			if err := tx.Table("leave_requests").Where("id IN ?", ids).Update("leave_period_id", period.ID).Error; err != nil {
 				return err
 			}
-			return tx.Table("employee_leaves").
+			if err := tx.Table("employee_leaves").
 				Where("reference_type = 'leave_request' AND reference_id IN ?", ids).
-				Update("leave_period_id", period.ID).Error
+				Update("leave_period_id", period.ID).Error; err != nil {
+				return err
+			}
+			// Recompute each affected request's snapshot from the ledger.
+			var moved []LeaveRequest
+			if err := tx.Table("leave_requests").Where("id IN ?", ids).Scan(&moved).Error; err != nil {
+				return err
+			}
+			ledger := NewLedger(tx)
+			for i := range moved {
+				balance := ledger.Balance(moved[i].EmployeeID, moved[i].LeaveTypeID, period.ID)
+				if err := tx.Table("leave_requests").Where("id = ?", moved[i].ID).
+					Update("sisa_cuti", round2(balance)).Error; err != nil {
+					return err
+				}
+			}
+			return nil
 		})
 		if err != nil {
 			return nil, err
@@ -646,7 +591,9 @@ func (s *Service) clearDays(tx *gorm.DB, requestID int64) error {
 
 func (s *Service) settleApproval(tx *gorm.DB, req *LeaveRequest, typ *LeaveType, userID int64) error {
 	ledger := NewLedger(tx)
-	ledger.PostUsage(req, userID)
+	if _, err := ledger.PostUsage(req, typ, userID); err != nil {
+		return err
+	}
 	if err := s.applyRoster(tx, req, typ, userID); err != nil {
 		return err
 	}
@@ -772,6 +719,17 @@ func overlapMessage(conflicts []Conflict) string {
 	return "Tanggal " + strings.Join(labels, ", ") + " sudah dipakai pengajuan lain untuk karyawan ini. Satu hari hanya boleh satu pengajuan cuti, lintas jenis cuti."
 }
 
+func (s *Service) closeGuard(periodID int64) error {
+	period := s.periods.Find(periodID)
+	if period == nil {
+		return fmt.Errorf("Periode cuti tidak ditemukan.")
+	}
+	if period.isClosed() {
+		return fmt.Errorf("Periode \"%s\" sudah ditutup dan tidak bisa diubah.", period.Name)
+	}
+	return nil
+}
+
 func (s *Service) loadType(id int64) (*LeaveType, error) {
 	var typ LeaveType
 	if err := s.db.Table("leave_types").Where("id = ? AND deleted_at IS NULL", id).Take(&typ).Error; err != nil {
@@ -870,5 +828,3 @@ func noteBytes(note any) JSONField {
 	}
 	return JSONField(b)
 }
-
-func ptr[T any](v T) *T { return &v }

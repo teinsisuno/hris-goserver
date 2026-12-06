@@ -62,7 +62,10 @@ func TestSeedOnlyGrantsEmployeesWithoutAccrual(t *testing.T) {
 		wantDays += row["days"].(float64)
 	}
 
-	first := svc.Seed(&period, &policy, nil, 1)
+	first, err := svc.Seed(&period, &policy, nil, 1)
+	if err != nil {
+		t.Fatalf("first seed: %v", err)
+	}
 	if got := first["seeded"].(int); got != wantSeeded {
 		t.Fatalf("first seed = %d employees, want %d (ungranted rows)", got, wantSeeded)
 	}
@@ -70,7 +73,10 @@ func TestSeedOnlyGrantsEmployeesWithoutAccrual(t *testing.T) {
 		t.Fatalf("first seed days = %v, want %v", got, want)
 	}
 
-	second := svc.Seed(&period, &policy, nil, 1)
+	second, err := svc.Seed(&period, &policy, nil, 1)
+	if err != nil {
+		t.Fatalf("second seed: %v", err)
+	}
 	if got := second["seeded"].(int); got != 0 {
 		t.Fatalf("second seed granted %d employees again, want 0", got)
 	}

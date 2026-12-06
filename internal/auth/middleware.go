@@ -141,6 +141,32 @@ func RequireManagementReadOnly(next http.Handler) http.Handler {
 	})
 }
 
+// ResourceScope pairs one resource with the scope required on it.
+type ResourceScope struct {
+	Resource string
+	Scope    Scope
+}
+
+// RequireAnyResourceScope allows access when the user holds at least one of
+// the listed resource/scope pairs. It is used for shared reference endpoints
+// that several resources need to read (for example leave types).
+func RequireAnyResourceScope(required ...ResourceScope) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			user := UserFrom(r.Context())
+			if user != nil {
+				for _, pair := range required {
+					if user.CanScope(pair.Resource, pair.Scope) {
+						next.ServeHTTP(w, r)
+						return
+					}
+				}
+			}
+			httpx.Err(w, http.StatusForbidden, "This action is unauthorized.")
+		})
+	}
+}
+
 // RequireAnyScope allows a process/generate action when the user has at least
 // one of the requested write scopes on the resource.
 func RequireAnyScope(resource string, scopes ...Scope) func(http.Handler) http.Handler {

@@ -43,17 +43,19 @@ func (h *handler) computeBalances(period *LeavePeriod, workBaseID *int64) []map[
 		balances := ledger.BalancesFor(ids, typ.ID, period.ID)
 		pending := sumRequestsByEmployee(h.db(), ids, typ.ID, period.ID, "pending")
 		used := sumRequestsByEmployee(h.db(), ids, typ.ID, period.ID, "approved")
-		policy := svc.policyFor(typ.ID)
-		entitlement := 0.0
-		if policy != nil {
-			entitlement = policy.EntitlementDays
+		entitlements := accruedEntitlements(h.db(), ids, typ.ID, period.ID)
+		policyEntitlement := 0.0
+		if policy := svc.policyFor(typ.ID); policy != nil {
+			policyEntitlement = policy.EntitlementDays
 		}
 
 		for _, emp := range employees {
 			balance := balances[emp.ID]
 			onHold := pending[emp.ID]
 			usedDays := used[emp.ID]
-			if balance == 0 && onHold == 0 && usedDays == 0 {
+			entitlement := entitlements[emp.ID]
+			notGenerated := entitlement == 0 && policyEntitlement > 0
+			if entitlement == 0 && balance == 0 && onHold == 0 && usedDays == 0 && policyEntitlement == 0 {
 				continue
 			}
 			deptName, posName := "-", "-"
@@ -70,20 +72,22 @@ func (h *handler) computeBalances(period *LeavePeriod, workBaseID *int64) []map[
 				}
 			}
 			rows = append(rows, map[string]any{
-				"employee_id":     emp.ID,
-				"employee_name":   emp.Name,
-				"nip":             emp.Nip,
-				"department_name": deptName,
-				"position_name":   posName,
-				"join_date":       joinDate,
-				"leave_type_id":   typ.ID,
-				"leave_type_code": typ.Code,
-				"leave_type_name": typ.Name,
-				"entitlement":     round2(entitlement),
-				"used":            round2(usedDays),
-				"pending":         round2(onHold),
-				"balance":         round2(balance),
-				"available":       round2(balance - onHold),
+				"employee_id":        emp.ID,
+				"employee_name":      emp.Name,
+				"nip":                emp.Nip,
+				"department_name":    deptName,
+				"position_name":      posName,
+				"join_date":          joinDate,
+				"leave_type_id":      typ.ID,
+				"leave_type_code":    typ.Code,
+				"leave_type_name":    typ.Name,
+				"entitlement":        round2(entitlement),
+				"policy_entitlement": round2(policyEntitlement),
+				"not_generated":      notGenerated,
+				"used":               round2(usedDays),
+				"pending":            round2(onHold),
+				"balance":            round2(balance),
+				"available":          round2(balance - onHold),
 			})
 		}
 	}
@@ -106,6 +110,29 @@ func sumRequestsByEmployee(db *gorm.DB, employeeIDs []int64, typeID, periodID in
 		Group("employee_id").Scan(&rows)
 	for _, r := range rows {
 		out[r.EmployeeID] = r.Total
+	}
+	return out
+}
+
+// accruedEntitlements returns the quota actually granted (accrual + initial)
+// per employee for one type/period. It replaces the old policy entitlement,
+// which overstated prorated/monthly quotas.
+func accruedEntitlements(db *gorm.DB, employeeIDs []int64, typeID, periodID int64) map[int64]float64 {
+	out := map[int64]float64{}
+	if len(employeeIDs) == 0 {
+		return out
+	}
+	var rows []struct {
+		EmployeeID int64   `gorm:"column:employee_id"`
+		Total      float64 `gorm:"column:total"`
+	}
+	db.Table("employee_leaves").
+		Select("employee_id, SUM(amount) AS total").
+		Where("employee_id IN ? AND leave_type_id = ? AND leave_period_id = ? AND transaction_type IN ? AND deleted_at IS NULL",
+			employeeIDs, typeID, periodID, []string{"accrual", "initial"}).
+		Group("employee_id").Scan(&rows)
+	for _, row := range rows {
+		out[row.EmployeeID] = row.Total
 	}
 	return out
 }
@@ -254,9 +281,20 @@ func (h *handler) storeAdjustment(w http.ResponseWriter, r *http.Request) {
 		fieldError(w, "amount", "Jumlah hari tidak boleh nol.")
 		return
 	}
+	adj := round2(floatOf(amount))
+	if adj < -365 || adj > 365 {
+		fieldError(w, "amount", "Koreksi saldo maksimal 365 hari per aksi.")
+		return
+	}
 	description, _ := bodyString(body, "description")
 	if strings.TrimSpace(description) == "" || len(description) > 255 {
 		fieldError(w, "description", "Alasan koreksi wajib diisi (maksimal 255 karakter).")
+		return
+	}
+
+	typ := h.service().typeByID(*typeID)
+	if typ == nil || !typ.consumesBalance() {
+		fieldError(w, "leave_type_id", "Koreksi saldo hanya untuk jenis cuti yang memakai kuota.")
 		return
 	}
 
@@ -272,14 +310,37 @@ func (h *handler) storeAdjustment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	balance := h.ledger().Balance(*empID, *typeID, *periodID)
+	if balance+adj < 0 {
+		allowNegative := h.settings().Bool("allow_negative_balance")
+		if policy := h.service().policyFor(*typeID); policy != nil {
+			allowNegative = policy.AllowNegativeBalance
+		}
+		if !allowNegative {
+			httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+				"message": "Koreksi ini membuat saldo minus; kebijakan jenis cuti tidak mengizinkan saldo minus.",
+			})
+			return
+		}
+	}
+
 	effective := today()
-	entry := h.ledger().Post(*empID, *typeID, *periodID, "adjustment", round2(floatOf(amount)),
+	entry, err := h.ledger().Post(*empID, *typeID, *periodID, "adjustment", adj,
 		adjustmentKey(*empID, *typeID, *periodID, uuid()),
 		EntryOptions{Description: &description, EffectiveDate: &effective}, h.userID(r))
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal mencatat koreksi saldo: "+err.Error())
+		return
+	}
+	if entry == nil {
+		httpx.Err(w, http.StatusInternalServerError, "Koreksi saldo tidak tersimpan.")
+		return
+	}
 
 	var stored EmployeeLeave
-	if entry != nil {
-		h.db().Table("employee_leaves").Where("id = ?", entry.ID).Take(&stored)
+	if err := h.db().Table("employee_leaves").Where("id = ?", entry.ID).Take(&stored).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal membaca koreksi saldo.")
+		return
 	}
 	httpx.JSON(w, http.StatusCreated, httpx.H{"message": "Koreksi saldo tercatat.", "data": stored})
 }

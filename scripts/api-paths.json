@@ -1280,6 +1280,18 @@
     ]
   },
   {
+    "path": "/api/v1/leave/carry-forward/expire",
+    "files": [
+      "Pages/Admin/Leave/Generate.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/leave/carry-forward/run",
+    "files": [
+      "Pages/Admin/Leave/Generate.vue"
+    ]
+  },
+  {
     "path": "/api/v1/leave/calibrate",
     "files": [
       "Pages/Admin/Leave/Balances.vue",

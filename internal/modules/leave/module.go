@@ -14,79 +14,88 @@ func Mount(r chi.Router, d *core.Deps) {
 
 	r.Group(func(r chi.Router) {
 		r.Use(d.Auth.RequireAuth)
+		r.Use(auth.RequireManagementReadOnly)
 
 		// ── Pengaturan modul ─────────────────────────────────────────────
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/module-settings", h.getModuleSettings)
-		r.With(auth.RequirePermission("manage leave settings")).Put("/api/v1/leave/module-settings", h.updateModuleSettings)
+		r.With(auth.RequireView("leave_settings")).Get("/api/v1/leave/module-settings", h.getModuleSettings)
+		r.With(auth.RequireUpdate("leave_settings")).Put("/api/v1/leave/module-settings", h.updateModuleSettings)
 
 		// ── Jenis cuti ───────────────────────────────────────────────────
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/types", h.getTypes)
-		r.With(auth.RequirePermission("manage leave types")).Post("/api/v1/leave/types", h.storeType)
-		r.With(auth.RequirePermission("manage leave types")).Put("/api/v1/leave/types/{type}", h.updateType)
-		r.With(auth.RequirePermission("manage leave types")).Delete("/api/v1/leave/types/{type}", h.destroyType)
+		r.With(auth.RequireAnyResourceScope(
+			auth.ResourceScope{Resource: "leave", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "leave_types", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "leave_settings", Scope: auth.ScopeView},
+		)).Get("/api/v1/leave/types", h.getTypes)
+		r.With(auth.RequireCreate("leave_types")).Post("/api/v1/leave/types", h.storeType)
+		r.With(auth.RequireUpdate("leave_types")).Put("/api/v1/leave/types/{type}", h.updateType)
+		r.With(auth.RequireDelete("leave_types")).Delete("/api/v1/leave/types/{type}", h.destroyType)
 
 		// ── Kebijakan ────────────────────────────────────────────────────
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/policies", h.getPolicies)
-		r.With(auth.RequirePermission("manage leave settings")).Post("/api/v1/leave/policies", h.storePolicy)
-		r.With(auth.RequirePermission("manage leave settings")).Put("/api/v1/leave/policies/{policy}", h.updatePolicy)
-		r.With(auth.RequirePermission("manage leave settings")).Delete("/api/v1/leave/policies/{policy}", h.destroyPolicy)
+		r.With(auth.RequireAnyResourceScope(
+			auth.ResourceScope{Resource: "leave", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "leave_settings", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "leave_quota", Scope: auth.ScopeView},
+		)).Get("/api/v1/leave/policies", h.getPolicies)
+		r.With(auth.RequireCreate("leave_settings")).Post("/api/v1/leave/policies", h.storePolicy)
+		r.With(auth.RequireUpdate("leave_settings")).Put("/api/v1/leave/policies/{policy}", h.updatePolicy)
+		r.With(auth.RequireDelete("leave_settings")).Delete("/api/v1/leave/policies/{policy}", h.destroyPolicy)
 
 		// ── Periode ──────────────────────────────────────────────────────
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/periods", h.getPeriods)
-		r.With(auth.RequirePermission("manage leave settings")).Post("/api/v1/leave/periods", h.storePeriod)
-		r.With(auth.RequirePermission("manage leave settings")).Put("/api/v1/leave/periods/{period}", h.updatePeriod)
-		r.With(auth.RequirePermission("manage leave settings")).Delete("/api/v1/leave/periods/{period}", h.destroyPeriod)
+		r.With(auth.RequireAnyResourceScope(
+			auth.ResourceScope{Resource: "leave", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "leave_settings", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "leave_quota", Scope: auth.ScopeView},
+		)).Get("/api/v1/leave/periods", h.getPeriods)
+		r.With(auth.RequireCreate("leave_settings")).Post("/api/v1/leave/periods", h.storePeriod)
+		r.With(auth.RequireUpdate("leave_settings")).Put("/api/v1/leave/periods/{period}", h.updatePeriod)
+		r.With(auth.RequireDelete("leave_settings")).Delete("/api/v1/leave/periods/{period}", h.destroyPeriod)
 
 		// ── Pengajuan ────────────────────────────────────────────────────
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/requests", h.indexRequests)
-		r.With(auth.RequirePermission("manage leave")).Post("/api/v1/leave/requests", h.storeRequest)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/requests", h.indexRequests)
+		r.With(auth.RequireCreate("leave")).Post("/api/v1/leave/requests", h.storeRequest)
 
 		// Static paths before {id}.
-		r.With(auth.RequirePermission("manage leave")).Post("/api/v1/leave/requests/import/preview", h.importPreview)
-		r.With(auth.RequirePermission("manage leave")).Post("/api/v1/leave/requests/import", h.importStore)
-		r.With(auth.RequirePermission("approve leave")).Post("/api/v1/leave/requests/bulk-approve", h.bulkApprove)
-		r.With(auth.RequirePermission("approve leave")).Post("/api/v1/leave/requests/bulk-reject", h.bulkReject)
-		r.With(auth.RequirePermission("cancel leave")).Post("/api/v1/leave/requests/bulk-cancel", h.bulkCancel)
-		r.With(auth.RequirePermission("approve leave")).Post("/api/v1/leave/requests/approve-print", h.approveAndPrint)
+		r.With(auth.RequireCreate("leave")).Post("/api/v1/leave/requests/import/preview", h.importPreview)
+		r.With(auth.RequireCreate("leave")).Post("/api/v1/leave/requests/import", h.importStore)
+		r.With(auth.RequireUpdate("leave")).Post("/api/v1/leave/requests/bulk-approve", h.bulkApprove)
+		r.With(auth.RequireUpdate("leave")).Post("/api/v1/leave/requests/bulk-reject", h.bulkReject)
+		r.With(auth.RequireUpdate("leave")).Post("/api/v1/leave/requests/bulk-cancel", h.bulkCancel)
+		r.With(auth.RequireAnyScope("leave", auth.ScopeCreate, auth.ScopeUpdate)).Post("/api/v1/leave/requests/approve-print", h.approveAndPrint)
 
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/requests/{id}", h.showRequest)
-		r.With(auth.RequirePermission("manage leave")).Put("/api/v1/leave/requests/{id}", h.updateRequest)
-		r.With(auth.RequirePermission("approve leave")).Post("/api/v1/leave/requests/{id}/approve", h.approveRequest)
-		r.With(auth.RequirePermission("approve leave")).Post("/api/v1/leave/requests/{id}/reject", h.rejectRequest)
-		r.With(auth.RequirePermission("cancel leave")).Post("/api/v1/leave/requests/{id}/cancel", h.cancelRequest)
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/requests/{id}/print", h.printForm)
-		r.With(auth.RequirePermission("manage leave")).Patch("/api/v1/leave/requests/{id}/tanggal-masuk", h.updateTanggalMasuk)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/requests/{id}", h.showRequest)
+		r.With(auth.RequireUpdate("leave")).Put("/api/v1/leave/requests/{id}", h.updateRequest)
+		r.With(auth.RequireUpdate("leave")).Post("/api/v1/leave/requests/{id}/approve", h.approveRequest)
+		r.With(auth.RequireUpdate("leave")).Post("/api/v1/leave/requests/{id}/reject", h.rejectRequest)
+		r.With(auth.RequireUpdate("leave")).Post("/api/v1/leave/requests/{id}/cancel", h.cancelRequest)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/requests/{id}/print", h.printForm)
+		r.With(auth.RequireUpdate("leave")).Patch("/api/v1/leave/requests/{id}/tanggal-masuk", h.updateTanggalMasuk)
 
 		// ── Dokumen pendukung ────────────────────────────────────────────
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/requests/{id}/documents", h.indexDocuments)
-		r.With(auth.RequirePermission("manage leave")).Post("/api/v1/leave/requests/{id}/documents", h.storeDocument)
-		r.With(auth.RequirePermission("manage leave")).Delete("/api/v1/leave/documents/{id}", h.destroyDocument)
-
-		// ── Perubahan cuti ───────────────────────────────────────────────
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/change-requests", h.indexChangeRequests)
-		r.With(auth.RequirePermission("manage leave")).Post("/api/v1/leave/requests/{id}/change", h.storeChangeRequest)
-		r.With(auth.RequirePermission("approve leave")).Post("/api/v1/leave/change-requests/{id}/approve", h.approveChangeRequest)
-		r.With(auth.RequirePermission("approve leave")).Post("/api/v1/leave/change-requests/{id}/reject", h.rejectChangeRequest)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/requests/{id}/documents", h.indexDocuments)
+		r.With(auth.RequireAnyScope("leave", auth.ScopeCreate, auth.ScopeUpdate)).Post("/api/v1/leave/requests/{id}/documents", h.storeDocument)
+		r.With(auth.RequireDelete("leave")).Delete("/api/v1/leave/documents/{id}", h.destroyDocument)
 
 		// ── Saldo & buku besar ───────────────────────────────────────────
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/balances", h.balances)
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/employee-balance", h.employeeBalance)
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/ledger", h.ledgerHistory)
-		r.With(auth.RequirePermission("manage leave settings")).Post("/api/v1/leave/ledger/adjustment", h.storeAdjustment)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/balances", h.balances)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/employee-balance", h.employeeBalance)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/ledger", h.ledgerHistory)
+		r.With(auth.RequireAnyScope("leave_settings", auth.ScopeCreate, auth.ScopeUpdate)).Post("/api/v1/leave/ledger/adjustment", h.storeAdjustment)
 
 		// ── Kuota & periode ──────────────────────────────────────────────
-		r.With(auth.RequirePermission("generate leave quota")).Get("/api/v1/leave/accrual/preview", h.accrualPreview)
-		r.With(auth.RequirePermission("generate leave quota")).Post("/api/v1/leave/generate-quota", h.generateQuota)
-		r.With(auth.RequirePermission("manage leave settings")).Post("/api/v1/leave/recap-period", h.recapPeriod)
-		r.With(auth.RequirePermission("manage leave settings")).Post("/api/v1/leave/calibrate", h.calibrate)
-		r.With(auth.RequirePermission("manage leave settings")).Post("/api/v1/leave/normalize-period", h.normalizePeriod)
+		r.With(auth.RequireView("leave_quota")).Get("/api/v1/leave/accrual/preview", h.accrualPreview)
+		r.With(auth.RequireCreate("leave_quota")).Post("/api/v1/leave/generate-quota", h.generateQuota)
+		r.With(auth.RequireUpdate("leave_settings")).Post("/api/v1/leave/recap-period", h.recapPeriod)
+		r.With(auth.RequireUpdate("leave_settings")).Post("/api/v1/leave/calibrate", h.calibrate)
+		r.With(auth.RequireUpdate("leave_settings")).Post("/api/v1/leave/normalize-period", h.normalizePeriod)
+		r.With(auth.RequireUpdate("leave_settings")).Post("/api/v1/leave/carry-forward/run", h.carryForwardRun)
+		r.With(auth.RequireUpdate("leave_settings")).Post("/api/v1/leave/carry-forward/expire", h.carryForwardExpire)
 
 		// ── Kalender ─────────────────────────────────────────────────────
-		r.With(auth.RequirePermission("view leave")).Get("/api/v1/leave/calendar", h.calendar)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/calendar", h.calendar)
 
 		// ── Ekspor ───────────────────────────────────────────────────────
-		r.With(auth.RequirePermission("export leave")).Get("/api/v1/leave/export/requests", h.exportRequests)
-		r.With(auth.RequirePermission("export leave")).Get("/api/v1/leave/export/requests-pdf", h.exportRequestsPDF)
-		r.With(auth.RequirePermission("export leave")).Get("/api/v1/leave/export/balances", h.exportBalances)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/export/requests", h.exportRequests)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/export/requests-pdf", h.exportRequestsPDF)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/export/balances", h.exportBalances)
 	})
 }

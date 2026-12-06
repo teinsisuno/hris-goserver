@@ -194,6 +194,8 @@ function cellClass(day) {
 
 function shiftMonth(delta) {
   const next = new Date(cursor.value)
+  // Normalize to day 1 first; otherwise 31 Jan + 1 month becomes 3 March.
+  next.setDate(1)
   next.setMonth(next.getMonth() + delta)
   cursor.value = next
   load()

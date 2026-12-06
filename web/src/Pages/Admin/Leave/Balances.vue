@@ -28,7 +28,7 @@
 
     <div class="flex items-center justify-end gap-2 mb-4">
       <BaseButton
-        v-if="auth.can('manage leave settings')"
+        v-if="permission.canUpdate('leave_settings')"
         variant="outline"
         size="sm"
         @click="executeNormalizePeriod"
@@ -39,7 +39,7 @@
         Normalisasi Period
       </BaseButton>
       <BaseButton
-        v-if="auth.can('manage leave settings')"
+        v-if="permission.canUpdate('leave_settings')"
         variant="warning"
         size="sm"
         @click="showCalibrateDialog = true"
@@ -51,9 +51,6 @@
       </BaseButton>
       <BaseButton variant="secondary" size="sm" @click="exportExcel" title="Export Excel">
         <template #icon-left><i class="bx bx-spreadsheet text-base"></i></template>
-      </BaseButton>
-      <BaseButton variant="secondary" size="sm" @click="exportPdf" title="Export PDF">
-        <template #icon-left><i class="bx bxs-file-pdf text-base"></i></template>
       </BaseButton>
     </div>
 
@@ -72,8 +69,9 @@
         :loading="loading"
         emptyText="Tidak ada data saldo cuti untuk periode ini."
       >
-        <template #item.entitlement="{ value }">
-          <span class="font-medium text-(--primary)">{{ formatDays(value) }} hari</span>
+        <template #item.entitlement="{ item }">
+          <span v-if="item.not_generated" class="text-xs font-medium text-(--warning)">Belum di-generate</span>
+          <span v-else class="font-medium text-(--primary)">{{ formatDays(item.entitlement) }} hari</span>
         </template>
         <template #item.used="{ value }">
           <span class="font-medium text-(--warning)">{{ formatDays(value) }} hari</span>
@@ -125,6 +123,7 @@ import ConfirmDialog from '../../../Components/ConfirmDialog.vue'
 import DataTable from '../../../Components/Table/DataTable.vue'
 import { useApi } from '../../../composables/useApi'
 import { useAuth } from '../../../composables/useAuth'
+import { usePermission } from '../../../composables/usePermission'
 import { useNotification } from '../../../composables/useNotification'
 import PageTabs from '../../../Components/PageTabs.vue'
 import { useWorkBaseStore } from '../../../Stores/workBase'
@@ -132,6 +131,7 @@ import { useWorkBaseStore } from '../../../Stores/workBase'
 const api = useApi()
 const notify = useNotification()
 const auth = useAuth()
+const permission = usePermission()
 const route = useRoute()
 const router = useRouter()
 const workBase = useWorkBaseStore()
@@ -238,7 +238,7 @@ function exportExcel() {
   const workBaseParam = activeWorkBaseId.value ? `&work_base_id=${activeWorkBaseId.value}` : ''
   const url = `/api/v1/leave/export/balances?leave_period_id=${selectedPeriodId.value}${workBaseParam}`
   fetch(url, { headers: { 'Authorization': `Bearer ${token}` } })
-    .then(r => r.blob())
+    .then(async (r) => { if (!r.ok) throw new Error('export failed'); return r.blob() })
     .then(blob => {
       const downloadUrl = URL.createObjectURL(blob)
       const link = document.createElement('a')
@@ -251,8 +251,6 @@ function exportExcel() {
     })
     .catch(() => notify.error('Gagal export Excel.'))
 }
-
-function exportPdf() { notify.info('Export PDF akan diimplementasikan.') }
 
 async function executeNormalizePeriod() {
   if (!selectedPeriodId.value) {

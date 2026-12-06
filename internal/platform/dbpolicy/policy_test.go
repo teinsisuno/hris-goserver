@@ -122,6 +122,36 @@ func TestDefaultRegistryScheduleTables(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryLeaveTables(t *testing.T) {
+	r := DefaultRegistry()
+	for _, table := range []string{
+		"leave_types", "leave_policies", "leave_periods", "leave_requests",
+		"leave_request_days", "leave_documents", "leave_change_requests", "employee_leaves",
+	} {
+		rule, ok := r.Rule(table)
+		if !ok {
+			t.Fatalf("table %s tidak terdaftar", table)
+		}
+		if rule.Owner != OwnerLeave {
+			t.Fatalf("%s owner = %s, want %s", table, rule.Owner, OwnerLeave)
+		}
+		if err := r.CheckWrite(OwnerLeave, table, nil); err != nil {
+			t.Errorf("leave harus boleh menulis %s: %v", table, err)
+		}
+		if err := r.CheckWrite(OwnerPayroll, table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("payroll tidak boleh menulis %s, err = %v", table, err)
+		}
+		if err := r.CheckRead(OwnerPayroll, table, nil); err != nil {
+			t.Errorf("payroll harus boleh membaca %s: %v", table, err)
+		}
+	}
+	for _, table := range []string{"employees", "employee_work_histories", "employee_period_members", "pay_periods", "sch_working_calendars", "sch_holidays", "sch_employee_shift_rosters"} {
+		if err := r.CheckWrite(OwnerLeave, table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("leave tidak boleh menulis %s, err = %v", table, err)
+		}
+	}
+}
+
 func TestCheckWriteAllowsOwnerOnly(t *testing.T) {
 	r := DefaultRegistry()
 

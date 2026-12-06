@@ -53,10 +53,10 @@
             Menutup periode cuti akan mengubah status menjadi <strong>closed</strong>.
           </p>
           <p class="text-xs text-(--text-muted) leading-relaxed" v-if="!activePeriodIsCarryForward">
-            Karena <strong>Carry Forward Dinonaktifkan</strong>, seluruh sisa saldo cuti karyawan akan dihanguskan secara otomatis.
+            Karena <strong>Carry Forward Dinonaktifkan</strong>, sisa tidak dipindahkan dan tidak dihanguskan otomatis; HR harus menjalankan carry/expiry manual.
           </p>
           <p class="text-xs text-(--text-muted) leading-relaxed" v-else>
-            Karena <strong>Carry Forward Diaktifkan</strong>, sisa jatah cuti tetap dibiarkan utuh di ledger.
+            Karena <strong>Carry Forward Diaktifkan</strong>, sisa dihitung ulang; sebesar allowance kebijakan dipindahkan sebagai entri baru ke periode berikutnya, sisanya dihanguskan.
           </p>
         </div>
       </BaseCard>
@@ -68,7 +68,7 @@
         variant="danger"
         @click="showConfirmRecap = true"
         :loading="recapping"
-        :disabled="periods.length === 0 || !selectedPeriodId || currentPeriodStatus === 'closed'"
+        :disabled="periods.length === 0 || !selectedPeriodId || currentPeriodStatus === 'closed' || !permission.canUpdate('leave_settings')"
       >
         <template #icon-left><i class="bx bx-archive text-base"></i></template>
         Akhiri & Tutup Periode
@@ -85,7 +85,7 @@
     <!-- Preview balances -->
     <BaseCard>
       <template #title>
-        Preview Sisa Jatah Karyawan (Sisa > 0)<span v-if="activeWorkBaseLabel"> — {{ activeWorkBaseLabel }}</span>
+        Preview Sisa Jatah Karyawan (Positif & Negatif)<span v-if="activeWorkBaseLabel"> — {{ activeWorkBaseLabel }}</span>
       </template>
       <DataTable
         :headers="headers"
@@ -123,6 +123,7 @@ import ConfirmDialog from '../../../Components/ConfirmDialog.vue'
 import DataTable from '../../../Components/Table/DataTable.vue'
 import { useApi } from '../../../composables/useApi'
 import { useNotification } from '../../../composables/useNotification'
+import { usePermission } from '../../../composables/usePermission'
 import PageTabs from '../../../Components/PageTabs.vue'
 import { useWorkBaseStore } from '../../../Stores/workBase'
 
@@ -130,6 +131,7 @@ const api = useApi()
 const notify = useNotification()
 const route = useRoute()
 const workBase = useWorkBaseStore()
+const permission = usePermission()
 
 // --- Tab work base: buku kerja yang sedang dipegang (dokumen 00 §13.1 S14) ---
 const ready = ref(false)
@@ -193,7 +195,7 @@ const activePeriodIsCarryForward = computed(() => {
 })
 
 const recapBalances = computed(() => {
-  return balances.value.filter((x) => x.balance > 0)
+  return balances.value.filter((x) => x.balance !== 0)
 })
 
 function periodBadgeVariant(status) {

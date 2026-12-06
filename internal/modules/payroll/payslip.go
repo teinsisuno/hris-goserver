@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"hris/internal/httpx"
+	leavemodule "hris/internal/modules/leave"
 )
 
 type payslipRecord struct {
@@ -292,6 +293,9 @@ func (h *handler) leaveBalances(p *PeriodData, empIDs []int64) map[int64]int {
 	if len(empIDs) == 0 {
 		return out
 	}
+	// Preserve the old slip semantics: the active leave period overlapping the
+	// pay period first, then the latest active period. The ledger fallback is
+	// now restricted to the CT decrement type through ReadService.
 	var lpID int64
 	if p.StartDate != "" && p.EndDate != "" {
 		_ = h.deps.DB.Table("leave_periods").Select("id").
@@ -336,16 +340,12 @@ func (h *handler) leaveBalances(p *PeriodData, empIDs []int64) map[int64]int {
 	if len(missing) == 0 {
 		return out
 	}
-	var sums []struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		Total      float64 `gorm:"column:total"`
+	balances, err := leavemodule.NewReadService(h.deps.DB).BalancesForType(lpID, ctID, missing)
+	if err != nil {
+		return out
 	}
-	h.deps.DB.Table("employee_leaves").
-		Select("employee_id, COALESCE(SUM(amount),0) AS total").
-		Where("leave_period_id = ? AND deleted_at IS NULL AND employee_id IN ?", lpID, missing).
-		Group("employee_id").Scan(&sums)
-	for _, row := range sums {
-		out[row.EmployeeID] = int(row.Total)
+	for id, value := range balances {
+		out[id] = int(value)
 	}
 	return out
 }

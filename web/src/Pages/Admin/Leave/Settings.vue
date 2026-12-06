@@ -14,9 +14,9 @@
           <BaseButton 
             variant="primary" 
             size="sm" 
-            @click="auth.isReadOnly ? null : openLeaveTypeForm(null)"
-            :disabled="auth.isReadOnly"
-            :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed' : ''"
+            @click="!canCreateTypes ? null : openLeaveTypeForm(null)"
+            :disabled="!canCreateTypes"
+            :class="!canCreateTypes ? 'opacity-50 cursor-not-allowed' : ''"
           >
             <template #icon-left>
               <IconPlus class="w-4 h-4" />
@@ -47,20 +47,20 @@
               <BaseButton 
                 variant="ghost" 
                 size="sm" 
-                @click="auth.isReadOnly ? null : openLeaveTypeForm(item)"
-                :disabled="auth.isReadOnly"
-                :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
+                @click="!canEditTypes ? null : openLeaveTypeForm(item)"
+                :disabled="!canEditTypes"
+                :class="!canEditTypes ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
               >
                 <IconPencil class="w-4 h-4" />
               </BaseButton>
               <BaseButton 
                 variant="ghost" 
                 size="sm" 
-                @click="auth.isReadOnly ? null : deleteLeaveType(item)"
-                :disabled="auth.isReadOnly"
-                :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
+                @click="!canDeleteTypes ? null : deleteLeaveType(item)"
+                :disabled="!canDeleteTypes"
+                :class="!canDeleteTypes ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
               >
-                <IconTrash class="w-4 h-4" :class="auth.isReadOnly ? '' : 'text-(--danger)'" />
+                <IconTrash class="w-4 h-4" :class="!canDeleteTypes ? '' : 'text-(--danger)'" />
               </BaseButton>
             </div>
           </template>
@@ -73,25 +73,28 @@
         <div class="space-y-4">
           <p class="text-sm text-(--text-muted)">Pengaturan kebijakan per tipe cuti.</p>
           <DataTable :headers="policyHeaders" :items="policies" :loading="loadingPolicies">
+             <template #item.leave_type_id="{ item }">
+               {{ item.leave_type?.name || '-' }}
+             </template>
              <template #item.actions="{ item }">
                <div class="flex items-center gap-1">
                  <BaseButton 
                    variant="ghost" 
                    size="sm" 
-                   @click="auth.isReadOnly ? null : openPolicyForm(item)"
-                   :disabled="auth.isReadOnly"
-                   :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
+                   @click="!canEditSettings ? null : openPolicyForm(item)"
+                   :disabled="!canEditSettings"
+                   :class="!canEditSettings ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
                  >
                    <IconPencil class="w-4 h-4" />
                  </BaseButton>
                  <BaseButton 
                    variant="ghost" 
                    size="sm" 
-                   @click="auth.isReadOnly ? null : deletePolicy(item)"
-                   :disabled="auth.isReadOnly"
-                   :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
+                   @click="!canDeleteSettings ? null : deletePolicy(item)"
+                   :disabled="!canDeleteSettings"
+                   :class="!canDeleteSettings ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
                  >
-                   <IconTrash class="w-4 h-4" :class="auth.isReadOnly ? '' : 'text-(--danger)'" />
+                   <IconTrash class="w-4 h-4" :class="!canDeleteSettings ? '' : 'text-(--danger)'" />
                  </BaseButton>
                </div>
              </template>
@@ -100,9 +103,9 @@
              <BaseButton 
                variant="outline" 
                size="sm" 
-               @click="auth.isReadOnly ? null : openPolicyForm(null)"
-               :disabled="auth.isReadOnly"
-               :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed' : ''"
+               @click="!canCreateSettings ? null : openPolicyForm(null)"
+               :disabled="!canCreateSettings"
+               :class="!canCreateSettings ? 'opacity-50 cursor-not-allowed' : ''"
              >Tambah Kebijakan</BaseButton>
           </div>
         </div>
@@ -121,23 +124,25 @@
              </template>
              <template #item.actions="{ item }">
                <div class="flex items-center gap-1">
-                 <BaseButton 
-                   variant="ghost" 
-                   size="sm" 
-                   @click="auth.isReadOnly ? null : openPeriodForm(item)"
-                   :disabled="auth.isReadOnly"
-                   :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
+                 <BaseButton
+                   v-if="item.status !== 'closed'"
+                   variant="ghost"
+                   size="sm"
+                   @click="!canEditSettings ? null : openPeriodForm(item)"
+                   :disabled="!canEditSettings"
+                   :class="!canEditSettings ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
                  >
                    <IconPencil class="w-4 h-4" />
                  </BaseButton>
-                 <BaseButton 
-                   variant="ghost" 
-                   size="sm" 
-                   @click="auth.isReadOnly ? null : deletePeriod(item)"
-                   :disabled="auth.isReadOnly"
-                   :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
+                 <BaseButton
+                   v-if="item.status !== 'closed'"
+                   variant="ghost"
+                   size="sm"
+                   @click="!canDeleteSettings ? null : deletePeriod(item)"
+                   :disabled="!canDeleteSettings"
+                   :class="!canDeleteSettings ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
                  >
-                   <IconTrash class="w-4 h-4" :class="auth.isReadOnly ? '' : 'text-(--danger)'" />
+                   <IconTrash class="w-4 h-4" :class="!canDeleteSettings ? '' : 'text-(--danger)'" />
                  </BaseButton>
                </div>
              </template>
@@ -146,9 +151,9 @@
             <BaseButton 
               variant="primary" 
               size="sm" 
-              @click="auth.isReadOnly ? null : openPeriodForm(null)"
-              :disabled="auth.isReadOnly"
-              :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed' : ''"
+              @click="!canCreateSettings ? null : openPeriodForm(null)"
+              :disabled="!canCreateSettings"
+              :class="!canCreateSettings ? 'opacity-50 cursor-not-allowed' : ''"
             >Tambah Periode</BaseButton>
           </div>
         </div>
@@ -163,7 +168,11 @@
         
         <SelectInput v-model="leaveTypeForm.category" label="Kategori" :options="categoryOptions" />
         <SelectInput v-model="leaveTypeForm.balance_type" label="Tipe Saldo" :options="balanceTypeOptions" />
-        
+        <div class="grid grid-cols-2 gap-4">
+          <SelectInput v-model="leaveTypeForm.day_count_basis" label="Dasar Hitung Hari" :options="dayCountBasisOptions" />
+          <SelectInput v-model="leaveTypeForm.applicable_gender" label="Berlaku Untuk" :options="genderOptions" />
+        </div>
+
         <div class="grid grid-cols-2 gap-4">
           <TextInput v-model="leaveTypeForm.max_days" label="Maks Hari (opsional)" type="number" />
           <div class="flex items-center gap-2 mt-6">
@@ -250,10 +259,19 @@ import { IconPlus, IconPencil, IconTrash } from '../../../Components/Icons/index
 import { useApi } from '../../../composables/useApi'
 import { useAuth } from '../../../composables/useAuth'
 import { useNotification } from '../../../composables/useNotification'
+import { usePermission } from '../../../composables/usePermission'
 
 const api = useApi()
 const auth = useAuth()
 const notify = useNotification()
+const permission = usePermission()
+
+const canCreateTypes = computed(() => permission.canCreate('leave_types'))
+const canEditTypes = computed(() => permission.canUpdate('leave_types'))
+const canDeleteTypes = computed(() => permission.canDelete('leave_types'))
+const canCreateSettings = computed(() => permission.canCreate('leave_settings'))
+const canEditSettings = computed(() => permission.canUpdate('leave_settings'))
+const canDeleteSettings = computed(() => permission.canDelete('leave_settings'))
 
 // State Data
 const leaveTypes = ref([])
@@ -291,10 +309,18 @@ const balanceTypeOptions = [
   { value: 'increment', label: 'Increment (Akumulasi)' },
   { value: 'none', label: 'None (Tidak dicatat)' }
 ]
+const dayCountBasisOptions = [
+  { value: 'working', label: 'Hari Kerja' },
+  { value: 'calendar', label: 'Hari Kalender' }
+]
+const genderOptions = [
+  { value: 'all', label: 'Semua' },
+  { value: 'male', label: 'Laki-laki' },
+  { value: 'female', label: 'Perempuan' }
+]
 const statusOptions = [
   { value: 'active', label: 'Active' },
-  { value: 'recap', label: 'Recap' },
-  { value: 'closed', label: 'Closed' }
+  { value: 'recap', label: 'Recap' }
 ]
 
 const leaveTypeOptions = computed(() => {
@@ -302,8 +328,17 @@ const leaveTypeOptions = computed(() => {
 })
 
 // Forms
-const leaveTypeForm = reactive({ code: '', name: '', category: 'leave', balance_type: 'decrement', is_paid: true, max_days: null })
-const policyForm = reactive({ leave_type_id: '', name: '', description: '', requires_one_year_service: true, can_carry_forward: false, max_carry_forward_days: null, entitlement_days: 12 })
+const leaveTypeForm = reactive({
+  code: '', name: '', category: 'leave', balance_type: 'decrement',
+  day_count_basis: 'working', applicable_gender: 'all', is_active: true,
+  is_paid: true, max_days: null,
+})
+const policyForm = reactive({
+  leave_type_id: '', name: '', description: '',
+  requires_one_year_service: false, can_carry_forward: false, max_carry_forward_days: null,
+  entitlement_days: 12, accrual_method: 'annual_full', carry_forward_mode: 'none',
+  min_service_months: 0, accrual_days_per_month: null,
+})
 const periodForm = reactive({ name: '', start_date: '', end_date: '', status: 'active' })
 
 // Headers
@@ -317,7 +352,7 @@ const leaveTypeHeaders = [
 ]
 const policyHeaders = [
   { key: 'name', label: 'Kebijakan' },
-  { key: 'leave_type.name', label: 'Tipe Cuti' },
+  { key: 'leave_type_id', label: 'Tipe Cuti' },
   { key: 'entitlement_days', label: 'Kuota' },
   { key: 'actions', label: 'Aksi' }
 ]
@@ -337,7 +372,7 @@ const fetchData = async () => {
   
   try {
     const [resTypes, resPolicies, resPeriods] = await Promise.all([
-      api.get('/api/v1/leave/types'),
+      api.get('/api/v1/leave/types?include_inactive=1'),
       api.get('/api/v1/leave/policies'),
       api.get('/api/v1/leave/periods')
     ])
@@ -382,7 +417,7 @@ async function saveLeaveType() {
     showLeaveTypeModal.value = false
     fetchData()
   } catch (error) {
-    notify.error('Gagal menyimpan tipe cuti')
+    notify.error(error.message || 'Gagal menyimpan tipe cuti')
   } finally {
     savingType.value = false
   }
@@ -400,27 +435,53 @@ function openPolicyForm(item) {
   if (item) {
     editingPolicy.value = item
     Object.assign(policyForm, item)
+    policyForm.requires_one_year_service = (item.min_service_months || 0) >= 12
+    policyForm.can_carry_forward = !!item.carry_forward_mode && item.carry_forward_mode !== 'none'
+    policyForm.accrual_method = item.accrual_method || 'annual_full'
+    policyForm.carry_forward_mode = item.carry_forward_mode || 'none'
   } else {
     editingPolicy.value = null
-    Object.assign(policyForm, { leave_type_id: '', name: '', description: '', requires_one_year_service: true, can_carry_forward: false, max_carry_forward_days: null, entitlement_days: 12 })
+    Object.assign(policyForm, {
+      leave_type_id: '', name: '', description: '',
+      requires_one_year_service: false, can_carry_forward: false, max_carry_forward_days: null,
+      entitlement_days: 12, accrual_method: 'annual_full', carry_forward_mode: 'none',
+      min_service_months: 0, accrual_days_per_month: null,
+    })
   }
   showPolicyModal.value = true
+}
+
+function policyPayload() {
+  return {
+    leave_type_id: policyForm.leave_type_id,
+    name: policyForm.name,
+    description: policyForm.description,
+    entitlement_days: policyForm.entitlement_days,
+    accrual_method: policyForm.accrual_method || 'annual_full',
+    accrual_days_per_month: policyForm.accrual_days_per_month,
+    min_service_months: policyForm.requires_one_year_service ? 12 : (Number(policyForm.min_service_months) || 0),
+    carry_forward_mode: policyForm.can_carry_forward
+      ? (policyForm.max_carry_forward_days ? 'limited' : 'all')
+      : 'none',
+    max_carry_forward_days: policyForm.max_carry_forward_days,
+  }
 }
 
 async function savePolicy() {
   savingPolicy.value = true
   try {
+    const payload = policyPayload()
     if (editingPolicy.value) {
-      await api.put(`/api/v1/leave/policies/${editingPolicy.value.id}`, policyForm)
+      await api.put(`/api/v1/leave/policies/${editingPolicy.value.id}`, payload)
       notify.success('Kebijakan diperbarui')
     } else {
-      await api.post('/api/v1/leave/policies', policyForm)
+      await api.post('/api/v1/leave/policies', payload)
       notify.success('Kebijakan ditambahkan')
     }
     showPolicyModal.value = false
     fetchData()
   } catch (error) {
-    notify.error('Gagal menyimpan kebijakan')
+    notify.error(error.message || 'Gagal menyimpan kebijakan')
   } finally {
     savingPolicy.value = false
   }
@@ -469,7 +530,7 @@ async function savePeriod() {
     showPeriodModal.value = false
     fetchData()
   } catch (error) {
-    notify.error('Gagal menyimpan periode')
+    notify.error(error.message || 'Gagal menyimpan periode')
   } finally {
     savingPeriod.value = false
   }

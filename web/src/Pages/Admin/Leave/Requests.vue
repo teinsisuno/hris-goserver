@@ -15,7 +15,7 @@
         <select
           v-model="selectedPeriodId"
           class="w-full px-3 py-2 pr-10 rounded-md border border-(--border-soft) bg-(--bg-card) text-(--text-main) hover:border-(--text-soft) focus:outline-none focus:ring-4 focus:ring-(--primary-glow) focus:border-(--primary) transition-all duration-300 h-10 appearance-none text-sm"
-          @change="fetchRequests"
+          @change="onPeriodFilterChange"
         >
           <option v-if="loadingPeriods" value="" disabled>Memuat periode...</option>
           <option v-else-if="periods.length === 0" value="" disabled>Tidak ada periode</option>
@@ -115,7 +115,7 @@
 
       <div class="flex items-center gap-2">
         <BaseButton
-          v-if="isHrOrAdmin"
+          v-if="canCreate"
           variant="secondary"
           size="sm"
           @click="showImportModal = true"
@@ -132,7 +132,7 @@
         </BaseButton>
 
         <BaseButton
-          v-if="isHrOrAdmin"
+          v-if="canUpdate"
           variant="success"
           size="sm"
           @click="toggleApproveMode"
@@ -143,7 +143,7 @@
         </BaseButton>
 
         <BaseButton
-          v-if="isHrOrAdmin"
+          v-if="canUpdate"
           variant="danger"
           size="sm"
           @click="toggleRejectMode"
@@ -154,7 +154,7 @@
         </BaseButton>
 
         <BaseButton
-          v-if="isHrOrAdmin"
+          v-if="canCreate"
           variant="primary"
           size="sm"
           @click="openCreateModal()"
@@ -223,13 +223,13 @@
               <template #icon-left><i class="bx bx-show text-lg"></i></template>
             </BaseButton>
             <BaseButton
-              v-if="item.status === 'pending' && isHrOrAdmin"
+              v-if="item.status === 'pending' && canUpdate"
               variant="ghost" size="sm" @click="singleApprove(item)" title="Setujui"
             >
               <template #icon-left><i class="bx bx-check text-lg text-(--success)"></i></template>
             </BaseButton>
             <BaseButton
-              v-if="item.status === 'pending' && isHrOrAdmin"
+              v-if="item.status === 'pending' && canUpdate"
               variant="ghost" size="sm" @click="singleReject(item)" title="Tolak"
             >
               <template #icon-left><i class="bx bx-x text-lg text-(--danger)"></i></template>
@@ -436,7 +436,7 @@
               Ajukan
             </BaseButton>
             <BaseButton
-              v-if="isHrOrAdmin"
+              v-if="canUpdate"
               variant="success"
               @click="approveAndPrint"
               :loading="approvingPrinting"
@@ -687,6 +687,7 @@ import Pagination from '../../../Components/Table/Pagination.vue'
 import { useApi } from '../../../composables/useApi'
 import { useNotification } from '../../../composables/useNotification'
 import { useAuth } from '../../../composables/useAuth'
+import { usePermission } from '../../../composables/usePermission'
 import PageTabs from '../../../Components/PageTabs.vue'
 import ImportModal from './Components/ImportModal.vue'
 import { useWorkBaseStore } from '../../../Stores/workBase'
@@ -694,6 +695,7 @@ import { useWorkBaseStore } from '../../../Stores/workBase'
 const api = useApi()
 const notify = useNotification()
 const auth = useAuth()
+const permission = usePermission()
 const route = useRoute()
 const workBase = useWorkBaseStore()
 
@@ -780,10 +782,8 @@ const sisaCutiTahunan = ref(null)
 let searchTimeout = null
 
 // --- Computed ---
-const isHrOrAdmin = computed(() => {
-  // Penentu = permission, bukan daftar nama role (dokumen 03 M1).
-  return auth.can('manage leave')
-})
+const canCreate = computed(() => permission.canCreate('leave'))
+const canUpdate = computed(() => permission.canUpdate('leave'))
 
 const todayFormatted = computed(() => {
   return new Date().toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -874,7 +874,7 @@ async function fetchLeaveTypes() {
  * klien — jadi seluruh halaman daftar diambil lebih dulu (`per_page` dibatasi 100 di server).
  */
 async function fetchEmployees() {
-  if (!isHrOrAdmin.value) return
+  if (!canCreate.value) return
   try {
     const workBaseParam = activeWorkBaseId.value
       ? `&work_base_id=${activeWorkBaseId.value}`
@@ -935,6 +935,11 @@ async function fetchRequests() {
 // --- Filters ---
 function setStatusFilter(status) {
   filters.status = status
+  pagination.currentPage = 1
+  fetchRequests()
+}
+
+function onPeriodFilterChange() {
   pagination.currentPage = 1
   fetchRequests()
 }
@@ -1183,7 +1188,7 @@ async function executeBulkApprove() {
   if (!confirm(`Setujui ${selectedIds.value.length} pengajuan cuti?`)) return
   bulkProcessing.value = true
   try {
-    const res = await api.post('/api/v1/leave/requests/bulk-approve', { ids: selectedIds.value })
+    const res = await api.post('/api/v1/leave/requests/bulk-approve', { ids: selectedIds.value.map((item) => item.id) })
     notify.success(res.message || 'Bulk approve berhasil.')
     cancelBulkMode()
     fetchRequests()
@@ -1211,7 +1216,7 @@ async function confirmReject() {
   bulkProcessing.value = true
   try {
     const res = await api.post('/api/v1/leave/requests/bulk-reject', {
-      ids: rejectTarget.isBulk ? selectedIds.value : [rejectTarget.id],
+      ids: rejectTarget.isBulk ? selectedIds.value.map((item) => item.id) : [rejectTarget.id],
       rejection_reason: rejectReason.value,
     })
     notify.success(res.message || 'Pengajuan ditolak.')

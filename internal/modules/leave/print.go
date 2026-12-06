@@ -213,7 +213,13 @@ func (h *handler) printForm(w http.ResponseWriter, r *http.Request) {
 		docNo = *req.DocumentNumber
 	}
 	if docNo == "" {
-		docNo = svc.generateDocumentNumber(h.db(), req, typ)
+		// A pending request has no final number yet. Showing a generated number
+		// here made reprints disagree with the database; approve persists it.
+		if req.Status == "approved" {
+			docNo = svc.generateDocumentNumber(h.db(), req, typ)
+		} else {
+			docNo = "DRAFT"
+		}
 	}
 
 	selName := strings.ToUpper(typ.Name)

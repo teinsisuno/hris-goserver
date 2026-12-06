@@ -38,8 +38,6 @@ func lenLen(data any) int {
 		return len(d)
 	case []LeaveRequest:
 		return len(d)
-	case []LeaveChangeRequest:
-		return len(d)
 	}
 	return 0
 }
@@ -121,9 +119,22 @@ func (h *handler) indexRequests(w http.ResponseWriter, r *http.Request) {
 
 	where := baseWhere
 	listArgs := append([]any{}, args...)
-	if status := httpx.Query(r, "status"); status != "" {
-		where += " AND lr.status = ?"
-		listArgs = append(listArgs, status)
+	if status := strings.TrimSpace(httpx.Query(r, "status")); status != "" {
+		parts := strings.Split(status, ",")
+		statuses := make([]string, 0, len(parts))
+		for _, part := range parts {
+			part = strings.TrimSpace(part)
+			switch part {
+			case "pending", "approved", "rejected", "cancelled":
+				statuses = append(statuses, part)
+			}
+		}
+		if len(statuses) == 0 {
+			fieldError(w, "status", "Status pengajuan tidak valid.")
+			return
+		}
+		where += " AND lr.status IN ?"
+		listArgs = append(listArgs, statuses)
 	}
 	if tid, ok, valid := queryID(r, "leave_type_id"); !valid {
 		fieldError(w, "leave_type_id", "Jenis cuti tidak valid.")
@@ -444,7 +455,11 @@ func (h *handler) approveRequest(w http.ResponseWriter, r *http.Request) {
 	if req == nil {
 		return
 	}
-	updated, conflicts, err := h.service().Approve(req, h.userID(r))
+	updated, conflicts, violations, err := h.service().Approve(req, h.userID(r))
+	if len(violations) > 0 {
+		writeRuleViolations(w, violations)
+		return
+	}
 	if conflicts != nil {
 		writeConflicts(w, conflicts)
 		return
@@ -496,8 +511,17 @@ func (h *handler) cancelRequest(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) bulkApprove(w http.ResponseWriter, r *http.Request) {
 	h.runBulk(w, r, "disetujui", func(req *LeaveRequest) error {
-		_, _, err := h.service().Approve(req, h.userID(r))
-		return err
+		_, conflicts, violations, err := h.service().Approve(req, h.userID(r))
+		if err != nil {
+			return err
+		}
+		if len(violations) > 0 {
+			return fmt.Errorf("%s", violations[0].Message)
+		}
+		if len(conflicts) > 0 {
+			return fmt.Errorf("%s", overlapMessage(conflicts))
+		}
+		return nil
 	})
 }
 
@@ -511,7 +535,7 @@ func (h *handler) bulkReject(w http.ResponseWriter, r *http.Request) {
 		fieldError(w, "rejection_reason", "Alasan penolakan wajib diisi.")
 		return
 	}
-	h.runBulkBody(w, r, body, "ditolak", func(req *LeaveRequest) error {
+	h.runBulkBody(w, body, "ditolak", func(req *LeaveRequest) error {
 		_, err := h.service().Reject(req, h.userID(r), reason)
 		return err
 	})
@@ -529,23 +553,27 @@ func (h *handler) runBulk(w http.ResponseWriter, r *http.Request, verb string, a
 	if !ok {
 		return
 	}
-	h.runBulkBody(w, r, body, verb, action)
+	h.runBulkBody(w, body, verb, action)
 }
 
-func (h *handler) runBulkBody(w http.ResponseWriter, r *http.Request, body map[string]any, verb string, action func(*LeaveRequest) error) {
+func (h *handler) runBulkBody(w http.ResponseWriter, body map[string]any, verb string, action func(*LeaveRequest) error) {
 	raw, _ := body["ids"].([]any)
 	if len(raw) == 0 {
 		fieldError(w, "ids", "Pilih setidaknya satu pengajuan.")
 		return
 	}
-	success := 0
-	failed := []map[string]any{}
+	ids := make([]int64, 0, len(raw))
 	for _, item := range raw {
 		id, ok := asInt64(item)
 		if !ok {
-			failed = append(failed, map[string]any{"id": item, "error": "Data tidak ditemukan."})
-			continue
+			fieldError(w, "ids", "ID pengajuan harus berupa angka, bukan objek baris.")
+			return
 		}
+		ids = append(ids, id)
+	}
+	success := 0
+	failed := []map[string]any{}
+	for _, id := range ids {
 		req := h.service().findRequest(id)
 		if req == nil {
 			failed = append(failed, map[string]any{"id": id, "error": "Data tidak ditemukan."})
@@ -582,148 +610,6 @@ func (h *handler) requestByID(w http.ResponseWriter, r *http.Request) *LeaveRequ
 	return req
 }
 
-// ── Perubahan cuti ───────────────────────────────────────────────────────
-
-func (h *handler) indexChangeRequests(w http.ResponseWriter, r *http.Request) {
-	conds := []string{"1 = 1"}
-	args := []any{}
-	if status := httpx.Query(r, "status"); status != "" {
-		conds = append(conds, "cr.status = ?")
-		args = append(args, status)
-	}
-	if !h.isHrViewer(r) {
-		viewer := h.viewerEmployeeID(r)
-		if viewer == nil {
-			conds = append(conds, "1 = 0")
-		} else {
-			conds = append(conds, "EXISTS (SELECT 1 FROM leave_requests lr2 WHERE lr2.id = cr.leave_request_id AND lr2.employee_id = ?)")
-			args = append(args, *viewer)
-		}
-	}
-	where := strings.Join(conds, " AND ")
-
-	var total int64
-	h.db().Raw("SELECT COUNT(*) FROM leave_change_requests cr WHERE "+where, args...).Scan(&total)
-
-	page := httpx.QueryInt(r, "page", 1)
-	if page < 1 {
-		page = 1
-	}
-	perPage := 15
-	q := append([]any{}, args...)
-	q = append(q, perPage, (page-1)*perPage)
-	var rows []LeaveChangeRequest
-	h.db().Raw("SELECT cr.* FROM leave_change_requests cr WHERE "+where+" ORDER BY cr.created_at DESC LIMIT ? OFFSET ?", q...).Scan(&rows)
-	if rows == nil {
-		rows = []LeaveChangeRequest{}
-	}
-	svc := h.service()
-	for i := range rows {
-		if orig := svc.findRequest(rows[i].LeaveRequestID); orig != nil {
-			svc.hydrateRequest(orig, true, false)
-			rows[i].LeaveRequest = orig
-		}
-	}
-	payload := make([]any, 0, len(rows))
-	for i := range rows {
-		payload = append(payload, rows[i])
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"paginated": paginatorMap(payload, total, perPage, page)})
-}
-
-func (h *handler) storeChangeRequest(w http.ResponseWriter, r *http.Request) {
-	id, ok := parsePathID(r, "id")
-	if !ok {
-		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
-		return
-	}
-	original := h.service().findRequest(id)
-	if original == nil {
-		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
-		return
-	}
-	body, ok := decodeBody(w, r)
-	if !ok {
-		return
-	}
-	newStart, _ := bodyString(body, "new_start_date")
-	startTime, okStart := parseDate(newStart)
-	if !okStart {
-		fieldError(w, "new_start_date", "Tanggal mulai baru wajib diisi dengan tanggal yang valid.")
-		return
-	}
-	newEnd, _ := bodyString(body, "new_end_date")
-	endTime, okEnd := parseDate(newEnd)
-	if !okEnd || endTime.Before(startTime) {
-		fieldError(w, "new_end_date", "Tanggal selesai baru harus setelah atau sama dengan tanggal mulai.")
-		return
-	}
-	reason, _ := bodyString(body, "reason")
-	if strings.TrimSpace(reason) == "" {
-		fieldError(w, "reason", "Alasan perubahan wajib diisi.")
-		return
-	}
-	change, err := h.service().SubmitChange(original, startTime.Format("2006-01-02"), endTime.Format("2006-01-02"), reason, h.userID(r))
-	if err != nil {
-		httpx.Err(w, http.StatusBadRequest, err.Error())
-		return
-	}
-	httpx.JSON(w, http.StatusCreated, httpx.H{"message": "Pengajuan perubahan cuti berhasil disubmit", "data": change})
-}
-
-func (h *handler) approveChangeRequest(w http.ResponseWriter, r *http.Request) {
-	change := h.changeByID(w, r)
-	if change == nil {
-		return
-	}
-	updated, conflicts, err := h.service().ApproveChange(change, h.userID(r))
-	if conflicts != nil {
-		writeConflicts(w, conflicts)
-		return
-	}
-	if err != nil {
-		httpx.Err(w, http.StatusForbidden, err.Error())
-		return
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Perubahan cuti disetujui", "data": updated})
-}
-
-func (h *handler) rejectChangeRequest(w http.ResponseWriter, r *http.Request) {
-	body, ok := decodeBody(w, r)
-	if !ok {
-		return
-	}
-	reason, _ := bodyString(body, "rejection_reason")
-	if strings.TrimSpace(reason) == "" {
-		fieldError(w, "rejection_reason", "Alasan penolakan wajib diisi.")
-		return
-	}
-	change := h.changeByID(w, r)
-	if change == nil {
-		return
-	}
-	updated, err := h.service().RejectChange(change, h.userID(r), reason)
-	if err != nil {
-		httpx.Err(w, http.StatusForbidden, err.Error())
-		return
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Perubahan cuti ditolak", "data": updated})
-}
-
-func (h *handler) changeByID(w http.ResponseWriter, r *http.Request) *LeaveChangeRequest {
-	id, ok := parsePathID(r, "id")
-	if !ok {
-		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
-		return nil
-	}
-	var change LeaveChangeRequest
-	if err := h.db().Table("leave_change_requests").Where("id = ?", id).Take(&change).Error; err != nil {
-		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
-		return nil
-	}
-	return &change
-}
-
 // ── Tanggal masuk ────────────────────────────────────────────────────────
 
 func (h *handler) updateTanggalMasuk(w http.ResponseWriter, r *http.Request) {
@@ -735,6 +621,12 @@ func (h *handler) updateTanggalMasuk(w http.ResponseWriter, r *http.Request) {
 	req := h.service().findRequest(id)
 	if req == nil {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
+		return
+	}
+	if period := h.periods().Find(req.periodID()); period != nil && period.isClosed() {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+			"message": "Periode pengajuan ini sudah ditutup; tanggal masuk tidak boleh diubah.",
+		})
 		return
 	}
 	body, ok := decodeBody(w, r)
@@ -760,9 +652,12 @@ func (h *handler) updateTanggalMasuk(w http.ResponseWriter, r *http.Request) {
 	}
 	note["tanggal_masuk"] = tanggal
 	encoded, _ := jsonMarshal(note)
-	h.db().Table("leave_requests").Where("id = ?", id).Updates(map[string]any{
-		"note": encoded, "updated_at": sqlNow(),
-	})
+	if err := h.db().Table("leave_requests").Where("id = ?", id).Updates(map[string]any{
+		"note": encoded, "updated_by": h.userID(r), "updated_at": sqlNow(),
+	}).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan tanggal masuk.")
+		return
+	}
 	fresh := h.service().findRequest(id)
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Tanggal masuk berhasil diupdate.", "data": fresh})
 }

@@ -64,9 +64,9 @@
         <BaseButton
           variant="danger"
           size="sm"
-          @click="auth.isReadOnly ? null : toggleCancelMode()"
-          :disabled="auth.isReadOnly"
-          :class="{ 'ring-2 ring-(--danger)': cancelMode, 'opacity-50 cursor-not-allowed': auth.isReadOnly }"
+          @click="!canCancel ? null : toggleCancelMode()"
+          :disabled="!canCancel"
+          :class="{ 'ring-2 ring-(--danger)': cancelMode, 'opacity-50 cursor-not-allowed': !canCancel }"
         >
           <template #icon-left><i class="bx bx-x-circle text-base"></i></template>
           Batalkan
@@ -120,12 +120,12 @@
             <BaseButton 
               variant="ghost" 
               size="sm" 
-              @click="auth.isReadOnly ? null : singleCancel(item)" 
+              @click="!canCancel ? null : singleCancel(item)" 
               title="Batalkan"
-              :disabled="auth.isReadOnly"
-              :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
+              :disabled="!canCancel"
+              :class="!canCancel ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
             >
-              <template #icon-left><i class="bx bx-x-circle text-lg" :class="auth.isReadOnly ? '' : 'text-(--danger)'"></i></template>
+              <template #icon-left><i class="bx bx-x-circle text-lg" :class="!canCancel ? '' : 'text-(--danger)'"></i></template>
             </BaseButton>
           </div>
         </template>
@@ -175,12 +175,15 @@ import DataTable from '../../../Components/Table/DataTable.vue'
 import Pagination from '../../../Components/Table/Pagination.vue'
 import { useApi } from '../../../composables/useApi'
 import { useAuth } from '../../../composables/useAuth'
+import { usePermission } from '../../../composables/usePermission'
 import { useNotification } from '../../../composables/useNotification'
 import PageTabs from '../../../Components/PageTabs.vue'
 import { useWorkBaseStore } from '../../../Stores/workBase'
 
 const api = useApi()
 const auth = useAuth()
+const permission = usePermission()
+const canCancel = computed(() => permission.canUpdate('leave'))
 const notify = useNotification()
 const route = useRoute()
 const workBase = useWorkBaseStore()
@@ -265,26 +268,13 @@ async function fetchRequests() {
     const searchParam = filters.search ? `&search=${encodeURIComponent(filters.search)}` : ''
     // Tab work base menyaring lewat penempatan karyawan pada rentang periode (server).
     const workBaseParam = activeWorkBaseId.value ? `&work_base_id=${activeWorkBaseId.value}` : ''
-    // Only fetch cancellable statuses: pending + approved
-    const statusParam = filters.status || ''
-    let url = `/api/v1/leave/requests?leave_period_id=${selectedPeriodId.value}${searchParam}${workBaseParam}&page=${pagination.currentPage}`
-    // Filter by status if selected, otherwise show both pending and approved by default
-    if (statusParam) {
-      url += `&status=${statusParam}`
-    } else {
-      // Fetch all, we'll filter on frontend for pending/approved only
-      url += `&status=`
-    }
+    // Filter cancellable statuses on the server so pagination and totals stay
+    // correct (C-01). Default: pending + approved.
+    const statusParam = filters.status || 'pending,approved'
+    let url = `/api/v1/leave/requests?leave_period_id=${selectedPeriodId.value}${searchParam}${workBaseParam}&status=${encodeURIComponent(statusParam)}&page=${pagination.currentPage}`
     const res = await api.get(url)
     const dataEnv = res.paginated || res
-    const allRequests = dataEnv.data || []
-
-    // Filter to only show cancellable items (pending or approved)
-    if (!statusParam) {
-      requests.value = allRequests.filter((r) => ['pending', 'approved'].includes(r.status))
-    } else {
-      requests.value = allRequests
-    }
+    requests.value = dataEnv.data || []
 
     pagination.currentPage = dataEnv.current_page || 1
     pagination.totalPages = dataEnv.last_page || 1
@@ -335,7 +325,7 @@ async function confirmBulkCancelAction() {
   confirmBulkCancel.show = false
   bulkProcessing.value = true
   try {
-    const res = await api.post('/api/v1/leave/requests/bulk-cancel', { ids: selectedIds.value })
+    const res = await api.post('/api/v1/leave/requests/bulk-cancel', { ids: selectedIds.value.map((item) => item.id) })
     notify.success(res.message || 'Pembatalan berhasil.')
     cancelBulkMode()
     fetchRequests()
@@ -367,30 +357,40 @@ async function executeSingleCancel() {
 
 // --- Export ---
 function exportExcel() {
-  const token = localStorage.getItem('token')
   const params = new URLSearchParams()
   if (selectedPeriodId.value) params.append('leave_period_id', selectedPeriodId.value)
-  if (filters.status) params.append('status', filters.status)
+  params.append('status', filters.status || 'pending,approved')
   // Ekspor mengikuti buku yang sedang dipegang.
   if (activeWorkBaseId.value) params.append('work_base_id', activeWorkBaseId.value)
-  const url = `/api/v1/leave/export/requests?${params.toString()}`
+  downloadExport(`/api/v1/leave/export/requests?${params.toString()}`, 'Pembatalan_Cuti.xlsx', 'Excel')
+}
+
+function exportPdf() {
+  const params = new URLSearchParams()
+  if (selectedPeriodId.value) params.append('leave_period_id', selectedPeriodId.value)
+  params.append('status', filters.status || 'pending,approved')
+  if (activeWorkBaseId.value) params.append('work_base_id', activeWorkBaseId.value)
+  downloadExport(`/api/v1/leave/export/requests-pdf?${params.toString()}`, 'Pembatalan_Cuti.pdf', 'PDF')
+}
+
+function downloadExport(url, filename, label) {
+  const token = localStorage.getItem('token')
   fetch(url, { headers: { 'Authorization': `Bearer ${token}` } })
-    .then(r => r.blob())
+    .then(async (response) => {
+      if (!response.ok) throw new Error('export failed')
+      return response.blob()
+    })
     .then(blob => {
       const downloadUrl = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = downloadUrl
-      link.setAttribute('download', `Pembatalan_Cuti.xlsx`)
+      link.setAttribute('download', filename)
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
       URL.revokeObjectURL(downloadUrl)
     })
-    .catch(() => notify.error('Gagal export Excel.'))
-}
-
-function exportPdf() {
-  notify.info('Export PDF akan diimplementasikan.')
+    .catch(() => notify.error(`Gagal export ${label}.`))
 }
 
 // --- Helpers ---

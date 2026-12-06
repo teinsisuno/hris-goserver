@@ -10,10 +10,19 @@ import (
 	"hris/internal/httpx"
 )
 
-func (h *handler) buildExportData(r *http.Request) ([]LeaveRequest, string) {
-	leavePeriodID, hasLeave, _ := queryID(r, "leave_period_id")
-	payPeriodID, hasPay, _ := queryID(r, "pay_period_id")
-	workBaseID, hasWB, _ := queryID(r, "work_base_id")
+func (h *handler) buildExportData(r *http.Request) ([]LeaveRequest, string, error) {
+	leavePeriodID, hasLeave, validLeave := queryID(r, "leave_period_id")
+	if !validLeave {
+		return nil, "", fmt.Errorf("Periode cuti tidak valid.")
+	}
+	payPeriodID, hasPay, validPay := queryID(r, "pay_period_id")
+	if !validPay {
+		return nil, "", fmt.Errorf("Periode gaji tidak valid.")
+	}
+	workBaseID, hasWB, validWB := queryID(r, "work_base_id")
+	if !validWB {
+		return nil, "", fmt.Errorf("Work base tidak valid.")
+	}
 
 	var leavePeriod *LeavePeriod
 	var payPeriodStart, payPeriodEnd, payPeriodName string
@@ -55,26 +64,39 @@ func (h *handler) buildExportData(r *http.Request) ([]LeaveRequest, string) {
 		args = append(args, windowStart, windowEnd, windowStart, windowEnd, windowStart, windowEnd)
 	}
 	if payPeriodName != "" {
-		conds = append(conds, "(lr.start_date BETWEEN ? AND ? OR lr.end_date BETWEEN ? AND ?)")
-		args = append(args, payPeriodStart, payPeriodEnd, payPeriodStart, payPeriodEnd)
+		conds = append(conds, "(lr.start_date <= ? AND lr.end_date >= ?)")
+		args = append(args, payPeriodEnd, payPeriodStart)
 	}
 	if hasWB && windowStart != "" {
 		conds = append(conds, `EXISTS (SELECT 1 FROM employee_work_histories wh WHERE wh.employee_id = lr.employee_id
 			AND wh.deleted_at IS NULL AND wh.work_base_id = ? AND wh.start_date <= ? AND (wh.end_date IS NULL OR wh.end_date >= ?))`)
 		args = append(args, *workBaseID, windowEnd, windowStart)
 	}
-	if status := httpx.Query(r, "status"); status != "" {
-		conds = append(conds, "lr.status = ?")
-		args = append(args, status)
+	if status := strings.TrimSpace(httpx.Query(r, "status")); status != "" {
+		parts := strings.Split(status, ",")
+		statuses := make([]string, 0, len(parts))
+		for _, part := range parts {
+			part = strings.TrimSpace(part)
+			switch part {
+			case "pending", "approved", "rejected", "cancelled":
+				statuses = append(statuses, part)
+			}
+		}
+		if len(statuses) > 0 {
+			conds = append(conds, "lr.status IN ?")
+			args = append(args, statuses)
+		}
 	}
 
 	var rows []LeaveRequest
-	h.db().Raw("SELECT lr.* FROM leave_requests lr WHERE "+strings.Join(conds, " AND ")+" ORDER BY lr.start_date DESC", args...).Scan(&rows)
+	if err := h.db().Raw("SELECT lr.* FROM leave_requests lr WHERE "+strings.Join(conds, " AND ")+" ORDER BY lr.start_date DESC", args...).Scan(&rows).Error; err != nil {
+		return nil, "", err
+	}
 	if rows == nil {
 		rows = []LeaveRequest{}
 	}
 	h.hydrateList(rows, placementOn)
-	return rows, periodName
+	return rows, periodName, nil
 }
 
 func exportStatusLabel(status string) string {
@@ -86,7 +108,11 @@ func exportStatusLabel(status string) string {
 }
 
 func (h *handler) exportRequests(w http.ResponseWriter, r *http.Request) {
-	rows, periodName := h.buildExportData(r)
+	rows, periodName, err := h.buildExportData(r)
+	if err != nil {
+		httpx.Err(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	filename := "Pengajuan_Cuti" + suffixPeriod(periodName) + ".xlsx"
 
 	f := excelize.NewFile()
@@ -145,7 +171,11 @@ func (h *handler) exportRequests(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) exportRequestsPDF(w http.ResponseWriter, r *http.Request) {
-	rows, periodName := h.buildExportData(r)
+	rows, periodName, err := h.buildExportData(r)
+	if err != nil {
+		httpx.Err(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
 	companyName := ""
 	var company struct {
 		Name *string `gorm:"column:name"`

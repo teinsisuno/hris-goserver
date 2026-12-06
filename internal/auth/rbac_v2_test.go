@@ -168,8 +168,8 @@ func TestApplyScopePolicyNoLegacyFallback(t *testing.T) {
 }
 
 func TestResourceCatalogCount(t *testing.T) {
-	if len(Resources()) != 24 {
-		t.Fatalf("katalog = %d resource, want 24", len(Resources()))
+	if len(Resources()) != 28 {
+		t.Fatalf("katalog = %d resource, want 28", len(Resources()))
 	}
 	if _, ok := LookupResource("departments"); !ok {
 		t.Fatal("departments harus ada di katalog")
