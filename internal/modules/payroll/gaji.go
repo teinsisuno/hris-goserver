@@ -130,14 +130,14 @@ func (h *handler) preparesBetween(empID int64, start, end string) []prepareRow {
 	return rows
 }
 
-func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int64) []payRow {
+func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int64) ([]payRow, error) {
 	rows := []payRow{}
 	todayStr := today()
 	holidays := h.holidaysFor(p)
 	segments := h.buildSegments(p, segment)
 	memberIDs := payrollMemberIDs(h.deps.DB, p.ID, workBaseID)
 	if len(memberIDs) == 0 {
-		return rows
+		return rows, nil
 	}
 	infos := loadEmployees(h.deps.DB, memberIDs)
 	sort.SliceStable(memberIDs, func(i, j int) bool {
@@ -151,7 +151,10 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 		return a.NoUrut < b.NoUrut
 	})
 	groups := groupCodesFor(h.deps.DB, memberIDs)
-	kasbon := kasbonForPeriod(h.deps.DB, p.ID)
+	kasbon, err := kasbonForPeriod(h.deps.DB, p.ID)
+	if err != nil {
+		return nil, err
+	}
 	bpjsRows := bpjsForPeriod(h.deps.DB, p.ID)
 	salaryCache := map[int64]map[int64]map[string]float64{}
 
@@ -257,7 +260,7 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 			})
 		}
 	}
-	return rows
+	return rows, nil
 }
 
 func sprintfYM(y, m int) string {
@@ -419,7 +422,11 @@ func segmentValue(segment *string) any {
 }
 
 func (h *handler) gajiOnTheFly(w http.ResponseWriter, p *PeriodData, segment *string, workBaseID int64) {
-	rows := h.computeOnTheFly(p, segment, workBaseID)
+	rows, err := h.computeOnTheFly(p, segment, workBaseID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghitung kasbon: "+err.Error())
+		return
+	}
 	memberIDs := payrollMemberIDs(h.deps.DB, p.ID, workBaseID)
 	infos := loadEmployees(h.deps.DB, memberIDs)
 	groupMap := groupCodesFor(h.deps.DB, memberIDs)
@@ -794,10 +801,14 @@ func (h *handler) gajiSimpan(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	rows := h.computeOnTheFly(p, segment, workBaseID)
+	rows, err := h.computeOnTheFly(p, segment, workBaseID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghitung kasbon: "+err.Error())
+		return
+	}
 	uid := h.userID(r)
 	saved := 0
-	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+	err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
 		for _, row := range rows {
 			existingID := h.existingRecordID(tx, p.ID, row.EmpID, row.Segment)
 			values := map[string]any{
@@ -900,7 +911,11 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 
 	fixedDays := FixedWorkingDay(h.deps.DB)
 	split := SplitDays(h.deps.DB)
-	kasbon := kasbonForPeriod(h.deps.DB, p.ID)
+	kasbon, err := kasbonForPeriod(h.deps.DB, p.ID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghitung kasbon: "+err.Error())
+		return
+	}
 	bpjsRows := bpjsForPeriod(h.deps.DB, p.ID)
 	groups := map[int64]string{}
 	empIDs := make([]int64, 0, len(records))
@@ -914,7 +929,7 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 	month2Start := startOfMonth(p.EndDate)
 	processed := 0
 
-	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+	err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
 		for _, rec := range records {
 			segStart, segEnd, hkSegment := p.StartDate, p.EndDate, fixedDays
 			isPart1 := false
@@ -1239,10 +1254,14 @@ func (h *handler) gajiSyncMissing(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	rows := h.computeOnTheFly(p, segment, workBaseID)
+	rows, err := h.computeOnTheFly(p, segment, workBaseID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghitung kasbon: "+err.Error())
+		return
+	}
 	created, skipped := 0, 0
 	uid := h.userID(r)
-	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+	err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
 		for _, row := range rows {
 			if existing[row.EmpID] {
 				skipped++

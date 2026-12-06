@@ -148,7 +148,7 @@ Acuan angka: `docs/inventaris-m5-kasbon.md` — **4 route backend** (3 unik), **
 - Untuk setiap item:
   - `employee_id` wajib; karyawan harus ada dan non-deleted.
   - Bukan anggota `(period, work_base)` → `ignored++`, tidak ditulis.
-  - `amount` di-parse, dibulatkan 2 desimal; negatif atau melebihi batas → 422.
+  - `amount` **wajib ada**; bila tidak dikirim → 422. Nilai di-parse, dibulatkan 2 desimal; negatif atau melebihi batas → 422.
   - `notes` > 500 karakter → 422; string kosong menjadi `NULL`.
   - `employee_id` duplikat dalam payload: nilai terakhir yang dipakai (didokumentasikan).
 - **Nominal 0 selalu menghapus baris**, termasuk bila `notes` diisi. Catatan pada nominal 0 tidak disimpan. Ini mengganti perilaku sekarang yang menyimpan baris 0 + catatan.
@@ -476,13 +476,15 @@ Tidak ada `ALTER TABLE`, `DELETE`, atau `DROP`. Bila laporan menemukan orphan, p
 
 1. Backup DB.
 2. Jalankan skrip integritas M3/M4 yang masih tertunda (bila belum) dan `scripts/2026-12-05-m5-kasbon-integrity.sql`; periksa laporan.
-3. Deploy backend + frontend M5.
-4. Jalankan `migrate-scopes -dry-run -report -preserve-existing` → `-apply -preserve-existing`.
+3. Bangun binary baru, lalu jalankan `migrate-scopes -dry-run -report -preserve-existing` → `-apply -preserve-existing` **sebelum** binary baru melayani trafik.
+4. Deploy/start backend + frontend M5.
 5. Uji login superadmin, HR (`hrmanager`), `hr_ast`, `manajemen`, `management`, V-only, no-V.
 6. Buka Kasbon: pilih periode/work base, cari karyawan, simpan nominal, ubah, nolkan.
 7. Uji payroll terkunci: kunci periode di Gaji Karyawan → halaman Kasbon menampilkan banner dan menolak simpan; buka kunci → simpan berhasil.
 8. Uji payroll membaca nominal yang sama setelah perubahan kasbon.
 9. Verifikasi gate M5 penuh tetap digabung ke G-CORE.
+
+**Peringatan urutan:** RBAC baru **tanpa fallback**. Bila binary baru sudah melayani trafik sebelum `migrate-scopes -apply`, role tanpa baris `kasbon` (semua non-superadmin) akan mendapat 403 dan menu Kasbon hilang sampai migrasi dijalankan. Jalankan migrasi lebih dulu, atau minta superadmin memberi V/C/U manual lewat User Management sebelum cutover.
 
 ### 10.4 Rollback
 
@@ -658,7 +660,7 @@ User menyetujui D1–D9 pada 6 Desember 2026. Keputusan final:
 - `internal/platform/dbpolicy/policy.go` — `OwnerKasbon`; `employee_kasbon` terdaftar `OwnerKasbon` + `ReadAll: true`.
 - `internal/platform/dbpolicy/policy_test.go` — tes tulis/baca `employee_kasbon` dan larangan tulis ke tabel Employee/Payroll/Org.
 - `internal/platform/pagesettings/registry.go` — page key `admin.kasbon` → `OwnerKasbon`; tes ditambahkan.
-- `internal/modules/kasbon/service.go` — `Service.AmountsForPeriod` + helper `amountMap`.
+- `internal/modules/kasbon/service.go` — `Service.AmountsForPeriod` mengembalikan `(map, error)` + helper `amountMap`; error DB tidak lagi dianggap "tanpa kasbon".
 - `internal/modules/payroll/util.go` — `kasbonForPeriod` menjadi pembungkus `kasbon.NewService(db).AmountsForPeriod`; tidak ada query langsung `employee_kasbon` dari Payroll.
 
 ### 16.3 Aturan backend
@@ -667,7 +669,7 @@ User menyetujui D1–D9 pada 6 Desember 2026. Keputusan final:
 - `save` memakai upsert `ON DUPLICATE KEY UPDATE` (restore soft-deleted), nominal 0 selalu menghapus baris, catatan pada nominal 0 tidak disimpan, dan seluruh item dalam satu transaksi.
 - `index` mengembalikan `locked` dan `locked_count`; `save` tetap menolak 403 bila payroll terkunci.
 - `internal/modules/kasbon/validate.go` — `normalizeAmount` (negatif, non-angka, NaN/Inf, batas atas, pembulatan 2 desimal) dan `normalizeNotes` (trim, maksimal 500).
-- `internal/modules/kasbon/service_test.go`, `validate_test.go`, dan `kasbon_integration_test.go` — tes helper, service, serta alur save/index/clear/restore/locked/inactive (integration digerbangi `HRIS_M5_IT=1`).
+- `internal/modules/kasbon/service_test.go`, `module_test.go`, `validate_test.go`, dan `kasbon_integration_test.go` — tes helper, service (termasuk error koneksi DB), parsing item (member/non-member, amount wajib), serta alur save/index/clear/restore/locked/inactive (integration digerbangi `HRIS_M5_IT=1`).
 
 ### 16.4 Frontend
 
@@ -691,7 +693,7 @@ User menyetujui D1–D9 pada 6 Desember 2026. Keputusan final:
 ### 16.6 Verifikasi yang sudah dijalankan
 
 - `go build ./...` — lulus.
-- `go test ./...` — lulus.
+- `go test ./...` — lulus (termasuk tes error `AmountsForPeriod`, parsing item, dan helper baru).
 - `go vet ./...` — lulus.
 - `gofmt` pada file yang diubah — bersih.
 - `npm run build` di `web/` — lulus.
@@ -707,10 +709,29 @@ User menyetujui D1–D9 pada 6 Desember 2026. Keputusan final:
 2. Jalankan skrip integritas M3/M4 yang masih tertunda (bila belum).
 3. Jalankan `scripts/2026-12-05-m5-kasbon-integrity.sql` pada DB target.
 4. Jalankan `go run ./cmd/migrate-scopes -dry-run -report -preserve-existing`; pastikan `unknown=0` dan empat permission proses muncul sebagai retired.
-5. Jalankan `go run ./cmd/migrate-scopes -apply -preserve-existing`.
+5. Jalankan `go run ./cmd/migrate-scopes -apply -preserve-existing` **sebelum** binary baru melayani trafik (RBAC tanpa fallback).
 6. Uji login superadmin, `hrmanager`, `hr_ast`, `manajemen`, `management`, V-only, no-V; buka Kasbon dan simpan nominal.
 7. Uji payroll terkunci: kunci periode di Gaji Karyawan → banner Kasbon tampil dan simpan 403; buka kunci → simpan 200.
 8. Uji payroll membaca nominal yang sama setelah perubahan kasbon.
 9. Verifikasi gate M5 penuh tetap digabung ke G-CORE.
 
 **Catatan:** M5 tidak menyentuh engine/tabel/route Supervisor, tidak mengubah definisi karyawan aktif (SCH-01), tidak menambah DSN/pool kedua, dan tidak mengubah skema `employee_kasbon`.
+
+### 16.8 Temuan review independen dan perbaikan
+
+| ID | Temuan | Tindakan |
+|----|--------|----------|
+| I-1 | Integration test bisa menghapus baris kasbon nyata karena `DELETE` per karyawan/periode | Fixture kini mensyaratkan pasangan belum punya baris kasbon; cleanup hanya menghapus `id` yang dibuat test (fallback ke pasangan hanya karena fixture dijamin kosong) |
+| I-2 | Urutan deploy sebelum migrasi membuat non-superadmin 403 | Urutan operasional diubah: `migrate-scopes -apply` **sebelum** binary baru melayani trafik; ditambah peringatan tanpa fallback |
+| I-3 | `AmountsForPeriod` menelan error DB sehingga payroll bisa jalan tanpa potongan | Signature menjadi `(map, error)`; Payroll mempropagasi error ke respons 500; tes koneksi tertutup ditambahkan |
+| I-4 | Jalur tulis baca hanya tertutup tes integrasi bergerbang | `parseKasbonItems` diekstrak dan diuji tanpa DB; tes `saveMessage`/`round2` ditambahkan; tes integrasi tetap ada |
+| I-5 | `amount` yang tidak dikirim dianggap 0 dan menghapus baris | `parseKasbonItems` mewajibkan `amount` ada; tes missing-amount ditambahkan |
+
+**Minor yang ditunda (dicatat, tidak diperbaiki di M5):**
+
+- M-1: `domain.PeriodMembers` belum `DISTINCT`; duplikasi membership hanya mungkin bila unique key M3 tidak dipasang (di DB lokal sudah ada).
+- M-2: cek lock di luar transaksi (TOCTOU) dengan penguncian payroll.
+- M-3: `page` hanya dibatasi bawah; offset sangat besar dapat overflow.
+- M-4: beberapa error DB lain di `index`/`memberIDs`/`recordsFor` masih diabaikan mengikuti kode lama.
+- M-5: `uuid()` mengabaikan error `crypto/rand`.
+- M-6: `employee_kasbon` memakai `ReadAll: true`; dbpolicy belum ditegakkan di jalur query.

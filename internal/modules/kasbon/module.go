@@ -241,40 +241,12 @@ func (h *handler) save(w http.ResponseWriter, r *http.Request) {
 		memberLookup[id] = true
 	}
 
-	type acceptedValue struct {
-		amount float64
-		notes  *string
-	}
-	accepted := map[int64]acceptedValue{}
-	ignored := 0
-	for _, item := range items {
-		m, ok := item.(map[string]any)
-		if !ok {
-			continue
-		}
-		empID, ok := asInt64(m["employee_id"])
-		if !ok || empID == 0 {
-			continue
-		}
-		if !h.exists("employees", empID) {
-			fieldError(w, "items", "Salah satu karyawan pada baris kasbon tidak ditemukan.")
-			return
-		}
-		if !memberLookup[empID] {
-			ignored++
-			continue
-		}
-		amount, err := normalizeAmount(m["amount"])
-		if err != nil {
-			fieldError(w, "items", err.Error())
-			return
-		}
-		notes, err := normalizeNotes(m["notes"])
-		if err != nil {
-			fieldError(w, "items", err.Error())
-			return
-		}
-		accepted[empID] = acceptedValue{amount: amount, notes: notes}
+	accepted, ignored, err := parseKasbonItems(items, memberLookup, func(id int64) bool {
+		return h.exists("employees", id)
+	})
+	if err != nil {
+		fieldError(w, "items", err.Error())
+		return
 	}
 
 	userID := int64(0)
@@ -282,9 +254,9 @@ func (h *handler) save(w http.ResponseWriter, r *http.Request) {
 		userID = u.ID
 	}
 	saved, cleared := 0, 0
-	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+	err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
 		for empID, values := range accepted {
-			if values.amount <= 0 {
+			if values.Amount <= 0 {
 				res := tx.Exec(`UPDATE employee_kasbon SET deleted_at = NOW(), updated_by = ?, updated_at = NOW()
 					WHERE employee_id = ? AND pay_period_id = ? AND deleted_at IS NULL`,
 					nullableUser(userID), empID, periodID)
@@ -299,7 +271,7 @@ func (h *handler) save(w http.ResponseWriter, r *http.Request) {
 				VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
 				ON DUPLICATE KEY UPDATE amount = VALUES(amount), notes = VALUES(notes),
 					deleted_at = NULL, updated_by = VALUES(updated_by), updated_at = NOW()`,
-				uuid(), empID, periodID, values.amount, values.notes, nullableUser(userID), nullableUser(userID)).Error; err != nil {
+				uuid(), empID, periodID, values.Amount, values.Notes, nullableUser(userID), nullableUser(userID)).Error; err != nil {
 				return err
 			}
 			saved++

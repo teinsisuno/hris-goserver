@@ -54,6 +54,51 @@ func normalizeNotes(v any) (*string, error) {
 	return &s, nil
 }
 
+// kasbonInput is one validated employee amount from a save request.
+type kasbonInput struct {
+	Amount float64
+	Notes  *string
+}
+
+// parseKasbonItems validates the save payload without touching the database.
+// It returns the accepted values, the number of valid employees outside the
+// selected work base (ignored), and the first validation error.
+func parseKasbonItems(items []any, memberLookup map[int64]bool, employeeExists func(int64) bool) (map[int64]kasbonInput, int, error) {
+	accepted := map[int64]kasbonInput{}
+	ignored := 0
+	for _, item := range items {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		empID, ok := asInt64(m["employee_id"])
+		if !ok || empID == 0 {
+			continue
+		}
+		if !employeeExists(empID) {
+			return nil, 0, fmt.Errorf("Salah satu karyawan pada baris kasbon tidak ditemukan.")
+		}
+		if !memberLookup[empID] {
+			ignored++
+			continue
+		}
+		rawAmount, present := m["amount"]
+		if !present || rawAmount == nil {
+			return nil, 0, fmt.Errorf("Nominal kasbon wajib diisi.")
+		}
+		amount, err := normalizeAmount(rawAmount)
+		if err != nil {
+			return nil, 0, err
+		}
+		notes, err := normalizeNotes(m["notes"])
+		if err != nil {
+			return nil, 0, err
+		}
+		accepted[empID] = kasbonInput{Amount: amount, Notes: notes}
+	}
+	return accepted, ignored, nil
+}
+
 func numericValue(v any) (float64, bool) {
 	switch t := v.(type) {
 	case float64:
