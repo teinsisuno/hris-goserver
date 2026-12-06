@@ -31,7 +31,7 @@ func startAnniversaryNotifier(d *core.Deps) {
 	anniversaryNotifierOnce.Do(func() {
 		go func() {
 			h := newHandler(d)
-			h.notifyAnniversaries()
+			runDailyLeaveJobs(h)
 
 			for {
 				now := time.Now()
@@ -40,10 +40,17 @@ func startAnniversaryNotifier(d *core.Deps) {
 					next = next.AddDate(0, 0, 1)
 				}
 				time.Sleep(time.Until(next))
-				h.notifyAnniversaries()
+				runDailyLeaveJobs(h)
 			}
 		}()
 	})
+}
+
+// runDailyLeaveJobs runs the once-a-day leave housekeeping: anniversary
+// notifications and carry-forward expiry.
+func runDailyLeaveJobs(h *handler) {
+	h.notifyAnniversaries()
+	_, _ = h.periods().ExpireStaleCarryForward(0)
 }
 
 // notifyAnniversaries scans every active period and quota policy. Called by the

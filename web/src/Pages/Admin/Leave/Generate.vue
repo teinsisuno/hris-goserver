@@ -243,6 +243,7 @@
               <template #icon-left><i class="bx bx-lock-alt text-lg text-(--warning)"></i></template>
             </BaseButton>
             <BaseButton
+              v-if="item.status !== 'closed'"
               variant="ghost" size="sm"
               @click="!canEditPeriods ? null : openPeriodForm(item)"
               :disabled="!canEditPeriods"

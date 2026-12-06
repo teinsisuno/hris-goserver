@@ -24,6 +24,7 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireAnyResourceScope(
 			auth.ResourceScope{Resource: "leave", Scope: auth.ScopeView},
 			auth.ResourceScope{Resource: "leave_types", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "leave_settings", Scope: auth.ScopeView},
 		)).Get("/api/v1/leave/types", h.getTypes)
 		r.With(auth.RequireCreate("leave_types")).Post("/api/v1/leave/types", h.storeType)
 		r.With(auth.RequireUpdate("leave_types")).Put("/api/v1/leave/types/{type}", h.updateType)
@@ -33,6 +34,7 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireAnyResourceScope(
 			auth.ResourceScope{Resource: "leave", Scope: auth.ScopeView},
 			auth.ResourceScope{Resource: "leave_settings", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "leave_quota", Scope: auth.ScopeView},
 		)).Get("/api/v1/leave/policies", h.getPolicies)
 		r.With(auth.RequireCreate("leave_settings")).Post("/api/v1/leave/policies", h.storePolicy)
 		r.With(auth.RequireUpdate("leave_settings")).Put("/api/v1/leave/policies/{policy}", h.updatePolicy)

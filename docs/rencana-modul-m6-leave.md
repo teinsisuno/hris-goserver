@@ -402,11 +402,11 @@ Tidak ada permission di-retire di M6. Fitur change-request yang di-retire tidak 
 |----------------|-------|
 | `GET /module-settings` | `RequireView("leave_settings")` |
 | `PUT /module-settings` | `RequireUpdate("leave_settings")` |
-| `GET /types` | `RequireAnyScope("leave", View, "leave_types", View)` |
+| `GET /types` | `RequireAnyResourceScope(leave V, leave_types V, leave_settings V)` |
 | `POST /types` | `RequireCreate("leave_types")` |
 | `PUT /types/{type}` | `RequireUpdate("leave_types")` |
 | `DELETE /types/{type}` | `RequireDelete("leave_types")` |
-| `GET /policies` | `RequireAnyScope("leave", View, "leave_settings", View)` |
+| `GET /policies` | `RequireAnyResourceScope(leave V, leave_settings V, leave_quota V)` |
 | `POST/PUT/DELETE /policies` | `RequireCreate/Update/Delete("leave_settings")` |
 | `GET /periods` | `RequireAnyScope("leave", View, "leave_settings", View, "leave_quota", View)` |
 | `POST/PUT/DELETE /periods` | `RequireCreate/Update/Delete("leave_settings")` |

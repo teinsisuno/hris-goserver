@@ -414,6 +414,12 @@ func (h *handler) storePeriod(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, errs)
 		return
 	}
+	if values["status"] == "closed" {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+			"message": "Periode baru tidak boleh langsung berstatus closed. Buat aktif lalu tutup lewat Rekap Cuti.",
+		})
+		return
+	}
 	values["uuid"] = uuid()
 	values["created_by"] = h.userID(r)
 	values["updated_by"] = h.userID(r)

@@ -124,18 +124,20 @@
              </template>
              <template #item.actions="{ item }">
                <div class="flex items-center gap-1">
-                 <BaseButton 
-                   variant="ghost" 
-                   size="sm" 
+                 <BaseButton
+                   v-if="item.status !== 'closed'"
+                   variant="ghost"
+                   size="sm"
                    @click="!canEditSettings ? null : openPeriodForm(item)"
                    :disabled="!canEditSettings"
                    :class="!canEditSettings ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
                  >
                    <IconPencil class="w-4 h-4" />
                  </BaseButton>
-                 <BaseButton 
-                   variant="ghost" 
-                   size="sm" 
+                 <BaseButton
+                   v-if="item.status !== 'closed'"
+                   variant="ghost"
+                   size="sm"
                    @click="!canEditSettings ? null : deletePeriod(item)"
                    :disabled="!canEditSettings"
                    :class="!canEditSettings ? 'opacity-50 cursor-not-allowed text-gray-400' : ''"
