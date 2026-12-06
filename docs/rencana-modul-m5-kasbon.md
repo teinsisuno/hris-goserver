@@ -697,6 +697,7 @@ User menyetujui D1–D9 pada 6 Desember 2026. Keputusan final:
 - `npm run build` di `web/` — lulus.
 - `node --test src/utils/permissionScopes.test.js` — 3/3 lulus.
 - `HRIS_M5_IT=1 go test ./internal/modules/kasbon -run TestKasbonSave -v` — `TestKasbonSaveIndexIntegration` lulus; tes locked/inactive **skip** karena salinan DB tidak punya fixture terkunci/work base nonaktif.
+- `go run ./cmd/migrate-scopes -dry-run -report -preserve-existing` — `unknown_permissions=0`; `retired_permissions=5` (4 kasbon + `manage employee reserves`); `role:kasbon (3)` untuk `hrmanager`, `hr_ast`, `manajemen`; `new_scope_rows=56`, `existing_rows=43`; tidak ada baris ditulis.
 - `mysql hris_go < scripts/2026-12-05-m5-kasbon-integrity.sql` — tidak ada baris temuan.
 - Grep verifikasi: tidak ada `view/edit kasbon` di frontend/script, tidak ada query `employee_kasbon` di luar modul Kasbon (kecuali rule `dbpolicy`), tidak ada redirect lama.
 
