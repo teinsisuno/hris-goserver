@@ -1149,8 +1149,9 @@ Keputusan D-1 sampai D-10 dijalankan sesuai usulan, dengan pengurangan scope seb
 ### 16.8 Sisa pekerjaan / utang
 
 - Route log yang tidak dipakai UI (`GET /logs`, `GET /logs/stats`, `DELETE /logs/batch`, `GET /prepare/jobs`, `POST /logs/import-bin`) belum dihapus; menunggu konfirmasi klien eksternal.
-- Normalisasi `att_records.segment` (`NULL` → `''` + NOT NULL) belum dijalankan; skrip disiapkan, butuh backup.
-- Perbaikan 690 `att_prepares.periode_start/end` belum dijalankan; skrip disiapkan.
+- Normalisasi `att_records.segment` (`NULL` → `''` + NOT NULL) **sudah dijalankan** setelah backup; `recapSave` diperbarui memakai `segment=''`.
+- Perbaikan 690 `att_prepares.periode_start/end` **sudah dijalankan**; mismatch menjadi 0.
+- `att_raw_logs` tidak diubah (tetap 39.932 baris).
 - `attendance_autologs` tetap deferred.
 - Halaman Supervisor Attendance tetap memanggil endpoint yang belum ada (out of scope).
 - Tes DB integrasi penuh M7 (`HRIS_ATT_IT=1`) belum dijalankan pada sesi ini; tes unit/paket lulus.
@@ -1168,5 +1169,15 @@ Keputusan D-1 sampai D-10 dijalankan sesuai usulan, dengan pengurangan scope seb
 | Verifikasi role | `hrmanager` attendances V+C+U, logs V+C+D, export V, overtime V+C, consecutive All, configs V+C+U; `hr_ast` attendances V, logs V, export V, overtime V+C; `manajemen` attendances V, logs V |
 | Skrip integritas M7 | berjalan read-only; temuan historis tercatat |
 | Build frontend | `npx vite build` lulus |
-| Restart server | belum dilakukan |
-| Backup DB | belum dilakukan pada sesi ini; lakukan sebelum cleanup §3 skrip integritas |
+| Backup DB | `C:/Users/TENGKU/AppData/Local/Temp/hris_go-m7-backup-20261207-023233.sql` (277 MB) |
+| Build & restart server | `hris.exe` M7 dibangun; server lama (PID 20412) dihentikan; server baru PID **17256**; `/api/health` **200** |
+| Smoke demo | `node scripts/smoke.mjs` — **15/15 lulus** |
+| Smoke GET M7 | prepare list/stats/overtime-summary, manual-sync data/employees/groups, configs, consecutive, recap, raw-finger periods, logs/stats, detect runs, prepare jobs — **semua 200** (setelah parameter periode/dates benar) |
+| Smoke guard role | `hrmanager`: sync/lock/hitung 422 (guard lolos, validasi body); `hr_ast`: prepare/list 200, logs 200, export 200, sync/lock 403, hitung 422; `manajemen`: prepare/list 200, logs 200, export **403**, sync/lock/hitung 403; `hrbranch`: prepare/list 200, logs/export/sync/lock/hitung 403 |
+| Export parity | `manajemen` tanpa `attendance_export` → export recap **403**, sesuai paritas lama |
+| Lock payroll | tidak diuji karena tidak ada `pay_records` berstatus `locked` di DB lokal |
+| Cleanup `att_records.segment` | `UPDATE segment=''` 206 baris; kolom menjadi `NOT NULL DEFAULT ''`; duplikat 0 |
+| Cleanup `att_prepares` periode | 690 baris diperbaiki; mismatch menjadi 0 |
+| `att_raw_logs` | **tidak disentuh**; tetap 39.932 baris |
+| Recap save pasca-cleanup | `POST /attendance/recap/save` (periode 11, work base 1) — **200**, 205 karyawan; 206 baris `att_records`, 0 NULL, 0 duplikat |
+| Smoke ulang | `node scripts/smoke.mjs` — **15/15 lulus**; server PID baru **13604**, health 200 |

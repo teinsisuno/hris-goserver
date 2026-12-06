@@ -514,7 +514,7 @@ func (h *handler) recapSave(w http.ResponseWriter, r *http.Request) {
 			empID := int64(toInt(row.Employee["id"]))
 			var existingID int64
 			if err := tx.Raw(`SELECT id FROM att_records WHERE employee_id = ? AND pay_period_id = ?
-				AND segment IS NULL AND deleted_at IS NULL LIMIT 1`, empID, periodID).Scan(&existingID).Error; err != nil {
+				AND segment = '' AND deleted_at IS NULL LIMIT 1`, empID, periodID).Scan(&existingID).Error; err != nil {
 				return err
 			}
 			if existingID > 0 {
@@ -531,7 +531,7 @@ func (h *handler) recapSave(w http.ResponseWriter, r *http.Request) {
 					(uuid, employee_id, pay_period_id, segment, hari_kerja, cuti, izin, sakit, absen,
 					 deduct_day, late_minutes, lm, lm_count, lembur, lembur_count, status,
 					 created_by, updated_by, created_at, updated_at)
-					VALUES (?,?,?,NULL,?,?,?,?,?,?,?,?,?,?,?, 'generated', ?,?,NOW(),NOW())`,
+					VALUES (?,?,?,'',?,?,?,?,?,?,?,?,?,?,?, 'generated', ?,?,NOW(),NOW())`,
 					randomUUID(), empID, periodID, row.HariKerja, row.Cuti, row.Izin, row.Sakit,
 					row.Absen, row.DeductDay, row.Late, row.LM, row.LMCount, row.Lembur, row.LemburCnt,
 					nullableID(uid), nullableID(uid)).Error; err != nil {
