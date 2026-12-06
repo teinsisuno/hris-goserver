@@ -79,6 +79,7 @@ func DefaultRegistry() *Registry {
 	mustRegister(r, "admin.master", dbpolicy.OwnerMasterData)
 	mustRegister(r, "admin.settings", dbpolicy.OwnerMasterData)
 	mustRegister(r, "admin.schedule", dbpolicy.OwnerSchedule)
+	mustRegister(r, "admin.kasbon", dbpolicy.OwnerKasbon)
 	mustRegister(r, "supervisor", dbpolicy.OwnerSupervisor)
 	mustRegister(r, "app", dbpolicy.OwnerPlatform)
 	return r

@@ -76,7 +76,7 @@ const allMenus = [
     title: 'Kasbon',
     icon: 'bx bx-wallet',
     route: '/admin/kasbon',
-    permission: 'view kasbon',
+    resource: 'kasbon',
   },
   {
     title: 'Pengelolaan Cuti',

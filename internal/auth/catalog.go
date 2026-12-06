@@ -47,6 +47,7 @@ var resourceCatalog = []Resource{
 	{Key: "shifts", Label: "Shift", Module: "schedule", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
 	{Key: "calendars", Label: "Kalender Kerja & Hari Libur", Module: "schedule", AllowCreate: true, AllowUpdate: true, AllowDelete: true},
 	{Key: "rosters", Label: "Roster & Penugasan", Module: "schedule", AllowCreate: true, AllowUpdate: true},
+	{Key: "kasbon", Label: "Kasbon", Module: "kasbon", AllowCreate: true, AllowUpdate: true},
 	{Key: "admin.dashboard", Label: "Dashboard Admin", Module: "dashboard"},
 	{Key: "supervisor.dashboard", Label: "Dashboard Supervisor", Module: "dashboard"},
 	{Key: "dashboard.switch", Label: "Pindah Dashboard", Module: "dashboard"},

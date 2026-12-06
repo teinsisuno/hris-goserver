@@ -18,6 +18,7 @@ const (
 	OwnerOrg        Owner = "org"
 	OwnerEmployee   Owner = "employee"
 	OwnerSchedule   Owner = "schedule"
+	OwnerKasbon     Owner = "kasbon"
 	OwnerLeave      Owner = "leave"
 	OwnerAttendance Owner = "attendance"
 	OwnerPayroll    Owner = "payroll"
@@ -205,6 +206,9 @@ func DefaultRegistry() *Registry {
 	} {
 		mustRegister(r, Rule{Table: table, Owner: OwnerSchedule, ReadAll: true})
 	}
+	// M5 Kasbon: the module owns employee_kasbon. Payroll reads it through
+	// the Kasbon service; writes stay in Kasbon.
+	mustRegister(r, Rule{Table: "employee_kasbon", Owner: OwnerKasbon, ReadAll: true})
 	return r
 }
 

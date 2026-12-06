@@ -14,6 +14,7 @@ import (
 
 	"hris/internal/auth"
 	"hris/internal/core"
+	"hris/internal/domain"
 	"hris/internal/httpx"
 )
 
@@ -50,7 +51,6 @@ type kasbonRow struct {
 	Amount     float64 `gorm:"column:amount"`
 	Notes      *string `gorm:"column:notes"`
 	UpdatedAt  *string `gorm:"column:updated_at"`
-	DeletedAt  *string `gorm:"column:deleted_at"`
 }
 
 func Mount(r chi.Router, d *core.Deps) {
@@ -58,11 +58,11 @@ func Mount(r chi.Router, d *core.Deps) {
 
 	r.Group(func(r chi.Router) {
 		r.Use(d.Auth.RequireAuth)
+		r.Use(auth.RequireManagementReadOnly)
 
-		r.With(auth.RequirePermission("view kasbon")).Get("/api/v1/kasbon/periods", h.periods)
-		r.With(auth.RequirePermission("edit kasbon")).Post("/api/v1/kasbon/save", h.save)
-		r.With(auth.RequirePermission("view kasbon")).Get("/api/v1/kasbon", h.index)
-		r.With(auth.RequirePermission("view kasbon")).Get("/api/v1/kasbon/", h.index)
+		r.With(auth.RequireView("kasbon")).Get("/api/v1/kasbon/periods", h.periods)
+		r.With(auth.RequireAnyScope("kasbon", auth.ScopeCreate, auth.ScopeUpdate)).Post("/api/v1/kasbon/save", h.save)
+		r.With(auth.RequireView("kasbon")).Get("/api/v1/kasbon", h.index)
 	})
 }
 
@@ -127,8 +127,7 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 	q := h.deps.DB.Table("employees").
 		Select("id, employee_code, nip, name").
 		Where("employees.deleted_at IS NULL").
-		Where(`EXISTS (SELECT 1 FROM employee_period_members m WHERE m.employee_id = employees.id AND m.pay_period_id = ? AND m.work_base_id = ?)`,
-			periodID, workBaseID)
+		Where("employees.id IN ?", memberIDs)
 	if search != "" {
 		like := "%" + search + "%"
 		q = q.Where("(employees.name LIKE ? OR employees.employee_code LIKE ? OR employees.nip LIKE ? OR employees.nik LIKE ?)",
@@ -142,7 +141,7 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 		employees = []employeeRow{}
 	}
 
-	records := h.recordsFor(periodID, memberIDs, false)
+	records := h.recordsFor(periodID, memberIDs)
 	rows := make([]map[string]any, 0, len(employees))
 	for _, emp := range employees {
 		rec := records[emp.ID]
@@ -172,6 +171,7 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 	}
 
 	summary := h.summary(memberIDs, records)
+	lockedCount := h.lockedCount(periodID, memberIDs)
 	lastPage := 0
 	if perPage > 0 {
 		lastPage = int((total + int64(perPage) - 1) / int64(perPage))
@@ -185,9 +185,11 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 			"per_page":     perPage,
 			"total":        total,
 		},
-		"summary":   summary,
-		"period":    periodPayload(period),
-		"work_base": map[string]any{"id": wb.ID, "code": wb.Code, "name": wb.Name},
+		"summary":      summary,
+		"period":       periodPayload(period),
+		"work_base":    map[string]any{"id": wb.ID, "code": wb.Code, "name": wb.Name},
+		"locked":       lockedCount > 0,
+		"locked_count": lockedCount,
 	})
 }
 
@@ -202,6 +204,10 @@ func (h *handler) save(w http.ResponseWriter, r *http.Request) {
 	}
 	workBaseID, ok := h.bodyRequiredID(w, body, "work_base_id", "Work base wajib dipilih — kasbon selalu dicatat per buku.", "Work base tidak ditemukan.", "work_bases")
 	if !ok {
+		return
+	}
+	if !h.workBaseActive(workBaseID) {
+		fieldError(w, "work_base_id", "Work base tidak aktif.")
 		return
 	}
 	items, _ := body["items"].([]any)
@@ -225,11 +231,7 @@ func (h *handler) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var locked int64
-	h.deps.DB.Table("pay_records").
-		Where("pay_period_id = ? AND employee_id IN ? AND status = 'locked' AND deleted_at IS NULL", periodID, memberIDs).
-		Count(&locked)
-	if locked > 0 {
+	if h.lockedCount(periodID, memberIDs) > 0 {
 		httpx.Err(w, http.StatusForbidden, "Payroll periode ini sudah dikunci. Buka kunci dulu di halaman Gaji Karyawan sebelum mengubah kasbon.")
 		return
 	}
@@ -262,25 +264,15 @@ func (h *handler) save(w http.ResponseWriter, r *http.Request) {
 			ignored++
 			continue
 		}
-		amount := 0.0
-		if v, present := m["amount"]; present && v != nil {
-			amount = round2(floatOf(v))
-			if amount < 0 {
-				fieldError(w, "items", "Nominal kasbon tidak boleh negatif.")
-				return
-			}
+		amount, err := normalizeAmount(m["amount"])
+		if err != nil {
+			fieldError(w, "items", err.Error())
+			return
 		}
-		var notes *string
-		if v, present := m["notes"]; present && v != nil {
-			s, ok := v.(string)
-			if !ok || len(s) > 500 {
-				fieldError(w, "items", "Keterangan kasbon tidak valid (maksimal 500 karakter).")
-				return
-			}
-			s = strings.TrimSpace(s)
-			if s != "" {
-				notes = &s
-			}
+		notes, err := normalizeNotes(m["notes"])
+		if err != nil {
+			fieldError(w, "items", err.Error())
+			return
 		}
 		accepted[empID] = acceptedValue{amount: amount, notes: notes}
 	}
@@ -289,34 +281,26 @@ func (h *handler) save(w http.ResponseWriter, r *http.Request) {
 	if u := auth.UserFrom(r.Context()); u != nil {
 		userID = u.ID
 	}
-	records := h.recordsFor(periodID, keysOf(accepted), true)
-
 	saved, cleared := 0, 0
 	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
 		for empID, values := range accepted {
-			rec := records[empID]
-			isEmpty := values.amount <= 0 && values.notes == nil
-			if isEmpty {
-				if rec != nil && (rec.DeletedAt == nil || *rec.DeletedAt == "") {
-					if err := tx.Exec("UPDATE employee_kasbon SET deleted_at = NOW(), updated_by = ?, updated_at = NOW() WHERE id = ?", nullableUser(userID), rec.ID).Error; err != nil {
-						return err
-					}
-					cleared++
+			if values.amount <= 0 {
+				res := tx.Exec(`UPDATE employee_kasbon SET deleted_at = NOW(), updated_by = ?, updated_at = NOW()
+					WHERE employee_id = ? AND pay_period_id = ? AND deleted_at IS NULL`,
+					nullableUser(userID), empID, periodID)
+				if res.Error != nil {
+					return res.Error
 				}
+				cleared += int(res.RowsAffected)
 				continue
 			}
-			if rec != nil {
-				if err := tx.Exec(`UPDATE employee_kasbon SET amount = ?, notes = ?, deleted_at = NULL,
-					updated_by = ?, updated_at = NOW() WHERE id = ?`, values.amount, values.notes, nullableUser(userID), rec.ID).Error; err != nil {
-					return err
-				}
-			} else {
-				if err := tx.Exec(`INSERT INTO employee_kasbon
-					(uuid, employee_id, pay_period_id, amount, notes, created_by, updated_by, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
-					uuid(), empID, periodID, values.amount, values.notes, nullableUser(userID), nullableUser(userID)).Error; err != nil {
-					return err
-				}
+			if err := tx.Exec(`INSERT INTO employee_kasbon
+				(uuid, employee_id, pay_period_id, amount, notes, created_by, updated_by, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+				ON DUPLICATE KEY UPDATE amount = VALUES(amount), notes = VALUES(notes),
+					deleted_at = NULL, updated_by = VALUES(updated_by), updated_at = NOW()`,
+				uuid(), empID, periodID, values.amount, values.notes, nullableUser(userID), nullableUser(userID)).Error; err != nil {
+				return err
 			}
 			saved++
 		}
@@ -349,33 +333,53 @@ func (h *handler) save(w http.ResponseWriter, r *http.Request) {
 // ── Bantu ────────────────────────────────────────────────────────────────
 
 func (h *handler) memberIDs(periodID, workBaseID int64) []int64 {
-	var ids []int64
-	h.deps.DB.Raw(`SELECT DISTINCT e.id FROM employees e
-		JOIN employee_period_members m ON m.employee_id = e.id
-		WHERE e.deleted_at IS NULL AND m.pay_period_id = ? AND m.work_base_id = ?`, periodID, workBaseID).Scan(&ids)
-	if ids == nil {
-		ids = []int64{}
+	ids := domain.PeriodMembers(h.deps.DB, periodID, workBaseID)
+	if len(ids) == 0 {
+		return []int64{}
 	}
-	return ids
+	var alive []int64
+	h.deps.DB.Table("employees").
+		Where("id IN ? AND deleted_at IS NULL", ids).
+		Pluck("id", &alive)
+	if alive == nil {
+		alive = []int64{}
+	}
+	return alive
 }
 
-func (h *handler) recordsFor(periodID int64, employeeIDs []int64, withTrashed bool) map[int64]*kasbonRow {
+func (h *handler) recordsFor(periodID int64, employeeIDs []int64) map[int64]*kasbonRow {
 	out := map[int64]*kasbonRow{}
 	if len(employeeIDs) == 0 {
 		return out
 	}
-	q := h.deps.DB.Table("employee_kasbon").
-		Select("id, employee_id, amount, notes, updated_at, deleted_at").
-		Where("pay_period_id = ? AND employee_id IN ?", periodID, employeeIDs)
-	if !withTrashed {
-		q = q.Where("deleted_at IS NULL")
-	}
 	var rows []kasbonRow
-	q.Scan(&rows)
+	h.deps.DB.Table("employee_kasbon").
+		Select("id, employee_id, amount, notes, updated_at").
+		Where("pay_period_id = ? AND employee_id IN ? AND deleted_at IS NULL", periodID, employeeIDs).
+		Scan(&rows)
 	for i := range rows {
 		out[rows[i].EmployeeID] = &rows[i]
 	}
 	return out
+}
+
+func (h *handler) lockedCount(periodID int64, employeeIDs []int64) int64 {
+	if len(employeeIDs) == 0 {
+		return 0
+	}
+	var n int64
+	h.deps.DB.Table("pay_records").
+		Where("pay_period_id = ? AND employee_id IN ? AND status = 'locked' AND deleted_at IS NULL", periodID, employeeIDs).
+		Count(&n)
+	return n
+}
+
+func (h *handler) workBaseActive(id int64) bool {
+	var n int64
+	h.deps.DB.Table("work_bases").
+		Where("id = ? AND deleted_at IS NULL AND is_active = 1", id).
+		Count(&n)
+	return n > 0
 }
 
 func (h *handler) summary(memberIDs []int64, records map[int64]*kasbonRow) map[string]any {
@@ -534,24 +538,6 @@ func asInt64(v any) (int64, bool) {
 	return 0, false
 }
 
-func floatOf(v any) float64 {
-	switch t := v.(type) {
-	case float64:
-		return t
-	case int:
-		return float64(t)
-	case int64:
-		return float64(t)
-	case json.Number:
-		f, _ := t.Float64()
-		return f
-	case string:
-		f, _ := strconv.ParseFloat(t, 64)
-		return f
-	}
-	return 0
-}
-
 func nullableUser(id int64) any {
 	if id <= 0 {
 		return nil
@@ -561,14 +547,6 @@ func nullableUser(id int64) any {
 
 func round2(f float64) float64 {
 	return math.Round(f*100) / 100
-}
-
-func keysOf[V any](m map[int64]V) []int64 {
-	out := make([]int64, 0, len(m))
-	for k := range m {
-		out = append(out, k)
-	}
-	return out
 }
 
 func uuid() string {

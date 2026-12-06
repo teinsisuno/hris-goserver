@@ -185,6 +185,7 @@ const GROUP_CONFIG = [
   },
   { key: 'pengaturan', label: 'Pengaturan', resources: ['settings'] },
   { key: 'user', label: 'User Management', resources: ['admins'] },
+  { key: 'kasbon', label: 'Kasbon', resources: ['kasbon'] },
   { key: 'dashboard', label: 'Dashboard', resources: ['admin.dashboard', 'supervisor.dashboard', 'dashboard.switch'] },
 ]
 

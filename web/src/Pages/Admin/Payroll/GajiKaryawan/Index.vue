@@ -588,7 +588,11 @@
             <span class="text-sm font-mono text-(--danger)">
               - Rp {{ formatCurrency(editingRecord?.cashbon, true) }}
             </span>
-            <RouterLink to="/admin/kasbon" class="text-xs text-(--primary) underline">
+            <RouterLink
+              v-if="permission.canView('kasbon')"
+              to="/admin/kasbon"
+              class="text-xs text-(--primary) underline"
+            >
               Buka Kasbon
             </RouterLink>
           </div>
@@ -642,11 +646,13 @@ import { groupByPayrollSections, normalizePayrollSections } from '@/composables/
 import { useApi } from '@/composables/useApi'
 import { useNotificationStore } from '@/Stores/notification'
 import { useWorkBaseStore } from '@/Stores/workBase'
+import { usePermissionStore } from '@/Stores/permission'
 
 const { get, post, put } = useApi()
 const notification = useNotificationStore()
 const route = useRoute()
 const workBase = useWorkBaseStore()
+const permission = usePermissionStore()
 const ready = ref(false)
 
 // ── Konteks work_base ──

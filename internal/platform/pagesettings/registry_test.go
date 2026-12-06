@@ -18,6 +18,7 @@ func TestDefaultRegistryOwnerOf(t *testing.T) {
 		"admin.master.konstanta":                dbpolicy.OwnerMasterData,
 		"admin.settings":                        dbpolicy.OwnerMasterData,
 		"admin.schedule.roster":                 dbpolicy.OwnerSchedule,
+		"admin.kasbon.index":                    dbpolicy.Owner("kasbon"),
 		"supervisor.attendance":                 dbpolicy.OwnerSupervisor,
 		"app.dashboard":                         dbpolicy.OwnerPlatform,
 	}

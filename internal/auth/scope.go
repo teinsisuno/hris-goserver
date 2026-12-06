@@ -57,10 +57,7 @@ var explicitScopes = map[string]explicitScope{
 
 	// Legacy process verbs whose resource is not the literal rest of the string.
 	"adjust supervisor attendance": {"supervisor_attendance", ScopeUpdate},
-	"disburse kasbon":              {"kasbon", ScopeUpdate},
-	"pay kasbon installments":      {"kasbon", ScopeUpdate},
 	"pay supervisor contracts":     {"supervisor_contracts", ScopeUpdate},
-	"push kasbon to payroll":       {"kasbon", ScopeUpdate},
 }
 
 // multiScopes maps one legacy permission to more than one resource. Karyawan
@@ -81,6 +78,10 @@ var multiScopes = map[string][]explicitScope{
 // They are reported separately by the migration command, not as unknown.
 var retiredPermissions = map[string]bool{
 	"manage employee reserves": true,
+	"approve kasbon":           true,
+	"disburse kasbon":          true,
+	"pay kasbon installments":  true,
+	"push kasbon to payroll":   true,
 }
 
 // PermissionResource is one resource/scope pair produced by a legacy

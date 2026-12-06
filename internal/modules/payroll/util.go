@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"hris/internal/httpx"
+	"hris/internal/modules/kasbon"
 )
 
 // ─── JSON body helpers ────────────────────────────────────────────────────
@@ -887,17 +888,7 @@ func tenureYearsAt(db *gorm.DB, employeeID int64, until string) (int, bool) {
 // ─── Kasbon / BPJS ────────────────────────────────────────────────────────
 
 func kasbonForPeriod(db *gorm.DB, periodID int64) map[int64]float64 {
-	out := map[int64]float64{}
-	var rows []struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		Amount     float64 `gorm:"column:amount"`
-	}
-	db.Table("employee_kasbon").Select("employee_id, amount").
-		Where("pay_period_id = ? AND deleted_at IS NULL", periodID).Scan(&rows)
-	for _, r := range rows {
-		out[r.EmployeeID] = r.Amount
-	}
-	return out
+	return kasbon.NewService(db).AmountsForPeriod(periodID)
 }
 
 type bpjsEmployee struct {

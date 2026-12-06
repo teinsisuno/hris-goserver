@@ -33,6 +33,7 @@ const permission = usePermissionStore()
 const ready = ref(false)
 const loading = ref(false)
 const saving = ref(false)
+const locked = ref(false)
 const periods = ref([])
 const periodId = ref(null)
 const rows = ref([])
@@ -50,7 +51,13 @@ const search = ref('')
  */
 const edits = ref({})
 
-const canEdit = computed(() => permission.can('edit kasbon'))
+const canEdit = computed(() => permission.canProcess('kasbon') && !locked.value)
+
+const editHint = computed(() => {
+  if (locked.value) return 'Payroll periode ini sudah dikunci.'
+  if (!canEdit.value) return 'Tidak punya izin mengubah kasbon.'
+  return ''
+})
 
 // ── Pita work base ───────────────────────────────────────────────────────
 const tabs = computed(() => {
@@ -191,6 +198,7 @@ async function loadKasbon() {
     rows.value = []
     pagination.value = { current_page: 1, last_page: 1, per_page: 25, total: 0 }
     summary.value = { members: 0, with_kasbon: 0, without_kasbon: 0, total: 0, average: 0 }
+    locked.value = false
 
     return
   }
@@ -210,9 +218,11 @@ async function loadKasbon() {
     rows.value = response.data || []
     pagination.value = response.meta || {}
     summary.value = response.summary || summary.value
+    locked.value = Boolean(response.locked)
   } catch (error) {
     notification.error(error.message || 'Gagal memuat daftar kasbon.')
     rows.value = []
+    locked.value = false
   } finally {
     loading.value = false
   }
@@ -220,7 +230,7 @@ async function loadKasbon() {
 
 // ── Simpan ───────────────────────────────────────────────────────────────
 async function saveKasbon() {
-  if (! periodId.value || ! activeWorkBase.value?.id || dirtyCount.value === 0) return
+  if (! periodId.value || ! activeWorkBase.value?.id || dirtyCount.value === 0 || !canEdit.value) return
 
   saving.value = true
 
@@ -313,16 +323,24 @@ onMounted(async () => {
         </BaseButton>
 
         <BaseButton
-          v-if="canEdit"
           variant="primary"
           :loading="saving"
-          :disabled="dirtyCount === 0 || !periodId"
+          :disabled="!canEdit || dirtyCount === 0 || !periodId"
+          :title="editHint"
           @click="saveKasbon"
         >
           <template #icon-left><i class="bx bx-save text-lg"></i></template>
           Simpan Kasbon
         </BaseButton>
       </div>
+    </div>
+
+    <div
+      v-if="locked"
+      class="flex items-start gap-2 rounded-md border border-(--warning) bg-(--bg-card) px-3 py-2 text-xs text-(--text-main)"
+    >
+      <i class="bx bx-lock-alt text-base text-(--warning)"></i>
+      <span>Payroll periode ini sudah dikunci. Buka kunci di halaman Gaji Karyawan untuk mengubah kasbon.</span>
     </div>
 
     <!-- Ringkasan. Angkanya untuk seluruh anggota periode di buku ini. -->
@@ -420,6 +438,7 @@ onMounted(async () => {
               :class="isDirty(item) ? 'border-(--warning)' : ''"
               :value="amountOf(item)"
               :disabled="!canEdit"
+              :title="editHint"
               @input="setAmount(item, $event.target.value)"
             />
           </div>
@@ -432,6 +451,7 @@ onMounted(async () => {
             placeholder="Keterangan (opsional)"
             :value="notesOf(item)"
             :disabled="!canEdit"
+            :title="editHint"
             @click.stop
             @input="setNotes(item, $event.target.value)"
           />
