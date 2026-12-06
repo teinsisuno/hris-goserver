@@ -965,5 +965,9 @@ Langkah DB lokal dijalankan pada `hris_go` setelah review dan merge lokal ke `ma
 | `migrate-scopes -apply -preserve-existing` | selesai; `permission_scopes` 43 → **108 baris**, 27 resource |
 | Verifikasi role | `hrmanager` leave/leave_types/leave_settings All + leave_quota V+C; `hrbranch` leave All + leave_quota V+C; `hr_ast`/`hrb_ast`/`manajemen` leave V; `management` tanpa baris |
 | Push `master` | **belum berhasil** — koneksi ke GitHub tidak tersedia (`Could not resolve host: github.com`) |
+| Build & restart lokal | `hris.exe` M6 dibangun dan server lokal di-restart (PID baru); `/api/health` 200 |
+| Smoke GET cuti (superadmin) | `types`, `periods`, `requests?status=pending,approved`, `balances`, `calendar`, `ledger`, `accrual/preview` semuanya **200** |
+| Kalender K-01 | 2026-12-05 (Sabtu) `is_weekend=false`; 2026-12-06 (Minggu) `is_weekend=true` |
+| Guard validasi | export `leave_period_id=abc` → 422; kalender 365 hari → 422; `mode=team` tanpa work base → 422 |
 
-**Catatan:** server aplikasi yang sedang berjalan belum di-restart dengan binary M6; restart/deploy terpisah saat koneksi dan waktu memungkinkan. Data historis yang dilaporkan skrip tidak diubah otomatis.
+**Catatan:** data historis yang dilaporkan skrip tidak diubah otomatis. Uji login role non-superadmin masih manual karena kredensial role tidak tersedia di sesi ini; baris `permission_scopes` sudah diverifikasi di DB.
