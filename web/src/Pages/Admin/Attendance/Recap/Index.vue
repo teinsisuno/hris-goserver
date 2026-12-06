@@ -19,18 +19,18 @@
       <div class="ui-toolbar">
         <BaseButton
           variant="primary"
-          :disabled="!canLoad || auth.isReadOnly"
+          :disabled="!canLoad || !auth.canUpdate('attendances')"
           :loading="isSaving"
-          @click="auth.isReadOnly ? null : handleSave()"
+          @click="auth.canUpdate('attendances') ? handleSave() : null"
         >
           <template #icon-left><i class="bx bx-save text-lg"></i></template>
           Save Resume
         </BaseButton>
         <BaseButton
           variant="secondary"
-          :disabled="!canLoad || auth.isReadOnly"
+          :disabled="!canLoad || !auth.canView('attendance_export')"
           :loading="isExporting"
-          @click="auth.isReadOnly ? null : handleExport()"
+          @click="auth.canView('attendance_export') ? handleExport() : null"
         >
           <template #icon-left><i class="bx bx-download text-lg"></i></template>
           Export Excel

@@ -8,6 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
+	"hris/internal/domain"
 	"hris/internal/httpx"
 )
 
@@ -60,11 +63,8 @@ const (
 )
 
 func (h *handler) fixedWorkingDay() int {
-	var v sql.NullInt64
-	h.deps.DB.Raw(`SELECT fixed_working_day FROM system_settings
-		WHERE ` + "`key`" + ` = 'payroll_config' AND deleted_at IS NULL ORDER BY id LIMIT 1`).Scan(&v)
-	if v.Valid {
-		return int(v.Int64)
+	if value, ok, err := domain.FixedWorkingDay(h.deps.DB); err == nil && ok {
+		return value
 	}
 	return recapFallbackFixed
 }
@@ -503,32 +503,48 @@ func (h *handler) recapSave(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"period_id": {"The selected period id is invalid."}})
 		return
 	}
+	if h.rejectPayrollLocked(w, periodID, workBaseID, nil) {
+		return
+	}
 	rows := h.recapRows(periodID, pb.Start, pb.End, workBaseID, "", 0)
 	uid := currentUserID(r)
 	saved := 0
-	for _, row := range rows {
-		empID := int64(toInt(row.Employee["id"]))
-		var existingID int64
-		h.deps.DB.Raw(`SELECT id FROM att_records WHERE employee_id = ? AND pay_period_id = ?
-			AND segment IS NULL AND deleted_at IS NULL LIMIT 1`, empID, periodID).Scan(&existingID)
-		if existingID > 0 {
-			h.deps.DB.Exec(`UPDATE att_records SET hari_kerja = ?, cuti = ?, izin = ?, sakit = ?,
-				absen = ?, deduct_day = ?, late_minutes = ?, lm = ?, lm_count = ?,
-				lembur = ?, lembur_count = ?, status = 'generated', updated_by = ?, updated_at = NOW()
-				WHERE id = ?`,
-				row.HariKerja, row.Cuti, row.Izin, row.Sakit, row.Absen, row.DeductDay,
-				row.Late, row.LM, row.LMCount, row.Lembur, row.LemburCnt, nullableID(uid), existingID)
-		} else {
-			h.deps.DB.Exec(`INSERT INTO att_records
-				(uuid, employee_id, pay_period_id, segment, hari_kerja, cuti, izin, sakit, absen,
-				 deduct_day, late_minutes, lm, lm_count, lembur, lembur_count, status,
-				 created_by, updated_by, created_at, updated_at)
-				VALUES (?,?,?,NULL,?,?,?,?,?,?,?,?,?,?,?, 'generated', ?,?,NOW(),NOW())`,
-				randomUUID(), empID, periodID, row.HariKerja, row.Cuti, row.Izin, row.Sakit,
-				row.Absen, row.DeductDay, row.Late, row.LM, row.LMCount, row.Lembur, row.LemburCnt,
-				nullableID(uid), nullableID(uid))
+	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		for _, row := range rows {
+			empID := int64(toInt(row.Employee["id"]))
+			var existingID int64
+			if err := tx.Raw(`SELECT id FROM att_records WHERE employee_id = ? AND pay_period_id = ?
+				AND segment IS NULL AND deleted_at IS NULL LIMIT 1`, empID, periodID).Scan(&existingID).Error; err != nil {
+				return err
+			}
+			if existingID > 0 {
+				if err := tx.Exec(`UPDATE att_records SET hari_kerja = ?, cuti = ?, izin = ?, sakit = ?,
+					absen = ?, deduct_day = ?, late_minutes = ?, lm = ?, lm_count = ?,
+					lembur = ?, lembur_count = ?, status = 'generated', updated_by = ?, updated_at = NOW()
+					WHERE id = ?`,
+					row.HariKerja, row.Cuti, row.Izin, row.Sakit, row.Absen, row.DeductDay,
+					row.Late, row.LM, row.LMCount, row.Lembur, row.LemburCnt, nullableID(uid), existingID).Error; err != nil {
+					return err
+				}
+			} else {
+				if err := tx.Exec(`INSERT INTO att_records
+					(uuid, employee_id, pay_period_id, segment, hari_kerja, cuti, izin, sakit, absen,
+					 deduct_day, late_minutes, lm, lm_count, lembur, lembur_count, status,
+					 created_by, updated_by, created_at, updated_at)
+					VALUES (?,?,?,NULL,?,?,?,?,?,?,?,?,?,?,?, 'generated', ?,?,NOW(),NOW())`,
+					randomUUID(), empID, periodID, row.HariKerja, row.Cuti, row.Izin, row.Sakit,
+					row.Absen, row.DeductDay, row.Late, row.LM, row.LMCount, row.Lembur, row.LemburCnt,
+					nullableID(uid), nullableID(uid)).Error; err != nil {
+					return err
+				}
+			}
+			saved++
 		}
-		saved++
+		return nil
+	})
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, err.Error())
+		return
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"success": true,

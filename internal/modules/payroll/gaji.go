@@ -13,6 +13,7 @@ import (
 
 	"hris/internal/auth"
 	"hris/internal/httpx"
+	attendancemodule "hris/internal/modules/attendance"
 	employeesmodule "hris/internal/modules/employees"
 	leavemodule "hris/internal/modules/leave"
 )
@@ -122,12 +123,19 @@ func (h *handler) preparesBetween(empID int64, start, end string) []prepareRow {
 	if start == "" || end == "" || end < start {
 		return rows
 	}
-	h.deps.DB.Table("att_prepares").
-		Select(`COALESCE(DATE_FORMAT(date,'%Y-%m-%d'),'') AS date, status,
-			COALESCE(lm,0) AS lm, COALESCE(lm_count,0) AS lm_count,
-			COALESCE(overtime_count,0) AS overtime_count`).
-		Where("employee_id = ? AND deleted_at IS NULL AND DATE(date) BETWEEN ? AND ?", empID, start, end).
-		Order("date").Scan(&rows)
+	refs, err := attendancemodule.NewReadService(h.deps.DB).PreparesBetween(empID, start, end)
+	if err != nil {
+		return rows
+	}
+	for _, ref := range refs {
+		rows = append(rows, prepareRow{
+			Date:          ref.Date,
+			Status:        ref.Status,
+			Lm:            ref.LM,
+			LmCount:       ref.LMCount,
+			OvertimeCount: ref.OvertimeCount,
+		})
+	}
 	return rows
 }
 

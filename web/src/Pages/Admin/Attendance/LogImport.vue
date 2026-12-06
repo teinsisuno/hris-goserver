@@ -107,13 +107,13 @@
           <div
             class="border-2 border-dashed rounded-md p-8 text-center transition-colors"
             :class="[
-              auth.isReadOnly ? 'border-(--border-soft) opacity-50 cursor-not-allowed' : 'border-(--border-soft) cursor-pointer hover:border-(--primary)/50 hover:bg-(--primary)/5',
-              dragOver && !auth.isReadOnly ? 'border-(--primary) bg-(--primary)/5' : ''
+              !auth.canCreate('attendance_logs') ? 'border-(--border-soft) opacity-50 cursor-not-allowed' : 'border-(--border-soft) cursor-pointer hover:border-(--primary)/50 hover:bg-(--primary)/5',
+              dragOver && !!auth.canCreate('attendance_logs') ? 'border-(--primary) bg-(--primary)/5' : ''
             ]"
-            @click="auth.isReadOnly ? null : triggerFileInput()"
-            @dragover.prevent="auth.isReadOnly ? null : (dragOver = true)"
-            @dragleave.prevent="auth.isReadOnly ? null : (dragOver = false)"
-            @drop.prevent="auth.isReadOnly ? null : handleDrop($event)"
+            @click="!auth.canCreate('attendance_logs') ? null : triggerFileInput()"
+            @dragover.prevent="!auth.canCreate('attendance_logs') ? null : (dragOver = true)"
+            @dragleave.prevent="!auth.canCreate('attendance_logs') ? null : (dragOver = false)"
+            @drop.prevent="!auth.canCreate('attendance_logs') ? null : handleDrop($event)"
           >
             <input
               ref="fileInput"
@@ -138,11 +138,11 @@
             <BaseButton 
               variant="ghost" 
               size="sm" 
-              @click="auth.isReadOnly ? null : clearFile()"
-              :disabled="auth.isReadOnly"
-              :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed' : ''"
+              @click="!auth.canCreate('attendance_logs') ? null : clearFile()"
+              :disabled="!auth.canCreate('attendance_logs')"
+              :class="!auth.canCreate('attendance_logs') ? 'opacity-50 cursor-not-allowed' : ''"
             >
-              <IconTrash class="w-4 h-4" :class="auth.isReadOnly ? 'text-gray-400' : ''" />
+              <IconTrash class="w-4 h-4" :class="!auth.canCreate('attendance_logs') ? 'text-gray-400' : ''" />
             </BaseButton>
           </div>
 
@@ -150,9 +150,9 @@
             <BaseButton 
               variant="primary" 
               :loading="importing" 
-              @click="auth.isReadOnly ? null : handleImport()"
-              :disabled="auth.isReadOnly || importing"
-              :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed' : ''"
+              @click="!auth.canCreate('attendance_logs') ? null : handleImport()"
+              :disabled="!auth.canCreate('attendance_logs') || importing"
+              :class="!auth.canCreate('attendance_logs') ? 'opacity-50 cursor-not-allowed' : ''"
             >
               <template #icon-left>
                 <IconUpload class="w-4 h-4" />

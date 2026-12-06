@@ -610,6 +610,62 @@ func (h *handler) prepareLengkapi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Resolve and validate every row before writing anything, so one invalid
+	// employee/date cannot leave a partially applied batch.
+	for i, item := range body.Records {
+		prefix := fmt.Sprintf("records.%d", i)
+		id := int64(toInt(item["id"]))
+		var current *prepareRow
+		if id > 0 {
+			loaded, err := h.loadPrepare(id)
+			if err != nil || loaded == nil {
+				validationErrors[prefix+".id"] = []string{"Record kehadiran tidak ditemukan."}
+				continue
+			}
+			current = loaded
+		}
+		empID := int64(toInt(item["employee_id"]))
+		date := toString(item["date"])
+		if current != nil {
+			empID = current.EmployeeID
+			date = current.Date
+		}
+		if empID == 0 {
+			validationErrors[prefix+".employee_id"] = []string{"The employee id field is required."}
+		} else if !h.employeeExists(empID) {
+			validationErrors[prefix+".employee_id"] = []string{"Karyawan tidak ditemukan."}
+		}
+		if date == "" {
+			validationErrors[prefix+".date"] = []string{"The date field is required."}
+		}
+		if empID > 0 && date != "" {
+			periodID, _, ok := h.periodForDate(date)
+			if !ok {
+				validationErrors[prefix+".date"] = []string{"Tanggal tidak berada dalam periode gaji."}
+			} else {
+				if !h.employeeInPeriodWorkBase(empID, periodID, 0) {
+					validationErrors[prefix+".employee_id"] = []string{"Karyawan bukan anggota periode pada tanggal tersebut."}
+				}
+				if h.payrollLocked(periodID, 0, []int64{empID}) {
+					validationErrors[prefix+".date"] = []string{"Payroll periode ini sudah dikunci."}
+				}
+			}
+		}
+		if current != nil && current.IsLocked {
+			validationErrors[prefix+".id"] = []string{"Record kehadiran terkunci."}
+		}
+		if status := toString(item["status"]); status != "" && !h.allowedStatus(status) {
+			validationErrors[prefix+".status"] = []string{"Status kehadiran tidak valid."}
+		}
+		if review := toString(item["review_status"]); review != "" && !validReviewStatus(review) {
+			validationErrors[prefix+".review_status"] = []string{"Review status tidak valid."}
+		}
+	}
+	if len(validationErrors) > 0 {
+		httpx.Validation(w, validationErrors)
+		return
+	}
+
 	uid := currentUserID(r)
 	updated, created := 0, 0
 	errs := []string{}
@@ -811,12 +867,11 @@ func (h *handler) prepareManualOvertime(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	inWB := len(h.employeeIDsInWorkBasePeriod(wb, p.Date, p.Date)) > 0 &&
-		containsID(h.employeeIDsInWorkBasePeriod(wb, p.Date, p.Date), p.EmployeeID)
-	if !inWB {
+	periodID, _, ok := h.periodForDate(p.Date)
+	if !ok || !h.employeeInPeriodWorkBase(p.EmployeeID, periodID, wb) {
 		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
 			"success": false,
-			"message": "Karyawan record ini tidak berada di buku kerja yang dipilih pada tanggal tersebut.",
+			"message": "Karyawan record ini tidak berada di Karyawan Periode pada work base dan tanggal tersebut.",
 		})
 		return
 	}
@@ -825,6 +880,9 @@ func (h *handler) prepareManualOvertime(w http.ResponseWriter, r *http.Request) 
 			"success": false,
 			"message": "Record absensi terkunci. Buka kunci terlebih dahulu sebelum mengubah LM/Lembur.",
 		})
+		return
+	}
+	if h.rejectPayrollLocked(w, periodID, wb, []int64{p.EmployeeID}) {
 		return
 	}
 
@@ -852,6 +910,12 @@ func (h *handler) prepareManualOvertime(w http.ResponseWriter, r *http.Request) 
 		minutes = toInt(body["lm"])
 	} else {
 		minutes = toInt(body["overtime"])
+	}
+	if minutes < 0 || minutes > 24*60 {
+		httpx.Validation(w, map[string][]string{
+			"lm": {"Nilai LM/Lembur harus antara 0 dan 1440 menit."},
+		})
+		return
 	}
 	calc := h.calculateManual(minutes, wpID, isHoliday, isSunday, isSaturday, patternType)
 
@@ -885,15 +949,6 @@ func containsID(ids []int64, id int64) bool {
 
 func (h *handler) prepareEmployeeGroups(w http.ResponseWriter, _ *http.Request) {
 	groups := map[string][]string{}
-	var legacy []struct {
-		EmployeeID int64  `gorm:"column:employee_id"`
-		Code       string `gorm:"column:reference_code"`
-	}
-	h.deps.DB.Raw(`SELECT employee_id, reference_code FROM employee_groups`).Scan(&legacy)
-	for _, row := range legacy {
-		key := strconv.FormatInt(row.EmployeeID, 10)
-		groups[key] = append(groups[key], row.Code)
-	}
 
 	masters := map[string][]string{}
 	var memberRows []struct {

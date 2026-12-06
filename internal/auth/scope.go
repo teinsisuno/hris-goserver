@@ -50,6 +50,11 @@ var explicitScopes = map[string]explicitScope{
 	// Legacy frontend-only permission; kept so migration preserves access.
 	"view employee data": {"employees", ScopeView},
 
+	// Attendance: import logs and export are separate resources so role access
+	// stays identical to the legacy permission strings.
+	"import attendances": {"attendance_logs", ScopeCreate},
+	"export attendances": {"attendance_export", ScopeView},
+
 	// Dashboard access and switch.
 	"view admin dashboard":      {"admin.dashboard", ScopeView},
 	"view supervisor dashboard": {"supervisor.dashboard", ScopeView},
@@ -82,6 +87,10 @@ var retiredPermissions = map[string]bool{
 	"disburse kasbon":          true,
 	"pay kasbon installments":  true,
 	"push kasbon to payroll":   true,
+	// Attendance permissions with no route (M7).
+	"manage overtime":    true,
+	"approve overtime":   true,
+	"unlock attendances": true,
 }
 
 // PermissionResource is one resource/scope pair produced by a legacy

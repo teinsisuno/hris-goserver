@@ -21,25 +21,28 @@ type handler struct {
 func Mount(r chi.Router, d *core.Deps) {
 	h := &handler{deps: d, store: NewStore(d.DB), cfg: engine.DefaultConfig()}
 
-	if err := h.store.EnsureSchema(); err != nil {
-		log.Printf("detect: ensure schema: %v", err)
-	}
-	if err := h.store.RecoverStaleRuns(); err != nil {
-		log.Printf("detect: recover stale runs: %v", err)
+	if d.DB != nil {
+		if err := h.store.EnsureSchema(); err != nil {
+			log.Printf("detect: ensure schema: %v", err)
+		}
+		if err := h.store.RecoverStaleRuns(); err != nil {
+			log.Printf("detect: recover stale runs: %v", err)
+		}
 	}
 
 	r.Group(func(r chi.Router) {
 		r.Use(d.Auth.RequireAuth)
+		r.Use(auth.RequireManagementReadOnly)
 
-		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/runs", h.listRuns)
-		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/runs/{uuid}", h.runStatus)
-		r.With(auth.RequirePermission("edit attendances")).Post("/api/v1/attendance/detect/runs", h.startRun)
+		r.With(auth.RequireView("attendance_logs")).Get("/api/v1/attendance/detect/runs", h.listRuns)
+		r.With(auth.RequireView("attendance_logs")).Get("/api/v1/attendance/detect/runs/{uuid}", h.runStatus)
+		r.With(auth.RequireUpdate("attendances")).Post("/api/v1/attendance/detect/runs", h.startRun)
 
-		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/sessions", h.detectSessions)
-		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/sessions/{id}", h.detectSessionDetail)
+		r.With(auth.RequireView("attendance_logs")).Get("/api/v1/attendance/detect/sessions", h.detectSessions)
+		r.With(auth.RequireView("attendance_logs")).Get("/api/v1/attendance/detect/sessions/{id}", h.detectSessionDetail)
 
-		r.With(auth.RequirePermission("view attendances")).Get("/api/v1/attendance/detect/compare", h.detectCompare)
+		r.With(auth.RequireView("attendances")).Get("/api/v1/attendance/detect/compare", h.detectCompare)
 
-		r.With(auth.RequirePermission("view attendance logs")).Get("/api/v1/attendance/detect/variant-diff", h.variantDiff)
+		r.With(auth.RequireView("attendance_logs")).Get("/api/v1/attendance/detect/variant-diff", h.variantDiff)
 	})
 }

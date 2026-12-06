@@ -129,6 +129,12 @@ func (h *handler) manualSyncData(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("work_base_id"); v != "" {
 		workBaseID, _ = strconv.ParseInt(v, 10, 64)
 	}
+	if workBaseID > 0 && !h.workBaseActive(workBaseID) {
+		httpx.Validation(w, map[string][]string{
+			"work_base_id": {"Work base tidak ditemukan atau tidak aktif."},
+		})
+		return
+	}
 	filters := map[string]any{
 		"employee_id":  q.Get("employee_id"),
 		"search":       q.Get("search"),
@@ -136,7 +142,6 @@ func (h *handler) manualSyncData(w http.ResponseWriter, r *http.Request) {
 		"group_codes":  q["group_codes[]"],
 	}
 
-	h.syncLeaveIDs(startDate, endDate, workBaseID)
 	h.returnManualRecords(w, startDate, endDate, page, perPage, filters)
 }
 
@@ -620,17 +625,10 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 // syncLeaveIDs refreshes att_manual_detect.leave_id from approved leave days.
 func (h *handler) syncLeaveIDs(start, end string, workBaseID int64) {
 	leaveByDay := map[string]int64{}
-	var rows []struct {
-		EmployeeID     int64  `gorm:"column:employee_id"`
-		Date           string `gorm:"column:date"`
-		LeaveRequestID int64  `gorm:"column:leave_request_id"`
-	}
-	h.deps.DB.Raw(`SELECT d.employee_id, DATE_FORMAT(d.date,'%Y-%m-%d') AS date, d.leave_request_id
-		FROM leave_request_days d JOIN leave_requests r ON r.id = d.leave_request_id
-		WHERE d.date >= ? AND d.date <= ? AND r.status = 'approved' AND r.deleted_at IS NULL`,
-		start, end).Scan(&rows)
-	for _, row := range rows {
-		leaveByDay[strconv.FormatInt(row.EmployeeID, 10)+"|"+row.Date] = row.LeaveRequestID
+	if rows, err := h.leave.ApprovedDaysInRangeAll(start, end); err == nil {
+		for _, row := range rows {
+			leaveByDay[strconv.FormatInt(row.EmployeeID, 10)+"|"+row.Date] = row.LeaveRequestID
+		}
 	}
 
 	q := `SELECT id, employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS date, leave_id
@@ -799,6 +797,10 @@ func (h *handler) manualSyncFetch(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusUnprocessableEntity, msg)
 		return
 	}
+	if h.rejectPayrollLocked(w, periodID, wb, employeeIDs) {
+		return
+	}
+	h.syncLeaveIDs(startDate, endDate, wb)
 
 	stats := h.fetchManualSync(startDate, endDate, employeeIDs, overwrite, currentUserID(r))
 	msg := sprintf("%d record baru, %d diperbarui, %d dilewati.",
@@ -1239,6 +1241,10 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
+	if h.rejectPayrollLocked(w, periodID, workBaseID, employeeIDs) {
+		return
+	}
+	h.syncLeaveIDs(startDate, endDate, workBaseID)
 	scope := h.employeeIDsInPeriodMembership(periodID, workBaseID)
 	if len(employeeIDs) > 0 {
 		scope = intersectIDs(scope, employeeIDs)

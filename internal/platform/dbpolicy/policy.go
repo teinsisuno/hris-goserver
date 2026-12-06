@@ -217,6 +217,18 @@ func DefaultRegistry() *Registry {
 	} {
 		mustRegister(r, Rule{Table: table, Owner: OwnerLeave, ReadAll: true})
 	}
+	// M7 Attendance: the module owns every attendance-domain table. Other
+	// modules may read them, but writes stay in Attendance. Detect is part of
+	// the same module family and writes only att_detect_*.
+	for _, table := range []string{
+		"att_prepares", "att_raw_logs", "att_records", "att_manual_detect",
+		"att_consecutive_days", "att_detect_runs", "att_detect_sessions",
+		"att_detect_profiles", "att_detect_anomalies", "attendance_jobs",
+		"attendance_configs", "overtime_rules", "overtime_rule_details",
+		"attendance_calculator_configs", "employee_overtime",
+	} {
+		mustRegister(r, Rule{Table: table, Owner: OwnerAttendance, ReadAll: true})
+	}
 	return r
 }
 

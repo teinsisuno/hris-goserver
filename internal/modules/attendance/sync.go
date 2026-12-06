@@ -28,15 +28,6 @@ func (h *handler) rawLogsBetween(start, end string) []rawLog {
 
 // ─── AttendanceDayRules ──────────────────────────────────────────────
 
-func workHours(start, end *string) (*string, *string) {
-	s := normalizeHour(deref(start))
-	e := normalizeHour(deref(end))
-	if zeroHour(s) && zeroHour(e) {
-		return nil, nil
-	}
-	return s, e
-}
-
 func deref(s *string) string {
 	if s == nil {
 		return ""
@@ -92,6 +83,12 @@ func (h *handler) prepareSync(w http.ResponseWriter, r *http.Request) {
 	var workBaseID *int64
 	if v := toInt(body["work_base_id"]); v > 0 {
 		n := int64(v)
+		if !h.workBaseActive(n) {
+			httpx.Validation(w, map[string][]string{
+				"work_base_id": {"Work base tidak ditemukan atau tidak aktif."},
+			})
+			return
+		}
 		workBaseID = &n
 	}
 
@@ -106,6 +103,18 @@ func (h *handler) prepareSync(w http.ResponseWriter, r *http.Request) {
 			"success": false,
 			"message": "Rentang sync harus berada dalam satu periode gaji yang terdaftar.",
 		})
+		return
+	}
+
+	wb := int64(0)
+	if workBaseID != nil {
+		wb = *workBaseID
+	}
+	var lockedEmployee []int64
+	if employeeID != nil {
+		lockedEmployee = []int64{*employeeID}
+	}
+	if h.rejectPayrollLocked(w, period.ID, wb, lockedEmployee) {
 		return
 	}
 
@@ -851,13 +860,6 @@ func sqlNullableString(s string) any {
 		return nil
 	}
 	return s
-}
-
-func nullStr(v sql.NullString) string {
-	if !v.Valid {
-		return ""
-	}
-	return v.String
 }
 
 func strOr(v, fallback string) string {

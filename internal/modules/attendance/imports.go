@@ -91,7 +91,11 @@ func (h *handler) importStore(w http.ResponseWriter, r *http.Request) {
 		httpx.JSON(w, http.StatusInternalServerError, httpx.H{"success": false, "message": "Gagal memulai import: " + err.Error()})
 		return
 	}
-	batch := "batch_" + randomHex(8)
+	batch, err := h.startImportJob(currentUserID(r))
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal membuat job import: "+err.Error())
+		return
+	}
 	setImportResult(batch, map[string]any{
 		"status": "processing", "message": "Import sedang diproses...", "batch": batch,
 	})
@@ -149,14 +153,22 @@ func randomHex(n int) string {
 
 func (h *handler) importStatus(w http.ResponseWriter, r *http.Request) {
 	batch := chiParam(r, "batch")
-	result := getImportResult(batch)
-	if result == nil {
+	if result := getImportResult(batch); result != nil {
+		httpx.JSON(w, http.StatusOK, result)
+		return
+	}
+	if job, ok := h.importJobStatus(batch); ok {
+		status := job.Status
+		if status == "queued" || status == "running" {
+			status = "processing"
+		}
 		httpx.JSON(w, http.StatusOK, httpx.H{
-			"status": "processing", "message": "Import sedang diproses...", "batch": batch,
+			"status": status, "message": job.Message.String, "batch": batch,
+			"processed": job.Processed, "total": job.Total,
 		})
 		return
 	}
-	httpx.JSON(w, http.StatusOK, result)
+	httpx.Err(w, http.StatusNotFound, "Batch import tidak ditemukan.")
 }
 
 func chiParam(r *http.Request, key string) string {
@@ -172,6 +184,7 @@ func chiParam(r *http.Request, key string) string {
 func (h *handler) processImportFile(path, fileName, batch, mode, format string) {
 	defer os.Remove(path)
 	fail := func(message string) {
+		h.finishJob(batch, "failed", message)
 		setImportResult(batch, map[string]any{
 			"status": "failed", "success": false, "message": message,
 			"batch": batch, "mode": mode, "file": fileName,
@@ -252,6 +265,9 @@ func (h *handler) processImportFile(path, fileName, batch, mode, format string) 
 	if warnings == nil {
 		result["warnings"] = []string{}
 	}
+	h.updateJob(batch, len(records), len(records), "Import selesai")
+	h.finishJob(batch, "done", sprintf("Import selesai: %d baru, %d diganti, %d error, %d peringatan.",
+		inserted, replaced, len(errors), len(warnings)))
 	setImportResult(batch, result)
 }
 

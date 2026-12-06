@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"hris/internal/httpx"
+	"hris/internal/modules/attendance"
 )
 
 // ---------- Overtime rules ----------
@@ -194,22 +195,14 @@ func (h *handler) storeOvertime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	uuid := newUUID()
-	now := dbNow()
-	if err := h.deps.DB.Exec(`INSERT INTO overtime_rules
-		(uuid, code, name, is_active, is_holiday, work_pattern_id, description, created_at, updated_at)
-		VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?)`,
-		uuid, fields["code"], fields["name"], fields["is_holiday"], fields["work_pattern_id"], fields["description"], now, now).Error; err != nil {
+	svcDetails := make([]attendance.OvertimeDetailInput, 0, len(details))
+	for _, d := range details {
+		svcDetails = append(svcDetails, attendance.OvertimeDetailInput{Hour: d.Hour, Multiplier: d.Multiplier})
+	}
+	ruleID, err := attendance.NewConfigService(h.deps.DB).CreateOvertimeRule(fields, svcDetails)
+	if err != nil {
 		httpx.Err(w, http.StatusInternalServerError, err.Error())
 		return
-	}
-
-	var ruleID int64
-	_ = h.deps.DB.Raw("SELECT id FROM overtime_rules WHERE uuid = ?", uuid).Scan(&ruleID).Error
-	for _, d := range details {
-		_ = h.deps.DB.Exec(`INSERT INTO overtime_rule_details
-			(uuid, overtime_rule_id, hour, multiplier, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?)`, newUUID(), ruleID, d.Hour, d.Multiplier, now, now).Error
 	}
 
 	rule, _ := h.loadOvertimeRule(ruleID)
@@ -245,15 +238,13 @@ func (h *handler) updateOvertime(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	now := dbNow()
-	_ = h.deps.DB.Exec(`UPDATE overtime_rules SET code = ?, name = ?, work_pattern_id = ?, is_holiday = ?, description = ?, updated_at = ? WHERE id = ?`,
-		fields["code"], fields["name"], fields["work_pattern_id"], fields["is_holiday"], fields["description"], now, id).Error
-
-	_ = h.deps.DB.Exec("DELETE FROM overtime_rule_details WHERE overtime_rule_id = ?", id).Error
+	svcDetails := make([]attendance.OvertimeDetailInput, 0, len(details))
 	for _, d := range details {
-		_ = h.deps.DB.Exec(`INSERT INTO overtime_rule_details
-			(uuid, overtime_rule_id, hour, multiplier, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?)`, newUUID(), id, d.Hour, d.Multiplier, now, now).Error
+		svcDetails = append(svcDetails, attendance.OvertimeDetailInput{Hour: d.Hour, Multiplier: d.Multiplier})
+	}
+	if err := attendance.NewConfigService(h.deps.DB).UpdateOvertimeRule(id, fields, svcDetails); err != nil {
+		httpx.Err(w, http.StatusInternalServerError, err.Error())
+		return
 	}
 
 	_ = rule
@@ -276,8 +267,10 @@ func (h *handler) destroyOvertime(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Not Found")
 		return
 	}
-	_ = h.deps.DB.Exec("DELETE FROM overtime_rule_details WHERE overtime_rule_id = ?", id).Error
-	_ = h.deps.DB.Exec("DELETE FROM overtime_rules WHERE id = ?", id).Error
+	if err := attendance.NewConfigService(h.deps.DB).DeleteOvertimeRule(id); err != nil {
+		httpx.Err(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Overtime rule deleted"})
 }
 
@@ -418,35 +411,7 @@ func (h *handler) storeCalculator(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	uuid := newUUID()
-	now := dbNow()
-	vals := map[string]any{
-		"normal_work_minutes":   int64(480),
-		"saturday_work_minutes": int64(360),
-		"holiday_max_minutes":   int64(480),
-		"shift_saturday_flat":   int64(120),
-		"late_deducts_overtime": false,
-		"late_tolerance":        int64(0),
-		"lm_rest_deduction":     int64(60),
-		"rounding_interval":     int64(30),
-		"rounding_threshold":    int64(5),
-		"hourly_divisor":        int64(173),
-		"work_pattern_id":       nil,
-		"description":           nil,
-	}
-	for k, val := range in.Values {
-		vals[k] = val
-	}
-
-	err = h.deps.DB.Exec(`INSERT INTO attendance_calculator_configs
-		(uuid, scope_type, version, name, work_pattern_id, normal_work_minutes, saturday_work_minutes,
-		 holiday_max_minutes, shift_saturday_flat, late_deducts_overtime, late_tolerance, lm_rest_deduction,
-		 rounding_interval, rounding_threshold, hourly_divisor, is_active, description, created_at, updated_at)
-		VALUES (?, 'instance', 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`,
-		uuid, vals["name"], vals["work_pattern_id"], vals["normal_work_minutes"], vals["saturday_work_minutes"],
-		vals["holiday_max_minutes"], vals["shift_saturday_flat"], vals["late_deducts_overtime"], vals["late_tolerance"],
-		vals["lm_rest_deduction"], vals["rounding_interval"], vals["rounding_threshold"], vals["hourly_divisor"],
-		vals["description"], now, now).Error
+	uuid, err := attendance.NewConfigService(h.deps.DB).CreateCalculatorConfig(in.Values)
 	if err != nil {
 		httpx.Err(w, http.StatusInternalServerError, err.Error())
 		return
@@ -479,15 +444,10 @@ func (h *handler) updateCalculator(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	in.Values["updated_at"] = dbNow()
-	columns := make([]string, 0, len(in.Values))
-	args := make([]any, 0, len(in.Values)+1)
-	for field, val := range in.Values {
-		columns = append(columns, field+" = ?")
-		args = append(args, val)
+	if err := attendance.NewConfigService(h.deps.DB).UpdateCalculatorConfig(id, in.Values); err != nil {
+		httpx.Err(w, http.StatusInternalServerError, err.Error())
+		return
 	}
-	args = append(args, id)
-	_ = h.deps.DB.Exec("UPDATE attendance_calculator_configs SET "+joinComma(columns)+" WHERE id = ?", args...).Error
 
 	row, _ := h.loadCalculator(id)
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Konfigurasi kalkulasi diupdate", "data": h.calculatorItem(row)})
@@ -503,7 +463,10 @@ func (h *handler) destroyCalculator(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Not Found")
 		return
 	}
-	_ = h.deps.DB.Exec("DELETE FROM attendance_calculator_configs WHERE id = ?", id).Error
+	if err := attendance.NewConfigService(h.deps.DB).DeleteCalculatorConfig(id); err != nil {
+		httpx.Err(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Konfigurasi kalkulasi dihapus"})
 }
 

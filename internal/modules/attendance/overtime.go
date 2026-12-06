@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"hris/internal/httpx"
+	"hris/internal/modules/schedule"
 )
 
 // ─── Overtime policy (page_settings) ─────────────────────────────────
@@ -51,8 +52,9 @@ type overtimePolicy struct {
 
 func (h *handler) loadOvertimePolicy() *overtimePolicy {
 	var raw []byte
-	h.deps.DB.Raw(`SELECT settings FROM page_settings WHERE page_key = ? AND deleted_at IS NULL
-		ORDER BY id LIMIT 1`, overtimePolicyPageKey).Scan(&raw)
+	if record, ok, err := h.pages.Get(overtimePolicyPageKey); err == nil && ok {
+		raw = record.Settings
+	}
 	return &overtimePolicy{raw: mergeSettings(overtimePolicyDefaults(), jsonBytesToMap(raw))}
 }
 
@@ -248,7 +250,7 @@ type overtimeEngine struct {
 
 func (h *handler) newOvertimeEngine() *overtimeEngine {
 	return &overtimeEngine{
-		h: h, policy: h.loadOvertimePolicy(), setting: h.settingConfig("attendance_overtime_setting"),
+		h: h, policy: h.loadOvertimePolicy(), setting: h.pageConfig("hitung-lembur-engine"),
 		wpCache: map[int64]wpattern{}, cfgCache: map[int64]calculatorConfig{},
 	}
 }
@@ -260,14 +262,28 @@ func (e *overtimeEngine) workPattern(id *int64) *wpattern {
 	if wp, ok := e.wpCache[*id]; ok {
 		return &wp
 	}
-	var rows []wpattern
-	e.h.deps.DB.Raw(`SELECT id, work_day_hours, half_day_hours, employee_type, code, sat_type
-		FROM sch_work_patterns WHERE id = ?`, *id).Scan(&rows)
-	if len(rows) == 0 {
+	refs, err := e.h.schedule.WorkPatterns([]int64{*id})
+	if err != nil {
 		return nil
 	}
-	e.wpCache[*id] = rows[0]
-	return &rows[0]
+	ref, ok := refs[*id]
+	if !ok {
+		return nil
+	}
+	wp := wpatternFromRef(ref)
+	e.wpCache[*id] = wp
+	return &wp
+}
+
+func wpatternFromRef(ref schedule.WorkPatternRef) wpattern {
+	return wpattern{
+		ID:           ref.ID,
+		WorkDayHours: nullInt64Ptr(ref.WorkDayHours),
+		HalfDayHours: nullInt64Ptr(ref.HalfDayHours),
+		EmployeeType: nullStringPtr(ref.EmployeeType),
+		Code:         nullStringPtr(ref.Code),
+		SatType:      nullStringPtr(ref.SatType),
+	}
 }
 
 func (e *overtimeEngine) config(id *int64) calculatorConfig {
@@ -752,11 +768,6 @@ func nullableID(id int64) any {
 		return nil
 	}
 	return id
-}
-
-func (h *handler) groupCodesForLabel(employeeIDs []int64, label string) map[int64]string {
-	out, _ := h.groupCodesForLabelStrict(employeeIDs, label)
-	return out
 }
 
 // groupCodesForLabelStrict is the error-returning variant used by the

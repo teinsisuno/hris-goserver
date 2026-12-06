@@ -128,6 +128,13 @@ func (h *handler) consecutiveStore(w http.ResponseWriter, r *http.Request) {
 	if typ != "worked" && typ != "absent" {
 		errors["type"] = []string{"The selected type is invalid."}
 	}
+	if len(errors) == 0 {
+		if !h.employeeExists(empID) {
+			errors["employee_id"] = []string{"Karyawan tidak ditemukan."}
+		} else if h.consecutiveOverlap(empID, typ, start, end, 0) {
+			errors["start_date"] = []string{"Rentang consecutive day tumpang tindih dengan data lain."}
+		}
+	}
 	if len(errors) > 0 {
 		httpx.Validation(w, errors)
 		return
@@ -156,6 +163,22 @@ func (h *handler) consecutiveStore(w http.ResponseWriter, r *http.Request) {
 		"success": true, "message": "Consecutive day berhasil ditambahkan.",
 		"data": h.serializeConsecutive(row, emp),
 	})
+}
+
+// consecutiveOverlap reports whether another non-deleted row overlaps the
+// employee/type range. excludeID skips the row being updated.
+func (h *handler) consecutiveOverlap(employeeID int64, typ, start, end string, excludeID int64) bool {
+	q := `SELECT COUNT(*) FROM att_consecutive_days
+		WHERE employee_id = ? AND type = ? AND deleted_at IS NULL
+		  AND start_date <= ? AND end_date >= ?`
+	args := []any{employeeID, typ, end, start}
+	if excludeID > 0 {
+		q += " AND id <> ?"
+		args = append(args, excludeID)
+	}
+	var count int64
+	h.deps.DB.Raw(q, args...).Scan(&count)
+	return count > 0
 }
 
 func (h *handler) loadConsecutive(id int64) consecutiveRow {
@@ -199,6 +222,9 @@ func (h *handler) consecutiveUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if typ != "worked" && typ != "absent" {
 		errors["type"] = []string{"The selected type is invalid."}
+	}
+	if len(errors) == 0 && h.consecutiveOverlap(existing.EmployeeID, typ, start, end, id) {
+		errors["start_date"] = []string{"Rentang consecutive day tumpang tindih dengan data lain."}
 	}
 	if len(errors) > 0 {
 		httpx.Validation(w, errors)

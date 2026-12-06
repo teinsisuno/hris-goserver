@@ -244,7 +244,7 @@ function formatMinutes(minutes) {
 
 // ── Edit manual LM/Lembur per record ──────────────────────────────
 // LM & Lembur disimpan dalam MENIT (mis. LONGSHIFT 16 jam = 960).
-const canEdit = computed(() => !auth.isReadOnly && auth.can('calculate overtime'))
+const canEdit = computed(() => !auth.isReadOnly && auth.canCreate('overtime'))
 
 function canEditRow(day) {
   return canEdit.value && !day.is_locked && !day.saving

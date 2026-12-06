@@ -55,6 +55,139 @@ func (s *Service) PeriodEmployees(periodID int64, workBaseID *int64) []int64 {
 	return alive
 }
 
+// RosterDetail is the full roster/shift projection used by Attendance. It
+// carries the check-in/out windows and work-pattern metadata that the prepare,
+// audit, and overtime engines need.
+type RosterDetail struct {
+	ID              int64   `json:"id"`
+	EmployeeID      int64   `json:"employee_id"`
+	ShiftID         *int64  `json:"shift_id"`
+	WorkPatternID   *int64  `json:"work_pattern_id"`
+	Date            string  `json:"date"`
+	ShiftCode       *string `json:"shift_code"`
+	WorkPatternType *string `json:"work_pattern_type"`
+	ExternalCode    *string `json:"external_code"`
+	IsHoliday       bool    `json:"is_holiday"`
+	IsSat           bool    `json:"is_sat"`
+	IsSun           bool    `json:"is_sun"`
+
+	ShiftExternal   *string `json:"shift_external"`
+	ShiftWorkStart  *string `json:"shift_work_start"`
+	ShiftWorkEnd    *string `json:"shift_work_end"`
+	CheckInStart    *string `json:"check_in_start"`
+	CheckInEnd      *string `json:"check_in_end"`
+	CheckOutStart   *string `json:"check_out_start"`
+	CheckOutEnd     *string `json:"check_out_end"`
+	CheckOutOvStart *string `json:"check_out_ov_start"`
+	CheckOutOvEnd   *string `json:"check_out_ov_end"`
+	IsOvernight     bool    `json:"is_overnight"`
+	Tolerance       int     `json:"tolerance_minutes"`
+	HasModifier     bool    `json:"has_modifier"`
+	ShiftMetadata   *string `json:"shift_metadata"`
+	IsDayoff        bool    `json:"is_dayoff"`
+
+	WPEmployeeType *string `json:"wp_employee_type"`
+	WPCode         *string `json:"wp_code"`
+	WPWorkDayHours *int64  `json:"wp_work_day_hours"`
+	WPHalfDayHours *int64  `json:"wp_half_day_hours"`
+	WPSatType      *string `json:"wp_sat_type"`
+}
+
+// RosterDetails returns one resolved roster row per employee/date with the full
+// shift and work-pattern projection. Duplicates are resolved with the same
+// deterministic rule as RosterRange.
+func (s *Service) RosterDetails(employeeIDs []int64, start, end string) (map[int64]map[string]RosterDetail, error) {
+	out := map[int64]map[string]RosterDetail{}
+	if len(employeeIDs) == 0 {
+		return out, nil
+	}
+	var rows []RosterDetail
+	if err := s.DB.Raw(`SELECT r.id, r.employee_id, r.shift_id, r.work_pattern_id,
+		DATE_FORMAT(r.date,'%Y-%m-%d') AS date, r.shift_code, r.work_pattern_type, r.external_code,
+		r.is_holiday, r.is_sat, r.is_sun,
+		s.external_code AS shift_external,
+		TIME_FORMAT(s.work_hour_start,'%H:%i:%s') AS shift_work_start,
+		TIME_FORMAT(s.work_hour_end,'%H:%i:%s') AS shift_work_end,
+		TIME_FORMAT(s.check_in_start,'%H:%i:%s') AS check_in_start,
+		TIME_FORMAT(s.check_in_end,'%H:%i:%s') AS check_in_end,
+		TIME_FORMAT(s.check_out_start,'%H:%i:%s') AS check_out_start,
+		TIME_FORMAT(s.check_out_end,'%H:%i:%s') AS check_out_end,
+		TIME_FORMAT(s.check_out_overnight_start,'%H:%i:%s') AS check_out_ov_start,
+		TIME_FORMAT(s.check_out_overnight_end,'%H:%i:%s') AS check_out_ov_end,
+		s.is_overnight, s.tolerance_minutes, s.has_modifier,
+		s.metadata AS shift_metadata, s.is_dayoff,
+		w.employee_type AS wp_employee_type, w.code AS wp_code,
+		w.work_day_hours AS wp_work_day_hours, w.half_day_hours AS wp_half_day_hours,
+		w.sat_type AS wp_sat_type
+		FROM sch_employee_shift_rosters r
+		LEFT JOIN sch_shifts s ON s.id = r.shift_id AND s.deleted_at IS NULL
+		LEFT JOIN sch_work_patterns w ON w.id = r.work_pattern_id AND w.deleted_at IS NULL
+		WHERE r.deleted_at IS NULL AND r.date BETWEEN ? AND ? AND r.employee_id IN ?
+		ORDER BY r.employee_id, r.date, r.id`, start, end, employeeIDs).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	perEmp := map[int64][]RosterDetail{}
+	for _, row := range rows {
+		perEmp[row.EmployeeID] = append(perEmp[row.EmployeeID], row)
+	}
+	for empID, list := range perEmp {
+		byDate := map[string][]RosterDetail{}
+		for _, row := range list {
+			byDate[row.Date] = append(byDate[row.Date], row)
+		}
+		days := map[string]RosterDetail{}
+		for date, group := range byDate {
+			days[date] = pickRosterDetail(group)
+		}
+		out[empID] = days
+	}
+	return out, nil
+}
+
+func pickRosterDetail(rows []RosterDetail) RosterDetail {
+	best := 0
+	for i := 1; i < len(rows); i++ {
+		a, b := rows[i], rows[best]
+		ak, bk := 1, 1
+		if a.ShiftID != nil {
+			ak = 0
+		}
+		if b.ShiftID != nil {
+			bk = 0
+		}
+		if ak < bk || (ak == bk && a.ID < b.ID) {
+			best = i
+		}
+	}
+	return rows[best]
+}
+
+// WorkPatternRef is the work-pattern projection used by Attendance.
+type WorkPatternRef struct {
+	ID           int64   `json:"id"`
+	Code         *string `json:"code"`
+	EmployeeType *string `json:"employee_type"`
+	WorkDayHours *int64  `json:"work_day_hours"`
+	HalfDayHours *int64  `json:"half_day_hours"`
+	SatType      *string `json:"sat_type"`
+}
+
+func (s *Service) WorkPatterns(ids []int64) (map[int64]WorkPatternRef, error) {
+	out := map[int64]WorkPatternRef{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	var rows []WorkPatternRef
+	if err := s.DB.Raw(`SELECT id, code, employee_type, work_day_hours, half_day_hours, sat_type
+		FROM sch_work_patterns WHERE id IN ? AND deleted_at IS NULL`, ids).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID] = row
+	}
+	return out, nil
+}
+
 // RosterRange returns one resolved roster row per employee/date. Duplicates are
 // resolved deterministically by preferring a row with a shift, then lowest id.
 func (s *Service) RosterRange(employeeIDs []int64, start, end string) map[int64]map[string]RosterDay {

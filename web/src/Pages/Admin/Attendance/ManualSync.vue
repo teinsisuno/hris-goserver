@@ -418,14 +418,14 @@ import FetchEmployeesModal from './Components/FetchEmployeesModal.vue'
 import LengkapiModal from './Components/LengkapiModal.vue'
 import PushPrepareModal from './Components/PushPrepareModal.vue'
 import { useWorkBaseStore } from '../../../Stores/workBase'
-import { usePermissionStore } from '../../../Stores/permission'
 import { useApi } from '../../../composables/useApi'
+import { useAuth } from '../../../composables/useAuth'
 
 const { get, post } = useApi()
+const auth = useAuth()
 const route = useRoute()
 const workBase = useWorkBaseStore()
-const permission = usePermissionStore()
-const canSync = computed(() => permission.can('sync attendances'))
+const canSync = computed(() => auth.canCreate('attendances'))
 const ready = ref(false)
 
 // ── Konteks work_base ──

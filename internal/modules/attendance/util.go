@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"hris/internal/platform/konstanta"
 )
 
 // ─── Time helpers ─────────────────────────────────────────────────────
@@ -21,8 +24,6 @@ func parseDate(s string) (time.Time, bool) {
 	}
 	return t, true
 }
-
-func dateOf(t time.Time) string { return t.Format(dateLayout) }
 
 func sprintf(format string, args ...any) string { return fmt.Sprintf(format, args...) }
 
@@ -48,13 +49,6 @@ func nullableDateTime(v sql.NullTime) any {
 		return laravelDateTime(v.Time)
 	}
 	return nil
-}
-
-func nullableDBTime(t *time.Time) any {
-	if t == nil || t.IsZero() {
-		return nil
-	}
-	return laravelDateTime(*t)
 }
 
 func nullableString(v sql.NullString) any {
@@ -438,17 +432,9 @@ func defaultsFor(page string) map[string]any {
 			"technician_rates": map[string]any{"work_day": 0, "sabtu": 100000, "minggu": 200000},
 			"bucket_members":   map[string]any{"KABAG": []any{}, "KASHIFT": []any{}},
 		}
-	}
-	return map[string]any{}
-}
-
-func (h *handler) settingConfig(configType string) map[string]any {
-	var raw []byte
-	err := h.deps.DB.Raw(`SELECT config FROM payroll_configs WHERE config_type = ? ORDER BY id LIMIT 1`, configType).Scan(&raw).Error
-	if err == nil && len(raw) > 0 {
-		return jsonBytesToMap(raw)
-	}
-	if configType == "attendance_overtime_setting" {
+	case "hitung-lembur-engine":
+		// Legacy attendance_overtime_setting, moved into Attendance's own
+		// config table. Defaults match the old payroll_configs fallback.
 		return map[string]any{
 			"formulas": map[string]any{
 				"FIXED": "rumus_1", "FLEX_S": "rumus_1", "FLEX_P": "rumus_1",
@@ -466,6 +452,12 @@ func (h *handler) settingConfig(configType string) map[string]any {
 		}
 	}
 	return map[string]any{}
+}
+
+// settingConfig keeps the legacy call shape for the overtime engine tests.
+// New configuration lives in attendance_configs page hitung-lembur-engine.
+func (h *handler) settingConfig(_ string) map[string]any {
+	return h.pageConfig("hitung-lembur-engine")
 }
 
 // ─── S15 employee scopes ─────────────────────────────────────────────
@@ -602,26 +594,6 @@ func intersectIDs(a, b []int64) []int64 {
 	return out
 }
 
-// scopedEmployeeIDs applies S15: work base → period membership → explicit ids.
-func (h *handler) scopedEmployeeIDs(workBaseID, periodID int64, start, end string, requested []int64) []int64 {
-	ids := h.employeeIDsInWorkBasePeriod(workBaseID, start, end)
-	if periodID > 0 {
-		ids = intersectIDs(ids, h.employeeIDsInPeriodMembership(periodID, workBaseID))
-	}
-	if len(requested) > 0 {
-		ids = intersectIDs(ids, requested)
-	}
-	return ids
-}
-
-func idsToAny(ids []int64) []any {
-	out := make([]any, len(ids))
-	for i, v := range ids {
-		out[i] = v
-	}
-	return out
-}
-
 // ─── Employee basics ─────────────────────────────────────────────────
 
 type employeeRow struct {
@@ -736,40 +708,74 @@ func (h *handler) rostersInRange(employeeIDs []int64, start, end string) []roste
 }
 
 // rostersInRangeStrict is the error-returning variant used by the destructive
-// jobs.
+// jobs. The schedule module owns the sch_* tables; Attendance reads through its
+// service contract.
 func (h *handler) rostersInRangeStrict(employeeIDs []int64, start, end string) ([]rosterRow, error) {
 	if len(employeeIDs) == 0 {
 		return []rosterRow{}, nil
 	}
-	var rows []rosterRow
-	err := h.deps.DB.Raw(`SELECT r.id, r.employee_id, r.shift_id, r.work_pattern_id,
-		DATE_FORMAT(r.date,'%Y-%m-%d') AS date, r.shift_code, r.work_pattern_type, r.external_code,
-		r.is_holiday, r.is_sat, r.is_sun,
-		s.external_code AS shift_external,
-		TIME_FORMAT(s.work_hour_start,'%H:%i:%s') AS shift_work_start,
-		TIME_FORMAT(s.work_hour_end,'%H:%i:%s') AS shift_work_end,
-		TIME_FORMAT(s.check_in_start,'%H:%i:%s') AS check_in_start,
-		TIME_FORMAT(s.check_in_end,'%H:%i:%s') AS check_in_end,
-		TIME_FORMAT(s.check_out_start,'%H:%i:%s') AS check_out_start,
-		TIME_FORMAT(s.check_out_end,'%H:%i:%s') AS check_out_end,
-		TIME_FORMAT(s.check_out_overnight_start,'%H:%i:%s') AS check_out_ov_start,
-		TIME_FORMAT(s.check_out_overnight_end,'%H:%i:%s') AS check_out_ov_end,
-		s.is_overnight, s.tolerance_minutes, s.has_modifier,
-		s.metadata AS shift_metadata, s.is_dayoff,
-		w.employee_type AS wp_employee_type, w.code AS wp_code
-		FROM sch_employee_shift_rosters r
-		LEFT JOIN sch_shifts s ON s.id = r.shift_id
-		LEFT JOIN sch_work_patterns w ON w.id = r.work_pattern_id
-		WHERE r.employee_id IN ? AND r.deleted_at IS NULL
-		  AND r.date >= ? AND r.date <= ?
-		ORDER BY r.date, r.employee_id, r.id`, employeeIDs, start, end).Scan(&rows).Error
+	details, err := h.schedule.RosterDetails(employeeIDs, start, end)
 	if err != nil {
 		return nil, err
 	}
-	if rows == nil {
-		rows = []rosterRow{}
+	rows := make([]rosterRow, 0)
+	for _, days := range details {
+		for _, d := range days {
+			rows = append(rows, rosterRow{
+				ID:              d.ID,
+				EmployeeID:      d.EmployeeID,
+				ShiftID:         nullInt64Ptr(d.ShiftID),
+				WorkPatternID:   nullInt64Ptr(d.WorkPatternID),
+				Date:            d.Date,
+				ShiftCode:       nullStringPtr(d.ShiftCode),
+				WorkPatternType: nullStringPtr(d.WorkPatternType),
+				ExternalCode:    nullStringPtr(d.ExternalCode),
+				IsHoliday:       d.IsHoliday,
+				IsSat:           d.IsSat,
+				IsSun:           d.IsSun,
+				ShiftExternal:   nullStringPtr(d.ShiftExternal),
+				ShiftWorkStart:  nullStringPtr(d.ShiftWorkStart),
+				ShiftWorkEnd:    nullStringPtr(d.ShiftWorkEnd),
+				CheckInStart:    nullStringPtr(d.CheckInStart),
+				CheckInEnd:      nullStringPtr(d.CheckInEnd),
+				CheckOutStart:   nullStringPtr(d.CheckOutStart),
+				CheckOutEnd:     nullStringPtr(d.CheckOutEnd),
+				CheckOutOvStart: nullStringPtr(d.CheckOutOvStart),
+				CheckOutOvEnd:   nullStringPtr(d.CheckOutOvEnd),
+				IsOvernight:     d.IsOvernight,
+				Tolerance:       d.Tolerance,
+				HasModifier:     d.HasModifier,
+				ShiftMetadata:   nullStringPtr(d.ShiftMetadata),
+				IsDayoff:        d.IsDayoff,
+				WPEmployeeType:  nullStringPtr(d.WPEmployeeType),
+				WPCode:          nullStringPtr(d.WPCode),
+			})
+		}
 	}
+	sort.Slice(rows, func(i, j int) bool {
+		if rows[i].Date != rows[j].Date {
+			return rows[i].Date < rows[j].Date
+		}
+		if rows[i].EmployeeID != rows[j].EmployeeID {
+			return rows[i].EmployeeID < rows[j].EmployeeID
+		}
+		return rows[i].ID < rows[j].ID
+	})
 	return rows, nil
+}
+
+func nullStringPtr(v *string) sql.NullString {
+	if v == nil {
+		return sql.NullString{}
+	}
+	return sql.NullString{String: *v, Valid: true}
+}
+
+func nullInt64Ptr(v *int64) sql.NullInt64 {
+	if v == nil {
+		return sql.NullInt64{}
+	}
+	return sql.NullInt64{Int64: *v, Valid: true}
 }
 
 // pickRoster picks the deterministic roster per Laravel's AttendanceRosterPicker.
@@ -840,21 +846,15 @@ func (h *handler) shiftFamily(code string) string {
 	if code == "" {
 		return ""
 	}
-	type famRow struct {
-		Kode       string         `gorm:"column:kode"`
-		ParentKode sql.NullString `gorm:"column:parent_kode"`
-	}
-	var rows []famRow
-	h.deps.DB.Raw(`SELECT kode, parent_kode FROM konstanta
-		WHERE grup = 'shift_external_code'`).Scan(&rows)
+	rows := konstanta.Rows(h.deps.DB, "shift_external_code", false)
 	families := map[string]bool{}
 	parent := map[string]string{}
 	for _, row := range rows {
 		k := strings.ToUpper(strings.TrimSpace(row.Kode))
-		if !row.ParentKode.Valid || strings.TrimSpace(row.ParentKode.String) == "" {
+		if row.ParentKode == nil || strings.TrimSpace(*row.ParentKode) == "" {
 			families[k] = true
 		} else {
-			parent[k] = strings.ToUpper(strings.TrimSpace(row.ParentKode.String))
+			parent[k] = strings.ToUpper(strings.TrimSpace(*row.ParentKode))
 		}
 	}
 	if families[code] {
@@ -875,16 +875,7 @@ func (h *handler) holidaySet(start, end string) map[string]bool {
 
 // holidaySetStrict is the error-returning variant used by the destructive jobs.
 func (h *handler) holidaySetStrict(start, end string) (map[string]bool, error) {
-	out := map[string]bool{}
-	var dates []string
-	if err := h.deps.DB.Raw(`SELECT DATE_FORMAT(date,'%Y-%m-%d') FROM sch_holidays
-		WHERE date >= ? AND date <= ? AND deleted_at IS NULL`, start, end).Scan(&dates).Error; err != nil {
-		return nil, err
-	}
-	for _, d := range dates {
-		out[d] = true
-	}
-	return out, nil
+	return h.schedule.HolidaysInRange(start, end), nil
 }
 
 type leaveDay struct {
@@ -901,23 +892,24 @@ func (h *handler) leaveDaysInRange(employeeIDs []int64, start, end string) []lea
 }
 
 // leaveDaysInRangeStrict is the error-returning variant used by the destructive
-// jobs.
+// jobs. Leave owns the leave_* tables; Attendance reads through its service.
 func (h *handler) leaveDaysInRangeStrict(employeeIDs []int64, start, end string) ([]leaveDay, error) {
 	if len(employeeIDs) == 0 {
 		return []leaveDay{}, nil
 	}
-	var rows []leaveDay
-	if err := h.deps.DB.Raw(`SELECT d.employee_id, DATE_FORMAT(d.date,'%Y-%m-%d') AS date,
-		LOWER(lt.code) AS code, lt.category, d.portion
-		FROM leave_request_days d
-		JOIN leave_requests r ON r.id = d.leave_request_id AND r.deleted_at IS NULL
-		JOIN leave_types lt ON lt.id = r.leave_type_id
-		WHERE d.employee_id IN ? AND d.date >= ? AND d.date <= ?
-		  AND r.status = 'approved'`, employeeIDs, start, end).Scan(&rows).Error; err != nil {
+	approved, err := h.leave.ApprovedDaysInRange(employeeIDs, start, end)
+	if err != nil {
 		return nil, err
 	}
-	if rows == nil {
-		rows = []leaveDay{}
+	rows := make([]leaveDay, 0, len(approved))
+	for _, d := range approved {
+		rows = append(rows, leaveDay{
+			EmployeeID: d.EmployeeID,
+			Date:       d.Date,
+			Code:       d.Code,
+			Category:   d.Category,
+			Portion:    d.Portion,
+		})
 	}
 	return rows, nil
 }
@@ -930,13 +922,13 @@ func (h *handler) leaveCodeSet() map[string]bool {
 // leaveCodeSetStrict is the error-returning variant used by the destructive
 // jobs.
 func (h *handler) leaveCodeSetStrict() (map[string]bool, error) {
-	out := map[string]bool{}
-	var codes []string
-	if err := h.deps.DB.Raw(`SELECT LOWER(code) FROM leave_types`).Scan(&codes).Error; err != nil {
+	types, err := h.leave.Types()
+	if err != nil {
 		return nil, err
 	}
-	for _, c := range codes {
-		out[c] = true
+	out := map[string]bool{}
+	for _, t := range types {
+		out[strings.ToLower(strings.TrimSpace(t.Code))] = true
 	}
 	out["cuti"] = true
 	out["izin"] = true
@@ -945,32 +937,14 @@ func (h *handler) leaveCodeSetStrict() (map[string]bool, error) {
 }
 
 func (h *handler) leaveTypeName(code string) (string, bool) {
-	var name string
-	err := h.deps.DB.Raw(`SELECT name FROM leave_types WHERE UPPER(code) = ? AND deleted_at IS NULL LIMIT 1`,
-		strings.ToUpper(code)).Scan(&name).Error
-	if err != nil || name == "" {
+	t, err := h.leave.TypeByCode(code)
+	if err != nil || t == nil || strings.TrimSpace(t.Name) == "" {
 		return "", false
 	}
-	return name, true
-}
-
-func (h *handler) approvedPermit(employeeID int64, date, code string) bool {
-	var n int64
-	h.deps.DB.Raw(`SELECT COUNT(*) FROM leave_requests r
-		JOIN leave_types lt ON lt.id = r.leave_type_id
-		WHERE r.employee_id = ? AND r.status = 'approved' AND r.deleted_at IS NULL
-		  AND r.start_date <= ? AND r.end_date >= ? AND UPPER(lt.code) = ?`,
-		employeeID, date, date, strings.ToUpper(code)).Scan(&n)
-	return n > 0
+	return t.Name, true
 }
 
 // ─── Small query helpers ─────────────────────────────────────────────
-
-func (h *handler) exists(query string, args ...any) bool {
-	var n int64
-	h.deps.DB.Raw("SELECT COUNT(*) FROM ("+query+") x", args...).Scan(&n)
-	return n > 0
-}
 
 func (h *handler) periodName(periodID int64) string {
 	var name sql.NullString
@@ -981,11 +955,5 @@ func (h *handler) periodName(periodID int64) string {
 func (h *handler) workBaseExists(id int64) bool {
 	var n int64
 	h.deps.DB.Raw(`SELECT COUNT(*) FROM work_bases WHERE id = ? AND deleted_at IS NULL`, id).Scan(&n)
-	return n > 0
-}
-
-func (h *handler) periodExists(id int64) bool {
-	var n int64
-	h.deps.DB.Raw(`SELECT COUNT(*) FROM pay_periods WHERE id = ? AND deleted_at IS NULL`, id).Scan(&n)
 	return n > 0
 }

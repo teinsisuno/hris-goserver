@@ -59,8 +59,8 @@ const employees = ref([])
 const employeesLoading = ref(false)
 const employeesError = ref('')
 
-const canView = computed(() => auth.can('view attendances'))
-const canEdit = computed(() => auth.can('manage attendance configs'))
+const canView = computed(() => auth.canView('attendances'))
+const canEdit = computed(() => auth.canUpdate('attendance_configs'))
 const active = computed(() => TABS.find((tab) => tab.key === activeTab.value) || TABS[0])
 
 function dirty(key) {
@@ -79,7 +79,7 @@ async function fetchGroups() {
 }
 
 async function fetchPatterns() {
-  if (!auth.can('view work patterns')) {
+  if (!auth.canView('work_patterns')) {
     patternsError.value = 'Butuh izin view work patterns untuk memuat pola kerja.'
     return
   }
@@ -98,7 +98,7 @@ async function fetchPatterns() {
 }
 
 async function fetchEmployees() {
-  if (!auth.can('view employees')) {
+  if (!auth.canView('employees')) {
     employeesError.value = 'Butuh izin view employees untuk memuat karyawan.'
     return
   }

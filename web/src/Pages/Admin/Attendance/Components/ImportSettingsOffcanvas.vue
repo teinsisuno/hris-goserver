@@ -17,7 +17,7 @@ import Offcanvas from '../../../../Components/Offcanvas.vue'
 import PageTabs from '../../../../Components/PageTabs.vue'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import { useApi } from '../../../../composables/useApi'
-import { usePermissionStore } from '../../../../Stores/permission'
+import { useAuth } from '../../../../composables/useAuth'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -62,9 +62,9 @@ const FORMAT_FIELDS = {
 }
 
 const { get, put } = useApi()
-const permission = usePermissionStore()
+const auth = useAuth()
 
-const canEdit = computed(() => permission.can('manage attendance configs'))
+const canEdit = computed(() => auth.canUpdate('attendance_configs'))
 
 const subTab = ref('raw')
 const isLoading = ref(false)

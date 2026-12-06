@@ -21,9 +21,9 @@
         <BaseButton
           variant="primary"
           :loading="isSyncing"
-          @click="auth.isReadOnly ? null : handleSync()"
-          :disabled="auth.isReadOnly"
-          :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed' : ''"
+          @click="!auth.canUpdate('attendances') ? null : handleSync()"
+          :disabled="!auth.canUpdate('attendances')"
+          :class="!auth.canUpdate('attendances') ? 'opacity-50 cursor-not-allowed' : ''"
         >
           <template #icon-left>
             <svg class="w-4 h-4" :class="{ 'animate-spin': isSyncing }" viewBox="0 0 24 24" fill="none"
@@ -36,7 +36,7 @@
         </BaseButton>
         <BaseButton
           variant="secondary"
-          :disabled="auth.isReadOnly || !canLengkapiJkt || !activeWorkBaseId || !selectedPeriod"
+          :disabled="!auth.canUpdate('attendances') || !canLengkapiJkt || !activeWorkBaseId || !selectedPeriod"
           title="Lengkapi jam kehadiran karyawan group Jakarta dari jadwal shift"
           @click="openLengkapiJkt"
         >
@@ -48,9 +48,9 @@
         <BaseButton
           variant="secondary"
           :loading="isAuditing"
-          @click="auth.isReadOnly ? null : handleAudit()"
-          :disabled="auth.isReadOnly"
-          :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed' : ''"
+          @click="!auth.canUpdate('attendances') ? null : handleAudit()"
+          :disabled="!auth.canUpdate('attendances')"
+          :class="!auth.canUpdate('attendances') ? 'opacity-50 cursor-not-allowed' : ''"
         >
           <template #icon-left>
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -60,7 +60,7 @@
           </template>
           Audit Kehadiran
         </BaseButton>
-        <BaseButton variant="secondary" :loading="isLocking" @click="auth.isReadOnly ? null : handleKunci()" :disabled="auth.isReadOnly">
+        <BaseButton variant="secondary" :loading="isLocking" @click="!auth.canUpdate('attendances') ? null : handleKunci()" :disabled="!auth.canUpdate('attendances')">
           <template #icon-left>
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
@@ -202,9 +202,9 @@
                 class="px-2 py-0 text-center align-top transition border-l border-(--border-soft)/30"
                 :class="[
                   { 'bg-(--bg-muted)/50': d.isWeekend },
-                  auth.isReadOnly ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-(--bg-elevated)'
+                  !auth.canUpdate('attendances') ? 'cursor-not-allowed' : 'cursor-pointer hover:bg-(--bg-elevated)'
                 ]"
-                @click="auth.isReadOnly ? null : openEdit(emp, d)"
+                @click="!auth.canUpdate('attendances') ? null : openEdit(emp, d)"
               >
                 <div class="py-2 space-y-1">
                   <!-- Check In -->
@@ -357,7 +357,7 @@
         <div class="flex gap-3 w-full">
           <BaseButton variant="secondary" @click="closeEdit">Tutup</BaseButton>
           <BaseButton variant="secondary" :loading="isAuditingRow"
-            :disabled="!editForm.prepareId || editForm.isLocked || auth.isReadOnly" @click="handleAuditRow">
+            :disabled="!editForm.prepareId || editForm.isLocked || !auth.canUpdate('attendances')" @click="handleAuditRow">
             <template #icon-left>
               <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -592,7 +592,6 @@ import PageTabs from '@/Components/PageTabs.vue'
 import SyncKehadiranSettingsOffcanvas from './Components/SyncKehadiranSettingsOffcanvas.vue'
 import LengkapiJktModal from './Components/LengkapiJktModal.vue'
 import { useWorkBaseStore } from '@/Stores/workBase'
-import { usePermissionStore } from '@/Stores/permission'
 import { useApi } from '../../../composables/useApi'
 import { useAuth } from '../../../composables/useAuth'
 
@@ -663,8 +662,7 @@ const syncEmployeeId = ref('')
 const editError = ref(null)
 const editNotice = ref(null)
 const isSettingsOpen = ref(false)
-const permission = usePermissionStore()
-const canLengkapiJkt = computed(() => permission.can('edit attendances'))
+const canLengkapiJkt = computed(() => auth.canUpdate('attendances'))
 const isLengkapiJktOpen = ref(false)
 const jktGroupCodes = ref([])
 
@@ -1070,7 +1068,7 @@ async function handleSync() {
 // ── Lengkapi JKT ──
 
 function openLengkapiJkt() {
-  if (auth.isReadOnly || !canLengkapiJkt.value) return
+  if (!auth.canUpdate('attendances') || !canLengkapiJkt.value) return
   if (!activeWorkBaseId.value || !selectedPeriod.value) return
   if (jktGroupCodes.value.length === 0) {
     syncResult.value = {
@@ -1409,7 +1407,7 @@ function applyRowToEditForm(row) {
 // memperbarui modal + tabel dari baris yang dikembalikan server. Tombol Simpan
 // tetap tersedia untuk koreksi manual.
 async function handleAuditRow() {
-  if (!editingCell.value || !editForm.value.prepareId || editForm.value.isLocked || auth.isReadOnly) return
+  if (!editingCell.value || !editForm.value.prepareId || editForm.value.isLocked || !auth.canUpdate('attendances')) return
 
   isAuditingRow.value = true
   editError.value = null

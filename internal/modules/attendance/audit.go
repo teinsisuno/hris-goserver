@@ -2,6 +2,7 @@ package attendance
 
 import (
 	"database/sql"
+	stderrors "errors"
 	"net/http"
 	"sort"
 	"strconv"
@@ -233,11 +234,11 @@ func (h *handler) loadAuditFacts(employeeIDs []int64, start, end string) *auditF
 		facts.rosterMap[key] = pickRoster(rows)
 	}
 	if len(wpIDs) > 0 {
-		var wps []wpattern
-		h.deps.DB.Raw(`SELECT id, work_day_hours, half_day_hours, employee_type, code, sat_type
-			FROM sch_work_patterns WHERE id IN ?`, uniqueInt64(wpIDs)).Scan(&wps)
-		for _, wp := range wps {
-			facts.workPatterns[wp.ID] = wp
+		refs, err := h.schedule.WorkPatterns(uniqueInt64(wpIDs))
+		if err == nil {
+			for id, ref := range refs {
+				facts.workPatterns[id] = wpatternFromRef(ref)
+			}
 		}
 	}
 	for _, roster := range facts.rosterMap {
@@ -588,7 +589,15 @@ func (h *handler) auditStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	auditID := randomUUID()
+	auditID, err := h.startJob("audit", wb, periodID, startDate, endDate, 0)
+	if stderrors.Is(err, errDuplicateJob) {
+		httpx.Err(w, http.StatusConflict, "Audit untuk scope ini sedang berjalan atau baru dimulai.")
+		return
+	}
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal membuat job audit: "+err.Error())
+		return
+	}
 	payload := map[string]any{
 		"audit_id":  auditID,
 		"status":    "queued",
@@ -641,24 +650,65 @@ func (h *handler) patchAudit(auditID string, changes map[string]any) {
 }
 
 func (h *handler) auditPayload(auditID string) map[string]any {
-	v, ok := auditJobs.Load(auditID)
-	if !ok {
+	if v, ok := auditJobs.Load(auditID); ok {
+		job := v.(*auditJob)
+		job.mu.Lock()
+		defer job.mu.Unlock()
+		out := map[string]any{}
+		for k, val := range job.payload {
+			out[k] = val
+		}
+		return out
+	}
+	// After a restart the in-memory job is gone; rebuild the scope from the
+	// persisted attendance_jobs row so results remain readable.
+	if h.deps == nil || h.deps.DB == nil {
 		return nil
 	}
-	job := v.(*auditJob)
-	job.mu.Lock()
-	defer job.mu.Unlock()
-	out := map[string]any{}
-	for k, val := range job.payload {
-		out[k] = val
+	var rows []struct {
+		WorkBaseID int64          `gorm:"column:work_base_id"`
+		PeriodID   sql.NullInt64  `gorm:"column:period_id"`
+		StartDate  string         `gorm:"column:start_date"`
+		EndDate    string         `gorm:"column:end_date"`
+		Status     string         `gorm:"column:status"`
+		Processed  int            `gorm:"column:processed"`
+		Total      int            `gorm:"column:total"`
+		Message    sql.NullString `gorm:"column:message"`
 	}
-	return out
+	h.deps.DB.Raw(`SELECT work_base_id, period_id,
+			DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
+			DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date,
+			status, processed, total, message
+		FROM attendance_jobs WHERE uuid = ? AND type = 'audit' LIMIT 1`, auditID).Scan(&rows)
+	if len(rows) == 0 {
+		return nil
+	}
+	row := rows[0]
+	status := row.Status
+	if status == "queued" || status == "running" {
+		status = "running"
+	}
+	return map[string]any{
+		"audit_id":  auditID,
+		"status":    status,
+		"processed": row.Processed,
+		"total":     row.Total,
+		"message":   row.Message.String,
+		"scope": map[string]any{
+			"work_base_id": row.WorkBaseID,
+			"period_id":    row.PeriodID.Int64,
+			"start_date":   row.StartDate,
+			"end_date":     row.EndDate,
+			"employee_ids": []int64{},
+		},
+	}
 }
 
 func (h *handler) runAuditJob(auditID string, workBaseID, periodID int64, startDate, endDate string, employeeIDs []int64) {
 	h.patchAudit(auditID, map[string]any{"status": "running"})
 	result := h.runAudit(workBaseID, periodID, startDate, endDate, employeeIDs, func(processed, total int) {
 		h.patchAudit(auditID, map[string]any{"processed": processed, "total": total})
+		h.updateJob(auditID, processed, total, "Audit berjalan...")
 	})
 	stats := result.Stats
 	h.patchAudit(auditID, map[string]any{
@@ -669,6 +719,8 @@ func (h *handler) runAuditJob(auditID string, workBaseID, periodID int64, startD
 		"stats":     stats,
 		"message":   result.Message,
 	})
+	h.updateJob(auditID, toInt(stats["processed"]), toInt(stats["total"]), "Audit selesai")
+	h.finishJob(auditID, "done", result.Message)
 }
 
 type auditRunResult struct {

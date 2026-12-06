@@ -97,6 +97,18 @@ func (h *handler) startRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var workBase struct {
+		ID       int64 `gorm:"column:id"`
+		IsActive bool  `gorm:"column:is_active"`
+	}
+	h.deps.DB.Raw(`SELECT id, is_active FROM work_bases
+		WHERE id = ? AND deleted_at IS NULL`, body.WorkBaseID).Scan(&workBase)
+	if workBase.ID == 0 || !workBase.IsActive {
+		errors["work_base_id"] = []string{"Work base tidak ditemukan atau tidak aktif."}
+		httpx.Validation(w, errors)
+		return
+	}
+
 	var period struct {
 		StartDate sql.NullString `gorm:"column:start_date"`
 		EndDate   sql.NullString `gorm:"column:end_date"`

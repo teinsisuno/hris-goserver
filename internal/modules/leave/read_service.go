@@ -15,11 +15,12 @@ type ReadService struct {
 func NewReadService(db *gorm.DB) *ReadService { return &ReadService{db: db} }
 
 type ApprovedDay struct {
-	EmployeeID int64
-	Date       string
-	Code       string
-	Category   string
-	Portion    float64
+	EmployeeID     int64
+	Date           string
+	Code           string
+	Category       string
+	Portion        float64
+	LeaveRequestID int64
 }
 
 type TypeRef struct {
@@ -34,34 +35,53 @@ type TypeRef struct {
 // ApprovedDaysInRange returns the approved leave days (one row per employee
 // and date) inside a range.
 func (s *ReadService) ApprovedDaysInRange(employeeIDs []int64, start, end string) ([]ApprovedDay, error) {
-	out := []ApprovedDay{}
 	if len(employeeIDs) == 0 {
-		return out, nil
+		return []ApprovedDay{}, nil
 	}
+	return s.approvedDays(employeeIDs, start, end)
+}
+
+// ApprovedDaysInRangeAll returns approved leave days for every employee in the
+// range. It is used by attendance manual sync, which scopes employees later.
+func (s *ReadService) ApprovedDaysInRangeAll(start, end string) ([]ApprovedDay, error) {
+	return s.approvedDays(nil, start, end)
+}
+
+func (s *ReadService) approvedDays(employeeIDs []int64, start, end string) ([]ApprovedDay, error) {
+	out := []ApprovedDay{}
 	var rows []struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		Date       string  `gorm:"column:date"`
-		Code       string  `gorm:"column:code"`
-		Category   string  `gorm:"column:category"`
-		Portion    float64 `gorm:"column:portion"`
+		EmployeeID     int64   `gorm:"column:employee_id"`
+		Date           string  `gorm:"column:date"`
+		Code           string  `gorm:"column:code"`
+		Category       string  `gorm:"column:category"`
+		Portion        float64 `gorm:"column:portion"`
+		LeaveRequestID int64   `gorm:"column:leave_request_id"`
 	}
-	err := s.db.Raw(`SELECT d.employee_id, DATE_FORMAT(d.date,'%Y-%m-%d') AS date,
-			LOWER(lt.code) AS code, lt.category, d.portion
+	q := `SELECT d.employee_id, DATE_FORMAT(d.date,'%Y-%m-%d') AS date,
+			LOWER(lt.code) AS code, lt.category, d.portion, d.leave_request_id
 		FROM leave_request_days d
 		JOIN leave_requests r ON r.id = d.leave_request_id AND r.deleted_at IS NULL
 		JOIN leave_types lt ON lt.id = r.leave_type_id
-		WHERE d.employee_id IN ? AND d.date >= ? AND d.date <= ? AND r.status = 'approved'
-		ORDER BY d.employee_id, d.date`, employeeIDs, start, end).Scan(&rows).Error
+		WHERE d.date >= ? AND d.date <= ?
+		  AND r.status = 'approved' AND r.deleted_at IS NULL`
+	args := []any{start, end}
+	if len(employeeIDs) > 0 {
+		q += " AND d.employee_id IN ?"
+		args = append(args, employeeIDs)
+	}
+	q += " ORDER BY d.employee_id, d.date"
+	err := s.db.Raw(q, args...).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
 	for _, row := range rows {
 		out = append(out, ApprovedDay{
-			EmployeeID: row.EmployeeID,
-			Date:       row.Date,
-			Code:       row.Code,
-			Category:   row.Category,
-			Portion:    round2(row.Portion),
+			EmployeeID:     row.EmployeeID,
+			Date:           row.Date,
+			Code:           row.Code,
+			Category:       row.Category,
+			Portion:        round2(row.Portion),
+			LeaveRequestID: row.LeaveRequestID,
 		})
 	}
 	return out, nil
@@ -97,6 +117,17 @@ func (s *ReadService) TypeByCode(code string) (*TypeRef, error) {
 		return nil, err
 	}
 	return &row, nil
+}
+
+// PeriodByID returns one leave period by primary key.
+func (s *ReadService) PeriodByID(id int64) (*LeavePeriod, error) {
+	var period LeavePeriod
+	err := s.db.Table("leave_periods").
+		Where("id = ? AND deleted_at IS NULL", id).Take(&period).Error
+	if err != nil {
+		return nil, err
+	}
+	return &period, nil
 }
 
 func (s *ReadService) ActivePeriod() (*LeavePeriod, error) {

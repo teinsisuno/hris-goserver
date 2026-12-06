@@ -252,3 +252,40 @@ func TestDefaultRegistryKasbonTable(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultRegistryAttendanceTables(t *testing.T) {
+	r := DefaultRegistry()
+	for _, table := range []string{
+		"att_prepares", "att_raw_logs", "att_records", "att_manual_detect",
+		"att_consecutive_days", "att_detect_runs", "att_detect_sessions",
+		"att_detect_profiles", "att_detect_anomalies", "attendance_jobs",
+		"attendance_configs", "overtime_rules", "overtime_rule_details",
+		"attendance_calculator_configs", "employee_overtime",
+	} {
+		rule, ok := r.Rule(table)
+		if !ok {
+			t.Fatalf("table %s tidak terdaftar", table)
+		}
+		if rule.Owner != OwnerAttendance {
+			t.Errorf("%s owner = %s, want %s", table, rule.Owner, OwnerAttendance)
+		}
+		if err := r.CheckWrite(OwnerAttendance, table, nil); err != nil {
+			t.Errorf("attendance harus boleh menulis %s: %v", table, err)
+		}
+		if err := r.CheckWrite(OwnerPayroll, table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("payroll tidak boleh menulis %s, err = %v", table, err)
+		}
+		if err := r.CheckRead(OwnerPayroll, table, nil); err != nil {
+			t.Errorf("payroll harus boleh membaca %s: %v", table, err)
+		}
+	}
+	for _, table := range []string{
+		"employees", "employee_work_histories", "employee_period_members",
+		"pay_periods", "pay_records", "sch_employee_shift_rosters",
+		"leave_requests", "leave_request_days", "work_bases", "konstanta",
+	} {
+		if err := r.CheckWrite(OwnerAttendance, table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("attendance tidak boleh menulis %s, err = %v", table, err)
+		}
+	}
+}

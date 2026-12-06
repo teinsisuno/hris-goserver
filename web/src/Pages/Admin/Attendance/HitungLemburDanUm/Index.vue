@@ -488,11 +488,11 @@ const selectedPeriod = computed(() =>
 )
 
 const canCalculate = computed(
-  () => !auth.isReadOnly && !!activeWorkBase.value?.id && !isJobRunning.value,
+  () => auth.canCreate('overtime') && !!activeWorkBase.value?.id && !isJobRunning.value,
 )
 
 const canCalculateUangLembur = computed(
-  () => !auth.isReadOnly && !!activeWorkBase.value?.id && !!selectedPeriodId.value && !isJobRunning.value,
+  () => auth.canCreate('overtime') && !!activeWorkBase.value?.id && !!selectedPeriodId.value && !isJobRunning.value,
 )
 
 const tableEmptyText = computed(() =>

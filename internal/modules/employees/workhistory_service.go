@@ -921,13 +921,9 @@ func correctionBlockers(tx *gorm.DB, period workRow, start, end string) []string
 		WHERE work_history_id = ? AND deleted_at IS NULL`, period.ID)
 	check("jadwal (roster)", `SELECT COUNT(*) FROM sch_employee_shift_rosters
 		WHERE employee_id = ? AND deleted_at IS NULL AND date >= ? AND date <= ?`, period.EmployeeID, start, end)
-	check("kehadiran", `SELECT (
-			(SELECT COUNT(*) FROM att_prepares WHERE employee_id = ? AND deleted_at IS NULL AND date >= ? AND date <= ?)
-		  + (SELECT COUNT(*) FROM att_manual_detect WHERE employee_id = ? AND date >= ? AND date <= ?)
-		  + (SELECT COUNT(*) FROM att_records WHERE employee_id = ? AND deleted_at IS NULL AND tanggal_transaksi >= ? AND tanggal_transaksi <= ?)
-		  + (SELECT COUNT(*) FROM att_consecutive_days WHERE employee_id = ? AND deleted_at IS NULL AND start_date <= ? AND end_date >= ?)
-		)`, period.EmployeeID, start, end, period.EmployeeID, start, end,
-		period.EmployeeID, start, end, period.EmployeeID, end, start)
+	if has, err := domain.HasAttendanceRecords(tx, period.EmployeeID, start, end); err == nil && has {
+		blockers = append(blockers, "kehadiran")
+	}
 	check("hasil payroll", `SELECT COUNT(*) FROM pay_records pr
 		JOIN pay_periods pp ON pp.id = pr.pay_period_id
 		WHERE pr.employee_id = ? AND pr.deleted_at IS NULL AND pp.start_date <= ? AND pp.end_date >= ?`,

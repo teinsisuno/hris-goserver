@@ -1,7 +1,6 @@
 package attendance
 
 import (
-	"database/sql"
 	"math"
 	"net/http"
 	"strconv"
@@ -477,17 +476,14 @@ func (h *handler) consecutiveExport(w http.ResponseWriter, r *http.Request) {
 	periodName := ""
 	if v := q.Get("leave_period_id"); v != "" {
 		if id, err := strconv.ParseInt(v, 10, 64); err == nil {
-			var row struct {
-				Name  string         `gorm:"column:name"`
-				Start sql.NullString `gorm:"column:start_date"`
-				End   sql.NullString `gorm:"column:end_date"`
-			}
-			h.deps.DB.Raw(`SELECT name, DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
-				DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM leave_periods WHERE id = ?`, id).Scan(&row)
-			if row.Start.Valid {
-				where = append(where, `(c.start_date BETWEEN ? AND ? OR c.end_date BETWEEN ? AND ? OR (c.start_date <= ? AND c.end_date >= ?))`)
-				args = append(args, row.Start.String, row.End.String, row.Start.String, row.End.String, row.Start.String, row.End.String)
-				periodName = row.Name
+			if period, err := h.leave.PeriodByID(id); err == nil && period != nil {
+				start := period.StartDate.Format("2006-01-02")
+				end := period.EndDate.Format("2006-01-02")
+				if start != "" && end != "" {
+					where = append(where, `(c.start_date BETWEEN ? AND ? OR c.end_date BETWEEN ? AND ? OR (c.start_date <= ? AND c.end_date >= ?))`)
+					args = append(args, start, end, start, end, start, end)
+					periodName = period.Name
+				}
 			}
 		}
 	} else if v := q.Get("pay_period_id"); v != "" {

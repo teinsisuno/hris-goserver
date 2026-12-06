@@ -9,23 +9,23 @@
         </p>
       </div>
       <div class="flex items-center gap-2">
-        <BaseButton variant="secondary" @click="openImportModal" :disabled="auth.isReadOnly">
+        <BaseButton variant="secondary" @click="auth.canCreate('consecutive_days') ? openImportModal() : null" :disabled="!auth.canCreate('consecutive_days')">
           <template #icon-left>
             <i class="bx bx-upload text-base"></i>
           </template>
           Import Excel
         </BaseButton>
-        <BaseButton variant="secondary" @click="openExportModal" :disabled="auth.isReadOnly">
+        <BaseButton variant="secondary" @click="auth.canView('attendance_export') ? openExportModal() : null" :disabled="!auth.canView('attendance_export')">
           <template #icon-left>
             <i class="bx bx-spreadsheet text-base"></i>
           </template>
           Export Excel
         </BaseButton>
-        <BaseButton 
-          variant="primary" 
-          @click="auth.isReadOnly ? null : openAdd()"
-          :disabled="auth.isReadOnly"
-          :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed' : ''"
+        <BaseButton
+          variant="primary"
+          @click="auth.canCreate('consecutive_days') ? openAdd() : null"
+          :disabled="!auth.canCreate('consecutive_days')"
+          :class="!auth.canCreate('consecutive_days') ? 'opacity-50 cursor-not-allowed' : ''"
         >
           <template #icon-left>
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -106,10 +106,10 @@
               <div class="flex items-center justify-center gap-1">
                 <button 
                   class="p-1 rounded transition"
-                  :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed text-gray-400' : 'hover:bg-(--bg-elevated) text-(--text-soft) hover:text-(--primary)'"
-                  title="Edit" 
-                  @click="auth.isReadOnly ? null : openEdit(s)"
-                  :disabled="auth.isReadOnly"
+                  :class="!auth.canUpdate('consecutive_days') ? 'opacity-50 cursor-not-allowed text-gray-400' : 'hover:bg-(--bg-elevated) text-(--text-soft) hover:text-(--primary)'"
+                  title="Edit"
+                  @click="auth.canUpdate('consecutive_days') ? openEdit(s) : null"
+                  :disabled="!auth.canUpdate('consecutive_days')"
                 ><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"
                     stroke="currentColor" stroke-width="2">
                     <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
@@ -117,10 +117,10 @@
                   </svg></button>
                 <button 
                   class="p-1 rounded transition" 
-                  :class="auth.isReadOnly ? 'opacity-50 cursor-not-allowed text-gray-400' : 'hover:bg-red-50 text-(--text-soft) hover:text-red-600'"
+                  :class="!auth.canDelete('consecutive_days') ? 'opacity-50 cursor-not-allowed text-gray-400' : 'hover:bg-red-50 text-(--text-soft) hover:text-red-600'"
                   title="Hapus"
-                  @click="auth.isReadOnly ? null : handleDelete(s)"
-                  :disabled="auth.isReadOnly"
+                  @click="auth.canDelete('consecutive_days') ? handleDelete(s) : null"
+                  :disabled="!auth.canDelete('consecutive_days')"
                 ><svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none"
                     stroke="currentColor" stroke-width="2">
                     <polyline points="3 6 5 6 21 6" />

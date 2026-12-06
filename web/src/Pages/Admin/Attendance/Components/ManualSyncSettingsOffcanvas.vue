@@ -20,7 +20,7 @@ import Offcanvas from '../../../../Components/Offcanvas.vue'
 import PageTabs from '../../../../Components/PageTabs.vue'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import { useApi } from '../../../../composables/useApi'
-import { usePermissionStore } from '../../../../Stores/permission'
+import { useAuth } from '../../../../composables/useAuth'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -50,9 +50,9 @@ const OFF_DAY_DEFAULT = { start: '06:00', end: '19:00' }
 const PAGE = 'manual-sync'
 
 const { get, put } = useApi()
-const permission = usePermissionStore()
+const auth = useAuth()
 
-const canEdit = computed(() => permission.can('manage attendance configs'))
+const canEdit = computed(() => auth.canUpdate('attendance_configs'))
 
 const subTab = ref('deteksi')
 const isLoading = ref(false)

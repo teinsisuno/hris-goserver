@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { useApi } from '../../../../composables/useApi'
 import { useNotification } from '../../../../composables/useNotification'
 import { useWorkBaseStore } from '../../../../Stores/workBase'
-import { usePermissionStore } from '../../../../Stores/permission'
+import { useAuth } from '../../../../composables/useAuth'
 import PageTabs from '../../../../Components/PageTabs.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
 import SelectInput from '../../../../Components/SelectInput.vue'
@@ -25,7 +25,7 @@ const route = useRoute()
 const { get, post } = useApi()
 const notification = useNotification()
 const workBase = useWorkBaseStore()
-const permission = usePermissionStore()
+const auth = useAuth()
 
 const periods = ref([])
 // SelectInput memancarkan `select.value` dari DOM, yang selalu berupa string.
@@ -280,11 +280,11 @@ onBeforeUnmount(() => {
         <div class="w-full sm:w-56">
           <SelectInput v-model="periodId" label="Periode Payroll" :options="periodOptions" />
         </div>
-        <button class="ui-btn ui-btn-primary" :disabled="running || isBusy || !periodId" @click="startRun('pattern')">
+        <button class="ui-btn ui-btn-primary" :disabled="running || isBusy || !periodId || !auth.canUpdate('attendances')" @click="auth.canUpdate('attendances') ? startRun('pattern') : null">
           <i class="bx bx-scan"></i>
           Jalankan Deteksi
         </button>
-        <button class="ui-btn" :disabled="running || isBusy || !periodId" @click="startRun('roster')">
+        <button class="ui-btn" :disabled="running || isBusy || !periodId || !auth.canUpdate('attendances')" @click="auth.canUpdate('attendances') ? startRun('roster') : null">
           <i class="bx bx-calendar"></i>
           Deteksi 2 (Roster)
         </button>
@@ -317,7 +317,7 @@ onBeforeUnmount(() => {
       </div>
       <button class="ui-btn" :class="view === 'hasil' ? 'ui-btn-primary' : ''" @click="view = 'hasil'">Hasil Deteksi</button>
       <button
-        v-if="permission.can('view attendances')"
+        v-if="auth.canView('attendances')"
         class="ui-btn"
         :class="view === 'selisih' ? 'ui-btn-primary' : ''"
         @click="view = 'selisih'"

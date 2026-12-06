@@ -199,3 +199,34 @@ func (h *handler) jobHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"success": true, "data": data})
 }
+
+// jobTypeImport is persisted so import status survives a restart. Import has
+// no work base/date scope, so it uses today's date and bypasses the duplicate
+// guard that protects the calculation jobs.
+const jobTypeImport = "import"
+
+func (h *handler) startImportJob(createdBy int64) (string, error) {
+	if err := h.ensureJobsTable(); err != nil {
+		return "", err
+	}
+	id := randomUUID()
+	day := today()
+	if err := h.deps.DB.Exec(`INSERT INTO attendance_jobs
+		(uuid, type, work_base_id, period_id, start_date, end_date,
+		 status, processed, total, message, created_by, created_at, updated_at)
+		VALUES (?, ?, 0, NULL, ?, ?, 'queued', 0, 0, NULL, ?, NOW(), NOW())`,
+		id, jobTypeImport, day, day, nullableID(createdBy)).Error; err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func (h *handler) importJobStatus(id string) (jobRow, bool) {
+	var rows []jobRow
+	h.deps.DB.Raw(`SELECT `+jobSelectColumns+` FROM attendance_jobs
+		WHERE uuid = ? AND type = ? LIMIT 1`, id, jobTypeImport).Scan(&rows)
+	if len(rows) == 0 {
+		return jobRow{}, false
+	}
+	return rows[0], true
+}

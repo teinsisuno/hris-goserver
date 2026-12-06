@@ -9,6 +9,20 @@ import (
 	"hris/internal/httpx"
 )
 
+var allowedConfigPages = map[string]bool{
+	"manual-sync":                true,
+	"sync-kehadiran":             true,
+	"import":                     true,
+	"recap":                      true,
+	"consecutive":                true,
+	"hitung-lembur-general":      true,
+	"hitung-lembur-group":        true,
+	"hitung-lembur-kalkulasi-ov": true,
+	"hitung-lembur-rate-um":      true,
+	"hitung-lembur-um-ov":        true,
+	"hitung-lembur-engine":       true,
+}
+
 func (h *handler) configIndex(w http.ResponseWriter, _ *http.Request) {
 	var rows []struct {
 		ID        int64        `gorm:"column:id"`
@@ -36,12 +50,20 @@ func (h *handler) configIndex(w http.ResponseWriter, _ *http.Request) {
 
 func (h *handler) configShow(w http.ResponseWriter, r *http.Request) {
 	page := chi.URLParam(r, "page")
+	if !allowedConfigPages[page] {
+		httpx.Validation(w, map[string][]string{"page": {"Halaman konfigurasi tidak dikenal."}})
+		return
+	}
 	cfg := h.pageConfig(page)
 	httpx.JSON(w, http.StatusOK, httpx.H{"data": httpx.H{"page": page, "config": cfg}})
 }
 
 func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 	page := chi.URLParam(r, "page")
+	if !allowedConfigPages[page] {
+		httpx.Validation(w, map[string][]string{"page": {"Halaman konfigurasi tidak dikenal."}})
+		return
+	}
 	var body struct {
 		Config map[string]any `json:"config"`
 	}

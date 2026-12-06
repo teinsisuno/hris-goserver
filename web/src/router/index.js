@@ -30,9 +30,6 @@ const LogImport = () => import('../Pages/Admin/Attendance/LogImport.vue')
 const SyncKehadiran = () => import('../Pages/Admin/Attendance/SyncKehadiran.vue')
 const AttendanceAudit = () => import('../Pages/Admin/Attendance/Audit/Index.vue')
 const ManualSync = () => import('../Pages/Admin/Attendance/ManualSync.vue')
-const OvertimeIndex = () => import('../Pages/Admin/Attendance/Overtime/Index.vue')
-const OvertimeCalculationIndex = () => import('../Pages/Admin/Attendance/OvertimeCalculation/Index.vue')
-const OvertimeCalculationDetail = () => import('../Pages/Admin/Attendance/OvertimeCalculation/Detail.vue')
 const HitungLemburDanUmIndex = () => import('../Pages/Admin/Attendance/HitungLemburDanUm/Index.vue')
 const HitungLemburDanUmDetail = () => import('../Pages/Admin/Attendance/HitungLemburDanUm/Detail.vue')
 const ConsecutiveIndex = () => import('../Pages/Admin/Attendance/Consecutive/Index.vue')
@@ -191,21 +188,18 @@ const routes = [
       { path: 'employees/gaji-karyawan', name: 'employees.gaji-karyawan', component: SalaryRecordsIndex, meta: { title: 'Gaji Karyawan', resource: 'employee_salaries' } },
       { path: 'employees/gaji-karyawan/import', name: 'employees.gaji-karyawan.import', component: SalaryRecordsImport, meta: { title: 'Import Gaji', resource: 'employee_salaries', scope: 'create' } },
       { path: 'employees/gaji-karyawan/:id', name: 'employees.gaji-karyawan.show', component: SalaryRecordsDetail, meta: { title: 'Detail Gaji Karyawan', resource: 'employee_salaries' } },
-      { path: 'attendance/recap', name: 'attendance.recap', component: AttendanceRecap, meta: { title: 'Resume Kehadiran' } },
-      { path: 'attendance/import', name: 'attendance.import', component: LogImport, meta: { title: 'Import Log' } },
-      { path: 'attendance/cek-log', name: 'attendance.cek-log', component: () => import('../Pages/Admin/Attendance/CekLog.vue'), meta: { title: 'Cek Log Kehadiran' } },
-      { path: 'attendance/raw-finger', name: 'attendance.raw-finger', component: () => import('../Pages/Admin/Attendance/RawFinger/Index.vue'), meta: { title: 'Preview Raw Finger' } },
-      { path: 'attendance/deteksi', name: 'attendance.deteksi', component: () => import('../Pages/Admin/Attendance/Deteksi/Index.vue'), meta: { title: 'Deteksi Kehadiran' } },
-      { path: 'attendance/roster', name: 'attendance.roster', redirect: '/admin/schedule/roster', meta: { title: 'Roster' } },
-      { path: 'attendance/sync', name: 'attendance.sync', component: SyncKehadiran, meta: { title: 'Sync Kehadiran' } },
-      { path: 'attendance/audit', name: 'attendance.audit', component: AttendanceAudit, meta: { title: 'Hasil Audit Kehadiran' } },
-      { path: 'attendance/manual-sync', name: 'attendance.manual-sync', component: ManualSync, meta: { title: 'Manual Sync' } },
-      { path: 'attendance/overtime', name: 'attendance.overtime', component: OvertimeIndex, meta: { title: 'Lembur' } },
-      { path: 'attendance/overtime-calculation', name: 'attendance.overtime-calculation', component: OvertimeCalculationIndex, meta: { title: 'Perhitungan Lembur' } },
-      { path: 'attendance/overtime-calculation/:id', name: 'attendance.overtime-calculation.detail', component: OvertimeCalculationDetail, meta: { title: 'Detail Perhitungan Lembur' } },
-      { path: 'attendance/hitung-lembur-dan-um', name: 'attendance.hitung-lembur-dan-um', component: HitungLemburDanUmIndex, meta: { title: 'Hitung Lembur dan UM' } },
-      { path: 'attendance/hitung-lembur-dan-um/:id', name: 'attendance.hitung-lembur-dan-um.detail', component: HitungLemburDanUmDetail, meta: { title: 'Detail Hitung Lembur dan UM' } },
-      { path: 'attendance/consecutive', name: 'attendance.consecutive', component: ConsecutiveIndex, meta: { title: 'Consecutive Day' } },
+      { path: 'attendance/recap', name: 'attendance.recap', component: AttendanceRecap, meta: { title: 'Resume Kehadiran', resource: 'attendances', scope: 'view' } },
+      { path: 'attendance/import', name: 'attendance.import', component: LogImport, meta: { title: 'Import Log', resource: 'attendance_logs', scope: 'view' } },
+      { path: 'attendance/cek-log', name: 'attendance.cek-log', component: () => import('../Pages/Admin/Attendance/CekLog.vue'), meta: { title: 'Cek Log Kehadiran', resource: 'attendance_logs', scope: 'view' } },
+      { path: 'attendance/raw-finger', name: 'attendance.raw-finger', component: () => import('../Pages/Admin/Attendance/RawFinger/Index.vue'), meta: { title: 'Preview Raw Finger', resource: 'attendance_logs', scope: 'view' } },
+      { path: 'attendance/deteksi', name: 'attendance.deteksi', component: () => import('../Pages/Admin/Attendance/Deteksi/Index.vue'), meta: { title: 'Deteksi Kehadiran', resource: 'attendance_logs', scope: 'view' } },
+      { path: 'attendance/roster', name: 'attendance.roster', redirect: '/admin/schedule/roster', meta: { title: 'Roster', resource: 'rosters', scope: 'view' } },
+      { path: 'attendance/sync', name: 'attendance.sync', component: SyncKehadiran, meta: { title: 'Sync Kehadiran', resource: 'attendances', scope: 'view' } },
+      { path: 'attendance/audit', name: 'attendance.audit', component: AttendanceAudit, meta: { title: 'Hasil Audit Kehadiran', resource: 'attendances', scope: 'view' } },
+      { path: 'attendance/manual-sync', name: 'attendance.manual-sync', component: ManualSync, meta: { title: 'Manual Sync', resource: 'attendances', scope: 'view' } },
+      { path: 'attendance/hitung-lembur-dan-um', name: 'attendance.hitung-lembur-dan-um', component: HitungLemburDanUmIndex, meta: { title: 'Hitung Lembur dan UM', resource: 'overtime', scope: 'view' } },
+      { path: 'attendance/hitung-lembur-dan-um/:id', name: 'attendance.hitung-lembur-dan-um.detail', component: HitungLemburDanUmDetail, meta: { title: 'Detail Hitung Lembur dan UM', resource: 'overtime', scope: 'view' } },
+      { path: 'attendance/consecutive', name: 'attendance.consecutive', component: ConsecutiveIndex, meta: { title: 'Consecutive Day', resource: 'consecutive_days', scope: 'view' } },
       { path: 'leave/settings', name: 'leave.settings', component: LeaveSettings, meta: { title: 'Pengaturan Cuti' } },
       // New separate leave pages
       { path: 'leave/generate', name: 'leave.generate', component: LeaveGenerate, meta: { title: 'Generate Cuti Tahunan' } },
@@ -358,21 +352,6 @@ const ROUTE_PERMISSIONS = {
   // Route Employee memakai `meta.resource`/`meta.scope`, bukan peta lama.
   // Katalog komponen masih milik modul Payroll (M11).
   'employees.salaries.components': { permission: 'manage payroll configs' },
-  'attendance.recap': { permission: 'view attendances' },
-  'attendance.import': { permission: 'import attendances' },
-  'attendance.cek-log': { permission: 'view attendance logs' },
-  'attendance.raw-finger': { permission: 'view attendance logs' },
-  'attendance.deteksi': { permission: 'view attendance logs' },
-  'attendance.roster': { permission: 'view rosters' },
-  'attendance.sync': { permission: 'sync attendances' },
-  'attendance.audit': { permission: 'edit attendances' },
-  'attendance.manual-sync': { permission: 'sync attendances' },
-  'attendance.overtime': { permission: 'manage overtime' },
-  'attendance.overtime-calculation': { permission: 'calculate overtime' },
-  'attendance.overtime-calculation.detail': { permission: 'calculate overtime' },
-  'attendance.hitung-lembur-dan-um': { permission: 'calculate overtime' },
-  'attendance.hitung-lembur-dan-um.detail': { permission: 'calculate overtime' },
-  'attendance.consecutive': { permission: 'manage consecutive days' },
   'leave.settings': { resource: 'leave_settings', scope: 'view' },
   'leave.generate': { resource: 'leave_quota', scope: 'view' },
   'leave.requests': { resource: 'leave', scope: 'view' },

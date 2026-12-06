@@ -17,7 +17,7 @@ import { computed, ref, watch } from 'vue'
 import Offcanvas from '../../../../Components/Offcanvas.vue'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import { useApi } from '../../../../composables/useApi'
-import { usePermissionStore } from '../../../../Stores/permission'
+import { useAuth } from '../../../../composables/useAuth'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -28,9 +28,9 @@ const emit = defineEmits(['close', 'saved'])
 const PAGE = 'sync-kehadiran'
 
 const { get, put } = useApi()
-const permission = usePermissionStore()
+const auth = useAuth()
 
-const canEdit = computed(() => permission.can('manage attendance configs'))
+const canEdit = computed(() => auth.canUpdate('attendance_configs'))
 
 const isLoading = ref(false)
 const isSaving = ref(false)
