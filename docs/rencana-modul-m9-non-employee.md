@@ -759,7 +759,7 @@ User menyetujui D-1 sampai D-11 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 ## 16. Hasil Implementasi M9
 
-**Status:** dieksekusi 7 Desember 2026 di `master`; belum di-commit. Verifikasi gate penuh tetap digabung ke G-CORE.
+**Status:** dieksekusi 7 Desember 2026 di branch `m9-non-employee`, di-commit `31f9e13`, di-merge fast-forward ke `master`, dan di-push ke `origin/master`. Verifikasi gate penuh tetap digabung ke G-CORE.
 
 ### 16.1 RBAC dan route
 
@@ -827,7 +827,7 @@ User menyetujui D-1 sampai D-11 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 ### 16.7 Sisa pekerjaan / utang
 
-- Perubahan belum di-commit dan belum di-push.
+- Commit `31f9e13` sudah di-merge fast-forward ke `master` dan di-push ke `origin/master`.
 - Hanya superadmin memiliki akses; HR/manajemen perlu diberi scope lewat User Management (D-8).
 - 1 master (`NE-0001`) dan 1 income periode 10/2026 masih tanpa work base; dilaporkan, tidak diubah otomatis.
 - Tidak ada unique index `(non_employee_id, pay_period_id)`; duplikat dijaga transaksi aplikasi.
@@ -841,6 +841,7 @@ User menyetujui D-1 sampai D-11 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 | Langkah | Hasil |
 |---------|-------|
+| Commit & push | `31f9e13` di branch `m9-non-employee`; merge fast-forward ke `master`; push ke `origin/master` |
 | Backup DB | `C:/Users/TENGKU/AppData/Local/Temp/hris_go-m9-backup-20261207-103211.sql` (277 MB) |
 | Skrip integritas | `scripts/2026-12-07-m9-non-employee-integrity.sql` berjalan; 1 master dan 1 income tanpa work base; 0 duplikat/orphan/mismatch |
 | Migrasi scope | dry-run `unknown=0`, `new_scope_rows=0`; apply selesai; `permission_scopes` 135 baris / 37 resource |
