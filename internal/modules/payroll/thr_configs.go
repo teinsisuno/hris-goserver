@@ -176,7 +176,10 @@ func (h *handler) updateThr(w http.ResponseWriter, r *http.Request) {
 		args = append(args, *in.IsActive)
 	}
 	args = append(args, id)
-	_ = h.deps.DB.Exec("UPDATE thr_configs SET "+joinComma(sets)+" WHERE id = ?", args...).Error
+	if err := h.deps.DB.Exec("UPDATE thr_configs SET "+joinComma(sets)+" WHERE id = ?", args...).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan konfigurasi THR.")
+		return
+	}
 
 	row, _ := h.loadThr(id)
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "THR config updated", "data": row.toMap()})
@@ -193,6 +196,9 @@ func (h *handler) destroyThr(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := dbNow()
-	_ = h.deps.DB.Exec("UPDATE thr_configs SET deleted_at = ?, updated_at = ? WHERE id = ?", now, now, id).Error
+	if err := h.deps.DB.Exec("UPDATE thr_configs SET deleted_at = ?, updated_at = ? WHERE id = ?", now, now, id).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghapus konfigurasi THR.")
+		return
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "THR config deleted"})
 }

@@ -20,8 +20,44 @@ func configDefault(configType string) any {
 	return []any{}
 }
 
+func validPayrollSections(raw any) bool {
+	switch sections := raw.(type) {
+	case map[string]any:
+		if len(sections) == 0 {
+			return false
+		}
+		for _, codes := range sections {
+			list, ok := codes.([]any)
+			if !ok || len(list) == 0 {
+				return false
+			}
+		}
+		return true
+	case []any:
+		if len(sections) == 0 {
+			return false
+		}
+		for _, item := range sections {
+			m, ok := item.(map[string]any)
+			if !ok {
+				return false
+			}
+			codes, ok := m["codes"].([]any)
+			if !ok || len(codes) == 0 {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
 func (h *handler) configShow(w http.ResponseWriter, r *http.Request) {
 	configType := chi.URLParam(r, "type")
+	if configType != "gaji_karyawan" {
+		httpx.Validation(w, map[string][]string{"type": {"Tipe konfigurasi payroll tidak dikenal."}})
+		return
+	}
 	var row struct {
 		ID        int64          `gorm:"column:id"`
 		Config    sql.NullString `gorm:"column:config"`
@@ -99,8 +135,17 @@ func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "config", "Konfigurasi wajib diisi.")
 		return
 	}
-	switch value.(type) {
-	case map[string]any, []any:
+	switch typed := value.(type) {
+	case map[string]any:
+		if !validPayrollSections(typed["sections"]) {
+			invalid(w, "config", "Konfigurasi payroll wajib memiliki sections dengan minimal satu kode grup.")
+			return
+		}
+	case []any:
+		if !validPayrollSections(typed) {
+			invalid(w, "config", "Konfigurasi payroll wajib memiliki sections dengan minimal satu kode grup.")
+			return
+		}
 	default:
 		invalid(w, "config", "Konfigurasi harus berupa objek atau daftar.")
 		return

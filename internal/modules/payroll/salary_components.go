@@ -12,7 +12,7 @@ import (
 )
 
 var componentTemplates = []string{"nominal", "persentase", "hitungan", "konektor"}
-var componentChildren = []string{"tangga_tarif", "tarif_per_jam", "upah_per_jam", "tarif_per_hari", "masa_kerja_bertingkat"}
+var componentChildren = []string{"masa_kerja_bertingkat"}
 var konektorSlots = []string{"gaji_pokok", "tunjangan", "tunjangan_masa_kerja", "tunjangan_lain", "premi", "insentif", "extra_1", "extra_2"}
 
 func contains(list []string, want string) bool {
@@ -217,7 +217,6 @@ func (h *handler) updateComponent(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Not Found")
 		return
 	}
-
 	body, err := decodeConfigBody(r)
 	if err != nil {
 		httpx.Err(w, http.StatusUnprocessableEntity, "The given data was invalid.")
@@ -225,6 +224,9 @@ func (h *handler) updateComponent(w http.ResponseWriter, r *http.Request) {
 	}
 	v := newV()
 	in, ok := parseComponentInput(v, body, &id)
+	if ok && current.Template != in.Template && h.componentUsedAsBase(id) {
+		v.add("template", "Komponen ini dipakai sebagai dasar komponen persentase; template tidak boleh diubah.")
+	}
 	if ok && h.componentCodeTaken(in.Code, &id) {
 		v.add("code", "The code has already been taken.")
 	}
@@ -288,10 +290,34 @@ func (h *handler) updateComponent(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Komponen diperbarui.", "data": row.toMap()})
 }
 
+func (h *handler) componentUsedAsBase(id int64) bool {
+	var rows []struct {
+		Konfigurasi []byte `gorm:"column:konfigurasi"`
+	}
+	h.deps.DB.Table("salary_components").Select("konfigurasi").
+		Where("deleted_at IS NULL AND template = ?", "persentase").Scan(&rows)
+	for _, row := range rows {
+		var konf map[string]any
+		if json.Unmarshal(row.Konfigurasi, &konf) != nil {
+			continue
+		}
+		for _, raw := range asList(konf["dasar"]) {
+			if n, ok := cfgInt(raw); ok && n == id {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (h *handler) destroyComponent(w http.ResponseWriter, r *http.Request) {
 	id, ok := parseID(chi.URLParam(r, "id"))
 	if !ok {
 		httpx.Err(w, http.StatusNotFound, "Not Found")
+		return
+	}
+	if h.componentUsedAsBase(id) {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Komponen ini dipakai sebagai dasar komponen persentase dan tidak bisa dihapus.")
 		return
 	}
 	if _, found := h.loadComponent(id); !found {
@@ -305,7 +331,10 @@ func (h *handler) destroyComponent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	_ = h.deps.DB.Exec("UPDATE salary_components SET deleted_at = ?, updated_at = ? WHERE id = ?", dbNow(), dbNow(), id).Error
+	if err := h.deps.DB.Exec("UPDATE salary_components SET deleted_at = ?, updated_at = ? WHERE id = ?", dbNow(), dbNow(), id).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghapus komponen gaji.")
+		return
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Komponen dihapus."})
 }
 

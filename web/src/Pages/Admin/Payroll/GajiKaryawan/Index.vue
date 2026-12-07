@@ -344,6 +344,7 @@
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold text-(--danger) whitespace-nowrap min-w-[90px]">BPJS PEN</th>
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold text-(--danger) whitespace-nowrap min-w-[90px]">CASH BON</th>
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold text-(--danger) whitespace-nowrap min-w-[90px]">PPH</th>
+                  <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold text-(--danger) whitespace-nowrap min-w-[90px]">POT. LAIN</th>
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-extrabold text-(--primary) bg-(--primary)/5 whitespace-nowrap min-w-[120px]">TRIMA</th>
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-center font-semibold whitespace-nowrap w-[60px]">AKSI</th>
                 </tr>
@@ -357,7 +358,7 @@
               </thead>
               <tbody>
                 <tr v-if="section.data.length === 0">
-                  <td :colspan="27" class="px-4 py-8 text-center text-(--text-muted) text-sm bg-(--bg-card)">
+                  <td :colspan="28" class="px-4 py-8 text-center text-(--text-muted) text-sm bg-(--bg-card)">
                     Tidak ada data di section ini
                   </td>
                 </tr>
@@ -392,6 +393,7 @@
                   <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--danger)/80">{{ formatCurrency(record.bpjs_pen) }}</td>
                   <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--danger)/80">{{ formatCurrency(record.cashbon) }}</td>
                   <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--danger)/80">{{ formatCurrency(record.pph) }}</td>
+                  <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--danger)/80">{{ formatCurrency(record.potongan_lain) }}</td>
                   <td class="border border-(--border-soft) px-2.5 py-2 text-right font-mono font-extrabold text-(--primary) bg-(--primary)/5">{{ formatCurrency(record.gaji_bersih) }}</td>
                   <td class="border border-(--border-soft) px-2 py-2 text-center">
                     <button
@@ -433,6 +435,7 @@
                   <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono text-(--danger)">{{ formatCurrency(section.totals.bpjs_pen, true) }}</td>
                   <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono text-(--danger)">{{ formatCurrency(section.totals.cashbon, true) }}</td>
                   <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono text-(--danger)">{{ formatCurrency(section.totals.pph, true) }}</td>
+                  <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono text-(--danger)">{{ formatCurrency(section.totals.potongan_lain, true) }}</td>
                   <td class="border border-(--border-soft) px-2.5 py-3.5 text-right font-mono text-(--primary) bg-(--primary)/5">{{ formatCurrency(section.totals.gaji_bersih, true) }}</td>
                   <td class="border border-(--border-soft) px-2.5 py-3.5"></td>
                 </tr>
@@ -841,6 +844,7 @@ function computeSectionTotals(data) {
     bpjs_pen: sum('bpjs_pen'),
     cashbon: sum('cashbon'),
     pph: sum('pph'),
+    potongan_lain: sum('potongan_lain'),
     gaji_bersih: sum('gaji_bersih'),
   }
 }
@@ -858,7 +862,7 @@ const totals = computed(() => {
     all_gaji_pokok: sum('gaji_pokok'),
     all_upah_lembur: sum('upah_lembur'),
     all_bpjs: sum('bpjs_tk') + sum('bpjs_ks') + sum('bpjs_pen'),
-    all_potongan: sum('bpjs_tk') + sum('bpjs_ks') + sum('bpjs_pen') + sum('cashbon') + sum('pph'),
+    all_potongan: sum('bpjs_tk') + sum('bpjs_ks') + sum('bpjs_pen') + sum('cashbon') + sum('pph') + sum('potongan_lain'),
     all_employees: records.value.length,
   }
 })
@@ -945,9 +949,10 @@ function handleExport() {
   const token = localStorage.getItem('token')
   const params = new URLSearchParams()
   if (selectedPeriodId.value) params.append('period_id', selectedPeriodId.value)
+  if (activeWorkBaseId.value) params.append('work_base_id', activeWorkBaseId.value)
   if (activeSegment.value) params.append('segment', activeSegment.value)
 
-  const url = `/api/v1/laporan/payroll/laporan-payroll/export?${params.toString()}`
+  const url = `/api/v1/payroll/gaji-karyawan/export?${params.toString()}`
   
   notification.info('Sedang menyiapkan file Excel...')
   

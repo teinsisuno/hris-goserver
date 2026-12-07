@@ -46,10 +46,6 @@ const KONEKTOR_SLOTS = [
 ]
 
 const CHILDREN = [
-  { value: 'tangga_tarif', label: 'Tangga tarif — ambang jam → nominal' },
-  { value: 'tarif_per_jam', label: 'Tarif per jam — tarif harian ÷ pembagi × jam' },
-  { value: 'upah_per_jam', label: 'Upah per jam — komponen gaji ÷ pembagi × jam' },
-  { value: 'tarif_per_hari', label: 'Tarif per hari — tarif × jumlah hari' },
   { value: 'masa_kerja_bertingkat', label: 'Masa kerja bertingkat — tahun → nominal' },
 ]
 
@@ -59,7 +55,7 @@ const HARI = [
   { value: 'minggu', label: 'Minggu / libur' },
 ]
 
-const child = computed(() => props.konfigurasi?.child || 'tangga_tarif')
+const child = computed(() => props.konfigurasi?.child || 'masa_kerja_bertingkat')
 
 /** Komponen yang boleh jadi dasar persentase: sesama `nominal`, bukan dirinya. */
 const dasarOptions = computed(() =>

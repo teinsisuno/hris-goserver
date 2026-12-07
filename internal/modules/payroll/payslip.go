@@ -238,7 +238,7 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 		}
 		data = append(data, item)
 		totalKotor += rec.GajiKotor
-		totalPotongan += rec.BpjsTk + rec.BpjsKs + rec.BpjsPen + rec.Pph + rec.Cashbon + potKehadiran
+		totalPotongan += rec.BpjsTk + rec.BpjsKs + rec.BpjsPen + rec.Pph + rec.Cashbon + rec.PotonganLain
 		totalBersih += rec.GajiBersih
 	}
 

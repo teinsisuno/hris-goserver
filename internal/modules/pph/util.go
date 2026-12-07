@@ -789,25 +789,24 @@ func (h *handler) salaryForPeriod(employeeID, periodID int64) (salaryComponents,
 		return salaryComponents{}, err
 	}
 	componentMeta := meta[employeeID]
-	taxableAllowance := func(code string) bool {
-		m, ok := componentMeta[code]
-		if !ok {
-			return true // legacy entitlement without metadata stays included
-		}
-		return m.IsTaxable && m.Type != "deduction"
-	}
 	out := salaryComponents{SourceID: sourceID}
-	if taxableAllowance("GAJI_POKOK") {
-		out.GajiPokok = values["GAJI_POKOK"]
-	}
-	for _, code := range []string{"TUNJANGAN", "TUNJANGAN_MASA_KERJA", "TUNJANGAN_LAIN", "EXTRA_1", "EXTRA_2"} {
-		if taxableAllowance(code) {
-			out.Tunjangan += values[code]
+	for rawCode, value := range values {
+		code := strings.ToUpper(strings.TrimSpace(rawCode))
+		if code == "" {
+			continue
 		}
-	}
-	for _, code := range []string{"PREMI", "INSENTIF"} {
-		if taxableAllowance(code) {
-			out.Premi += values[code]
+		if m, ok := componentMeta[code]; ok {
+			if m.Type == "deduction" || !m.IsTaxable {
+				continue
+			}
+		}
+		switch code {
+		case "GAJI_POKOK":
+			out.GajiPokok += value
+		case "PREMI", "INSENTIF":
+			out.Premi += value
+		default:
+			out.Tunjangan += value
 		}
 	}
 	return out, nil

@@ -393,7 +393,7 @@ func (h *handler) rosterGenerate(w http.ResponseWriter, r *http.Request) {
 		message += " " + fmt.Sprint(skipped) + " dilewati karena sudah pernah dihitung."
 	}
 	if generatedPayroll > 0 {
-		message += " Payroll sudah digenerate untuk " + fmt.Sprint(generatedPayroll) + " karyawan; generate ulang payroll agar memakai PPh terbaru."
+		message += " Payroll sudah difinalisasi untuk " + fmt.Sprint(generatedPayroll) + " karyawan; perubahan PPh ini tidak mengubah payroll yang sudah final."
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"generated":         generated,

@@ -24,6 +24,7 @@ func Mount(r chi.Router, d *core.Deps) {
 				auth.ResourceScope{Resource: "payroll_payslips", Scope: auth.ScopeView},
 				auth.ResourceScope{Resource: "payroll_thr", Scope: auth.ScopeView},
 				auth.ResourceScope{Resource: "payroll_configs", Scope: auth.ScopeView},
+				auth.ResourceScope{Resource: "payroll_export", Scope: auth.ScopeView},
 			)
 
 			// Periode penggajian

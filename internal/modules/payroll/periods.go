@@ -334,6 +334,17 @@ func (h *handler) periodUpdate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if year, ok := updates["period_year"]; ok {
+		if month, ok2 := updates["period_month"]; ok2 {
+			var duplicate int64
+			h.deps.DB.Table("pay_periods").Where("period_year = ? AND period_month = ? AND id <> ?", year, month, id).
+				Count(&duplicate)
+			if duplicate > 0 {
+				httpx.Err(w, http.StatusConflict, "Periode untuk tahun/bulan ini sudah ada.")
+				return
+			}
+		}
+	}
 	updates["updated_at"] = time.Now()
 	if u := auth.UserFrom(r.Context()); u != nil {
 		updates["updated_by"] = u.ID
@@ -354,9 +365,9 @@ func (h *handler) periodDestroy(w http.ResponseWriter, r *http.Request) {
 	}
 	var payrollRows int64
 	h.deps.DB.Table("pay_records").
-		Where("pay_period_id = ? AND status IN ? AND deleted_at IS NULL", id, []string{"generated", "locked"}).Count(&payrollRows)
+		Where("pay_period_id = ? AND deleted_at IS NULL", id).Count(&payrollRows)
 	if payrollRows > 0 {
-		httpx.Err(w, http.StatusForbidden, "Tidak dapat menghapus periode yang sudah memiliki payroll final/dikunci.")
+		httpx.Err(w, http.StatusForbidden, "Tidak dapat menghapus periode yang sudah memiliki data payroll.")
 		return
 	}
 	if err := h.deps.DB.Table("pay_periods").Where("id = ?", id).

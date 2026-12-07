@@ -80,8 +80,8 @@ func (h *handler) thrIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wb, ok := LoadWorkBase(h.deps.DB, workBaseID)
-	if !ok {
-		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan."}})
+	if !ok || !wb.IsActive {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
 		return
 	}
 	year := int(queryInt64(r, "thr_year"))
@@ -250,7 +250,7 @@ var errThrConfigMissing = stderrors.New("konfigurasi THR untuk masa kerja ini be
 func selectThrConfig(db *gorm.DB, months int) (*thrConfig, error) {
 	rows := []thrConfig{}
 	if err := db.Table("thr_configs").
-		Where("deleted_at IS NULL AND is_active = 1").Order("min_months DESC, max_months, id").Find(&rows).Error; err != nil {
+		Where("deleted_at IS NULL AND is_active = 1").Order("min_months DESC, max_months IS NULL, max_months, id").Find(&rows).Error; err != nil {
 		return nil, err
 	}
 	for i := range rows {
@@ -294,8 +294,8 @@ func (h *handler) thrGenerate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	wb, ok := LoadWorkBase(h.deps.DB, int64(workBaseID))
-	if !ok {
-		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan."}})
+	if !ok || !wb.IsActive {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
 		return
 	}
 
@@ -341,6 +341,8 @@ func (h *handler) thrGenerate(w http.ResponseWriter, r *http.Request) {
 
 	uid := h.userID(r)
 	generated := 0
+	skippedFinal := 0
+	skippedConfig := 0
 	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
 		for _, empID := range employeeIDs {
 			placements := []placementRow{}
@@ -377,6 +379,10 @@ func (h *handler) thrGenerate(w http.ResponseWriter, r *http.Request) {
 			months := fullMonths(joinDate, referenceDate)
 			cfg, err := selectThrConfig(tx, months)
 			if err != nil {
+				if stderrors.Is(err, errThrConfigMissing) {
+					skippedConfig++
+					continue
+				}
 				return err
 			}
 			sisaHari := daysBetween(formatDate(joinTime.AddDate(0, months, 0)), referenceDate)
@@ -426,13 +432,18 @@ func (h *handler) thrGenerate(w http.ResponseWriter, r *http.Request) {
 				Where("employee_id = ? AND deleted_at IS NULL", empID).Limit(1).Scan(&noAccount)
 
 			var existing struct {
-				ID        int64          `gorm:"column:id"`
-				DeletedAt sql.NullString `gorm:"column:deleted_at"`
+				ID        int64        `gorm:"column:id"`
+				Status    string       `gorm:"column:status"`
+				DeletedAt sql.NullTime `gorm:"column:deleted_at"`
 			}
-			_ = tx.Table("employee_thr").Select("id, deleted_at").
+			_ = tx.Table("employee_thr").Select("id, status, deleted_at").
 				Where("employee_id = ? AND thr_year = ?", empID, thrYear).
 				Limit(1).Scan(&existing).Error
 			existingID := existing.ID
+			if existingID > 0 && !existing.DeletedAt.Valid && existing.Status != "draft" {
+				skippedFinal++
+				continue
+			}
 
 			// The `premi` column is the editable THR "Tunjangan" line in the UI
 			// and print template; write the salary tunjangan there (old bug wrote
@@ -504,15 +515,17 @@ func fullMonths(from, to string) int {
 func (h *handler) thrUpdate(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
 	var row struct {
-		ID         int64          `gorm:"column:id"`
-		GajiPokok  float64        `gorm:"column:gaji_pokok"`
-		TotalBulan int            `gorm:"column:total_bulan"`
-		SisaHari   int            `gorm:"column:sisa_hari"`
-		Status     string         `gorm:"column:status"`
-		Catatan    sql.NullString `gorm:"column:catatan"`
+		ID                 int64          `gorm:"column:id"`
+		GajiPokok          float64        `gorm:"column:gaji_pokok"`
+		Tunjangan          float64        `gorm:"column:premi"`
+		TunjanganMasaKerja float64        `gorm:"column:tunjangan_masa_kerja"`
+		TotalBulan         int            `gorm:"column:total_bulan"`
+		SisaHari           int            `gorm:"column:sisa_hari"`
+		Status             string         `gorm:"column:status"`
+		Catatan            sql.NullString `gorm:"column:catatan"`
 	}
 	err := h.deps.DB.Table("employee_thr").
-		Select("id, gaji_pokok, total_bulan, sisa_hari, status, catatan").
+		Select("id, gaji_pokok, premi, tunjangan_masa_kerja, total_bulan, sisa_hari, status, catatan").
 		Where("id = ? AND deleted_at IS NULL", id).Take(&row).Error
 	if err != nil {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
@@ -523,7 +536,7 @@ func (h *handler) thrUpdate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body := decodeBody(r)
-	tunjangan := 0.0
+	tunjangan := row.Tunjangan
 	if v, present := body["tunjangan"]; present {
 		f, ok := asFloat(v)
 		if !ok || f < 0 {
@@ -532,7 +545,7 @@ func (h *handler) thrUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		tunjangan = f
 	}
-	tjMasaKerja := 0.0
+	tjMasaKerja := row.TunjanganMasaKerja
 	if v, present := body["tunjangan_masa_kerja"]; present {
 		f, ok := asFloat(v)
 		if !ok || f < 0 {

@@ -30,7 +30,7 @@ const paths = [
   '/api/v1/employees/compensation?work_base_id=1&period_id=11',
   '/api/v1/employees/salary-records?work_base_id=1&pay_period_id=11&per_page=5',
   '/api/v1/employees/working-groups?work_base_id=1',
-  '/api/v1/settings/payroll-configs/components',
+  '/api/v1/payroll/salary-components',
   '/api/v1/settings/bpjs-configs',
   '/api/v1/settings/report-configs/rekap_gaji',
   '/api/v1/payroll/bpjs/keanggotaan?work_base_id=1&period_id=11',

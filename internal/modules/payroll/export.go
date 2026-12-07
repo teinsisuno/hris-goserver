@@ -54,8 +54,12 @@ func (h *handler) gajiExport(w http.ResponseWriter, r *http.Request) {
 				status = "draft"
 			}
 		}
-		for _, rec := range records {
-			info := infos[rec.EmployeeID]
+		for _, empID := range memberIDs {
+			rec, ok := records[empID]
+			if !ok {
+				continue
+			}
+			info := infos[empID]
 			if p.IsSplit && segment != nil && rec.Segment != *segment {
 				continue
 			}

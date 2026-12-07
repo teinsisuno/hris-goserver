@@ -34,7 +34,7 @@ const ENDPOINT = '/api/v1/payroll/salary-components'
 const TEMPLATE_OPTIONS = [
   { value: 'nominal', label: 'Nominal — satu nilai tetap untuk semua' },
   { value: 'persentase', label: 'Persentase — persen × dasar' },
-  { value: 'hitungan', label: 'Hitungan — rumus (5 child)' },
+  { value: 'hitungan', label: 'Hitungan — masa kerja bertingkat' },
   { value: 'konektor', label: 'Konektor — nilai per karyawan (satu slot)' },
 ]
 

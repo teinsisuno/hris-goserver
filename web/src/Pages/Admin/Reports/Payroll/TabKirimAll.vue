@@ -43,7 +43,7 @@
           variant="secondary"
           size="sm"
           :disabled="!selectedPeriod || (dataAllIn.length === 0 && dataPrint.length === 0)"
-          @click="bulkFillCabang"
+          @click="canEditRecords ? bulkFillCabang() : null"
           title="Isi semua cabang dengan SALATIGA"
         >
           <template #icon-left>
@@ -256,10 +256,14 @@ import { ref, computed, onMounted } from 'vue'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
 import { useApi } from '../../../../composables/useApi'
+import { usePermissionStore } from '../../../../Stores/permission'
 import { normalizePayrollSections } from '../../../../composables/usePayrollSections'
 import { useNotificationStore } from '../../../../Stores/notification'
 
 const { get, put } = useApi()
+const permission = usePermissionStore()
+const canEditRecords = computed(() => permission.canUpdate('payroll_records'))
+const canManagePeriods = computed(() => permission.canUpdate('payroll_periods'))
 const notification = useNotificationStore()
 
 // Buku kerja aktif dari halaman induk (pita tab work base).
@@ -373,6 +377,7 @@ async function onPeriodChange() {
 }
 
 async function saveCabang(item) {
+  if (!canEditRecords.value) return
   try {
     await put(`/api/v1/payroll/gaji-karyawan/${item.id}/transfer-info`, { bank_cabang: item.bank_cabang })
   } catch (e) {
@@ -382,6 +387,7 @@ async function saveCabang(item) {
 }
 
 async function saveNotes(item) {
+  if (!canEditRecords.value) return
   try {
     await put(`/api/v1/payroll/gaji-karyawan/${item.id}/transfer-info`, { notes: item.notes })
   } catch (e) {
@@ -391,6 +397,7 @@ async function saveNotes(item) {
 }
 
 async function updateTanggalPenggajian(e) {
+  if (!canManagePeriods.value) return
   const value = e.target.value
   if (!selectedPeriodId.value) return
   try {
@@ -404,12 +411,13 @@ async function updateTanggalPenggajian(e) {
 }
 
 async function bulkFillCabang() {
-  if (!selectedPeriodId.value) return
+  if (!canEditRecords.value || !selectedPeriodId.value) return
   if (!confirm('Isi semua cabang dengan SALATIGA?')) return
 
   try {
     const payload = {
       period_id: selectedPeriodId.value,
+      work_base_id: props.workBaseId,
       bank_cabang: 'SALATIGA',
     }
     if (activeSegment.value) {

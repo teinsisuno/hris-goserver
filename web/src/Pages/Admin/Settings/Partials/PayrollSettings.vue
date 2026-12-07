@@ -8,9 +8,10 @@ import { useApi } from '../../../../composables/useApi'
 import { useAuth } from '../../../../composables/useAuth'
 
 const { get, post, put } = useApi()
-const { can } = useAuth()
+const { can, canUpdate } = useAuth()
 // Password buka kunci payroll hanya untuk pemegang permission ini (dokumen 03 §4.4H).
 const canManageLockPassword = computed(() => can('manage payroll lock password'))
+const canManagePayroll = computed(() => canUpdate('payroll_configs'))
 
 const form = ref({
   cut_off_date: '',
@@ -134,7 +135,7 @@ onMounted(() => {
           />
         </div>
         <div class="flex justify-end">
-          <BaseButton variant="primary" @click="saveSettings" :disabled="loading">Simpan Pengaturan</BaseButton>
+          <BaseButton variant="primary" @click="saveSettings" :disabled="loading || !canManagePayroll">Simpan Pengaturan</BaseButton>
         </div>
       </div>
     </BaseCard>

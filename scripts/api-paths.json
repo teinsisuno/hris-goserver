@@ -1311,7 +1311,6 @@
   {
     "path": "/api/v1/laporan/payroll/laporan-payroll/export",
     "files": [
-      "Pages/Admin/Payroll/GajiKaryawan/Index.vue",
       "Pages/Admin/Reports/Payroll/TabPayroll.vue"
     ]
   },
@@ -1682,6 +1681,12 @@
     ]
   },
   {
+    "path": "/api/v1/payroll/gaji-karyawan/export",
+    "files": [
+      "Pages/Admin/Payroll/GajiKaryawan/Index.vue"
+    ]
+  },
+  {
     "path": "/api/v1/payroll/gaji-karyawan/finalisasi",
     "files": [
       "Pages/Admin/Payroll/GajiKaryawan/Index.vue"
@@ -1812,6 +1817,12 @@
   },
   {
     "path": "/api/v1/payroll/thr/:id/status",
+    "files": [
+      "Pages/Admin/Payroll/Thr.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/payroll/thr/export",
     "files": [
       "Pages/Admin/Payroll/Thr.vue"
     ]
