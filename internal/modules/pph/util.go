@@ -650,56 +650,6 @@ func (h *handler) overtimeSums(periodID int64, employeeIDs []int64) map[int64]ov
 	return out
 }
 
-type bpjsSource struct {
-	ID                int64   `gorm:"column:id"`
-	EmployeeID        int64   `gorm:"column:employee_id"`
-	EmployerJKK       float64 `gorm:"column:employer_jkk"`
-	EmployerJKM       float64 `gorm:"column:employer_jkm"`
-	EmployerKesehatan float64 `gorm:"column:employer_kesehatan"`
-	EmployeeJHT       float64 `gorm:"column:employee_jht"`
-	EmployeeJP        float64 `gorm:"column:employee_jp"`
-	EmployeeKesehatan float64 `gorm:"column:employee_kesehatan"`
-}
-
-// bpjsSourcesFor prefers the row of the requested period and falls back to the
-// employee's latest recorded membership (same as Employee::bpjs()).
-func (h *handler) bpjsSourcesFor(periodID int64, employeeIDs []int64) map[int64]bpjsSource {
-	out := map[int64]bpjsSource{}
-	if len(employeeIDs) == 0 {
-		return out
-	}
-	var rows []bpjsSource
-	h.deps.DB.Table("employee_bpjs").
-		Select(`id, employee_id, employer_jkk, employer_jkm, employer_kesehatan,
-			employee_jht, employee_jp, employee_kesehatan`).
-		Where("pay_period_id = ? AND deleted_at IS NULL AND employee_id IN ?", periodID, employeeIDs).
-		Scan(&rows)
-	for _, r := range rows {
-		out[r.EmployeeID] = r
-	}
-	missing := []int64{}
-	for _, id := range employeeIDs {
-		if _, ok := out[id]; !ok {
-			missing = append(missing, id)
-		}
-	}
-	if len(missing) == 0 {
-		return out
-	}
-	rows = rows[:0]
-	h.deps.DB.Table("employee_bpjs").
-		Select(`id, employee_id, employer_jkk, employer_jkm, employer_kesehatan,
-			employee_jht, employee_jp, employee_kesehatan`).
-		Where("deleted_at IS NULL AND employee_id IN ?", missing).
-		Order("employee_id, pay_period_id DESC, id DESC").Scan(&rows)
-	for _, r := range rows {
-		if _, ok := out[r.EmployeeID]; !ok {
-			out[r.EmployeeID] = r
-		}
-	}
-	return out
-}
-
 func (h *handler) duplicateWarnings(periodID int64, employees []pphEmployee) []string {
 	warnings := []string{}
 	if len(employees) == 0 {

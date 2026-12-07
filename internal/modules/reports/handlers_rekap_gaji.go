@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"hris/internal/httpx"
+	bpjsmodule "hris/internal/modules/bpjs"
 )
 
 type bpjsRow struct {
@@ -24,37 +25,17 @@ type bpjsRow struct {
 
 func (h *handler) loadBpjs(periodID int64, employeeIDs []int64) map[int64]bpjsRow {
 	out := map[int64]bpjsRow{}
-	if len(employeeIDs) == 0 {
+	rows, err := bpjsmodule.NewReadService(h.d.DB).ForPeriod(periodID, employeeIDs)
+	if err != nil {
 		return out
 	}
-	type row struct {
-		EmployeeID        int64   `gorm:"column:employee_id"`
-		EmployerJHT       float64 `gorm:"column:employer_jht"`
-		EmployerJKK       float64 `gorm:"column:employer_jkk"`
-		EmployerJKM       float64 `gorm:"column:employer_jkm"`
-		EmployerKesehatan float64 `gorm:"column:employer_kesehatan"`
-		EmployerJP        float64 `gorm:"column:employer_jp"`
-		EmployeeJHT       float64 `gorm:"column:employee_jht"`
-		EmployeeJP        float64 `gorm:"column:employee_jp"`
-		EmployeeKesehatan float64 `gorm:"column:employee_kesehatan"`
-		BaseSalary        float64 `gorm:"column:bpjs_base_salary"`
-		TJMK              float64 `gorm:"column:tj_masa_kerja"`
-		Tunjangan         float64 `gorm:"column:tunjangan"`
-	}
-	var rows []row
-	h.d.DB.Raw(`SELECT employee_id, employer_jht, employer_jkk, employer_jkm,
-			employer_kesehatan, employer_jp, employee_jht, employee_jp,
-			employee_kesehatan, bpjs_base_salary, tj_masa_kerja, tunjangan
-		FROM employee_bpjs
-		WHERE deleted_at IS NULL AND pay_period_id = ? AND employee_id IN ?`,
-		periodID, employeeIDs).Scan(&rows)
-	for _, r := range rows {
-		out[r.EmployeeID] = bpjsRow{
+	for id, r := range rows {
+		out[id] = bpjsRow{
 			EmployerJHT: r.EmployerJHT, EmployerJKK: r.EmployerJKK, EmployerJKM: r.EmployerJKM,
 			EmployerKesehatan: r.EmployerKesehatan, EmployerJP: r.EmployerJP,
 			EmployeeJHT: r.EmployeeJHT, EmployeeJP: r.EmployeeJP,
 			EmployeeKesehatan: r.EmployeeKesehatan, BaseSalary: r.BaseSalary,
-			TJMK: r.TJMK, Tunjangan: r.Tunjangan, Found: true,
+			TJMK: r.TJMasaKerja, Tunjangan: r.Tunjangan, Found: r.Found,
 		}
 	}
 	return out

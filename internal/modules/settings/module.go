@@ -73,11 +73,6 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequirePermission("manage payroll configs")).
 			Delete("/api/v1/settings/payroll-configs/components/{id}", h.destroyComponent)
 
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Get("/api/v1/settings/payroll-configs/bpjs", h.getBpjs)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Post("/api/v1/settings/payroll-configs/bpjs", h.updateBpjs)
-
 		r.With(auth.RequirePermission("view work patterns")).
 			Get("/api/v1/settings/payroll-configs/work-patterns", h.getWorkPatterns)
 

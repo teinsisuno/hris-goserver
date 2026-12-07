@@ -7,7 +7,7 @@
           Atur persentase iuran BPJS — versi berlaku berdasarkan tanggal efektif
         </p>
       </div>
-      <BaseButton variant="primary" @click="openAdd" :disabled="isReadOnly">
+      <BaseButton variant="primary" @click="openAdd" :disabled="!canCreate">
         <template #icon-left>＋</template>
         Tambah Konfigurasi
       </BaseButton>
@@ -22,7 +22,7 @@
         <span class="w-3 h-3 rounded-full bg-orange-500"></span> Porsi Karyawan
       </span>
       <span class="flex items-center gap-1.5 text-green-600 ml-auto">
-        🟢 = Aktif
+        🟢 = Aktif · konfigurasi dipakai berdasarkan tanggal efektif terbaru
       </span>
     </div>
 
@@ -70,10 +70,10 @@
               </td>
               <td class="p-3 text-center">
                 <div class="flex justify-center gap-1">
-                  <button @click="openEdit(c)" class="p-1.5 hover:text-(--primary) disabled:opacity-50 disabled:cursor-not-allowed" title="Edit" :disabled="isReadOnly">✏️</button>
-                  <button v-if="!c.is_active" @click="toggleActive(c, true)" class="p-1.5 hover:text-green-500 disabled:opacity-50 disabled:cursor-not-allowed" title="Aktifkan" :disabled="isReadOnly">✅</button>
-                  <button v-if="c.is_active" @click="toggleActive(c, false)" class="p-1.5 hover:text-yellow-500 disabled:opacity-50 disabled:cursor-not-allowed" title="Nonaktifkan" :disabled="isReadOnly">⏸</button>
-                  <button @click="confirmDelete(c)" class="p-1.5 hover:text-red-500 disabled:opacity-50 disabled:cursor-not-allowed" title="Hapus" :disabled="isReadOnly">🗑</button>
+                  <button @click="openEdit(c)" class="p-1.5 hover:text-(--primary) disabled:opacity-50 disabled:cursor-not-allowed" title="Edit" :disabled="!canUpdate">✏️</button>
+                  <button v-if="!c.is_active" @click="toggleActive(c, true)" class="p-1.5 hover:text-green-500 disabled:opacity-50 disabled:cursor-not-allowed" title="Aktifkan" :disabled="!canUpdate">✅</button>
+                  <button v-if="c.is_active" @click="toggleActive(c, false)" class="p-1.5 hover:text-yellow-500 disabled:opacity-50 disabled:cursor-not-allowed" title="Nonaktifkan" :disabled="!canUpdate">⏸</button>
+                  <button @click="confirmDelete(c)" class="p-1.5 hover:text-red-500 disabled:opacity-50 disabled:cursor-not-allowed" :title="c.is_active ? 'Nonaktifkan dulu untuk menghapus' : 'Hapus'" :disabled="!canDelete || c.is_active">🗑</button>
                 </div>
               </td>
             </tr>
@@ -149,7 +149,9 @@
 
     <!-- Delete Confirmation -->
     <BaseModal :show="showDelete" @close="showDelete = false" title="Hapus Konfigurasi">
-      <p class="p-4 text-sm">Hapus konfigurasi ini?</p>
+      <p class="p-4 text-sm">
+        Hapus konfigurasi ini? Konfigurasi aktif harus dinonaktifkan terlebih dahulu.
+      </p>
       <template #footer>
         <div class="flex justify-end gap-2 p-4 border-t">
           <BaseButton variant="secondary" @click="showDelete = false">Batal</BaseButton>
@@ -161,15 +163,19 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import { useApi } from '@/composables/useApi'
-import { useAuth } from '@/composables/useAuth'
+import { usePermissionStore } from '@/Stores/permission'
 import BaseCard from '@/Components/BaseCard.vue'
 import BaseButton from '@/Components/BaseButton.vue'
 import BaseModal from '@/Components/BaseModal.vue'
 
 const { get, post, put, destroy } = useApi()
-const { isReadOnly } = useAuth()
+const permission = usePermissionStore()
+
+const canCreate = computed(() => permission.canCreate('bpjs_configs'))
+const canUpdate = computed(() => permission.canUpdate('bpjs_configs'))
+const canDelete = computed(() => permission.canDelete('bpjs_configs'))
 
 const configs = ref([])
 const loading = ref(false)

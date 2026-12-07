@@ -9,8 +9,8 @@ import (
 
 type handler struct{ deps *core.Deps }
 
-// Mount registers /api/v1/payroll and the BPJS membership/contribution routes
-// that live in the same Laravel route file.
+// Mount registers the /api/v1/payroll routes. BPJS has its own module and is
+// mounted by the router.
 func Mount(r chi.Router, d *core.Deps) {
 	h := &handler{deps: d}
 	perm := auth.RequirePermission
@@ -50,16 +50,6 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.With(perm("generate thr")).Post("/thr/generate", h.thrGenerate)
 			r.With(perm("generate thr")).Put("/thr/{id}", h.thrUpdate)
 			r.With(perm("generate thr")).Delete("/thr/{id}", h.thrDestroy)
-		})
-
-		// BPJS — keanggotaan & iuran per periode
-		r.Route("/api/v1/bpjs", func(r chi.Router) {
-			r.With(auth.RequireAnyPermission("view bpjs", "view employee bpjs")).Get("/periods", h.bpjsPeriods)
-			r.With(perm("view employee bpjs")).Get("/keanggotaan", h.bpjsMembershipIndex)
-			r.With(perm("edit employee bpjs")).Put("/keanggotaan/{employee}", h.bpjsMembershipUpdate)
-			r.With(perm("view bpjs")).Get("/iuran", h.bpjsIuranIndex)
-			r.With(perm("export bpjs")).Get("/iuran/export", h.bpjsIuranExport)
-			r.With(perm("generate bpjs contributions")).Post("/generate-iuran", h.bpjsGenerateIuran)
 		})
 	})
 }

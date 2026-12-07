@@ -109,9 +109,9 @@ const allMenus = [
     title: 'Pengelolaan BPJS',
     icon: 'bx bx-health',
     children: [
-      { title: 'Keanggotaan', icon: 'bx bx-group', route: '/admin/payroll/bpjs/keanggotaan', permission: 'view employee bpjs' },
-      { title: 'Iuran BPJS', icon: 'bx bx-calculator', route: '/admin/payroll/bpjs/iuran', permission: 'view bpjs' },
-      { title: 'Konfigurasi BPJS', icon: 'bx bx-cog', route: '/admin/payroll/bpjs/konfigurasi', permission: 'manage bpjs configs' },
+      { title: 'Keanggotaan', icon: 'bx bx-group', route: '/admin/payroll/bpjs/keanggotaan', resource: 'bpjs_membership', scope: 'view' },
+      { title: 'Iuran BPJS', icon: 'bx bx-calculator', route: '/admin/payroll/bpjs/iuran', resource: 'bpjs_contributions', scope: 'view' },
+      { title: 'Konfigurasi BPJS', icon: 'bx bx-cog', route: '/admin/payroll/bpjs/konfigurasi', resource: 'bpjs_configs', scope: 'view' },
     ],
   },
 

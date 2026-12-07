@@ -217,9 +217,9 @@ const routes = [
       { path: 'payroll/slip', name: 'payroll.slip', component: PayrollSlipIndex, meta: { title: 'Slip Gaji' } },
       { path: 'payroll/thr', name: 'payroll.thr', component: PayrollThr, meta: { title: 'THR' } },
       { path: 'payroll/configs', name: 'payroll.configs', component: PayrollConfigsIndex, meta: { title: 'Konfigurasi Payroll' } },
-      { path: 'payroll/bpjs/keanggotaan', name: 'payroll.bpjs.keanggotaan', component: BpjsKeanggotaanIndex, meta: { title: 'Keanggotaan BPJS' } },
-      { path: 'payroll/bpjs/iuran', name: 'payroll.bpjs.iuran', component: BpjsIuranIndex, meta: { title: 'Iuran BPJS' } },
-      { path: 'payroll/bpjs/konfigurasi', name: 'payroll.bpjs.konfigurasi', component: BpjsKonfigurasiIndex, meta: { title: 'Konfigurasi BPJS' } },
+      { path: 'payroll/bpjs/keanggotaan', name: 'payroll.bpjs.keanggotaan', component: BpjsKeanggotaanIndex, meta: { title: 'Keanggotaan BPJS', resource: 'bpjs_membership', scope: 'view' } },
+      { path: 'payroll/bpjs/iuran', name: 'payroll.bpjs.iuran', component: BpjsIuranIndex, meta: { title: 'Iuran BPJS', resource: 'bpjs_contributions', scope: 'view' } },
+      { path: 'payroll/bpjs/konfigurasi', name: 'payroll.bpjs.konfigurasi', component: BpjsKonfigurasiIndex, meta: { title: 'Konfigurasi BPJS', resource: 'bpjs_configs', scope: 'view' } },
       // Modul PPh 21 — tiga halaman tetap (16 Nov 2026). Route lama dibiarkan
       // sebagai redirect supaya tautan/bookmark yang beredar tidak mati.
       { path: 'pph', redirect: '/admin/pph/pajak-karyawan' },
@@ -367,9 +367,6 @@ const ROUTE_PERMISSIONS = {
   'payroll.slip': { permission: 'print payslip' },
   'payroll.thr': { permission: 'view thr' },
   'payroll.configs': { permission: 'manage payroll configs' },
-  'payroll.bpjs.keanggotaan': { permission: 'view employee bpjs' },
-  'payroll.bpjs.iuran': { permission: 'view bpjs' },
-  'payroll.bpjs.konfigurasi': { permission: 'manage bpjs configs' },
   'pph.pajak-karyawan': { permission: 'view pph' },
   'pph.laporan-tahunan': { permission: 'view pph' },
   'pph.konfigurasi': { permission: 'view pph' },

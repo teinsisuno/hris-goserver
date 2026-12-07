@@ -499,68 +499,6 @@ func intOr(i *int64, fallback int64) int64 {
 	return *i
 }
 
-// ---------- BPJS (payroll-configs/bpjs) ----------
-
-func (h *handler) getBpjs(w http.ResponseWriter, _ *http.Request) {
-	rows := []bpjsConfig{}
-	err := h.deps.DB.Table("bpjs_configs").Where("deleted_at IS NULL").Order("id").Find(&rows).Error
-	if err != nil {
-		httpx.Err(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	out := make([]any, 0, len(rows))
-	for i := range rows {
-		out = append(out, rows[i].toMap())
-	}
-	httpx.JSON(w, http.StatusOK, httpx.H{"data": out})
-}
-
-func (h *handler) updateBpjs(w http.ResponseWriter, r *http.Request) {
-	body, err := decodeBody(r)
-	if err != nil {
-		httpx.Err(w, http.StatusUnprocessableEntity, "The given data was invalid.")
-		return
-	}
-	v := newV()
-	configs, ok := requiredArray(v, body, "configs")
-	if ok {
-		for i, item := range configs {
-			obj, isMap := item.(map[string]any)
-			if !isMap {
-				v.add(fmt.Sprintf("configs.%d", i), fmt.Sprintf("The configs.%d field must be an array.", i))
-				continue
-			}
-			idRaw, exists := obj["id"]
-			if !exists || idRaw == nil {
-				v.add(fmt.Sprintf("configs.%d.id", i), fmt.Sprintf("The configs.%d.id field is required.", i))
-			} else if id, okID := asInt(idRaw); !okID {
-				v.add(fmt.Sprintf("configs.%d.id", i), fmt.Sprintf("The configs.%d.id field must be an integer.", i))
-			} else if h.countRows("SELECT COUNT(*) FROM bpjs_configs WHERE id = ?", id) == 0 {
-				v.add(fmt.Sprintf("configs.%d.id", i), fmt.Sprintf("The selected configs.%d.id is invalid.", i))
-			}
-			for _, field := range []string{"company_percentage", "employee_percentage"} {
-				key := fmt.Sprintf("configs.%d.%s", i, field)
-				raw, exists := obj[field]
-				if !exists || raw == nil {
-					v.add(key, fmt.Sprintf("The %s field is required.", display(key)))
-				} else if _, okNum := asFloat(raw); !okNum {
-					v.add(key, fmt.Sprintf("The %s field must be a number.", display(key)))
-				}
-			}
-		}
-	}
-	if !v.ok() {
-		v.send(w)
-		return
-	}
-
-	// The legacy handler writes `company_percentage` / `employee_percentage`,
-	// columns that do not exist on bpjs_configs (rates live per-program in
-	// jht_*/jp_*/kesehatan_*). There is no unambiguous mapping, so the write is
-	// reported as not implemented rather than silently corrupting rates.
-	httpx.JSON(w, http.StatusNotImplemented, httpx.H{"message": "Belum diimplementasikan"})
-}
-
 // ---------- Work patterns ----------
 
 func (h *handler) getWorkPatterns(w http.ResponseWriter, _ *http.Request) {

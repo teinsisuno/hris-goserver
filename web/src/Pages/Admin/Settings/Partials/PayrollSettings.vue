@@ -203,7 +203,7 @@ onMounted(() => {
               <h4 class="text-sm font-medium text-(--text-main)">Konfigurasi BPJS</h4>
               <p class="text-xs text-(--text-muted)">Persentase potong perusahaan & karyawan.</p>
             </div>
-            <BaseButton variant="ghost" size="sm" icon="bx bx-right-arrow-alt" @click="$router.push('/admin/payroll/configs')">Ke Menu</BaseButton>
+            <BaseButton variant="ghost" size="sm" icon="bx bx-right-arrow-alt" @click="$router.push('/admin/payroll/bpjs/konfigurasi')">Ke Menu</BaseButton>
           </div>
         </div>
       </div>

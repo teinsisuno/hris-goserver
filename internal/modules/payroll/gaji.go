@@ -14,6 +14,7 @@ import (
 	"hris/internal/auth"
 	"hris/internal/httpx"
 	attendancemodule "hris/internal/modules/attendance"
+	bpjsmodule "hris/internal/modules/bpjs"
 	employeesmodule "hris/internal/modules/employees"
 	leavemodule "hris/internal/modules/leave"
 )
@@ -164,7 +165,10 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 	if err != nil {
 		return nil, err
 	}
-	bpjsRows := bpjsForPeriod(h.deps.DB, p.ID)
+	bpjsRows, err := bpjsmodule.NewReadService(h.deps.DB).ForPeriod(p.ID, memberIDs)
+	if err != nil {
+		return nil, err
+	}
 	salaryCache := map[int64]map[int64]map[string]float64{}
 
 	for _, empID := range memberIDs {
@@ -925,7 +929,11 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menghitung kasbon: "+err.Error())
 		return
 	}
-	bpjsRows := bpjsForPeriod(h.deps.DB, p.ID)
+	bpjsRows, err := bpjsmodule.NewReadService(h.deps.DB).ForPeriod(p.ID, memberIDs)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat iuran BPJS: "+err.Error())
+		return
+	}
 	groups := map[int64]string{}
 	empIDs := make([]int64, 0, len(records))
 	for _, rec := range records {

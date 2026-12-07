@@ -891,44 +891,6 @@ func kasbonForPeriod(db *gorm.DB, periodID int64) (map[int64]float64, error) {
 	return kasbon.NewService(db).AmountsForPeriod(periodID)
 }
 
-type bpjsEmployee struct {
-	EmployerJHT       float64 `gorm:"column:employer_jht"`
-	EmployerJKK       float64 `gorm:"column:employer_jkk"`
-	EmployerJKM       float64 `gorm:"column:employer_jkm"`
-	EmployerKesehatan float64 `gorm:"column:employer_kesehatan"`
-	EmployerJP        float64 `gorm:"column:employer_jp"`
-	EmployeeJHT       float64 `gorm:"column:employee_jht"`
-	EmployeeKesehatan float64 `gorm:"column:employee_kesehatan"`
-	EmployeeJP        float64 `gorm:"column:employee_jp"`
-}
-
-func bpjsForPeriod(db *gorm.DB, periodID int64) map[int64]bpjsEmployee {
-	out := map[int64]bpjsEmployee{}
-	var rows []struct {
-		EmployeeID        int64   `gorm:"column:employee_id"`
-		EmployerJHT       float64 `gorm:"column:employer_jht"`
-		EmployerJKK       float64 `gorm:"column:employer_jkk"`
-		EmployerJKM       float64 `gorm:"column:employer_jkm"`
-		EmployerKesehatan float64 `gorm:"column:employer_kesehatan"`
-		EmployerJP        float64 `gorm:"column:employer_jp"`
-		EmployeeJHT       float64 `gorm:"column:employee_jht"`
-		EmployeeKesehatan float64 `gorm:"column:employee_kesehatan"`
-		EmployeeJP        float64 `gorm:"column:employee_jp"`
-	}
-	db.Table("employee_bpjs").
-		Select(`employee_id, employer_jht, employer_jkk, employer_jkm, employer_kesehatan, employer_jp,
-			employee_jht, employee_kesehatan, employee_jp`).
-		Where("pay_period_id = ? AND deleted_at IS NULL", periodID).Scan(&rows)
-	for _, r := range rows {
-		out[r.EmployeeID] = bpjsEmployee{
-			EmployerJHT: r.EmployerJHT, EmployerJKK: r.EmployerJKK, EmployerJKM: r.EmployerJKM,
-			EmployerKesehatan: r.EmployerKesehatan, EmployerJP: r.EmployerJP,
-			EmployeeJHT: r.EmployeeJHT, EmployeeKesehatan: r.EmployeeKesehatan, EmployeeJP: r.EmployeeJP,
-		}
-	}
-	return out
-}
-
 // SalaryValuesBatch resolves salary components for many employees at once.
 // It follows exactly the same rules as SalaryValues()/Employee::componentValue,
 // but issues a fixed number of queries instead of four per employee.

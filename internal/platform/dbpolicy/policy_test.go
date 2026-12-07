@@ -253,6 +253,37 @@ func TestDefaultRegistryKasbonTable(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryBpjsTables(t *testing.T) {
+	r := DefaultRegistry()
+	for _, table := range []string{"employee_bpjs", "bpjs_configs"} {
+		rule, ok := r.Rule(table)
+		if !ok {
+			t.Fatalf("table %s tidak terdaftar", table)
+		}
+		if rule.Owner != OwnerBPJS {
+			t.Errorf("%s owner = %s, want %s", table, rule.Owner, OwnerBPJS)
+		}
+		if err := r.CheckWrite(OwnerBPJS, table, nil); err != nil {
+			t.Errorf("bpjs harus boleh menulis %s: %v", table, err)
+		}
+		if err := r.CheckWrite(OwnerPayroll, table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("payroll tidak boleh menulis %s, err = %v", table, err)
+		}
+		if err := r.CheckRead(OwnerPayroll, table, nil); err != nil {
+			t.Errorf("payroll harus boleh membaca %s: %v", table, err)
+		}
+	}
+	for _, table := range []string{
+		"employees", "employee_profiles", "employee_period_members",
+		"employee_salaries", "employee_salary_components", "salary_components",
+		"pay_periods", "pay_records", "work_bases",
+	} {
+		if err := r.CheckWrite(OwnerBPJS, table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("bpjs tidak boleh menulis %s, err = %v", table, err)
+		}
+	}
+}
+
 func TestDefaultRegistryAttendanceTables(t *testing.T) {
 	r := DefaultRegistry()
 	for _, table := range []string{

@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"hris/internal/httpx"
+	bpjsmodule "hris/internal/modules/bpjs"
 	"hris/internal/modules/payroll"
 )
 
@@ -335,7 +336,11 @@ func (h *handler) storePphRecord(period *payroll.PeriodData, wb *payroll.WorkBas
 	salary := h.salaryForMonth(emp.ID, period.Year, period.Month)
 	overtime := h.overtimeSums(period.ID, []int64{emp.ID})[emp.ID]
 	lemburBonusThr := round2(overtime.Nominal + overtime.Insentif)
-	bpjs := h.bpjsSourcesFor(period.ID, []int64{emp.ID})[emp.ID]
+	bpjsRows, err := bpjsmodule.NewReadService(h.deps.DB).ForPeriodWithFallback(period.ID, []int64{emp.ID})
+	if err != nil {
+		return err
+	}
+	bpjs := bpjsRows[emp.ID]
 
 	gross := round2(salary.GajiPokok + salary.Premi + salary.Tunjangan + lemburBonusThr +
 		bpjs.EmployerJKK + bpjs.EmployerJKM + bpjs.EmployerKesehatan)

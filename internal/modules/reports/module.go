@@ -52,7 +52,7 @@ func Mount(r chi.Router, d *core.Deps) {
 
 		// ── BPJS ──
 		r.With(auth.RequirePermission("view payroll reports")).Get("/bpjs/bpjs", h.bpjsReport)
-		r.With(auth.RequirePermission("export bpjs")).Get("/bpjs/bpjs/export", h.exportBpjsReport)
+		r.With(auth.RequireView("bpjs_export")).Get("/bpjs/bpjs/export", h.exportBpjsReport)
 
 		// ── Rekap Gaji ──
 		r.With(auth.RequirePermission("view payroll reports")).Get("/rekap-gaji", h.rekapGaji)

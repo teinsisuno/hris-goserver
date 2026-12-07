@@ -57,62 +57,6 @@ func (c *salaryComponent) toMap() map[string]any {
 	}
 }
 
-// bpjsConfig mirrors bpjs_configs. Decimals are serialized as strings, the
-// way Laravel's `decimal:2` cast does.
-type bpjsConfig struct {
-	ID                int64      `gorm:"column:id"`
-	UUID              string     `gorm:"column:uuid"`
-	ScopeType         string     `gorm:"column:scope_type"`
-	ScopeID           *int64     `gorm:"column:scope_id"`
-	EndDate           *time.Time `gorm:"column:end_date"`
-	Version           int64      `gorm:"column:version"`
-	EffectiveDate     *time.Time `gorm:"column:effective_date"`
-	IsActive          bool       `gorm:"column:is_active"`
-	JhtEmployer       string     `gorm:"column:jht_employer"`
-	JhtEmployee       string     `gorm:"column:jht_employee"`
-	Jkk               string     `gorm:"column:jkk"`
-	Jkm               string     `gorm:"column:jkm"`
-	JpEmployer        string     `gorm:"column:jp_employer"`
-	JpEmployee        string     `gorm:"column:jp_employee"`
-	KesehatanEmployer string     `gorm:"column:kesehatan_employer"`
-	KesehatanEmployee string     `gorm:"column:kesehatan_employee"`
-	MaxWageCap        *string    `gorm:"column:max_wage_cap"`
-	Description       *string    `gorm:"column:description"`
-	CreatedBy         *int64     `gorm:"column:created_by"`
-	UpdatedBy         *int64     `gorm:"column:updated_by"`
-	CreatedAt         *time.Time `gorm:"column:created_at"`
-	UpdatedAt         *time.Time `gorm:"column:updated_at"`
-	DeletedAt         *time.Time `gorm:"column:deleted_at"`
-}
-
-func (b *bpjsConfig) toMap() map[string]any {
-	return map[string]any{
-		"id":                 b.ID,
-		"uuid":               b.UUID,
-		"scope_type":         b.ScopeType,
-		"scope_id":           nilInt(b.ScopeID),
-		"end_date":           fmtDate(b.EndDate),
-		"version":            b.Version,
-		"effective_date":     fmtDate(b.EffectiveDate),
-		"is_active":          b.IsActive,
-		"jht_employer":       b.JhtEmployer,
-		"jht_employee":       b.JhtEmployee,
-		"jkk":                b.Jkk,
-		"jkm":                b.Jkm,
-		"jp_employer":        b.JpEmployer,
-		"jp_employee":        b.JpEmployee,
-		"kesehatan_employer": b.KesehatanEmployer,
-		"kesehatan_employee": b.KesehatanEmployee,
-		"max_wage_cap":       nilStr(b.MaxWageCap),
-		"description":        nilStr(b.Description),
-		"created_by":         nilInt(b.CreatedBy),
-		"updated_by":         nilInt(b.UpdatedBy),
-		"created_at":         fmtTime(b.CreatedAt),
-		"updated_at":         fmtTime(b.UpdatedAt),
-		"deleted_at":         fmtTime(b.DeletedAt),
-	}
-}
-
 // overtimeRule mirrors overtime_rules. The Laravel model does not use
 // SoftDeletes, so deleted rows are still returned and delete is a hard delete.
 type overtimeRule struct {

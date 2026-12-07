@@ -49,7 +49,7 @@ const search = ref('')
 // Penanda baris yang sedang menyimpan — mencegah klik ganda pada baris yang sama.
 const savingRows = ref({})
 
-const canEdit = computed(() => permission.can('edit employee bpjs'))
+const canEdit = computed(() => permission.canUpdate('bpjs_membership'))
 
 // ── Pita work base ───────────────────────────────────────────────────────
 // Tab aktif hidup di URL (`?tab=CODE`), pola yang sama dengan Pengelolaan Gaji
@@ -87,6 +87,7 @@ const headers = [
   { key: 'has_bpjs_tk', label: 'BPJS TK', align: 'center', sortable: false, width: '92px' },
   { key: 'has_bpjs_ks', label: 'BPJS KES', align: 'center', sortable: false, width: '92px' },
   { key: 'has_bpjs_pen', label: 'BPJS PENSIUN', align: 'center', sortable: false, width: '108px' },
+  { key: 'kesehatan_dependents', label: 'Tanggungan KES', align: 'center', sortable: false, width: '126px' },
   { key: 'configured', label: 'Sumber', align: 'center', sortable: false, width: '96px' },
 ]
 
@@ -203,6 +204,36 @@ async function toggle(row, field, event) {
  * `true`), jadi menyalakan centangnya tidak menambah jumlah peserta — yang
  * bertambah hanya "sudah diatur". Mematikan centang baru mengurangi.
  */
+async function saveDependents(row, event) {
+  const raw = Number(event.target.value)
+  const next = Number.isFinite(raw) ? Math.min(5, Math.max(0, Math.trunc(raw))) : 0
+  const previous = row.kesehatan_dependents ?? 0
+
+  event.target.value = next
+  if (next === previous) return
+
+  row.kesehatan_dependents = next
+  savingRows.value = { ...savingRows.value, [row.id]: true }
+
+  try {
+    const response = await api.put(`/api/v1/bpjs/keanggotaan/${row.id}`, {
+      pay_period_id: periodId.value,
+      work_base_id: activeWorkBase.value.id,
+      kesehatan_dependents: next,
+    })
+
+    Object.assign(row, response.data || {})
+  } catch (error) {
+    row.kesehatan_dependents = previous
+    event.target.value = previous
+    notification.error(error.message || 'Gagal menyimpan tanggungan KES.')
+  } finally {
+    const pending = { ...savingRows.value }
+    delete pending[row.id]
+    savingRows.value = pending
+  }
+}
+
 function adjustSummary(field, before, after, wasConfigured) {
   const next = { ...summary.value }
 
@@ -344,7 +375,7 @@ onMounted(async () => {
           Hanya lihat — centang nonaktif
         </span>
         <span v-else class="hidden xl:inline ml-auto text-xs text-(--text-soft)">
-          Centang langsung tersimpan · “Bawaan” = belum diatur periode ini
+          Centang & tanggungan langsung tersimpan · “Bawaan” = belum diatur periode ini
         </span>
       </div>
 
@@ -406,6 +437,20 @@ onMounted(async () => {
             :title="`BPJS PENSIUN — ${item.name}`"
             :aria-label="`BPJS PENSIUN untuk ${item.name}`"
             @change="toggle(item, 'has_bpjs_pen', $event)"
+          />
+        </template>
+
+        <template #item.kesehatan_dependents="{ item }">
+          <input
+            type="number"
+            min="0"
+            max="5"
+            class="ui-input w-20 text-center"
+            :value="item.kesehatan_dependents"
+            :disabled="!canEdit || savingRows[item.id]"
+            :title="`Tanggungan BPJS KES — ${item.name}`"
+            :aria-label="`Tanggungan BPJS KES untuk ${item.name}`"
+            @change="saveDependents(item, $event)"
           />
         </template>
 

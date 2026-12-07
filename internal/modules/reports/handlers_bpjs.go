@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"hris/internal/httpx"
+	bpjsmodule "hris/internal/modules/bpjs"
 )
 
 func (h *handler) bpjsReport(w http.ResponseWriter, r *http.Request) {
@@ -162,43 +163,27 @@ func (h *handler) buildBpjs(f *filters) httpx.H {
 }
 
 func (h *handler) bpjsConfigPayload(periodEnd string) any {
-	type row struct {
-		ID                int64   `gorm:"column:id"`
-		EffectiveDate     *string `gorm:"column:effective_date"`
-		JhtEmployer       float64 `gorm:"column:jht_employer"`
-		JhtEmployee       float64 `gorm:"column:jht_employee"`
-		Jkk               float64 `gorm:"column:jkk"`
-		Jkm               float64 `gorm:"column:jkm"`
-		JpEmployer        float64 `gorm:"column:jp_employer"`
-		JpEmployee        float64 `gorm:"column:jp_employee"`
-		KesehatanEmployer float64 `gorm:"column:kesehatan_employer"`
-		KesehatanEmployee float64 `gorm:"column:kesehatan_employee"`
-		MaxWageCap        float64 `gorm:"column:max_wage_cap"`
-		Description       *string `gorm:"column:description"`
-	}
-	var cfg row
-	err := h.d.DB.Raw(`SELECT id, DATE_FORMAT(effective_date,'%Y-%m-%d') AS effective_date,
-			jht_employer, jht_employee, jkk, jkm, jp_employer, jp_employee,
-			kesehatan_employer, kesehatan_employee, max_wage_cap, description
-		FROM bpjs_configs
-		WHERE deleted_at IS NULL AND is_active = 1 AND effective_date <= ?
-		ORDER BY effective_date DESC, id DESC LIMIT 1`, periodEnd).Take(&cfg).Error
-	if err != nil {
+	cfg, err := bpjsmodule.NewReadService(h.d.DB).ConfigForDate(periodEnd)
+	if err != nil || cfg == nil {
 		return nil
+	}
+	var description any
+	if cfg.Description != "" {
+		description = cfg.Description
 	}
 	return httpx.H{
 		"id":                 cfg.ID,
 		"effective_date":     cfg.EffectiveDate,
-		"jht_employer":       cfg.JhtEmployer,
-		"jht_employee":       cfg.JhtEmployee,
-		"jkk":                cfg.Jkk,
-		"jkm":                cfg.Jkm,
-		"jp_employer":        cfg.JpEmployer,
-		"jp_employee":        cfg.JpEmployee,
+		"jht_employer":       cfg.JHTEmployer,
+		"jht_employee":       cfg.JHTEmployee,
+		"jkk":                cfg.JKK,
+		"jkm":                cfg.JKM,
+		"jp_employer":        cfg.JPEmployer,
+		"jp_employee":        cfg.JPEmployee,
 		"kesehatan_employer": cfg.KesehatanEmployer,
 		"kesehatan_employee": cfg.KesehatanEmployee,
 		"max_wage_cap":       cfg.MaxWageCap,
-		"description":        cfg.Description,
+		"description":        description,
 	}
 }
 

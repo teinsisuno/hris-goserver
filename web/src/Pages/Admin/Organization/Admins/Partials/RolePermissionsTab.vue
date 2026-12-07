@@ -188,6 +188,7 @@ const GROUP_CONFIG = [
   { key: 'kasbon', label: 'Kasbon', resources: ['kasbon'] },
   { key: 'cuti', label: 'Cuti', resources: ['leave', 'leave_types', 'leave_settings', 'leave_quota'] },
   { key: 'kehadiran', label: 'Kehadiran', resources: ['attendances', 'attendance_logs', 'attendance_export', 'overtime', 'consecutive_days', 'attendance_configs'] },
+  { key: 'bpjs', label: 'BPJS', resources: ['bpjs_membership', 'bpjs_contributions', 'bpjs_configs', 'bpjs_export'] },
   { key: 'dashboard', label: 'Dashboard', resources: ['admin.dashboard', 'supervisor.dashboard', 'dashboard.switch'] },
 ]
 

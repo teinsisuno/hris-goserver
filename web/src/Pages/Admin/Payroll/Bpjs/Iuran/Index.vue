@@ -48,9 +48,9 @@ const generating = ref(false)
 const showGenerateConfirm = ref(false)
 const resultBanner = ref(null)
 
-const canGenerate = computed(() => permission.can('generate bpjs contributions'))
-const canExport = computed(() => permission.can('export bpjs'))
-const canManageConfig = computed(() => permission.can('manage bpjs configs'))
+const canGenerate = computed(() => permission.canCreate('bpjs_contributions'))
+const canExport = computed(() => permission.canView('bpjs_export'))
+const canManageConfig = computed(() => permission.canView('bpjs_configs'))
 
 // ── Pita work base ───────────────────────────────────────────────────────
 const tabs = computed(() => {
@@ -230,12 +230,17 @@ async function runGenerate() {
       work_base_id: activeWorkBase.value.id,
     })
 
+    const details = []
+    if (response.zero_base > 0) {
+      details.push(`Dasar upah 0: ${response.zero_base_names.join(', ')}${response.zero_base > response.zero_base_names.length ? ', …' : ''}`)
+    }
+    if (response.payroll_generated > 0) {
+      details.push(`${response.payroll_generated} baris payroll sudah final — generate ulang payroll agar memakai angka BPJS terbaru.`)
+    }
     resultBanner.value = {
       success: true,
       message: response.message,
-      detail: response.zero_base > 0
-        ? `Dilewati karena dasar upah 0: ${response.zero_base_names.join(', ')}${response.zero_base > response.zero_base_names.length ? ', …' : ''}`
-        : null,
+      detail: details.length ? details.join(' · ') : null,
     }
 
     notification.success(response.message || 'Iuran berhasil dihitung.')

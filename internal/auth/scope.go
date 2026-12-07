@@ -55,6 +55,12 @@ var explicitScopes = map[string]explicitScope{
 	"import attendances": {"attendance_logs", ScopeCreate},
 	"export attendances": {"attendance_export", ScopeView},
 
+	// BPJS: legacy strings do not follow the generic mapping. Membership and
+	// contributions are separate resources; export stays V-only for parity.
+	"view employee bpjs": {"bpjs_membership", ScopeView},
+	"edit employee bpjs": {"bpjs_membership", ScopeUpdate},
+	"export bpjs":        {"bpjs_export", ScopeView},
+
 	// Dashboard access and switch.
 	"view admin dashboard":      {"admin.dashboard", ScopeView},
 	"view supervisor dashboard": {"supervisor.dashboard", ScopeView},
@@ -77,6 +83,12 @@ var multiScopes = map[string][]explicitScope{
 		{"karyawan_titipan", ScopeAll},
 		{"karyawan_extra", ScopeAll},
 	},
+	// `view bpjs` historically opened both the contribution page and the
+	// configuration list API. Keep that access with a read-only config scope.
+	"view bpjs": {
+		{"bpjs_contributions", ScopeView},
+		{"bpjs_configs", ScopeView},
+	},
 }
 
 // retiredPermissions are old strings whose routes/features were removed.
@@ -91,6 +103,8 @@ var retiredPermissions = map[string]bool{
 	"manage overtime":    true,
 	"approve overtime":   true,
 	"unlock attendances": true,
+	// BPJS permission with no route (M8).
+	"manage bpjs membership": true,
 }
 
 // PermissionResource is one resource/scope pair produced by a legacy

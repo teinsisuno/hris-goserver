@@ -15,6 +15,7 @@ import (
 	"hris/internal/httpx"
 	"hris/internal/modules/attendance"
 	authmodule "hris/internal/modules/auth"
+	"hris/internal/modules/bpjs"
 	"hris/internal/modules/dashboard"
 	"hris/internal/modules/detect"
 	"hris/internal/modules/employeedata"
@@ -59,6 +60,7 @@ func New(d *core.Deps) http.Handler {
 	detect.Mount(r, d)
 	leave.Mount(r, d)
 	payroll.Mount(r, d)
+	bpjs.Mount(r, d, payroll.SalaryValues)
 	pph.Mount(r, d)
 	nonemployee.Mount(r, d)
 	reports.Mount(r, d)

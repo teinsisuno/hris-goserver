@@ -229,6 +229,11 @@ func DefaultRegistry() *Registry {
 	} {
 		mustRegister(r, Rule{Table: table, Owner: OwnerAttendance, ReadAll: true})
 	}
+	// M8 BPJS: the module owns membership and configuration. Payroll, PPh and
+	// Reports read through bpjs.ReadService; writes stay in BPJS.
+	for _, table := range []string{"employee_bpjs", "bpjs_configs"} {
+		mustRegister(r, Rule{Table: table, Owner: OwnerBPJS, ReadAll: true})
+	}
 	return r
 }
 

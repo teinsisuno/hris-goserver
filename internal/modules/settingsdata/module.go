@@ -20,26 +20,6 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.Route("/api/v1/settings", func(r chi.Router) {
 			h.mountSalaryGrades(r, "/salary-grades")
 
-			// BPJS configs (versioned percentages).
-			r.With(auth.RequirePermission("manage bpjs configs")).
-				Post("/bpjs-configs/{id}/activate", h.bpjsActivate)
-			r.With(auth.RequirePermission("manage bpjs configs")).
-				Post("/bpjs-configs/{id}/deactivate", h.bpjsDeactivate)
-			r.With(auth.RequirePermission("view bpjs")).
-				Get("/bpjs-configs-active", h.bpjsActive)
-			r.With(auth.RequirePermission("view bpjs")).
-				Get("/bpjs-configs", h.bpjsIndex)
-			r.With(auth.RequirePermission("manage bpjs configs")).
-				Post("/bpjs-configs", h.bpjsStore)
-			r.With(auth.RequirePermission("view bpjs")).
-				Get("/bpjs-configs/{id}", h.bpjsShow)
-			r.With(auth.RequirePermission("manage bpjs configs")).
-				Put("/bpjs-configs/{id}", h.bpjsUpdate)
-			r.With(auth.RequirePermission("manage bpjs configs")).
-				Patch("/bpjs-configs/{id}", h.bpjsUpdate)
-			r.With(auth.RequirePermission("manage bpjs configs")).
-				Delete("/bpjs-configs/{id}", h.bpjsDestroy)
-
 			// Report configs.
 			r.With(auth.RequirePermission("view reports")).
 				Get("/report-configs", h.reportConfigsIndex)
