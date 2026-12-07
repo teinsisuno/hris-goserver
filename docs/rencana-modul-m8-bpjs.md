@@ -863,7 +863,7 @@ User menyetujui D-1 sampai D-13 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 ## 16. Hasil Implementasi M8
 
-**Status:** dieksekusi 7 Desember 2026 di `master` (perubahan belum di-commit). Verifikasi gate penuh tetap digabung ke G-CORE.
+**Status:** dieksekusi 7 Desember 2026 di branch `m8-bpjs`, di-commit `deb86de`, di-merge fast-forward ke `master`, dan di-push ke `origin/master`. Verifikasi gate penuh tetap digabung ke G-CORE.
 
 ### 16.1 RBAC dan route
 
@@ -935,7 +935,7 @@ User menyetujui D-1 sampai D-13 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 ### 16.7 Sisa pekerjaan / utang
 
-- Perubahan belum di-commit dan belum di-push.
+- Commit `deb86de` sudah di-merge fast-forward ke `master` dan di-push ke `origin/master`.
 - 8 baris `employee_bpjs` periode 11 berstatus bukan peserta tetapi masih menyimpan nominal lama; skrip integritas melaporkannya. Tidak dibersihkan otomatis.
 - 1 baris `employee_bpjs` (employee 158, periode 11) tidak ada di Karyawan Periode; dilaporkan, tidak dihapus.
 - 3 anggota periode 11 belum punya baris BPJS; akan dimaterialisasi saat generate ulang.
@@ -949,6 +949,7 @@ User menyetujui D-1 sampai D-13 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 | Langkah | Hasil |
 |---------|-------|
+| Commit & push | `deb86de` di branch `m8-bpjs`; merge fast-forward ke `master`; push ke `origin/master` |
 | Backup DB | `C:/Users/TENGKU/AppData/Local/Temp/hris_go-m8-backup-20261207-094633.sql` (277 MB) |
 | Skrip integritas | `scripts/2026-12-07-m8-bpjs-integrity.sql` berjalan; duplikat 0, orphan 0, 1 BPJS tanpa membership, 3 membership tanpa BPJS (periode 11), 8 bukan peserta dengan nominal lama, config aktif 1 |
 | Migrasi scope | dry-run `unknown=0`, `new_scope_rows=13`; apply selesai; `permission_scopes` 135 baris / 37 resource |
