@@ -6,9 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 
 	"hris/internal/config"
@@ -225,6 +227,160 @@ func TestConfigForDateTemporalIntegration(t *testing.T) {
 	}
 	if after.ID == 1 || after.Version != 2 {
 		t.Fatalf("config Juli = %#v, want versi 2", after)
+	}
+}
+
+func TestFillDecemberSummaryUsesPassedTransaction(t *testing.T) {
+	gdb := pphTestDB(t)
+	tx := gdb.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin: %v", tx.Error)
+	}
+	defer tx.Rollback()
+
+	period, ok := payroll.LoadPeriod(tx, 12)
+	if !ok {
+		t.Fatal("periode 12 tidak ditemukan")
+	}
+	cfg, err := configForDate(tx, period.EndDate)
+	if err != nil || cfg == nil {
+		t.Fatalf("config: %v %#v", err, cfg)
+	}
+
+	for month := 1; month <= 12; month++ {
+		if err := tx.Table("employee_pph").Create(map[string]any{
+			"uuid": uuid(), "employee_id": 1, "pay_period_id": month,
+			"work_base_id": 1, "pph_config_id": cfg.ID,
+			"has_npwp": true, "ptkp_status": "TK/0",
+			"gaji_pokok": 10_000_000.0, "gross_income": 10_000_000.0,
+			"biaya_jabatan": 500_000.0, "bpjs_jht_karyawan": 200_000.0,
+			"bpjs_jp_karyawan": 100_000.0, "total_pengurang": 800_000.0,
+			"netto_income": 9_200_000.0, "annualized_income": 110_400_000.0,
+			"pph_rate": 1.0, "pph_amount": 100_000.0, "pph_deducted": 0.0,
+			"is_dtp": true, "is_december_calc": false,
+		}).Error; err != nil {
+			t.Fatalf("seed month %d: %v", month, err)
+		}
+	}
+
+	// The handler's root handle deliberately differs from the transaction.
+	h := &handler{deps: &core.Deps{DB: gdb}}
+	if err := h.fillDecemberSummary(tx, 1, period, cfg, "TK/0", true, nil); err != nil {
+		t.Fatalf("fillDecemberSummary: %v", err)
+	}
+	var row struct {
+		IsDecember bool    `gorm:"column:is_december_calc"`
+		PaidJanNov float64 `gorm:"column:pph_paid_until_nov"`
+	}
+	if err := tx.Table("employee_pph").
+		Select("is_december_calc, pph_paid_until_nov").
+		Where("employee_id = 1 AND pay_period_id = 12").Take(&row).Error; err != nil {
+		t.Fatalf("baca Desember di tx: %v", err)
+	}
+	if !row.IsDecember || row.PaidJanNov != 1_100_000 {
+		t.Fatalf("ringkasan Desember tidak ditulis ke transaksi: %#v", row)
+	}
+}
+
+func TestDecemberCorrectionKeepsExplicitAmount(t *testing.T) {
+	gdb := pphTestDB(t)
+	tx := gdb.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin: %v", tx.Error)
+	}
+	defer tx.Rollback()
+
+	cfg, err := configForDate(tx, "2026-12-31")
+	if err != nil || cfg == nil {
+		t.Fatalf("config: %v %#v", err, cfg)
+	}
+	row := map[string]any{
+		"uuid": uuid(), "employee_id": 1, "pay_period_id": 12,
+		"work_base_id": 1, "pph_config_id": cfg.ID,
+		"has_npwp": true, "ptkp_status": "TK/0",
+		"gaji_pokok": 10_000_000.0, "gross_income": 10_000_000.0,
+		"biaya_jabatan": 500_000.0, "bpjs_jht_karyawan": 200_000.0,
+		"bpjs_jp_karyawan": 100_000.0, "total_pengurang": 800_000.0,
+		"netto_income": 9_200_000.0, "annualized_income": 110_400_000.0,
+		"pph_rate": 1.0, "pph_amount": 100_000.0, "pph_deducted": 0.0,
+		"is_dtp": true, "is_december_calc": true,
+	}
+	if err := tx.Table("employee_pph").Create(row).Error; err != nil {
+		t.Fatalf("seed Desember: %v", err)
+	}
+	var id int64
+	if err := tx.Table("employee_pph").Select("id").
+		Where("employee_id = 1 AND pay_period_id = 12").Scan(&id).Error; err != nil {
+		t.Fatalf("id: %v", err)
+	}
+
+	h := &handler{deps: &core.Deps{DB: tx}}
+	body, _ := json.Marshal(map[string]any{"pph_amount": 500_000})
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/pph/roster/"+strconv.FormatInt(id, 10), bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	router := chi.NewRouter()
+	router.Put("/api/v1/pph/roster/{id}", h.rosterUpdate)
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var stored float64
+	if err := tx.Table("employee_pph").Select("pph_amount").Where("id = ?", id).Scan(&stored).Error; err != nil {
+		t.Fatalf("baca amount: %v", err)
+	}
+	if stored != 500_000 {
+		t.Fatalf("pph_amount tersimpan = %v, want 500000", stored)
+	}
+}
+
+func TestProgressiveNonNpwpPenaltyAppliesBeforeMonthlyRate(t *testing.T) {
+	gdb := pphTestDB(t)
+	tx := gdb.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin: %v", tx.Error)
+	}
+	defer tx.Rollback()
+
+	cfgRow := map[string]any{
+		"uuid": uuid(), "version": 99, "effective_date": "2026-01-01",
+		"is_active": false, "calculation_method": "progressive", "pph_method": "gross",
+		"non_npwp_penalty": true, "non_npwp_multiplier": 1.20,
+		"nik_as_npwp": false, "is_dtp": false,
+		"created_at": time.Now(), "updated_at": time.Now(),
+	}
+	if err := tx.Table("pph_configs").Create(cfgRow).Error; err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	var configID int64
+	if err := tx.Raw("SELECT LAST_INSERT_ID()").Scan(&configID).Error; err != nil {
+		t.Fatalf("config id: %v", err)
+	}
+	if err := tx.Table("ptkp_rates").Create(map[string]any{
+		"pph_config_id": configID, "status_code": "TK/0", "status_name": "TK/0",
+		"value": 54_000_000.0, "sort_order": 1, "is_active": true,
+	}).Error; err != nil {
+		t.Fatalf("ptkp: %v", err)
+	}
+	if err := tx.Table("progressive_rates").Create(map[string]any{
+		"pph_config_id": configID, "min_income": 0.0, "max_income": 60_000_000.0,
+		"rate": 5.0, "sort_order": 1,
+	}).Error; err != nil {
+		t.Fatalf("progressive: %v", err)
+	}
+	cfg := &configData{
+		ID: configID, CalculationMethod: "progressive", PphMethod: "gross",
+		NonNpwpPenalty: 1, NonNpwpMultiplier: 1.20,
+	}
+	tax, err := monthlyTaxFor(tx, cfg, 10_000_000, 9_000_000, "TK/0", false)
+	if err != nil {
+		t.Fatalf("monthlyTaxFor: %v", err)
+	}
+	// annual = 5% x (108jt - 54jt) = 2.7jt; penalty 20% = 3.24jt; /12 = 270rb.
+	if tax.PphAmount != 270_000 {
+		t.Fatalf("PPh bulanan = %v, want 270000", tax.PphAmount)
+	}
+	if tax.PphRate != 2.7 {
+		t.Fatalf("rate efektif = %v, want 2.7", tax.PphRate)
 	}
 }
 

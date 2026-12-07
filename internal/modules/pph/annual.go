@@ -271,14 +271,15 @@ func nonEmployeeCategoryLabel(category string) string {
 
 func (h *handler) employeeDetail(records []pphRecord) (any, map[string]any, any, error) {
 	first := records[0]
-	nik := first.Nik
+	latest := records[len(records)-1]
+	nik := latest.Nik
 	if nik == "" {
-		nik = first.Npwp
+		nik = latest.Npwp
 	}
 	detail := map[string]any{
 		"employee_id": first.EmployeeID, "employee_name": first.EmployeeName,
-		"employee_code": first.EmployeeCode, "ptkp_status": first.PtkpStatus,
-		"has_npwp": first.HasNpwp != 0, "nik": nik,
+		"employee_code": first.EmployeeCode, "ptkp_status": latest.PtkpStatus,
+		"has_npwp": latest.HasNpwp != 0, "nik": nik,
 	}
 	byMonth := map[int]pphRecord{}
 	for _, rec := range records {
@@ -319,7 +320,7 @@ func (h *handler) employeeDetail(records []pphRecord) (any, map[string]any, any,
 	}
 	var breakdown any
 	if config != nil {
-		annual, err := annualCalc(h.deps.DB, config, records, first.PtkpStatus, first.HasNpwp != 0)
+		annual, err := annualCalc(h.deps.DB, config, records, latest.PtkpStatus, latest.HasNpwp != 0)
 		if err != nil {
 			return nil, nil, nil, err
 		}

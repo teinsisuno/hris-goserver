@@ -260,15 +260,15 @@ func (h *handler) rosterGenerate(w http.ResponseWriter, r *http.Request) {
 	periodID, _ := asInt(body["period_id"])
 	workBaseID, _ := asInt(body["work_base_id"])
 	force, _ := asBool(body["force"])
-	errors := map[string][]string{}
+	validationErrors := map[string][]string{}
 	if periodID <= 0 {
-		errors["period_id"] = []string{"Periode payroll wajib dipilih."}
+		validationErrors["period_id"] = []string{"Periode payroll wajib dipilih."}
 	}
 	if workBaseID <= 0 {
-		errors["work_base_id"] = []string{"Work base wajib dipilih."}
+		validationErrors["work_base_id"] = []string{"Work base wajib dipilih."}
 	}
-	if len(errors) > 0 {
-		httpx.Validation(w, errors)
+	if len(validationErrors) > 0 {
+		httpx.Validation(w, validationErrors)
 		return
 	}
 	period, ok := payroll.LoadPeriod(h.deps.DB, int64(periodID))
@@ -369,7 +369,18 @@ func (h *handler) rosterGenerate(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		errorsList = append(errorsList, err.Error())
-		httpx.Err(w, http.StatusInternalServerError, "Generate PPh dibatalkan: "+err.Error())
+		switch {
+		case errors.Is(err, ErrTerRatesMissing):
+			httpx.Err(w, http.StatusUnprocessableEntity, "Generate PPh dibatalkan: "+err.Error())
+		case errors.Is(err, ErrProgressiveRatesMissing):
+			httpx.Err(w, http.StatusUnprocessableEntity, "Generate PPh dibatalkan: "+err.Error())
+		case errors.Is(err, ErrPtkpMissing):
+			httpx.Err(w, http.StatusUnprocessableEntity, "Generate PPh dibatalkan: "+err.Error())
+		case errors.Is(err, ErrGrossUpUnsupported):
+			httpx.Err(w, http.StatusUnprocessableEntity, "Generate PPh dibatalkan: metode gross_up belum didukung.")
+		default:
+			httpx.Err(w, http.StatusInternalServerError, "Generate PPh dibatalkan.")
+		}
 		return
 	}
 
@@ -515,7 +526,7 @@ func (h *handler) fillDecemberSummary(db *gorm.DB, employeeID int64, period *pay
 		Scan(&records).Error; err != nil {
 		return err
 	}
-	annual, err := annualCalc(h.deps.DB, config, records, ptkp, hasNpwp)
+	annual, err := annualCalc(db, config, records, ptkp, hasNpwp)
 	if err != nil {
 		return err
 	}
@@ -540,7 +551,7 @@ func (h *handler) fillDecemberSummary(db *gorm.DB, employeeID int64, period *pay
 	if uid != nil {
 		updates["updated_by"] = *uid
 	}
-	return h.deps.DB.Table("employee_pph").
+	return db.Table("employee_pph").
 		Where("employee_id = ? AND pay_period_id = ?", employeeID, period.ID).Updates(updates).Error
 }
 
@@ -709,7 +720,7 @@ func (h *handler) rosterUpdate(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan koreksi PPh.")
 		return
 	}
-	if rec.IsDecemberCalc != 0 && cfg != nil {
+	if rec.IsDecemberCalc != 0 && cfg != nil && !amountProvided {
 		if err := h.fillDecemberSummary(h.deps.DB, rec.EmployeeID, period, cfg, rec.PtkpStatus, rec.HasNpwp != 0, h.userID(r)); err != nil {
 			httpx.Err(w, http.StatusInternalServerError, "Gagal menghitung ulang ringkasan Desember.")
 			return

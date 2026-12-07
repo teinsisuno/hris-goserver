@@ -485,6 +485,9 @@ type monthlyTax struct {
 // monthlyTaxFor menghitung PPh bulanan. gross dipakai untuk TER; netto
 // dipakai untuk metode progressive yang disetahunkan.
 func monthlyTaxFor(db *gorm.DB, config *configData, gross, netto float64, ptkp string, hasNpwp bool) (monthlyTax, error) {
+	if config.NikAsNpwp != 0 {
+		hasNpwp = true
+	}
 	var amount, rate float64
 	switch config.CalculationMethod {
 	case "progressive":
@@ -497,6 +500,9 @@ func monthlyTaxFor(db *gorm.DB, config *configData, gross, netto float64, ptkp s
 		if err != nil {
 			return monthlyTax{}, err
 		}
+		if !hasNpwp && config.NonNpwpPenalty != 0 {
+			annual = round2(annual * nonNpwpMultiplier(config))
+		}
 		amount = round2(annual / 12)
 		if gross > 0 {
 			rate = round4(amount / gross * 100)
@@ -508,9 +514,9 @@ func monthlyTaxFor(db *gorm.DB, config *configData, gross, netto float64, ptkp s
 		}
 		rate = terRate
 		amount = round2(gross * (rate / 100))
-	}
-	if !hasNpwp && config.NonNpwpPenalty != 0 {
-		amount = round2(amount * nonNpwpMultiplier(config))
+		if !hasNpwp && config.NonNpwpPenalty != 0 {
+			amount = round2(amount * nonNpwpMultiplier(config))
+		}
 	}
 	isDtp := config.IsDtp != 0
 	deducted := amount
@@ -631,6 +637,9 @@ type annualResult struct {
 }
 
 func annualCalc(db *gorm.DB, config *configData, records []pphRecord, ptkp string, hasNpwp bool) (annualResult, error) {
+	if config.NikAsNpwp != 0 {
+		hasNpwp = true
+	}
 	bruto, biaya, jht, jp := 0.0, 0.0, 0.0, 0.0
 	janNov := 0.0
 	for _, rec := range records {

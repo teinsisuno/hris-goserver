@@ -993,7 +993,7 @@ User menyetujui D-1 sampai D-14 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 ## 16. Hasil Implementasi M10
 
-**Status:** dieksekusi 7 Desember 2026 di branch `m10-pph`, commit `9ae16da`. Verifikasi gate penuh tetap digabung ke G-CORE.
+**Status:** dieksekusi 7 Desember 2026 di branch `m10-pph`, commit utama `9ae16da`, perbaikan `10f170a`. Verifikasi gate penuh tetap digabung ke G-CORE.
 
 ### 16.1 RBAC dan route
 
@@ -1017,7 +1017,11 @@ User menyetujui D-1 sampai D-14 pada 7 Desember 2026 dan meminta eksekusi langsu
 - `configSaveGeneral/Ptkp/Ter/Progressive` menolak versi yang sudah dipakai `employee_pph` (`422`); update tarif transaksional; error DB dipropagasikan.
 - `configPublish` transaksional, memvalidasi duplikat tanggal, menutup versi lama, mengkloning PTKP/TER/progresif dengan error yang tidak ditelan.
 - `monthlyTaxFor` — TER bulanan, progresif disetahunkan ÷ 12, biaya jabatan, PTKP, penalti Non-NPWP, DTP, `gross`/`net`; `gross_up` ditolak `422`.
-- `annualCalc` — rekonsiliasi tahunan; `fillDecemberSummary` menulis `annualized_income`, `pkp`, `pph_paid_until_nov`, `pph_amount` = angsuran final Desember, `pph_rate` efektif, `pph_deducted` sesuai metode/DTP.
+- `annualCalc` — rekonsiliasi tahunan; `fillDecemberSummary` menulis `annualized_income`, `pkp`, `pph_paid_until_nov`, `pph_amount` = angsuran final Desember, `pph_rate` efektif, `pph_deducted` sesuai metode/DTP. Semua update memakai handle transaksi yang diteruskan, bukan pool root.
+- Penalti Non-NPWP untuk metode progresif diterapkan ke PPh setahun sebelum dibagi 12; `pph_rate` efektif dihitung setelah penalti.
+- Koreksi Desember dengan `pph_amount` eksplisit tidak ditimpa true-up; nilai override dipertahankan.
+- Generate dengan TER/PTKP/progresif hilang mengembalikan `422` dengan pesan aman, bukan `500` berisi error internal.
+- Detail laporan tahunan memakai PTKP/NPWP baris terakhir (Desember), bukan Januari.
 - PTKP kosong → TK/0; status tidak dikenal, TER kosong, progresif kosong → error eksplisit.
 - NPWP: NIK hanya dipakai sebagai NPWP bila `nik_as_npwp=1`.
 
@@ -1067,11 +1071,11 @@ User menyetujui D-1 sampai D-14 pada 7 Desember 2026 dan meminta eksekusi langsu
 - `go run ./cmd/routedump | grep -i api/v1/pph` — **13 route**; `/config/versions` tidak ada.
 - `go run ./cmd/migrate-scopes -dry-run -report -preserve-existing` — `unknown=0`, `new_scope_rows=11`.
 - `go run ./cmd/migrate-scopes -apply -preserve-existing` — `permission_scopes` **146/41**.
-- `HRIS_PPH_IT=1 go test ./internal/modules/pph ./internal/modules/pph/readservice ./internal/modules/nonemployee` — seluruh tes integrasi lulus (config per tanggal, roster generate rollback, December true-up, store record).
+- `HRIS_PPH_IT=1 go test ./internal/modules/pph ./internal/modules/pph/readservice ./internal/modules/nonemployee` — seluruh tes integrasi lulus (config per tanggal, roster generate rollback, December true-up, store record, publish inheritance, **fillDecemberSummary memakai tx**, **koreksi Desember mempertahankan override**, **penalti progresif Non-NPWP**).
 - `scripts/2026-12-07-m10-pph-integrity.sql` — berjalan; 0 temuan pada config/PTKP/TER/progresif/employee_pph; config 1 dipakai 2 income Non-Employee; 11 baris `permission_scopes` PPh.
 - `node scripts/smoke.mjs` — **15/15 lulus**.
 - Smoke PPh GET: `periods`, `roster`, `annual`, `config`, `annual/export` — **200**.
-- Server dibangun ulang; PID **20044**; `/api/health` **200**.
+- Server dibangun ulang; PID **20756**; `/api/health` **200**.
 
 ### 16.9 Sisa pekerjaan / utang
 
@@ -1090,13 +1094,13 @@ User menyetujui D-1 sampai D-14 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 | Langkah | Hasil |
 |---------|-------|
-| Commit | `9ae16da` di branch `m10-pph` |
+| Commit | `9ae16da` + perbaikan `10f170a` di branch `m10-pph` |
 | Backup DB | Tidak dijalankan; perubahan DB hanya **11 baris `permission_scopes`** (aditif, `new_scope_rows=11`) |
 | Migrasi scope | dry-run `unknown=0`, `new_scope_rows=11`; apply selesai; `permission_scopes` **146 baris / 41 resource** |
 | Skrip integritas | `scripts/2026-12-07-m10-pph-integrity.sql` berjalan; 0 pelanggaran pada config/PTKP/TER/progresif/employee_pph |
 | Build & test | `go build ./...`, `go test ./...`, `go vet ./...` lulus; tes integrasi PPh lulus |
 | Frontend | `npm run build` lulus; `permissionScopes.test.js` 3/3 |
 | Route | `cmd/routedump` 13 route PPh; `/config/versions` hilang |
-| Server | `hris.exe` dibangun ulang; PID **20044**; `/api/health` **200** |
+| Server | `hris.exe` dibangun ulang; PID **20756**; `/api/health` **200** |
 | Smoke demo | `node scripts/smoke.mjs` — **15/15 lulus** |
 | Smoke PPh GET | periods/roster/annual/config/annual-export — **200** |

@@ -12,7 +12,10 @@ import (
 	"hris/internal/httpx"
 )
 
-var errRateNotFound = errors.New("tarif tidak ditemukan pada versi aktif")
+var (
+	errRateNotFound     = errors.New("tarif tidak ditemukan pada versi aktif")
+	errBackdatedVersion = errors.New("tanggal efektif harus setelah versi aktif")
+)
 
 func (h *handler) configPayloadFull() (map[string]any, error) {
 	config, err := loadActiveConfig(h.deps.DB)
@@ -497,6 +500,9 @@ func (h *handler) configPublish(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		if current != nil && effectiveDate <= current.EffectiveDate {
+			return errBackdatedVersion
+		}
 		if current != nil {
 			closeUpdates := map[string]any{"is_active": false, "end_date": endDate, "updated_at": time.Now()}
 			if uid != nil {
@@ -550,6 +556,11 @@ func (h *handler) configPublish(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
+	if errors.Is(err, errBackdatedVersion) {
+		httpx.Err(w, http.StatusUnprocessableEntity,
+			"Tanggal efektif versi baru harus setelah tanggal efektif versi aktif.")
+		return
+	}
 	if err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menerbitkan versi konfigurasi.")
 		return
