@@ -195,8 +195,8 @@ const form = ref({ ...emptyForm })
 async function fetchData() {
   try {
     const [configsRes, wpRes] = await Promise.all([
-      api.get('/api/v1/settings/payroll-configs/calculator'),
-      api.get('/api/v1/settings/payroll-configs/work-patterns')
+      api.get('/api/v1/attendance/calculator-configs'),
+      api.get('/api/schedule/work-patterns')
     ])
     configs.value = configsRes.data || []
     workPatterns.value = wpRes.data || []
@@ -239,10 +239,10 @@ function cancelEdit() {
 async function save() {
   try {
     if (form.value.id) {
-      await api.put(`/api/v1/settings/payroll-configs/calculator/${form.value.id}`, form.value)
+      await api.put(`/api/v1/attendance/calculator-configs/${form.value.id}`, form.value)
       notification.success('Konfigurasi berhasil diupdate')
     } else {
-      await api.post('/api/v1/settings/payroll-configs/calculator', form.value)
+      await api.post('/api/v1/attendance/calculator-configs', form.value)
       notification.success('Konfigurasi berhasil ditambahkan')
     }
     editing.value = false
@@ -255,7 +255,7 @@ async function save() {
 async function deleteConfig(id) {
   if (confirm('Yakin ingin menghapus konfigurasi ini?')) {
     try {
-      await api.destroy(`/api/v1/settings/payroll-configs/calculator/${id}`)
+      await api.destroy(`/api/v1/attendance/calculator-configs/${id}`)
       notification.success('Konfigurasi dihapus')
       fetchData()
     } catch (err) {

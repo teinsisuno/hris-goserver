@@ -17,7 +17,7 @@ import (
 	"hris/internal/config"
 	"hris/internal/core"
 	"hris/internal/db"
-	"hris/internal/modules/payroll"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 func pphTestDB(t *testing.T) *gorm.DB {
@@ -105,7 +105,7 @@ func TestStorePphRecordIntegration(t *testing.T) {
 	}
 	defer tx.Rollback()
 
-	period, ok := payroll.LoadPeriod(tx, 11)
+	period, ok := payrollread.LoadPeriod(tx, 11)
 	if !ok {
 		t.Fatal("periode 11 tidak ditemukan")
 	}
@@ -239,7 +239,7 @@ func TestFillDecemberSummaryUsesPassedTransaction(t *testing.T) {
 	}
 	defer tx.Rollback()
 
-	period, ok := payroll.LoadPeriod(tx, 12)
+	period, ok := payrollread.LoadPeriod(tx, 12)
 	if !ok {
 		t.Fatal("periode 12 tidak ditemukan")
 	}
@@ -457,7 +457,7 @@ func TestDecemberTrueUpIntegration(t *testing.T) {
 	}
 	defer tx.Rollback()
 
-	period, ok := payroll.LoadPeriod(tx, 12)
+	period, ok := payrollread.LoadPeriod(tx, 12)
 	if !ok {
 		t.Fatal("periode 12 tidak ditemukan")
 	}
@@ -520,5 +520,33 @@ func TestDecemberTrueUpIntegration(t *testing.T) {
 	}
 	if cfg.IsDtp != 0 && row.Deducted != 0 {
 		t.Fatalf("DTP deducted = %v, want 0", row.Deducted)
+	}
+}
+
+func TestMonthlyTaxGrossUpIntegration(t *testing.T) {
+	gdb := pphTestDB(t)
+	cfg, err := configForDate(gdb, "2026-12-31")
+	if err != nil || cfg == nil {
+		t.Fatalf("config: %v %#v", err, cfg)
+	}
+	grossCfg := *cfg
+	grossCfg.PphMethod = "gross"
+	grossCfg.IsDtp = 0
+	grossTax, err := monthlyTaxFor(gdb, &grossCfg, 10_000_000, 9_000_000, "TK/0", true)
+	if err != nil {
+		t.Fatalf("gross: %v", err)
+	}
+	upCfg := *cfg
+	upCfg.PphMethod = "gross_up"
+	upCfg.IsDtp = 0
+	upTax, err := monthlyTaxFor(gdb, &upCfg, 10_000_000, 9_000_000, "TK/0", true)
+	if err != nil {
+		t.Fatalf("gross_up: %v", err)
+	}
+	if upTax.PphAmount <= grossTax.PphAmount {
+		t.Fatalf("gross_up amount %v harus lebih besar dari gross %v", upTax.PphAmount, grossTax.PphAmount)
+	}
+	if upTax.PphDeducted != upTax.PphAmount {
+		t.Fatalf("gross_up deducted %v != amount %v", upTax.PphDeducted, upTax.PphAmount)
 	}
 }

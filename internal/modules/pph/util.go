@@ -16,7 +16,7 @@ import (
 
 	"hris/internal/auth"
 	"hris/internal/httpx"
-	"hris/internal/modules/payroll"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 func (h *handler) userID(r *http.Request) *int64 {
@@ -518,13 +518,18 @@ func monthlyTaxFor(db *gorm.DB, config *configData, gross, netto float64, ptkp s
 			amount = round2(amount * nonNpwpMultiplier(config))
 		}
 	}
+	if config.PphMethod == "gross_up" {
+		var err error
+		amount, rate, err = grossUpMonthlyTax(db, config, gross, netto, ptkp, hasNpwp, config.CalculationMethod)
+		if err != nil {
+			return monthlyTax{}, err
+		}
+	}
 	isDtp := config.IsDtp != 0
 	deducted := amount
 	switch config.PphMethod {
 	case "net":
 		deducted = 0
-	case "gross_up":
-		return monthlyTax{}, ErrGrossUpUnsupported
 	}
 	if isDtp {
 		deducted = 0
@@ -636,6 +641,57 @@ type annualResult struct {
 	PphDesember    float64 `json:"pph_desember"`
 }
 
+// grossUpMonthlyTax solves the fixed point where the tax allowance is part of
+// the taxable income: tax = f(base + tax). It converges monotonically for the
+// TER and progressive brackets used by this application.
+func grossUpMonthlyTax(db *gorm.DB, config *configData, gross, netto float64, ptkp string, hasNpwp bool, method string) (float64, float64, error) {
+	tax := 0.0
+	rate := 0.0
+	for i := 0; i < 20; i++ {
+		var next, nextRate float64
+		if method == "progressive" {
+			ptkpVal, err := ptkpValue(db, config, ptkp)
+			if err != nil {
+				return 0, 0, err
+			}
+			taxableMonthly := netto + tax
+			pkp := math.Floor(math.Max(0, taxableMonthly*12-ptkpVal)/1000) * 1000
+			annual, err := progressiveTax(db, config, pkp)
+			if err != nil {
+				return 0, 0, err
+			}
+			if !hasNpwp && config.NonNpwpPenalty != 0 {
+				annual = round2(annual * nonNpwpMultiplier(config))
+			}
+			next = round2(annual / 12)
+			if taxableMonthly > 0 {
+				nextRate = round4(next / taxableMonthly * 100)
+			}
+		} else {
+			taxable := gross + tax
+			terRate, err := terRateFor(db, config, ptkp, taxable)
+			if err != nil {
+				return 0, 0, err
+			}
+			next = round2(taxable * (terRate / 100))
+			if !hasNpwp && config.NonNpwpPenalty != 0 {
+				next = round2(next * nonNpwpMultiplier(config))
+			}
+			nextRate = terRate
+		}
+		rate = nextRate
+		if math.Abs(next-tax) < 1 {
+			tax = next
+			break
+		}
+		tax = next
+	}
+	if tax < 0 || math.IsInf(tax, 0) || math.IsNaN(tax) {
+		return 0, 0, ErrGrossUpUnsupported
+	}
+	return tax, rate, nil
+}
+
 func annualCalc(db *gorm.DB, config *configData, records []pphRecord, ptkp string, hasNpwp bool) (annualResult, error) {
 	if config.NikAsNpwp != 0 {
 		hasNpwp = true
@@ -719,17 +775,45 @@ type salaryComponents struct {
 	SourceID  int64
 }
 
-func (h *handler) salaryForPeriod(employeeID, periodID int64) salaryComponents {
-	values := payroll.SalaryValues(h.deps.DB, employeeID, periodID)
-	return salaryComponents{
-		GajiPokok: values["GAJI_POKOK"],
-		Tunjangan: values["TUNJANGAN"] + values["TUNJANGAN_MASA_KERJA"] + values["TUNJANGAN_LAIN"],
-		Premi:     values["PREMI"] + values["INSENTIF"],
-		SourceID:  payroll.SalaryRecordID(h.deps.DB, employeeID, periodID),
+func (h *handler) salaryForPeriod(employeeID, periodID int64) (salaryComponents, error) {
+	values, err := payrollread.SalaryValues(h.deps.DB, employeeID, periodID)
+	if err != nil {
+		return salaryComponents{}, err
 	}
+	sourceID, err := payrollread.SalaryRecordID(h.deps.DB, employeeID, periodID)
+	if err != nil {
+		return salaryComponents{}, err
+	}
+	meta, err := payrollread.NewReadService(h.deps.DB).ComponentMeta([]int64{employeeID}, periodID)
+	if err != nil {
+		return salaryComponents{}, err
+	}
+	componentMeta := meta[employeeID]
+	taxableAllowance := func(code string) bool {
+		m, ok := componentMeta[code]
+		if !ok {
+			return true // legacy entitlement without metadata stays included
+		}
+		return m.IsTaxable && m.Type != "deduction"
+	}
+	out := salaryComponents{SourceID: sourceID}
+	if taxableAllowance("GAJI_POKOK") {
+		out.GajiPokok = values["GAJI_POKOK"]
+	}
+	for _, code := range []string{"TUNJANGAN", "TUNJANGAN_MASA_KERJA", "TUNJANGAN_LAIN", "EXTRA_1", "EXTRA_2"} {
+		if taxableAllowance(code) {
+			out.Tunjangan += values[code]
+		}
+	}
+	for _, code := range []string{"PREMI", "INSENTIF"} {
+		if taxableAllowance(code) {
+			out.Premi += values[code]
+		}
+	}
+	return out, nil
 }
 
-func loadActiveWorkBase(db *gorm.DB, id int64) (*payroll.WorkBaseData, bool, error) {
+func loadActiveWorkBase(db *gorm.DB, id int64) (*payrollread.WorkBaseData, bool, error) {
 	var row struct {
 		ID        int64  `gorm:"column:id"`
 		Code      string `gorm:"column:code"`
@@ -744,31 +828,23 @@ func loadActiveWorkBase(db *gorm.DB, id int64) (*payroll.WorkBaseData, bool, err
 	if err != nil {
 		return nil, false, err
 	}
-	return &payroll.WorkBaseData{ID: row.ID, Code: row.Code, Name: row.Name, IsPrimary: row.IsPrimary != 0}, true, nil
+	return &payrollread.WorkBaseData{ID: row.ID, Code: row.Code, Name: row.Name, IsPrimary: row.IsPrimary != 0}, true, nil
 }
 
 func (h *handler) payrollLocked(periodID int64, employeeIDs []int64) (int64, error) {
-	if len(employeeIDs) == 0 {
-		return 0, nil
+	status, err := payrollread.NewReadService(h.deps.DB).LockStatus(periodID, 0, employeeIDs)
+	if err != nil {
+		return 0, err
 	}
-	var count int64
-	err := h.deps.DB.Table("pay_records").
-		Where("pay_period_id = ? AND deleted_at IS NULL AND employee_id IN ? AND status = ?",
-			periodID, employeeIDs, "locked").
-		Count(&count).Error
-	return count, err
+	return int64(status.Locked), nil
 }
 
 func (h *handler) payrollGenerated(periodID int64, employeeIDs []int64) (int64, error) {
-	if len(employeeIDs) == 0 {
-		return 0, nil
+	status, err := payrollread.NewReadService(h.deps.DB).LockStatus(periodID, 0, employeeIDs)
+	if err != nil {
+		return 0, err
 	}
-	var count int64
-	err := h.deps.DB.Table("pay_records").
-		Where("pay_period_id = ? AND deleted_at IS NULL AND employee_id IN ? AND status = ?",
-			periodID, employeeIDs, "generated").
-		Count(&count).Error
-	return count, err
+	return int64(status.Generated), nil
 }
 
 // multiWorkBaseEmployees returns employees registered in more than one work

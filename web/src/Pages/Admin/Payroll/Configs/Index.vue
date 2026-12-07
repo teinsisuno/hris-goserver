@@ -2,7 +2,7 @@
   <div>
     <div class="mb-6">
       <h1 class="text-xl font-semibold text-(--text-main)">Gaji & LTHR</h1>
-      <p class="text-sm text-(--text-muted) mt-1">Konfigurasi Komponen Gaji, Aturan Lembur, dan Tunjangan Hari Raya (THR)</p>
+      <p class="text-sm text-(--text-muted) mt-1">Konfigurasi Komponen Gaji dan Tunjangan Hari Raya (THR)</p>
     </div>
 
     <div class="border-b border-(--border-soft) mb-6">
@@ -23,28 +23,25 @@
       </nav>
     </div>
 
-    <div class="mt-4">
+    <fieldset class="mt-4" :disabled="!canManage">
       <SalaryComponentsTab v-if="activeTab === 'components'" />
-      <OvertimeRulesTab v-if="activeTab === 'overtime'" />
-      <CalculatorConfigsTab v-if="activeTab === 'calculator'" />
       <ThrConfigsTab v-if="activeTab === 'thr'" />
-    </div>
+    </fieldset>
   </div>
 </template>
 
 <script setup>
 import { ref } from 'vue'
+import { usePermissionStore } from '@/Stores/permission'
 import SalaryComponentsTab from './Tabs/SalaryComponentsTab.vue'
-import OvertimeRulesTab from './Tabs/OvertimeRulesTab.vue'
-import CalculatorConfigsTab from './Tabs/CalculatorConfigsTab.vue'
 import ThrConfigsTab from './Tabs/ThrConfigsTab.vue'
 
+const permission = usePermissionStore()
+const canManage = permission.canUpdate('payroll_configs')
 const activeTab = ref('components')
 
 const tabs = [
   { key: 'components', label: 'Komponen Gaji' },
-  { key: 'overtime', label: 'Aturan Lembur' },
-  { key: 'calculator', label: 'Konfigurasi Kalkulasi' },
   { key: 'thr', label: 'Tunjangan Hari Raya' },
 ]
 </script>

@@ -88,7 +88,6 @@
     "files": [
       "Pages/Admin/Employees/Karyawan/Create.vue",
       "Pages/Admin/Employees/PengelolaanKaryawan/Components/ModalPergerakan.vue",
-      "Pages/Admin/Employees/PositionHistories/Form.vue",
       "Pages/Admin/Schedule/Roster/Generate.vue",
       "Pages/Admin/Schedule/Roster/Index.vue",
       "Pages/Supervisor/Schedule/Roster/Generate.vue",
@@ -110,28 +109,16 @@
   {
     "path": "/api/organization/positions/options",
     "files": [
-      "Pages/Admin/Employees/Karyawan/Create.vue",
-      "Pages/Admin/Employees/PositionHistories/Form.vue"
+      "Pages/Admin/Employees/Karyawan/Create.vue"
     ]
   },
   {
     "path": "/api/organization/positions/options:id",
     "files": [
       "Pages/Admin/Employees/Karyawan/Components/ModalKoreksiPeriode.vue",
+      "Pages/Admin/Employees/Karyawan/Components/ModalPeriodeLampau.vue",
       "Pages/Admin/Employees/Karyawan/Components/ModalRekrutmenBaru.vue",
       "Pages/Admin/Employees/PengelolaanKaryawan/Components/ModalPergerakan.vue"
-    ]
-  },
-  {
-    "path": "/api/organization/salary-grades",
-    "files": [
-      "Pages/Admin/Organization/SalaryGrades/Index.vue"
-    ]
-  },
-  {
-    "path": "/api/organization/salary-grades/:id",
-    "files": [
-      "Pages/Admin/Organization/SalaryGrades/Index.vue"
     ]
   },
   {
@@ -169,20 +156,21 @@
   {
     "path": "/api/permissions",
     "files": [
-      "Pages/Admin/Organization/Admins/Partials/AssignTab.vue",
       "Pages/Admin/Organization/Admins/Partials/PermissionsTab.vue"
     ]
   },
   {
-    "path": "/api/permissions/:id",
+    "path": "/api/rbac/resources",
     "files": [
-      "Pages/Admin/Organization/Admins/Partials/PermissionsTab.vue"
+      "Components/PermissionMatrixModal.vue",
+      "Pages/Admin/Organization/Admins/Partials/RolePermissionsTab.vue"
     ]
   },
   {
     "path": "/api/roles",
     "files": [
       "Pages/Admin/Organization/Admins/Partials/AssignTab.vue",
+      "Pages/Admin/Organization/Admins/Partials/RolePermissionsTab.vue",
       "Pages/Admin/Organization/Admins/Partials/RolesTab.vue"
     ]
   },
@@ -190,6 +178,13 @@
     "path": "/api/roles/:id",
     "files": [
       "Pages/Admin/Organization/Admins/Partials/RolesTab.vue"
+    ]
+  },
+  {
+    "path": "/api/roles/:id/scopes",
+    "files": [
+      "Components/PermissionMatrixModal.vue",
+      "Pages/Admin/Organization/Admins/Partials/RolePermissionsTab.vue"
     ]
   },
   {
@@ -237,7 +232,6 @@
   {
     "path": "/api/schedule/roster/import",
     "files": [
-      "Pages/Admin/Schedule/Roster/Import.vue",
       "Pages/Admin/Schedule/Roster/Index.vue",
       "Pages/Supervisor/Schedule/Roster/Import.vue",
       "Pages/Supervisor/Schedule/Roster/Index.vue"
@@ -289,6 +283,9 @@
     "path": "/api/schedule/work-patterns",
     "files": [
       "Pages/Admin/Attendance/Components/ManualSyncSettingsOffcanvas.vue",
+      "Pages/Admin/Attendance/Configs/Tabs/CalculatorConfigsTab.vue",
+      "Pages/Admin/Attendance/Configs/Tabs/OvertimeRulesTab.vue",
+      "Pages/Admin/Attendance/HitungLemburDanUm/Components/SettingsOffcanvas.vue",
       "Pages/Admin/Schedule/WorkPatterns/Index.vue",
       "Pages/Supervisor/Schedule/WorkPatterns/Index.vue",
       "Stores/schedule.js"
@@ -320,6 +317,12 @@
     ]
   },
   {
+    "path": "/api/users/:id/scopes",
+    "files": [
+      "Components/PermissionMatrixModal.vue"
+    ]
+  },
+  {
     "path": "/api/v1/attendance/audit",
     "files": [
       "Pages/Admin/Attendance/SyncKehadiran.vue"
@@ -330,6 +333,18 @@
     "files": [
       "Pages/Admin/Attendance/Audit/Index.vue",
       "Pages/Admin/Attendance/SyncKehadiran.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/audit/:id/bulk",
+    "files": [
+      "Pages/Admin/Attendance/Audit/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/audit/:id/bulk/preview",
+    "files": [
+      "Pages/Admin/Attendance/Audit/Index.vue"
     ]
   },
   {
@@ -351,11 +366,24 @@
     ]
   },
   {
+    "path": "/api/v1/attendance/calculator-configs",
+    "files": [
+      "Pages/Admin/Attendance/Configs/Tabs/CalculatorConfigsTab.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/calculator-configs/:id",
+    "files": [
+      "Pages/Admin/Attendance/Configs/Tabs/CalculatorConfigsTab.vue"
+    ]
+  },
+  {
     "path": "/api/v1/attendance/configs/:id",
     "files": [
       "Pages/Admin/Attendance/Components/ImportSettingsOffcanvas.vue",
       "Pages/Admin/Attendance/Components/ManualSyncSettingsOffcanvas.vue",
-      "Pages/Admin/Attendance/Components/SyncKehadiranSettingsOffcanvas.vue"
+      "Pages/Admin/Attendance/Components/SyncKehadiranSettingsOffcanvas.vue",
+      "Pages/Admin/Attendance/HitungLemburDanUm/composables/useSettingsConfig.js"
     ]
   },
   {
@@ -386,6 +414,54 @@
     "path": "/api/v1/attendance/consecutive/export",
     "files": [
       "Pages/Admin/Attendance/Consecutive/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/consecutive/import",
+    "files": [
+      "Pages/Admin/Attendance/Consecutive/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/consecutive/import/status/:id",
+    "files": [
+      "Pages/Admin/Attendance/Consecutive/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/detect/compare",
+    "files": [
+      "Pages/Admin/Attendance/Deteksi/CompareTable.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/detect/runs",
+    "files": [
+      "Pages/Admin/Attendance/Deteksi/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/detect/runs/:id",
+    "files": [
+      "Pages/Admin/Attendance/Deteksi/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/detect/sessions",
+    "files": [
+      "Pages/Admin/Attendance/Deteksi/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/detect/sessions/:id",
+    "files": [
+      "Pages/Admin/Attendance/Deteksi/SessionDetail.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/detect/variant-diff",
+    "files": [
+      "Pages/Admin/Attendance/Deteksi/VariantDiffTable.vue"
     ]
   },
   {
@@ -421,6 +497,7 @@
   {
     "path": "/api/v1/attendance/logs/raw-finger/periods",
     "files": [
+      "Pages/Admin/Attendance/Deteksi/Index.vue",
       "Pages/Admin/Attendance/RawFinger/Index.vue"
     ]
   },
@@ -433,7 +510,9 @@
   {
     "path": "/api/v1/attendance/manual-sync/employees",
     "files": [
-      "Pages/Admin/Attendance/Components/FetchEmployeesModal.vue"
+      "Pages/Admin/Attendance/Components/FetchEmployeesModal.vue",
+      "Pages/Admin/Attendance/Components/LengkapiModal.vue",
+      "Pages/Admin/Attendance/Components/PushPrepareModal.vue"
     ]
   },
   {
@@ -446,19 +525,39 @@
     "path": "/api/v1/attendance/manual-sync/groups",
     "files": [
       "Pages/Admin/Attendance/Components/ManualSyncSettingsOffcanvas.vue",
-      "Pages/Admin/Attendance/Components/SyncKehadiranSettingsOffcanvas.vue"
+      "Pages/Admin/Attendance/Components/PushPrepareModal.vue",
+      "Pages/Admin/Attendance/Components/SyncKehadiranSettingsOffcanvas.vue",
+      "Pages/Admin/Attendance/HitungLemburDanUm/Components/SettingsOffcanvas.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/manual-sync/lengkapi",
+    "files": [
+      "Pages/Admin/Attendance/Components/LengkapiModal.vue"
     ]
   },
   {
     "path": "/api/v1/attendance/manual-sync/push-prepare",
     "files": [
-      "Pages/Admin/Attendance/ManualSync.vue"
+      "Pages/Admin/Attendance/Components/PushPrepareModal.vue"
     ]
   },
   {
     "path": "/api/v1/attendance/manual-sync/save",
     "files": [
       "Pages/Admin/Attendance/ManualSync.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/overtime-rules",
+    "files": [
+      "Pages/Admin/Attendance/Configs/Tabs/OvertimeRulesTab.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/overtime-rules/:id",
+    "files": [
+      "Pages/Admin/Attendance/Configs/Tabs/OvertimeRulesTab.vue"
     ]
   },
   {
@@ -470,13 +569,19 @@
   {
     "path": "/api/v1/attendance/prepare/hitung-lembur",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Index.vue"
+      "Pages/Admin/Attendance/HitungLemburDanUm/Index.vue"
     ]
   },
   {
     "path": "/api/v1/attendance/prepare/hitung-uang-lembur",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Index.vue"
+      "Pages/Admin/Attendance/HitungLemburDanUm/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/attendance/prepare/jobs/:id",
+    "files": [
+      "Pages/Admin/Attendance/HitungLemburDanUm/Index.vue"
     ]
   },
   {
@@ -487,9 +592,15 @@
     ]
   },
   {
+    "path": "/api/v1/attendance/prepare/lengkapi-jkt",
+    "files": [
+      "Pages/Admin/Attendance/Components/LengkapiJktModal.vue"
+    ]
+  },
+  {
     "path": "/api/v1/attendance/prepare/list",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Detail.vue",
+      "Pages/Admin/Attendance/HitungLemburDanUm/Detail.vue",
       "Pages/Admin/Attendance/SyncKehadiran.vue"
     ]
   },
@@ -502,37 +613,37 @@
   {
     "path": "/api/v1/attendance/prepare/manual-overtime",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Detail.vue"
+      "Pages/Admin/Attendance/HitungLemburDanUm/Detail.vue"
     ]
   },
   {
     "path": "/api/v1/attendance/prepare/overtime-detail/export",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Detail.vue"
+      "Pages/Admin/Attendance/HitungLemburDanUm/Detail.vue"
     ]
   },
   {
     "path": "/api/v1/attendance/prepare/overtime-navigation",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Detail.vue"
+      "Pages/Admin/Attendance/HitungLemburDanUm/Detail.vue"
     ]
   },
   {
     "path": "/api/v1/attendance/prepare/overtime-roster/export",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Index.vue"
+      "Pages/Admin/Attendance/HitungLemburDanUm/Index.vue"
     ]
   },
   {
     "path": "/api/v1/attendance/prepare/overtime-summary",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Index.vue"
+      "Pages/Admin/Attendance/HitungLemburDanUm/Index.vue"
     ]
   },
   {
     "path": "/api/v1/attendance/prepare/overtime-summary/export",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Index.vue"
+      "Pages/Admin/Attendance/HitungLemburDanUm/Index.vue"
     ]
   },
   {
@@ -557,8 +668,7 @@
   {
     "path": "/api/v1/attendance/recap/save",
     "files": [
-      "Pages/Admin/Attendance/Recap/Index.vue",
-      "Pages/Admin/Payroll/Periods/Index.vue"
+      "Pages/Admin/Attendance/Recap/Index.vue"
     ]
   },
   {
@@ -608,7 +718,7 @@
   {
     "path": "/api/v1/employees",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Index.vue",
+      "Pages/Admin/Attendance/HitungLemburDanUm/Components/SettingsOffcanvas.vue",
       "Pages/Admin/Attendance/SyncKehadiran.vue",
       "Pages/Admin/Employees/Karyawan/Components/WorkBaseEmployeeGrid.vue",
       "Pages/Admin/Employees/Karyawan/Create.vue",
@@ -623,7 +733,7 @@
   {
     "path": "/api/v1/employees/:id",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Detail.vue",
+      "Pages/Admin/Attendance/HitungLemburDanUm/Detail.vue",
       "Pages/Admin/Employees/Karyawan/Edit.vue",
       "Pages/Admin/Employees/Karyawan/Show.vue"
     ]
@@ -659,7 +769,6 @@
   {
     "path": "/api/v1/employees/:id/documents",
     "files": [
-      "Pages/Admin/Employees/Documents/Index.vue",
       "Pages/Admin/Employees/Karyawan/Components/TabDokumen.vue"
     ]
   },
@@ -670,31 +779,14 @@
     ]
   },
   {
-    "path": "/api/v1/employees/:id/documents/:id/download",
-    "files": [
-      "Pages/Admin/Employees/Documents/Form.vue",
-      "Pages/Admin/Employees/Documents/Index.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/employees/:id/documents/:id/verify",
-    "files": [
-      "Pages/Admin/Employees/Documents/Index.vue"
-    ]
-  },
-  {
     "path": "/api/v1/employees/:id/families",
     "files": [
-      "Pages/Admin/Employees/Families/Form.vue",
-      "Pages/Admin/Employees/Families/Index.vue",
       "Pages/Admin/Employees/Karyawan/Components/TabKeluarga.vue"
     ]
   },
   {
     "path": "/api/v1/employees/:id/families/:id",
     "files": [
-      "Pages/Admin/Employees/Families/Form.vue",
-      "Pages/Admin/Employees/Families/Index.vue",
       "Pages/Admin/Employees/Karyawan/Components/TabKeluarga.vue"
     ]
   },
@@ -702,19 +794,6 @@
     "path": "/api/v1/employees/:id/movements",
     "files": [
       "Pages/Admin/Employees/PengelolaanKaryawan/Components/ModalPergerakan.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/employees/:id/position-histories",
-    "files": [
-      "Pages/Admin/Employees/PositionHistories/Form.vue",
-      "Pages/Admin/Employees/PositionHistories/Index.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/employees/:id/position-histories/:id",
-    "files": [
-      "Pages/Admin/Employees/PositionHistories/Form.vue"
     ]
   },
   {
@@ -728,28 +807,13 @@
     "path": "/api/v1/employees/:id/terminations",
     "files": [
       "Pages/Admin/Employees/Karyawan/Components/TabRiwayatKerja.vue",
-      "Pages/Admin/Employees/PengelolaanKaryawan/Components/ModalPengakhiran.vue",
-      "Pages/Admin/Employees/Terminations/Form.vue",
-      "Pages/Admin/Employees/Terminations/Index.vue"
+      "Pages/Admin/Employees/PengelolaanKaryawan/Components/ModalPengakhiran.vue"
     ]
   },
   {
     "path": "/api/v1/employees/:id/terminations/:id",
     "files": [
-      "Pages/Admin/Employees/Karyawan/Components/TabRiwayatKerja.vue",
-      "Pages/Admin/Employees/Terminations/Form.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/employees/:id/terminations/:id/approve",
-    "files": [
-      "Pages/Admin/Employees/Terminations/Index.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/employees/:id/terminations/:id/reject",
-    "files": [
-      "Pages/Admin/Employees/Terminations/Index.vue"
+      "Pages/Admin/Employees/Karyawan/Components/TabRiwayatKerja.vue"
     ]
   },
   {
@@ -764,6 +828,18 @@
     "files": [
       "Pages/Admin/Employees/Karyawan/Components/ModalKoreksiPeriode.vue",
       "Pages/Admin/Employees/Karyawan/Components/TabRiwayatKerja.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/employees/:id/work-histories/:id/periode-aktif",
+    "files": [
+      "Pages/Admin/Employees/Karyawan/Components/TabRiwayatKerja.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/employees/:id/work-histories/historical",
+    "files": [
+      "Pages/Admin/Employees/Karyawan/Components/ModalPeriodeLampau.vue"
     ]
   },
   {
@@ -889,6 +965,19 @@
     ]
   },
   {
+    "path": "/api/v1/employees/karyawan-extra",
+    "files": [
+      "Pages/Admin/Reports/Payroll/TabPayroll.vue",
+      "Pages/Admin/Settings/Partials/ExtraEmployeesSettings.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/employees/karyawan-extra/:id",
+    "files": [
+      "Pages/Admin/Settings/Partials/ExtraEmployeesSettings.vue"
+    ]
+  },
+  {
     "path": "/api/v1/employees/management",
     "files": [
       "Pages/Admin/Employees/PengelolaanKaryawan/Index.vue"
@@ -898,35 +987,14 @@
     "path": "/api/v1/employees/options",
     "files": [
       "Pages/Admin/Attendance/Consecutive/Index.vue",
-      "Pages/Admin/Employees/Documents/Index.vue",
-      "Pages/Admin/Employees/Families/Index.vue",
       "Pages/Admin/Employees/Grouping/Components/TabGroupingPanel.vue",
       "Pages/Admin/Employees/Karyawan/Components/ExportModal.vue",
       "Pages/Admin/Employees/Karyawan/Components/ModalKoreksiPeriode.vue",
+      "Pages/Admin/Employees/Karyawan/Components/ModalPeriodeLampau.vue",
       "Pages/Admin/Employees/Karyawan/Components/ModalRekrutmenBaru.vue",
       "Pages/Admin/Employees/Karyawan/Components/WorkBaseEmployeeGrid.vue",
       "Pages/Admin/Employees/Karyawan/Create.vue",
-      "Pages/Admin/Employees/PositionHistories/Index.vue",
-      "Pages/Admin/Employees/Terminations/Index.vue",
       "Pages/Supervisor/Leave/Requests.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/employees/ordering",
-    "files": [
-      "Pages/Admin/Employees/Ordering/Index.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/employees/ordering/auto-number",
-    "files": [
-      "Pages/Admin/Employees/Ordering/Index.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/employees/ordering/reorder",
-    "files": [
-      "Pages/Admin/Employees/Ordering/Index.vue"
     ]
   },
   {
@@ -1176,11 +1244,18 @@
     ]
   },
   {
+    "path": "/api/v1/konstanta/groups",
+    "files": [
+      "Pages/Admin/Master/KonstantaSistem/Index.vue"
+    ]
+  },
+  {
     "path": "/api/v1/konstanta/options",
     "files": [
       "Pages/Admin/Employees/Contracts/Form.vue",
       "Pages/Admin/Employees/Contracts/Index.vue",
       "Pages/Admin/Employees/Karyawan/Components/ModalKoreksiPeriode.vue",
+      "Pages/Admin/Employees/Karyawan/Components/ModalPeriodeLampau.vue",
       "Pages/Admin/Employees/Karyawan/Components/ModalRekrutmenBaru.vue",
       "Pages/Admin/Employees/PengelolaanKaryawan/Components/ModalPengakhiran.vue"
     ]
@@ -1213,12 +1288,6 @@
     "path": "/api/v1/laporan/kehadiran/export",
     "files": [
       "Pages/Admin/Reports/Kehadiran/Index.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/laporan/payroll/detail/export",
-    "files": [
-      "Pages/Admin/Payroll/Periods/Index.vue"
     ]
   },
   {
@@ -1280,6 +1349,13 @@
     ]
   },
   {
+    "path": "/api/v1/leave/calibrate",
+    "files": [
+      "Pages/Admin/Leave/Balances.vue",
+      "Pages/Supervisor/Leave/Balances.vue"
+    ]
+  },
+  {
     "path": "/api/v1/leave/carry-forward/expire",
     "files": [
       "Pages/Admin/Leave/Generate.vue"
@@ -1289,13 +1365,6 @@
     "path": "/api/v1/leave/carry-forward/run",
     "files": [
       "Pages/Admin/Leave/Generate.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/leave/calibrate",
-    "files": [
-      "Pages/Admin/Leave/Balances.vue",
-      "Pages/Supervisor/Leave/Balances.vue"
     ]
   },
   {
@@ -1324,6 +1393,7 @@
   {
     "path": "/api/v1/leave/export/requests-pdf",
     "files": [
+      "Pages/Admin/Leave/Cancellations.vue",
       "Pages/Admin/Leave/Requests.vue"
     ]
   },
@@ -1506,9 +1576,75 @@
     ]
   },
   {
-    "path": "/api/v1/payroll/configs/attendance_overtime_setting",
+    "path": "/api/v1/non-employees",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Index.vue"
+      "Pages/Admin/NonEmployee/Data/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/non-employees/:id",
+    "files": [
+      "Pages/Admin/NonEmployee/Data/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/non-employees/options",
+    "files": [
+      "Pages/Admin/NonEmployee/Pph/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/non-employees/periods",
+    "files": [
+      "Pages/Admin/NonEmployee/Pph/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/non-employees/pph/annual",
+    "files": [
+      "Pages/Admin/NonEmployee/Laporan/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/non-employees/pph/annual/export",
+    "files": [
+      "Pages/Admin/NonEmployee/Laporan/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/non-employees/pph/incomes",
+    "files": [
+      "Pages/Admin/NonEmployee/Pph/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/non-employees/pph/incomes/:id",
+    "files": [
+      "Pages/Admin/NonEmployee/Pph/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/non-employees/pph/preview",
+    "files": [
+      "Pages/Admin/NonEmployee/Pph/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/non-employees/pph/recalculate",
+    "files": [
+      "Pages/Admin/NonEmployee/Pph/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/non-employees/pph/recap",
+    "files": [
+      "Pages/Admin/NonEmployee/Pph/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/non-employees/pph/recap/export",
+    "files": [
+      "Pages/Admin/NonEmployee/Pph/Index.vue"
     ]
   },
   {
@@ -1524,8 +1660,7 @@
   {
     "path": "/api/v1/payroll/gaji-karyawan",
     "files": [
-      "Pages/Admin/Payroll/GajiKaryawan/Index.vue",
-      "Pages/Admin/Payroll/Periods/Index.vue"
+      "Pages/Admin/Payroll/GajiKaryawan/Index.vue"
     ]
   },
   {
@@ -1577,6 +1712,12 @@
     ]
   },
   {
+    "path": "/api/v1/payroll/lock-password",
+    "files": [
+      "Pages/Admin/Settings/Partials/PayrollSettings.vue"
+    ]
+  },
+  {
     "path": "/api/v1/payroll/payslips",
     "files": [
       "Pages/Admin/Payroll/Slip/Index.vue"
@@ -1586,14 +1727,14 @@
     "path": "/api/v1/payroll/periods",
     "files": [
       "Pages/Admin/Attendance/Consecutive/Index.vue",
+      "Pages/Admin/Attendance/HitungLemburDanUm/Index.vue",
       "Pages/Admin/Attendance/ManualSync.vue",
-      "Pages/Admin/Attendance/OvertimeCalculation/Index.vue",
       "Pages/Admin/Attendance/Recap/Index.vue",
       "Pages/Admin/Attendance/SyncKehadiran.vue",
+      "Pages/Admin/Employees/Karyawan/Index.vue",
       "Pages/Admin/Leave/Requests.vue",
       "Pages/Admin/Payroll/GajiKaryawan/Index.vue",
       "Pages/Admin/Payroll/Periods/Crud.vue",
-      "Pages/Admin/Payroll/Periods/Index.vue",
       "Pages/Admin/Payroll/Slip/Index.vue",
       "Pages/Admin/Reports/Bpjs/Index.vue",
       "Pages/Admin/Reports/Kehadiran/Index.vue",
@@ -1627,13 +1768,50 @@
     ]
   },
   {
+    "path": "/api/v1/payroll/salary-components",
+    "files": [
+      "Pages/Admin/Employees/SalaryComponents/Index.vue",
+      "Pages/Admin/Payroll/Configs/Tabs/SalaryComponentsTab.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/payroll/salary-components/:id",
+    "files": [
+      "Pages/Admin/Payroll/Configs/Tabs/SalaryComponentsTab.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/payroll/settings",
+    "files": [
+      "Pages/Admin/Settings/Partials/PayrollSettings.vue"
+    ]
+  },
+  {
     "path": "/api/v1/payroll/thr",
     "files": [
       "Pages/Admin/Payroll/Thr.vue"
     ]
   },
   {
+    "path": "/api/v1/payroll/thr-configs",
+    "files": [
+      "Pages/Admin/Payroll/Configs/Tabs/ThrConfigsTab.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/payroll/thr-configs/:id",
+    "files": [
+      "Pages/Admin/Payroll/Configs/Tabs/ThrConfigsTab.vue"
+    ]
+  },
+  {
     "path": "/api/v1/payroll/thr/:id",
+    "files": [
+      "Pages/Admin/Payroll/Thr.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/payroll/thr/:id/status",
     "files": [
       "Pages/Admin/Payroll/Thr.vue"
     ]
@@ -1971,7 +2149,6 @@
   {
     "path": "/api/v1/settings/employee-data/groups",
     "files": [
-      "Pages/Admin/Attendance/OvertimeCalculation/Index.vue",
       "Pages/Admin/Reports/Lembur/Index.vue",
       "Pages/Admin/Reports/UangMakan/Index.vue",
       "Pages/Admin/Settings/Partials/Tabs/EmployeeGroupMastersTab.vue",
@@ -1992,19 +2169,6 @@
     ]
   },
   {
-    "path": "/api/v1/settings/extra-employees",
-    "files": [
-      "Pages/Admin/Reports/Payroll/TabPayroll.vue",
-      "Pages/Admin/Settings/Partials/ExtraEmployeesSettings.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/settings/extra-employees/:id",
-    "files": [
-      "Pages/Admin/Settings/Partials/ExtraEmployeesSettings.vue"
-    ]
-  },
-  {
     "path": "/api/v1/settings/general",
     "files": [
       "Pages/Admin/Settings/Partials/GeneralSettings.vue"
@@ -2017,74 +2181,6 @@
     ]
   },
   {
-    "path": "/api/v1/settings/payroll",
-    "files": [
-      "Pages/Admin/Settings/Partials/PayrollSettings.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/settings/payroll-configs/calculator",
-    "files": [
-      "Pages/Admin/Payroll/Configs/Tabs/CalculatorConfigsTab.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/settings/payroll-configs/calculator/:id",
-    "files": [
-      "Pages/Admin/Payroll/Configs/Tabs/CalculatorConfigsTab.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/settings/payroll-configs/components",
-    "files": [
-      "Pages/Admin/Employees/SalaryComponents/Index.vue",
-      "Pages/Admin/Payroll/Configs/Tabs/SalaryComponentsTab.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/settings/payroll-configs/components/:id",
-    "files": [
-      "Pages/Admin/Payroll/Configs/Tabs/SalaryComponentsTab.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/settings/payroll-configs/overtime",
-    "files": [
-      "Pages/Admin/Payroll/Configs/Tabs/OvertimeRulesTab.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/settings/payroll-configs/overtime/:id",
-    "files": [
-      "Pages/Admin/Payroll/Configs/Tabs/OvertimeRulesTab.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/settings/payroll-configs/thr",
-    "files": [
-      "Pages/Admin/Payroll/Configs/Tabs/ThrConfigsTab.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/settings/payroll-configs/thr/:id",
-    "files": [
-      "Pages/Admin/Payroll/Configs/Tabs/ThrConfigsTab.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/settings/payroll-configs/work-patterns",
-    "files": [
-      "Pages/Admin/Payroll/Configs/Tabs/CalculatorConfigsTab.vue",
-      "Pages/Admin/Payroll/Configs/Tabs/OvertimeRulesTab.vue"
-    ]
-  },
-  {
-    "path": "/api/v1/settings/payroll-lock-password",
-    "files": [
-      "Pages/Admin/Settings/Partials/PayrollSettings.vue"
-    ]
-  },
-  {
     "path": "/api/v1/settings/report-configs/:id",
     "files": [
       "Components/ReportPage/ReportSettingsModal.vue"
@@ -2094,7 +2190,15 @@
     "path": "/api/v1/settings/salary-grades",
     "files": [
       "Pages/Admin/Employees/Karyawan/Components/ModalKoreksiPeriode.vue",
-      "Pages/Admin/Employees/Karyawan/Components/ModalRekrutmenBaru.vue"
+      "Pages/Admin/Employees/Karyawan/Components/ModalPeriodeLampau.vue",
+      "Pages/Admin/Employees/Karyawan/Components/ModalRekrutmenBaru.vue",
+      "Pages/Admin/Organization/SalaryGrades/Index.vue"
+    ]
+  },
+  {
+    "path": "/api/v1/settings/salary-grades/:id",
+    "files": [
+      "Pages/Admin/Organization/SalaryGrades/Index.vue"
     ]
   },
   {

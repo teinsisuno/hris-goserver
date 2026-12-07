@@ -26,8 +26,6 @@ const allMenus = [
     title: 'Data Master',
     icon: 'bx bx-data',
     children: [
-      { title: 'Gaji & LTHR', icon: 'bx bx-money', route: '/admin/payroll/configs', permission: 'manage payroll configs' },
-      { title: 'Penggajian', icon: 'bx bx-time', route: '/admin/payroll/periods/crud', permission: 'manage payroll periods' },
       { title: 'Pengaturan Cuti', icon: 'bx bx-cog', route: '/admin/leave/settings', resource: 'leave_settings' },
       { title: 'Konstanta', icon: 'bx bx-list-ul', route: '/admin/master/konstanta', permission: 'view konstanta', resource: 'konstanta' },
       { title: 'Konstanta Sistem', icon: 'bx bx-list-check', route: '/admin/master/konstanta-sistem', permission: 'view konstanta', resource: 'konstanta' },
@@ -103,6 +101,7 @@ const allMenus = [
       { title: 'Consecutive Day', icon: 'bx bx-calendar-star', route: '/admin/attendance/consecutive', resource: 'consecutive_days', scope: 'view' },
       { title: 'Raw Finger', icon: 'bx bx-fingerprint', route: '/admin/attendance/raw-finger', resource: 'attendance_logs', scope: 'view' },
       { title: 'Deteksi Kehadiran', icon: 'bx bx-scan', route: '/admin/attendance/deteksi', resource: 'attendance_logs', scope: 'view' },
+      { title: 'Konfigurasi Kehadiran', icon: 'bx bx-cog', route: '/admin/attendance/configs', resource: 'attendance_configs', scope: 'view' },
     ],
   },
   {
@@ -137,9 +136,11 @@ const allMenus = [
     title: 'Payroll',
     icon: 'bx bx-money',
     children: [
-      { title: 'Gaji Karyawan', icon: 'bx bx-calculator', route: '/admin/payroll/gaji-karyawan', permission: 'view payroll' },
-      { title: 'Slip Gaji', icon: 'bx bx-file', route: '/admin/payroll/slip', permission: 'print payslip' },
-      { title: 'Perhitungan THR', icon: 'bx bx-gift', route: '/admin/payroll/thr', permission: 'view thr' },
+      { title: 'Konfigurasi Payroll', icon: 'bx bx-cog', route: '/admin/payroll/configs', resource: 'payroll_configs', scope: 'view' },
+      { title: 'Periode Penggajian', icon: 'bx bx-time', route: '/admin/payroll/periods/crud', resource: 'payroll_periods', scope: 'view' },
+      { title: 'Gaji Karyawan', icon: 'bx bx-calculator', route: '/admin/payroll/gaji-karyawan', resource: 'payroll_records', scope: 'view' },
+      { title: 'Slip Gaji', icon: 'bx bx-file', route: '/admin/payroll/slip', resource: 'payroll_payslips', scope: 'view' },
+      { title: 'Perhitungan THR', icon: 'bx bx-gift', route: '/admin/payroll/thr', resource: 'payroll_thr', scope: 'view' },
     ],
   },
   {

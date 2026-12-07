@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm/clause"
 
 	"hris/internal/httpx"
-	"hris/internal/modules/payroll"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 var errDuplicateIncome = errors.New("penghasilan masa ini sudah dicatat")
@@ -272,7 +272,7 @@ func (h *handler) validateIncome(body map[string]any, current *incomeRow) (field
 
 // computeIncome menjalankan validasi silang (kategori/metode/konfigurasi) lalu
 // mengembalikan payload siap simpan. Nilai pajak tidak pernah datang dari klien.
-func (h *handler) computeIncome(in incomeInput, emp *masterRow, period *payroll.PeriodData) (map[string]any, fieldErrors, error) {
+func (h *handler) computeIncome(in incomeInput, emp *masterRow, period *payrollread.PeriodData) (map[string]any, fieldErrors, error) {
 	v := newFieldErrors()
 
 	if in.WorkBaseID <= 0 {
@@ -387,9 +387,9 @@ func (h *handler) pphPreview(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		v.add("non_employee_id", "Non karyawan tidak ditemukan.")
 	}
-	var period *payroll.PeriodData
+	var period *payrollread.PeriodData
 	if in.PeriodID > 0 {
-		if p, found := payroll.LoadPeriod(h.deps.DB, in.PeriodID); found {
+		if p, found := payrollread.LoadPeriod(h.deps.DB, in.PeriodID); found {
 			period = p
 		} else {
 			v.add("period_id", "Periode payroll tidak ditemukan.")
@@ -480,7 +480,7 @@ func (h *handler) incomeStore(w http.ResponseWriter, r *http.Request) {
 			"non_employee_id": {"Non karyawan sedang nonaktif; aktifkan dulu untuk mencatat penghasilan."}})
 		return
 	}
-	period, ok := payroll.LoadPeriod(h.deps.DB, in.PeriodID)
+	period, ok := payrollread.LoadPeriod(h.deps.DB, in.PeriodID)
 	if !ok {
 		httpx.Validation(w, map[string][]string{"period_id": {"Periode payroll tidak ditemukan."}})
 		return
@@ -569,7 +569,7 @@ func (h *handler) incomeUpdate(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Non karyawan tidak ditemukan.")
 		return
 	}
-	period, ok := payroll.LoadPeriod(h.deps.DB, current.PayPeriodID)
+	period, ok := payrollread.LoadPeriod(h.deps.DB, current.PayPeriodID)
 	if !ok {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Periode payroll tidak ditemukan.")
 		return
@@ -643,7 +643,7 @@ func (h *handler) pphRecalculate(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, fields)
 		return
 	}
-	period, ok := payroll.LoadPeriod(h.deps.DB, int64(periodID))
+	period, ok := payrollread.LoadPeriod(h.deps.DB, int64(periodID))
 	if !ok {
 		httpx.Validation(w, map[string][]string{"period_id": {"Periode payroll tidak ditemukan."}})
 		return

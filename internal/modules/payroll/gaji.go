@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
 	"hris/internal/auth"
@@ -17,6 +18,9 @@ import (
 	bpjsmodule "hris/internal/modules/bpjs"
 	employeesmodule "hris/internal/modules/employees"
 	leavemodule "hris/internal/modules/leave"
+	payrollread "hris/internal/modules/payroll/readservice"
+	pphreadservice "hris/internal/modules/pph/readservice"
+	schedulemodule "hris/internal/modules/schedule"
 )
 
 // ─── Segments & computed rows ─────────────────────────────────────────────
@@ -53,6 +57,7 @@ type payRow struct {
 	Pblt         float64
 	GajiBersih   float64
 	PotKehadiran float64
+	PotonganLain float64
 }
 
 func resolveSegment(p *PeriodData, requested string) *string {
@@ -99,16 +104,7 @@ func (h *handler) buildSegments(p *PeriodData, segment *string) []paySegment {
 func strPtr(s string) *string { return &s }
 
 func (h *handler) holidaysFor(p *PeriodData) map[string]bool {
-	out := map[string]bool{}
-	var dates []string
-	h.deps.DB.Table("sch_holidays").
-		Select("COALESCE(DATE_FORMAT(date,'%Y-%m-%d'),'')").
-		Where("deleted_at IS NULL AND DATE(date) BETWEEN ? AND ?", p.StartDate, p.EndDate).
-		Pluck("date", &dates)
-	for _, d := range dates {
-		out[d] = true
-	}
-	return out
+	return schedulemodule.NewService(h.deps.DB).HolidaysInRange(p.StartDate, p.EndDate)
 }
 
 type prepareRow struct {
@@ -169,7 +165,17 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 	if err != nil {
 		return nil, err
 	}
+	pphSvc := pphreadservice.NewReadService(h.deps.DB)
+	pphRows, err := pphSvc.ForPeriod(p.ID, workBaseID, memberIDs)
+	if err != nil {
+		return nil, err
+	}
+	pphConfig, err := pphSvc.ConfigForDate(p.EndDate)
+	if err != nil {
+		return nil, err
+	}
 	salaryCache := map[int64]map[int64]map[string]float64{}
+	metaCache := map[int64]map[int64]map[string]payrollread.ComponentMeta{}
 
 	for _, empID := range memberIDs {
 		groupCode := groups[empID]
@@ -214,15 +220,24 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 				target = p
 			}
 			batch, cached := salaryCache[target.ID]
-			if !cached {
-				batch = SalaryValuesBatch(h.deps.DB, memberIDs, target.ID)
+			metaBatch, metaCached := metaCache[target.ID]
+			if !cached || !metaCached {
+				batch, err = SalaryValuesBatch(h.deps.DB, memberIDs, target.ID)
+				if err != nil {
+					return nil, err
+				}
+				metaBatch, err = payrollread.NewReadService(h.deps.DB).ComponentMeta(memberIDs, target.ID)
+				if err != nil {
+					return nil, err
+				}
 				salaryCache[target.ID] = batch
+				metaCache[target.ID] = metaBatch
 			}
-			values := batch[empID]
-			gajiPokok := values["GAJI_POKOK"]
-			premi := values["PREMI"]
-			tjMasaKerja := values["TUNJANGAN_MASA_KERJA"]
-			tunjangan := values["TUNJANGAN"]
+			amounts := payrollread.PayrollAmounts(batch[empID], metaBatch[empID])
+			gajiPokok := amounts.GajiPokok
+			premi := amounts.Premi
+			tjMasaKerja := amounts.TJMasaKerja
+			tunjangan := amounts.Tunjangan
 
 			gaji := round2((gajiPokok / float64(FixedWorkingDay(h.deps.DB))) * float64(hariKerja))
 			premiHadir := round2((premi / float64(FixedWorkingDay(h.deps.DB))) * float64(hariKerja))
@@ -257,9 +272,16 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 			}
 
 			gajiKotor := round2(gaji + tunjangan + upahLembur + premiHadir + revisi + tjMasaKerja)
+			pphRow, hasPph := pphRows[empID]
 			pph := 0.0
+			if hasPph {
+				pph = pphRow.PPhDeducted
+				if pphConfig != nil && pphConfig.PPhMethod == "gross_up" && !pphRow.IsDTP {
+					gajiKotor = round2(gajiKotor + pphRow.PPhAmount)
+				}
+			}
 			cashbon := kasbon[empID]
-			beforeRounding := gajiKotor - (bpjsTk + bpjsKs + bpjsPen + pph + cashbon)
+			beforeRounding := gajiKotor - (bpjsTk + bpjsKs + bpjsPen + pph + cashbon + amounts.PotonganLain)
 			rounded := ceil100(beforeRounding)
 			pblt := round2(rounded - beforeRounding)
 
@@ -270,6 +292,7 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 				Gaji: gaji, UpahLembur: upahLembur, Revisi: revisi, PremiHadir: premiHadir,
 				GajiKotor: gajiKotor, BpjsTk: bpjsTk, BpjsKs: bpjsKs, BpjsPen: bpjsPen,
 				Pph: pph, Cashbon: cashbon, Pblt: pblt, GajiBersih: rounded,
+				PotonganLain: amounts.PotonganLain,
 			})
 		}
 	}
@@ -380,7 +403,21 @@ func employeeCodeOf(info *EmployeeInfo) string {
 
 // ─── GET /gaji-karyawan ───────────────────────────────────────────────────
 
+func (h *handler) requirePayrollGroup(w http.ResponseWriter) bool {
+	if _, err := payrollread.NewReadService(h.deps.DB).PayrollGroupLabel(); err != nil {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+			"message": "Tab payroll belum diatur di Group Karyawan.",
+			"errors":  httpx.H{"group_label": []string{err.Error()}},
+		})
+		return false
+	}
+	return true
+}
+
 func (h *handler) gajiIndex(w http.ResponseWriter, r *http.Request) {
+	if !h.requirePayrollGroup(w) {
+		return
+	}
 	periodID := queryInt64(r, "period_id")
 	workBaseID := queryInt64(r, "work_base_id")
 	requestedSegment := strings.TrimSpace(r.URL.Query().Get("segment"))
@@ -410,6 +447,10 @@ func (h *handler) gajiIndex(w http.ResponseWriter, r *http.Request) {
 	segment := resolveSegment(p, requestedSegment)
 
 	if p.EndDate != "" && today() <= p.EndDate {
+		if status, _ := h.recordStatus(p, segment, workBaseID).(string); status == "draft" || status == "generated" || status == "locked" {
+			h.gajiOnRecord(w, p, segment, workBaseID)
+			return
+		}
 		h.gajiOnTheFly(w, p, segment, workBaseID)
 		return
 	}
@@ -460,32 +501,34 @@ func (h *handler) gajiOnTheFly(w http.ResponseWriter, p *PeriodData, segment *st
 }
 
 type payRecordRow struct {
-	ID           int64   `gorm:"column:id"`
-	EmployeeID   int64   `gorm:"column:employee_id"`
-	Segment      string  `gorm:"column:segment"`
-	GajiPokok    float64 `gorm:"column:gaji_pokok"`
-	Premi        float64 `gorm:"column:premi"`
-	TJMasaKerja  float64 `gorm:"column:tj_masa_kerja"`
-	Tunjangan    float64 `gorm:"column:tunjangan"`
-	HariKerja    int     `gorm:"column:hari_kerja"`
-	Lm           int     `gorm:"column:lm"`
-	LmCount      int     `gorm:"column:lm_count"`
-	LemburCount  int     `gorm:"column:lembur_count"`
-	Gaji         float64 `gorm:"column:gaji"`
-	UpahLembur   float64 `gorm:"column:upah_lembur"`
-	PremiHadir   float64 `gorm:"column:premi_hadir"`
-	Revisi       float64 `gorm:"column:revisi"`
-	GajiKotor    float64 `gorm:"column:gaji_kotor"`
-	BpjsTk       float64 `gorm:"column:bpjs_tk"`
-	BpjsKs       float64 `gorm:"column:bpjs_ks"`
-	BpjsPen      float64 `gorm:"column:bpjs_pen"`
-	Pph          float64 `gorm:"column:pph"`
-	Cashbon      float64 `gorm:"column:cashbon"`
-	PotKehadiran float64 `gorm:"column:pot_kehadiran"`
-	Pblt         float64 `gorm:"column:pblt"`
-	GajiBersih   float64 `gorm:"column:gaji_bersih"`
-	Notes        string  `gorm:"column:notes"`
-	Status       string  `gorm:"column:status"`
+	ID             int64   `gorm:"column:id"`
+	EmployeeID     int64   `gorm:"column:employee_id"`
+	Segment        string  `gorm:"column:segment"`
+	GajiPokok      float64 `gorm:"column:gaji_pokok"`
+	Premi          float64 `gorm:"column:premi"`
+	TJMasaKerja    float64 `gorm:"column:tj_masa_kerja"`
+	Tunjangan      float64 `gorm:"column:tunjangan"`
+	HariKerja      int     `gorm:"column:hari_kerja"`
+	Lm             int     `gorm:"column:lm"`
+	LmCount        int     `gorm:"column:lm_count"`
+	LemburCount    int     `gorm:"column:lembur_count"`
+	Gaji           float64 `gorm:"column:gaji"`
+	UpahLembur     float64 `gorm:"column:upah_lembur"`
+	PremiHadir     float64 `gorm:"column:premi_hadir"`
+	Revisi         float64 `gorm:"column:revisi"`
+	GajiKotor      float64 `gorm:"column:gaji_kotor"`
+	BpjsTk         float64 `gorm:"column:bpjs_tk"`
+	BpjsKs         float64 `gorm:"column:bpjs_ks"`
+	BpjsPen        float64 `gorm:"column:bpjs_pen"`
+	Pph            float64 `gorm:"column:pph"`
+	Cashbon        float64 `gorm:"column:cashbon"`
+	PotKehadiran   float64 `gorm:"column:pot_kehadiran"`
+	PotonganLain   float64 `gorm:"column:potongan_lain"`
+	ConfigSnapshot string  `gorm:"column:config_snapshot"`
+	Pblt           float64 `gorm:"column:pblt"`
+	GajiBersih     float64 `gorm:"column:gaji_bersih"`
+	Notes          string  `gorm:"column:notes"`
+	Status         string  `gorm:"column:status"`
 }
 
 func (h *handler) gajiOnRecord(w http.ResponseWriter, p *PeriodData, segment *string, workBaseID int64) {
@@ -497,7 +540,7 @@ func (h *handler) gajiOnRecord(w http.ResponseWriter, p *PeriodData, segment *st
 				pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
 				pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur, pr.premi_hadir,
 				pr.revisi, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen, pr.pph,
-				pr.cashbon, pr.pot_kehadiran, pr.pblt, pr.gaji_bersih,
+				pr.cashbon, pr.pot_kehadiran, pr.potongan_lain, pr.pblt, pr.gaji_bersih,
 				COALESCE(pr.notes,'') AS notes, pr.status`).
 			Joins("JOIN employees e ON e.id = pr.employee_id").
 			Where("pr.pay_period_id = ? AND pr.deleted_at IS NULL AND pr.employee_id IN ?", p.ID, memberIDs)
@@ -702,38 +745,40 @@ func (h *handler) appendExtraEmployees(data []map[string]any, periodID int64, se
 // ─── Snapshot / lifecycle ─────────────────────────────────────────────────
 
 type payRecordInsert struct {
-	ID           int64   `gorm:"column:id;primaryKey"`
-	UUID         string  `gorm:"column:uuid"`
-	PayPeriodID  int64   `gorm:"column:pay_period_id"`
-	EmployeeID   int64   `gorm:"column:employee_id"`
-	Segment      *string `gorm:"column:segment"`
-	Status       string  `gorm:"column:status"`
-	GajiPokok    float64 `gorm:"column:gaji_pokok"`
-	Premi        float64 `gorm:"column:premi"`
-	TJMasaKerja  float64 `gorm:"column:tj_masa_kerja"`
-	Tunjangan    float64 `gorm:"column:tunjangan"`
-	HariKerja    int     `gorm:"column:hari_kerja"`
-	DeductDay    float64 `gorm:"column:deduct_day"`
-	Lm           int     `gorm:"column:lm"`
-	LmCount      int     `gorm:"column:lm_count"`
-	LemburCount  int     `gorm:"column:lembur_count"`
-	Gaji         float64 `gorm:"column:gaji"`
-	UpahLembur   float64 `gorm:"column:upah_lembur"`
-	PremiHadir   float64 `gorm:"column:premi_hadir"`
-	Revisi       float64 `gorm:"column:revisi"`
-	GajiKotor    float64 `gorm:"column:gaji_kotor"`
-	BpjsTk       float64 `gorm:"column:bpjs_tk"`
-	BpjsKs       float64 `gorm:"column:bpjs_ks"`
-	BpjsPen      float64 `gorm:"column:bpjs_pen"`
-	Pph          float64 `gorm:"column:pph"`
-	Cashbon      float64 `gorm:"column:cashbon"`
-	PotKehadiran float64 `gorm:"column:pot_kehadiran"`
-	Pblt         float64 `gorm:"column:pblt"`
-	GajiBersih   float64 `gorm:"column:gaji_bersih"`
-	CreatedBy    *int64  `gorm:"column:created_by"`
-	UpdatedBy    *int64  `gorm:"column:updated_by"`
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID             int64   `gorm:"column:id;primaryKey"`
+	UUID           string  `gorm:"column:uuid"`
+	PayPeriodID    int64   `gorm:"column:pay_period_id"`
+	EmployeeID     int64   `gorm:"column:employee_id"`
+	Segment        *string `gorm:"column:segment"`
+	Status         string  `gorm:"column:status"`
+	GajiPokok      float64 `gorm:"column:gaji_pokok"`
+	Premi          float64 `gorm:"column:premi"`
+	TJMasaKerja    float64 `gorm:"column:tj_masa_kerja"`
+	Tunjangan      float64 `gorm:"column:tunjangan"`
+	HariKerja      int     `gorm:"column:hari_kerja"`
+	DeductDay      float64 `gorm:"column:deduct_day"`
+	Lm             int     `gorm:"column:lm"`
+	LmCount        int     `gorm:"column:lm_count"`
+	LemburCount    int     `gorm:"column:lembur_count"`
+	Gaji           float64 `gorm:"column:gaji"`
+	UpahLembur     float64 `gorm:"column:upah_lembur"`
+	PremiHadir     float64 `gorm:"column:premi_hadir"`
+	Revisi         float64 `gorm:"column:revisi"`
+	GajiKotor      float64 `gorm:"column:gaji_kotor"`
+	BpjsTk         float64 `gorm:"column:bpjs_tk"`
+	BpjsKs         float64 `gorm:"column:bpjs_ks"`
+	BpjsPen        float64 `gorm:"column:bpjs_pen"`
+	Pph            float64 `gorm:"column:pph"`
+	Cashbon        float64 `gorm:"column:cashbon"`
+	PotKehadiran   float64 `gorm:"column:pot_kehadiran"`
+	PotonganLain   float64 `gorm:"column:potongan_lain"`
+	ConfigSnapshot string  `gorm:"column:config_snapshot"`
+	Pblt           float64 `gorm:"column:pblt"`
+	GajiBersih     float64 `gorm:"column:gaji_bersih"`
+	CreatedBy      *int64  `gorm:"column:created_by"`
+	UpdatedBy      *int64  `gorm:"column:updated_by"`
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 func (h *handler) userID(r *http.Request) *int64 {
@@ -757,6 +802,9 @@ func (h *handler) existingRecordID(tx *gorm.DB, periodID, empID int64, segment *
 }
 
 func (h *handler) validatePeriodWorkBase(w http.ResponseWriter, r *http.Request) (*PeriodData, int64, string, bool) {
+	if !h.requirePayrollGroup(w) {
+		return nil, 0, "", false
+	}
 	body := decodeBody(r)
 	errors := map[string][]string{}
 	periodID, _ := asInt(body["period_id"])
@@ -785,6 +833,26 @@ func (h *handler) validatePeriodWorkBase(w http.ResponseWriter, r *http.Request)
 		return nil, 0, "", false
 	}
 	return p, int64(workBaseID), segment, true
+}
+
+func (h *handler) snapshotJSON(p *PeriodData, components map[string]float64, totals map[string]any, pph map[string]any) string {
+	payload := map[string]any{
+		"computed_at": dateTimeNow(),
+		"payroll": map[string]any{
+			"fixed_working_day": FixedWorkingDay(h.deps.DB),
+			"split_days":        SplitDays(h.deps.DB),
+			"config":            payrollConfig(h.deps.DB),
+		},
+		"totals": totals,
+	}
+	if components != nil {
+		payload["components"] = components
+	}
+	if pph != nil {
+		payload["pph"] = pph
+	}
+	encoded, _ := json.Marshal(payload)
+	return string(encoded)
 }
 
 func (h *handler) gajiSimpan(w http.ResponseWriter, r *http.Request) {
@@ -819,6 +887,14 @@ func (h *handler) gajiSimpan(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menghitung kasbon: "+err.Error())
 		return
 	}
+	pphMissing := 0
+	if pphRows, pphErr := pphreadservice.NewReadService(h.deps.DB).ForPeriod(p.ID, workBaseID, memberIDs); pphErr == nil {
+		for _, empID := range memberIDs {
+			if _, ok := pphRows[empID]; !ok {
+				pphMissing++
+			}
+		}
+	}
 	uid := h.userID(r)
 	saved := 0
 	err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
@@ -831,8 +907,11 @@ func (h *handler) gajiSimpan(w http.ResponseWriter, r *http.Request) {
 				"lembur_count": row.LemburCount, "gaji": row.Gaji, "upah_lembur": row.UpahLembur,
 				"premi_hadir": row.PremiHadir, "revisi": row.Revisi, "gaji_kotor": row.GajiKotor,
 				"bpjs_tk": row.BpjsTk, "bpjs_ks": row.BpjsKs, "bpjs_pen": row.BpjsPen,
-				"pph": row.Pph, "cashbon": row.Cashbon, "pot_kehadiran": 0,
+				"pph": row.Pph, "cashbon": row.Cashbon, "pot_kehadiran": 0, "potongan_lain": row.PotonganLain,
 				"pblt": row.Pblt, "gaji_bersih": row.GajiBersih,
+				"config_snapshot": h.snapshotJSON(p, nil, map[string]any{
+					"gaji_kotor": row.GajiKotor, "pph": row.Pph, "potongan_lain": row.PotonganLain, "gaji_bersih": row.GajiBersih,
+				}, nil),
 				"updated_at": time.Now(),
 			}
 			if uid != nil {
@@ -850,8 +929,9 @@ func (h *handler) gajiSimpan(w http.ResponseWriter, r *http.Request) {
 					LemburCount: row.LemburCount, Gaji: row.Gaji, UpahLembur: row.UpahLembur,
 					PremiHadir: row.PremiHadir, Revisi: row.Revisi, GajiKotor: row.GajiKotor,
 					BpjsTk: row.BpjsTk, BpjsKs: row.BpjsKs, BpjsPen: row.BpjsPen, Pph: row.Pph,
-					Cashbon: row.Cashbon, Pblt: row.Pblt, GajiBersih: row.GajiBersih,
-					CreatedBy: uid, UpdatedBy: uid, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+					Cashbon: row.Cashbon, PotonganLain: row.PotonganLain, Pblt: row.Pblt, GajiBersih: row.GajiBersih,
+					ConfigSnapshot: h.snapshotJSON(p, nil, map[string]any{"gaji_kotor": row.GajiKotor, "pph": row.Pph, "potongan_lain": row.PotonganLain, "gaji_bersih": row.GajiBersih}, nil),
+					CreatedBy:      uid, UpdatedBy: uid, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 				}
 				if err := tx.Table("pay_records").Create(&rec).Error; err != nil {
 					return err
@@ -866,9 +946,10 @@ func (h *handler) gajiSimpan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
-		"message":       "Snapshot berhasil disimpan untuk " + strconv.Itoa(saved) + " karyawan (status draft).",
-		"mode":          "on_the_fly",
-		"record_status": "draft",
+		"message":           "Snapshot berhasil disimpan untuk " + strconv.Itoa(saved) + " karyawan (status draft).",
+		"mode":              "on_the_fly",
+		"record_status":     "draft",
+		"pph_missing_count": pphMissing,
 	})
 }
 
@@ -940,7 +1021,40 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 		empIDs = append(empIDs, rec.EmployeeID)
 	}
 	groups = groupCodesFor(h.deps.DB, empIDs)
+	pphSvc := pphreadservice.NewReadService(h.deps.DB)
+	pphRows, err := pphSvc.ForPeriod(p.ID, workBaseID, empIDs)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat hasil PPh: "+err.Error())
+		return
+	}
+	pphConfig, err := pphSvc.ConfigForDate(p.EndDate)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi PPh: "+err.Error())
+		return
+	}
+	infos := loadEmployees(h.deps.DB, empIDs)
+	missingPPh := make([]string, 0)
+	for _, rec := range records {
+		if _, ok := pphRows[rec.EmployeeID]; !ok {
+			name := strconv.FormatInt(rec.EmployeeID, 10)
+			if info := infos[rec.EmployeeID]; info != nil && info.Name != "" {
+				name = info.Name
+			}
+			missingPPh = append(missingPPh, name)
+		}
+	}
+	if len(missingPPh) > 0 {
+		if len(missingPPh) > 20 {
+			missingPPh = missingPPh[:20]
+		}
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
+			"message": "Generate PPh periode ini dulu sebelum finalisasi payroll.",
+			"errors":  httpx.H{"pph": []string{"Belum ada hasil PPh untuk: " + strings.Join(missingPPh, ", ")}},
+		})
+		return
+	}
 	salaryCache := map[int64]map[int64]map[string]float64{}
+	metaCache := map[int64]map[int64]map[string]payrollread.ComponentMeta{}
 
 	month1End := endOfMonth(p.StartDate)
 	month2Start := startOfMonth(p.EndDate)
@@ -1012,15 +1126,24 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 				target = p
 			}
 			batch, cached := salaryCache[target.ID]
-			if !cached {
-				batch = SalaryValuesBatch(h.deps.DB, empIDs, target.ID)
+			metaBatch, metaCached := metaCache[target.ID]
+			if !cached || !metaCached {
+				batch, err = SalaryValuesBatch(h.deps.DB, empIDs, target.ID)
+				if err != nil {
+					return err
+				}
+				metaBatch, err = payrollread.NewReadService(h.deps.DB).ComponentMeta(empIDs, target.ID)
+				if err != nil {
+					return err
+				}
 				salaryCache[target.ID] = batch
+				metaCache[target.ID] = metaBatch
 			}
-			values := batch[rec.EmployeeID]
-			gajiPokok := values["GAJI_POKOK"]
-			premi := values["PREMI"]
-			tjMasaKerja := values["TUNJANGAN_MASA_KERJA"]
-			tunjangan := values["TUNJANGAN"]
+			amounts := payrollread.PayrollAmounts(batch[rec.EmployeeID], metaBatch[rec.EmployeeID])
+			gajiPokok := amounts.GajiPokok
+			premi := amounts.Premi
+			tjMasaKerja := amounts.TJMasaKerja
+			tunjangan := amounts.Tunjangan
 
 			gaji := round2((gajiPokok / float64(fixedDays)) * float64(hariKerja))
 			groupCodes := []string{}
@@ -1055,10 +1178,14 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 				bpjsTk, bpjsKs, bpjsPen = b.EmployeeJHT, b.EmployeeKesehatan, b.EmployeeJP
 			}
 			gajiKotor := round2(gaji + tunjangan + upahLembur + premiHadir + revisi + tjMasaKerja)
-			pph := 0.0
+			pphRow := pphRows[rec.EmployeeID]
+			pph := pphRow.PPhDeducted
+			if pphConfig != nil && pphConfig.PPhMethod == "gross_up" && !pphRow.IsDTP {
+				gajiKotor = round2(gajiKotor + pphRow.PPhAmount)
+			}
 			cashbon := kasbon[rec.EmployeeID]
 			potKehadiran := round2(float64(deductDay) * (gajiPokok / float64(fixedDays)))
-			beforeRounding := gajiKotor - (bpjsTk + bpjsKs + bpjsPen + pph + cashbon)
+			beforeRounding := gajiKotor - (bpjsTk + bpjsKs + bpjsPen + pph + cashbon + amounts.PotonganLain)
 			rounded := ceil100(beforeRounding)
 			pblt := round2(rounded - beforeRounding)
 
@@ -1068,8 +1195,17 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 				"lm": lm, "lm_count": lmCount, "lembur_count": lemburCount, "gaji": gaji,
 				"upah_lembur": upahLembur, "premi_hadir": premiHadir, "revisi": revisi,
 				"gaji_kotor": gajiKotor, "bpjs_tk": bpjsTk, "bpjs_ks": bpjsKs, "bpjs_pen": bpjsPen,
-				"pph": pph, "cashbon": cashbon, "pot_kehadiran": potKehadiran, "pblt": pblt,
-				"gaji_bersih": rounded, "status": "generated", "updated_at": time.Now(),
+				"pph": pph, "cashbon": cashbon, "pot_kehadiran": potKehadiran,
+				"potongan_lain": amounts.PotonganLain, "pblt": pblt,
+				"gaji_bersih": rounded, "status": "generated",
+				"config_snapshot": h.snapshotJSON(p, batch[rec.EmployeeID], map[string]any{
+					"gaji_kotor": gajiKotor, "bpjs_tk": bpjsTk, "bpjs_ks": bpjsKs, "bpjs_pen": bpjsPen,
+					"pph": pph, "cashbon": cashbon, "potongan_lain": amounts.PotonganLain, "gaji_bersih": rounded,
+				}, map[string]any{
+					"id": pphRow.ID, "config_id": pphRow.PPhConfigID, "amount": pphRow.PPhAmount,
+					"deducted": pphRow.PPhDeducted, "is_dtp": pphRow.IsDTP,
+				}),
+				"updated_at": time.Now(),
 				"updated_by": h.userID(r),
 			}).Error; err != nil {
 				return err
@@ -1091,16 +1227,11 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) rosterMap(empID int64, start, end string) map[string]string {
 	out := map[string]string{}
-	var rows []struct {
-		Date string `gorm:"column:date"`
-		Code string `gorm:"column:external_code"`
-	}
-	h.deps.DB.Table("sch_employee_shift_rosters").
-		Select("COALESCE(DATE_FORMAT(date,'%Y-%m-%d'),'') AS date, COALESCE(external_code,'') AS external_code").
-		Where("employee_id = ? AND deleted_at IS NULL AND DATE(date) BETWEEN ? AND ?", empID, start, end).
-		Scan(&rows)
-	for _, r := range rows {
-		out[r.Date] = r.Code
+	days := schedulemodule.NewService(h.deps.DB).RosterRange([]int64{empID}, start, end)
+	for date, day := range days[empID] {
+		if day.ExternalCode != nil {
+			out[date] = *day.ExternalCode
+		}
 	}
 	return out
 }
@@ -1143,13 +1274,19 @@ func (h *handler) gajiLock(w http.ResponseWriter, r *http.Request) {
 	if p.IsSplit && segment != nil {
 		updates = updates.Where("segment = ?", *segment)
 	}
-	_ = updates.Updates(map[string]any{"status": "locked", "locked_at": time.Now(), "updated_at": time.Now()}).Error
+	if err := updates.Updates(map[string]any{"status": "locked", "locked_at": time.Now(), "updated_at": time.Now()}).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal mengunci payroll.")
+		return
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"message": "Payroll berhasil dikunci.", "mode": "on_record", "record_status": "locked",
 	})
 }
 
 func (h *handler) gajiUnlock(w http.ResponseWriter, r *http.Request) {
+	if !h.requirePayrollGroup(w) {
+		return
+	}
 	body := decodeBody(r)
 	periodID, _ := asInt(body["period_id"])
 	workBaseID, _ := asInt(body["work_base_id"])
@@ -1193,17 +1330,31 @@ func (h *handler) gajiUnlock(w http.ResponseWriter, r *http.Request) {
 	}
 	var stored sql.NullString
 	h.deps.DB.Table("system_settings").Select("value").
-		Where("`key` = ?", "payroll_lock_password").Limit(1).Scan(&stored)
-	if !stored.Valid || stored.String == "" || stored.String != password {
+		Where("`key` = ? AND deleted_at IS NULL", "payroll_lock_password").Limit(1).Scan(&stored)
+	if !stored.Valid || stored.String == "" {
 		httpx.Err(w, http.StatusForbidden, "Password salah.")
 		return
+	}
+	if strings.HasPrefix(stored.String, "$2") {
+		if bcrypt.CompareHashAndPassword([]byte(stored.String), []byte(password)) != nil {
+			httpx.Err(w, http.StatusForbidden, "Password salah.")
+			return
+		}
+	} else if stored.String != password {
+		httpx.Err(w, http.StatusForbidden, "Password salah.")
+		return
+	} else if hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost); err == nil {
+		_ = h.upsertSystemSetting("payroll", "payroll_lock_password", string(hash), "string", 0, dbNow())
 	}
 	updates := h.deps.DB.Table("pay_records").
 		Where("pay_period_id = ? AND deleted_at IS NULL AND employee_id IN ? AND status = ?", p.ID, memberIDs, "locked")
 	if p.IsSplit && segment != nil {
 		updates = updates.Where("segment = ?", *segment)
 	}
-	_ = updates.Updates(map[string]any{"status": "generated", "locked_at": nil, "updated_at": time.Now()}).Error
+	if err := updates.Updates(map[string]any{"status": "generated", "locked_at": nil, "updated_at": time.Now()}).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal membuka kunci payroll.")
+		return
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"message": "Payroll berhasil dibuka kuncinya (status generated).",
 		"mode":    "on_record", "record_status": "generated",
@@ -1266,8 +1417,9 @@ func (h *handler) gajiSyncMissing(w http.ResponseWriter, r *http.Request) {
 				LemburCount: row.LemburCount, Gaji: row.Gaji, UpahLembur: row.UpahLembur,
 				PremiHadir: row.PremiHadir, Revisi: row.Revisi, GajiKotor: row.GajiKotor,
 				BpjsTk: row.BpjsTk, BpjsKs: row.BpjsKs, BpjsPen: row.BpjsPen, Pph: row.Pph,
-				Cashbon: row.Cashbon, Pblt: row.Pblt, GajiBersih: row.GajiBersih,
-				CreatedBy: uid, UpdatedBy: uid, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+				Cashbon: row.Cashbon, PotonganLain: row.PotonganLain, Pblt: row.Pblt, GajiBersih: row.GajiBersih,
+				ConfigSnapshot: h.snapshotJSON(p, nil, map[string]any{"gaji_kotor": row.GajiKotor, "pph": row.Pph, "potongan_lain": row.PotonganLain, "gaji_bersih": row.GajiBersih}, nil),
+				CreatedBy:      uid, UpdatedBy: uid, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 			}
 			if err := tx.Table("pay_records").Create(&rec).Error; err != nil {
 				return err
@@ -1289,27 +1441,28 @@ func (h *handler) gajiSyncMissing(w http.ResponseWriter, r *http.Request) {
 func (h *handler) gajiUpahLembur(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
 	var rec struct {
-		ID          int64   `gorm:"column:id"`
-		EmployeeID  int64   `gorm:"column:employee_id"`
-		Status      string  `gorm:"column:status"`
-		GajiPokok   float64 `gorm:"column:gaji_pokok"`
-		TJMasaKerja float64 `gorm:"column:tj_masa_kerja"`
-		Tunjangan   float64 `gorm:"column:tunjangan"`
-		Lm          int     `gorm:"column:lm"`
-		LmCount     int     `gorm:"column:lm_count"`
-		LemburCount int     `gorm:"column:lembur_count"`
-		Gaji        float64 `gorm:"column:gaji"`
-		PremiHadir  float64 `gorm:"column:premi_hadir"`
-		Revisi      float64 `gorm:"column:revisi"`
-		BpjsTk      float64 `gorm:"column:bpjs_tk"`
-		BpjsKs      float64 `gorm:"column:bpjs_ks"`
-		BpjsPen     float64 `gorm:"column:bpjs_pen"`
-		Cashbon     float64 `gorm:"column:cashbon"`
-		Pph         float64 `gorm:"column:pph"`
+		ID           int64   `gorm:"column:id"`
+		EmployeeID   int64   `gorm:"column:employee_id"`
+		Status       string  `gorm:"column:status"`
+		GajiPokok    float64 `gorm:"column:gaji_pokok"`
+		TJMasaKerja  float64 `gorm:"column:tj_masa_kerja"`
+		Tunjangan    float64 `gorm:"column:tunjangan"`
+		Lm           int     `gorm:"column:lm"`
+		LmCount      int     `gorm:"column:lm_count"`
+		LemburCount  int     `gorm:"column:lembur_count"`
+		Gaji         float64 `gorm:"column:gaji"`
+		PremiHadir   float64 `gorm:"column:premi_hadir"`
+		Revisi       float64 `gorm:"column:revisi"`
+		BpjsTk       float64 `gorm:"column:bpjs_tk"`
+		BpjsKs       float64 `gorm:"column:bpjs_ks"`
+		BpjsPen      float64 `gorm:"column:bpjs_pen"`
+		Cashbon      float64 `gorm:"column:cashbon"`
+		PotonganLain float64 `gorm:"column:potongan_lain"`
+		Pph          float64 `gorm:"column:pph"`
 	}
 	err := h.deps.DB.Table("pay_records").
 		Select(`id, employee_id, status, gaji_pokok, tj_masa_kerja, tunjangan, lm, lm_count,
-			lembur_count, gaji, premi_hadir, revisi, bpjs_tk, bpjs_ks, bpjs_pen, cashbon, pph`).
+			lembur_count, gaji, premi_hadir, revisi, bpjs_tk, bpjs_ks, bpjs_pen, cashbon, potongan_lain, pph`).
 		Where("id = ? AND deleted_at IS NULL", id).Take(&rec).Error
 	if err != nil {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
@@ -1340,17 +1493,22 @@ func (h *handler) gajiUpahLembur(w http.ResponseWriter, r *http.Request) {
 	}
 
 	gc := h.employeeGroupCode(rec.EmployeeID)
-	if gc == "DRIVER" {
-		rec.LemburCount = 0
-	}
-	totalJam := float64(rec.LmCount+rec.LemburCount) / 60
-	hourlyBase := rec.GajiPokok + rec.TJMasaKerja + rec.Tunjangan
 	upahLembur := 0.0
-	if hourlyBase > 0 && totalJam > 0 {
-		upahLembur = ceil100((hourlyBase / 173) * totalJam)
+	if gc == "ALL IN" {
+		rec.LemburCount = 0
+		rec.LmCount = 0
+	} else {
+		if gc == "DRIVER" {
+			rec.LemburCount = 0
+		}
+		totalJam := float64(rec.LmCount+rec.LemburCount) / 60
+		hourlyBase := rec.GajiPokok + rec.TJMasaKerja + rec.Tunjangan
+		if hourlyBase > 0 && totalJam > 0 {
+			upahLembur = ceil100((hourlyBase / 173) * totalJam)
+		}
 	}
 	gajiKotor := round2(rec.Gaji + rec.Tunjangan + upahLembur + rec.PremiHadir + rec.Revisi + rec.TJMasaKerja)
-	beforeRounding := gajiKotor - rec.BpjsTk - rec.BpjsKs - rec.BpjsPen - rec.Cashbon - rec.Pph
+	beforeRounding := gajiKotor - rec.BpjsTk - rec.BpjsKs - rec.BpjsPen - rec.Cashbon - rec.PotonganLain - rec.Pph
 	rounded := ceil100(beforeRounding)
 	pblt := round2(rounded - beforeRounding)
 	updates := map[string]any{
@@ -1400,7 +1558,10 @@ func (h *handler) gajiTransferInfo(w http.ResponseWriter, r *http.Request) {
 			invalid(w, "bank_cabang", "Cabang maksimal 100 karakter.")
 			return
 		}
-		h.setEmployeeBankCabang(rec.EmployeeID, s, h.userID(r))
+		if err := h.setEmployeeBankCabang(rec.EmployeeID, s, h.userID(r)); err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan cabang bank.")
+			return
+		}
 	}
 	if v, present := body["notes"]; present {
 		var notes any
@@ -1433,8 +1594,8 @@ func (h *handler) gajiTransferInfo(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *handler) setEmployeeBankCabang(employeeID int64, value string, uid *int64) {
-	_ = employeesmodule.NewService(h.deps.DB).UpdateBankCabang(employeeID, value, uid)
+func (h *handler) setEmployeeBankCabang(employeeID int64, value string, uid *int64) error {
+	return employeesmodule.NewService(h.deps.DB).UpdateBankCabang(employeeID, value, uid)
 }
 
 func (h *handler) gajiBulkUpdateCabang(w http.ResponseWriter, r *http.Request) {
@@ -1446,6 +1607,9 @@ func (h *handler) gajiBulkUpdateCabang(w http.ResponseWriter, r *http.Request) {
 	errors := map[string][]string{}
 	if periodID <= 0 {
 		errors["period_id"] = []string{"Periode payroll wajib dipilih."}
+	}
+	if workBaseID <= 0 {
+		errors["work_base_id"] = []string{"Work base wajib dipilih."}
 	}
 	if segment != "" && segment != "A" && segment != "B" {
 		errors["segment"] = []string{"Segment hanya boleh A atau B."}
@@ -1504,13 +1668,17 @@ func (h *handler) gajiBulkUpdateCabang(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	uid := h.userID(r)
-	updated := 0
+	updated, failed := 0, 0
 	for _, empID := range uniqueIDs {
-		h.setEmployeeBankCabang(empID, bankCabang, uid)
+		if err := h.setEmployeeBankCabang(empID, bankCabang, uid); err != nil {
+			failed++
+			continue
+		}
 		updated++
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
-		"message":       "Cabang berhasil diupdate untuk " + strconv.Itoa(updated) + " karyawan.",
+		"message":       "Cabang berhasil diupdate untuk " + strconv.Itoa(updated) + " karyawan; gagal " + strconv.Itoa(failed) + ".",
 		"updated_count": updated,
+		"failed_count":  failed,
 	})
 }

@@ -46,62 +46,12 @@ func Mount(r chi.Router, d *core.Deps) {
 			Get("/api/v1/settings/employee", h.getEmployeeDefaults)
 		r.With(auth.RequirePermission("manage page settings")).
 			Post("/api/v1/settings/employee", h.updateEmployeeDefaults)
-		r.With(auth.RequirePermission("manage page settings")).
-			Get("/api/v1/settings/payroll", h.getPayrollSettings)
-		r.With(auth.RequirePermission("manage page settings")).
-			Post("/api/v1/settings/payroll", h.updatePayrollSettings)
-
-		// Password unlock payroll.
-		r.With(auth.RequirePermission("manage payroll lock password")).
-			Get("/api/v1/settings/payroll-lock-password", h.getPayrollLockPassword)
-		r.With(auth.RequirePermission("manage payroll lock password")).
-			Put("/api/v1/settings/payroll-lock-password", h.updatePayrollLockPassword)
 
 		// Tipe pola kerja.
 		r.With(auth.RequirePermission("view work patterns")).
 			Get("/api/v1/settings/work-pattern-types", h.getWorkPatternTypes)
 		r.With(auth.RequirePermission("manage work patterns")).
 			Put("/api/v1/settings/work-pattern-types/{id}", h.updateWorkPatternType)
-
-		// Payroll configs.
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Get("/api/v1/settings/payroll-configs/components", h.getComponents)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Post("/api/v1/settings/payroll-configs/components", h.storeComponent)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Put("/api/v1/settings/payroll-configs/components/{id}", h.updateComponent)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Delete("/api/v1/settings/payroll-configs/components/{id}", h.destroyComponent)
-
-		r.With(auth.RequirePermission("view work patterns")).
-			Get("/api/v1/settings/payroll-configs/work-patterns", h.getWorkPatterns)
-
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Get("/api/v1/settings/payroll-configs/overtime", h.getOvertime)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Post("/api/v1/settings/payroll-configs/overtime", h.storeOvertime)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Put("/api/v1/settings/payroll-configs/overtime/{id}", h.updateOvertime)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Delete("/api/v1/settings/payroll-configs/overtime/{id}", h.destroyOvertime)
-
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Get("/api/v1/settings/payroll-configs/calculator", h.getCalculator)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Post("/api/v1/settings/payroll-configs/calculator", h.storeCalculator)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Put("/api/v1/settings/payroll-configs/calculator/{id}", h.updateCalculator)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Delete("/api/v1/settings/payroll-configs/calculator/{id}", h.destroyCalculator)
-
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Get("/api/v1/settings/payroll-configs/thr", h.getThr)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Post("/api/v1/settings/payroll-configs/thr", h.storeThr)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Put("/api/v1/settings/payroll-configs/thr/{id}", h.updateThr)
-		r.With(auth.RequirePermission("manage payroll configs")).
-			Delete("/api/v1/settings/payroll-configs/thr/{id}", h.destroyThr)
 
 		// Cek jadwal.
 		r.With(auth.RequirePermission("view rosters")).

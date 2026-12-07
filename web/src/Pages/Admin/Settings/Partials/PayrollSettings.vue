@@ -28,7 +28,7 @@ const lockPasswordMsg = ref('')
 
 async function fetchSettings() {
   try {
-    const data = await get('/api/v1/settings/payroll')
+    const data = await get('/api/v1/payroll/settings')
     if (data.data) {
       form.value.cut_off_date = data.data.cut_off_date
       form.value.working_day_type = data.data.working_day_type || 'fixed'
@@ -43,7 +43,7 @@ async function fetchSettings() {
 async function saveSettings() {
   loading.value = true
   try {
-    await post('/api/v1/settings/payroll', form.value)
+    await post('/api/v1/payroll/settings', form.value)
     // You can add success notification here
   } catch (e) {
     console.error('Failed to save settings', e)
@@ -55,7 +55,7 @@ async function saveSettings() {
 async function fetchLockPassword() {
   if (!canManageLockPassword.value) return
   try {
-    const res = await get('/api/v1/settings/payroll-lock-password')
+    const res = await get('/api/v1/payroll/lock-password')
     hasLockPassword.value = res.data?.has_password ?? false
   } catch (e) {
     console.error('Failed to load lock password status', e)
@@ -67,7 +67,7 @@ async function saveLockPassword() {
   savingLockPassword.value = true
   lockPasswordMsg.value = ''
   try {
-    await put('/api/v1/settings/payroll-lock-password', { password: lockPassword.value })
+    await put('/api/v1/payroll/lock-password', { password: lockPassword.value })
     hasLockPassword.value = true
     lockPassword.value = ''
     lockPasswordMsg.value = 'Password berhasil disimpan.'

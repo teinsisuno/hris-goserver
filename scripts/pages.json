@@ -1,6 +1,7 @@
 [
   "/admin/attendance/audit",
   "/admin/attendance/cek-log",
+  "/admin/attendance/configs",
   "/admin/attendance/consecutive",
   "/admin/attendance/deteksi",
   "/admin/attendance/hitung-lembur-dan-um",
@@ -53,7 +54,6 @@
   "/admin/payroll/bpjs/konfigurasi",
   "/admin/payroll/configs",
   "/admin/payroll/gaji-karyawan",
-  "/admin/payroll/periods",
   "/admin/payroll/periods/crud",
   "/admin/payroll/slip",
   "/admin/payroll/thr",

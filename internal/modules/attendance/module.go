@@ -121,6 +121,17 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(configRead).Get("/api/v1/attendance/configs/{page}", h.configShow)
 		r.With(auth.RequireUpdate("attendance_configs")).Put("/api/v1/attendance/configs/{page}", h.configUpdate)
 
+		// Aturan lembur dan konfigurasi kalkulasi (pindahan dari Settings).
+		r.With(auth.RequireView("attendance_configs")).Get("/api/v1/attendance/overtime-rules", h.getOvertime)
+		r.With(auth.RequireCreate("attendance_configs")).Post("/api/v1/attendance/overtime-rules", h.storeOvertime)
+		r.With(auth.RequireUpdate("attendance_configs")).Put("/api/v1/attendance/overtime-rules/{id}", h.updateOvertime)
+		r.With(auth.RequireDelete("attendance_configs")).Delete("/api/v1/attendance/overtime-rules/{id}", h.destroyOvertime)
+
+		r.With(auth.RequireView("attendance_configs")).Get("/api/v1/attendance/calculator-configs", h.getCalculator)
+		r.With(auth.RequireCreate("attendance_configs")).Post("/api/v1/attendance/calculator-configs", h.storeCalculator)
+		r.With(auth.RequireUpdate("attendance_configs")).Put("/api/v1/attendance/calculator-configs/{id}", h.updateCalculator)
+		r.With(auth.RequireDelete("attendance_configs")).Delete("/api/v1/attendance/calculator-configs/{id}", h.destroyCalculator)
+
 		// ========== MANUAL SYNC ==========
 		r.With(auth.RequireView("attendances")).Get("/api/v1/attendance/manual-sync/data", h.manualSyncData)
 		r.With(auth.RequireView("attendances")).Get("/api/v1/attendance/manual-sync/employees", h.manualSyncEmployees)

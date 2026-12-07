@@ -10,6 +10,7 @@ import (
 
 	"hris/internal/auth"
 	"hris/internal/httpx"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 func configDefault(configType string) any {
@@ -64,26 +65,34 @@ func (h *handler) configShow(w http.ResponseWriter, r *http.Request) {
 		"updated_at":  updatedAt,
 	}
 	if configType == "gaji_karyawan" {
+		label := "base_group_karyawan"
+		if resolved, err := payrollread.NewReadService(h.deps.DB).PayrollGroupLabel(); err == nil {
+			label = resolved
+		}
 		var groups []struct {
 			Code string `gorm:"column:code"`
 			Name string `gorm:"column:name"`
 		}
 		h.deps.DB.Table("employee_group_masters").
 			Select("code, name").
-			Where("group_label = ? AND is_active = 1 AND deleted_at IS NULL", "MANAJEMEN GAJI").
+			Where("group_label = ? AND is_active = 1 AND deleted_at IS NULL", label).
 			Order("code").Scan(&groups)
 		options := make([]map[string]any, 0, len(groups))
 		for _, g := range groups {
 			options = append(options, map[string]any{"code": g.Code, "name": g.Name})
 		}
 		payload["group_options"] = options
-		payload["group_label"] = "MANAJEMEN GAJI"
+		payload["group_label"] = label
 	}
 	httpx.JSON(w, http.StatusOK, payload)
 }
 
 func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 	configType := chi.URLParam(r, "type")
+	if configType != "gaji_karyawan" {
+		httpx.Validation(w, map[string][]string{"type": {"Tipe konfigurasi payroll tidak dikenal."}})
+		return
+	}
 	body := decodeBody(r)
 	value, present := body["config"]
 	if !present {

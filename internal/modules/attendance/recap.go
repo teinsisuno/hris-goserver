@@ -10,8 +10,8 @@ import (
 
 	"gorm.io/gorm"
 
-	"hris/internal/domain"
 	"hris/internal/httpx"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 type recapRow struct {
@@ -63,10 +63,7 @@ const (
 )
 
 func (h *handler) fixedWorkingDay() int {
-	if value, ok, err := domain.FixedWorkingDay(h.deps.DB); err == nil && ok {
-		return value
-	}
-	return recapFallbackFixed
+	return payrollread.FixedWorkingDay(h.deps.DB)
 }
 
 type recapEmployee struct {

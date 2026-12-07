@@ -92,7 +92,7 @@ const formData = reactive({ code: '', name: '', type: 'allowance', is_taxable: f
 
 async function fetchData() {
   try {
-    const response = await api.get('/api/v1/settings/payroll-configs/components')
+    const response = await api.get('/api/v1/payroll/salary-components')
     components.value = response.data || []
   } catch (err) {
     notification.error('Gagal mengambil data komponen gaji')
@@ -125,10 +125,10 @@ async function save() {
   try {
     const payload = { ...formData }
     if (editingItem.value?.id) {
-      await api.put(`/api/v1/settings/payroll-configs/components/${editingItem.value.id}`, payload)
+      await api.put(`/api/v1/payroll/salary-components/${editingItem.value.id}`, payload)
       notification.success('Komponen berhasil diupdate')
     } else {
-      await api.post(`/api/v1/settings/payroll-configs/components`, payload)
+      await api.post(`/api/v1/payroll/salary-components`, payload)
       notification.success('Komponen berhasil ditambahkan')
     }
     form.value = null
@@ -141,7 +141,7 @@ async function save() {
 async function deleteComponent(item) {
   if (!confirm(`Hapus komponen ${item.name}?`)) return
   try {
-    await api.destroy(`/api/v1/settings/payroll-configs/components/${item.id}`)
+    await api.destroy(`/api/v1/payroll/salary-components/${item.id}`)
     notification.success('Komponen berhasil dihapus')
     fetchData()
   } catch (err) {

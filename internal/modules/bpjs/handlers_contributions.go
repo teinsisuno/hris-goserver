@@ -11,6 +11,7 @@ import (
 
 	"hris/internal/domain"
 	"hris/internal/httpx"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 type bpjsExportRow struct {
@@ -32,27 +33,19 @@ type bpjsExportRow struct {
 }
 
 func (h *handler) payrollLocked(periodID int64, employeeIDs []int64) (int64, error) {
-	if len(employeeIDs) == 0 {
-		return 0, nil
+	status, err := payrollread.NewReadService(h.deps.DB).LockStatus(periodID, 0, employeeIDs)
+	if err != nil {
+		return 0, err
 	}
-	var count int64
-	err := h.deps.DB.Table("pay_records").
-		Where("pay_period_id = ? AND deleted_at IS NULL AND employee_id IN ? AND status = ?",
-			periodID, employeeIDs, "locked").
-		Count(&count).Error
-	return count, err
+	return int64(status.Locked), nil
 }
 
 func (h *handler) payrollGenerated(periodID int64, employeeIDs []int64) (int64, error) {
-	if len(employeeIDs) == 0 {
-		return 0, nil
+	status, err := payrollread.NewReadService(h.deps.DB).LockStatus(periodID, 0, employeeIDs)
+	if err != nil {
+		return 0, err
 	}
-	var count int64
-	err := h.deps.DB.Table("pay_records").
-		Where("pay_period_id = ? AND deleted_at IS NULL AND employee_id IN ? AND status = ?",
-			periodID, employeeIDs, "generated").
-		Count(&count).Error
-	return count, err
+	return int64(status.Generated), nil
 }
 
 func (h *handler) configPayload(c *Config) any {
@@ -398,7 +391,10 @@ func (h *handler) generateIuran(w http.ResponseWriter, r *http.Request) {
 			if !flags.TK && !flags.KS && !flags.Pen {
 				nonPeserta++
 			}
-			values := h.salary(tx, emp.ID, p.ID)
+			values, err := h.salary(tx, emp.ID, p.ID)
+			if err != nil {
+				return err
+			}
 			result := Calculate(rates, Base{
 				GajiPokok:   values["GAJI_POKOK"],
 				TJMasaKerja: values["TUNJANGAN_MASA_KERJA"],

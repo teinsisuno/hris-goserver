@@ -29,7 +29,7 @@ const router = useRouter()
 const api = useApi()
 const notification = useNotification()
 
-const ENDPOINT = '/api/v1/settings/payroll-configs/components'
+const ENDPOINT = '/api/v1/payroll/salary-components'
 
 const TEMPLATE_OPTIONS = [
   { value: 'nominal', label: 'Nominal — satu nilai tetap untuk semua' },

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"hris/internal/httpx"
-	"hris/internal/modules/payroll"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 var monthNames = []string{"Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
@@ -172,7 +172,7 @@ func (h *handler) pphAnnual(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, fields)
 		return
 	}
-	wb, ok := payroll.LoadWorkBase(h.deps.DB, workBaseID)
+	wb, ok := payrollread.LoadWorkBase(h.deps.DB, workBaseID)
 	if !ok {
 		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan."}})
 		return

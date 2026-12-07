@@ -33,6 +33,7 @@ const ManualSync = () => import('../Pages/Admin/Attendance/ManualSync.vue')
 const HitungLemburDanUmIndex = () => import('../Pages/Admin/Attendance/HitungLemburDanUm/Index.vue')
 const HitungLemburDanUmDetail = () => import('../Pages/Admin/Attendance/HitungLemburDanUm/Detail.vue')
 const ConsecutiveIndex = () => import('../Pages/Admin/Attendance/Consecutive/Index.vue')
+const AttendanceConfigsIndex = () => import('../Pages/Admin/Attendance/Configs/Index.vue')
 const LeaveSettings = () => import('../Pages/Admin/Leave/Settings.vue')
 // New separate leave pages
 const LeaveGenerate = () => import('../Pages/Admin/Leave/Generate.vue')
@@ -42,9 +43,7 @@ const LeaveBalances = () => import('../Pages/Admin/Leave/Balances.vue')
 const LeaveRecap = () => import('../Pages/Admin/Leave/Recap.vue')
 const LeaveCalendar = () => import('../Pages/Admin/Leave/Calendar.vue')
 const LeaveLedger = () => import('../Pages/Admin/Leave/Ledger.vue')
-const PayrollPeriodsIndex = () => import('../Pages/Admin/Payroll/Periods/Index.vue')
 const PayrollPeriodsCrud = () => import('../Pages/Admin/Payroll/Periods/Crud.vue')
-const PayrollPeriodDetail = () => import('../Pages/Admin/Payroll/Periods/Detail.vue')
 const PayrollGajiKaryawan = () => import('../Pages/Admin/Payroll/GajiKaryawan/Index.vue')
 const SalaryRecordsIndex = () => import('../Pages/Admin/Employees/GajiKaryawan/Index.vue')
 const SalaryRecordsDetail = () => import('../Pages/Admin/Employees/GajiKaryawan/Detail.vue')
@@ -181,7 +180,7 @@ const routes = [
       // Katalog komponen gaji — tujuan tombol [Komponen Gaji] di halaman
       // Pengelolaan Gaji. Didaftarkan sesudah rute induknya agar tidak ada
       // rute bertanda `:id` yang menelannya.
-      { path: 'employees/salaries/komponen', name: 'employees.salaries.components', component: SalaryComponentsIndex, meta: { title: 'Komponen Gaji' } },
+      { path: 'employees/salaries/komponen', name: 'employees.salaries.components', component: SalaryComponentsIndex, meta: { title: 'Komponen Gaji', resource: 'payroll_configs', scope: 'view' } },
       // Gaji Karyawan — tempat angkanya ditulis, pasangan halaman Pengelolaan
       // Gaji yang hanya mengatur hak. Segmen statis selalu menang atas
       // `employees/:id` di Vue Router, jadi urutannya tidak menjadi masalah.
@@ -200,6 +199,7 @@ const routes = [
       { path: 'attendance/hitung-lembur-dan-um', name: 'attendance.hitung-lembur-dan-um', component: HitungLemburDanUmIndex, meta: { title: 'Hitung Lembur dan UM', resource: 'overtime', scope: 'view' } },
       { path: 'attendance/hitung-lembur-dan-um/:id', name: 'attendance.hitung-lembur-dan-um.detail', component: HitungLemburDanUmDetail, meta: { title: 'Detail Hitung Lembur dan UM', resource: 'overtime', scope: 'view' } },
       { path: 'attendance/consecutive', name: 'attendance.consecutive', component: ConsecutiveIndex, meta: { title: 'Consecutive Day', resource: 'consecutive_days', scope: 'view' } },
+      { path: 'attendance/configs', name: 'attendance.configs', component: AttendanceConfigsIndex, meta: { title: 'Konfigurasi Kehadiran', resource: 'attendance_configs', scope: 'view' } },
       { path: 'leave/settings', name: 'leave.settings', component: LeaveSettings, meta: { title: 'Pengaturan Cuti' } },
       // New separate leave pages
       { path: 'leave/generate', name: 'leave.generate', component: LeaveGenerate, meta: { title: 'Generate Cuti Tahunan' } },
@@ -210,13 +210,11 @@ const routes = [
       { path: 'leave/calendar', name: 'leave.calendar', component: LeaveCalendar, meta: { title: 'Kalender Cuti' } },
       { path: 'leave/ledger', name: 'leave.ledger', component: LeaveLedger, meta: { title: 'Riwayat Mutasi Cuti' } },
       { path: 'kasbon', name: 'kasbon.index', component: KasbonIndex, meta: { title: 'Kasbon', resource: 'kasbon' } },
-      { path: 'payroll/periods', name: 'payroll.periods', component: PayrollPeriodsIndex, meta: { title: 'Gaji Karyawan (Legacy)' } },
-      { path: 'payroll/periods/crud', name: 'payroll.periods.crud', component: PayrollPeriodsCrud, meta: { title: 'Penggajian' } },
-      { path: 'payroll/gaji-karyawan', name: 'payroll.gaji-karyawan', component: PayrollGajiKaryawan, meta: { title: 'Gaji Karyawan' } },
-      { path: 'payroll/periods/:id', name: 'payroll.periods.detail', component: PayrollPeriodDetail, meta: { title: 'Detail Periode' } },
-      { path: 'payroll/slip', name: 'payroll.slip', component: PayrollSlipIndex, meta: { title: 'Slip Gaji' } },
-      { path: 'payroll/thr', name: 'payroll.thr', component: PayrollThr, meta: { title: 'THR' } },
-      { path: 'payroll/configs', name: 'payroll.configs', component: PayrollConfigsIndex, meta: { title: 'Konfigurasi Payroll' } },
+      { path: 'payroll/periods/crud', name: 'payroll.periods.crud', component: PayrollPeriodsCrud, meta: { title: 'Penggajian', resource: 'payroll_periods', scope: 'view' } },
+      { path: 'payroll/gaji-karyawan', name: 'payroll.gaji-karyawan', component: PayrollGajiKaryawan, meta: { title: 'Gaji Karyawan', resource: 'payroll_records', scope: 'view' } },
+      { path: 'payroll/slip', name: 'payroll.slip', component: PayrollSlipIndex, meta: { title: 'Slip Gaji', resource: 'payroll_payslips', scope: 'view' } },
+      { path: 'payroll/thr', name: 'payroll.thr', component: PayrollThr, meta: { title: 'THR', resource: 'payroll_thr', scope: 'view' } },
+      { path: 'payroll/configs', name: 'payroll.configs', component: PayrollConfigsIndex, meta: { title: 'Konfigurasi Payroll', resource: 'payroll_configs', scope: 'view' } },
       { path: 'payroll/bpjs/keanggotaan', name: 'payroll.bpjs.keanggotaan', component: BpjsKeanggotaanIndex, meta: { title: 'Keanggotaan BPJS', resource: 'bpjs_membership', scope: 'view' } },
       { path: 'payroll/bpjs/iuran', name: 'payroll.bpjs.iuran', component: BpjsIuranIndex, meta: { title: 'Iuran BPJS', resource: 'bpjs_contributions', scope: 'view' } },
       { path: 'payroll/bpjs/konfigurasi', name: 'payroll.bpjs.konfigurasi', component: BpjsKonfigurasiIndex, meta: { title: 'Konfigurasi BPJS', resource: 'bpjs_configs', scope: 'view' } },
@@ -345,7 +343,6 @@ const ROUTE_PERMISSIONS = {
   'work-bases': { permission: 'view work bases', resource: 'work_bases' },
   // Route Employee memakai `meta.resource`/`meta.scope`, bukan peta lama.
   // Katalog komponen masih milik modul Payroll (M11).
-  'employees.salaries.components': { permission: 'manage payroll configs' },
   'leave.settings': { resource: 'leave_settings', scope: 'view' },
   'leave.generate': { resource: 'leave_quota', scope: 'view' },
   'leave.requests': { resource: 'leave', scope: 'view' },
@@ -354,13 +351,6 @@ const ROUTE_PERMISSIONS = {
   'leave.recap': { resource: 'leave', scope: 'view' },
   'leave.calendar': { resource: 'leave', scope: 'view' },
   'leave.ledger': { resource: 'leave', scope: 'view' },
-  'payroll.periods': { permission: 'view payroll' },
-  'payroll.periods.crud': { permission: 'manage payroll periods' },
-  'payroll.gaji-karyawan': { permission: 'view payroll' },
-  'payroll.periods.detail': { permission: 'view payroll' },
-  'payroll.slip': { permission: 'print payslip' },
-  'payroll.thr': { permission: 'view thr' },
-  'payroll.configs': { permission: 'manage payroll configs' },
   'schedule.work-patterns': { resource: 'work_patterns', scope: 'view' },
   'schedule.work-patterns.details': { resource: 'work_patterns', scope: 'view' },
   'schedule.shifts': { resource: 'shifts', scope: 'view' },

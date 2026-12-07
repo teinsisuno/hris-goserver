@@ -345,3 +345,9 @@ func checkMinMax(v *verrs, field string, n int64, min, max *int64) bool {
 	}
 	return true
 }
+
+func (h *handler) countRows(query string, args ...any) int64 {
+	var n int64
+	_ = h.deps.DB.Raw(query, args...).Scan(&n).Error
+	return n
+}

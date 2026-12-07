@@ -101,7 +101,7 @@ const formData = reactive({ min_months: 1, max_months: 11, is_prorated: true, pe
 
 async function fetchData() {
   try {
-    const response = await api.get('/api/v1/settings/payroll-configs/thr')
+    const response = await api.get('/api/v1/payroll/thr-configs')
     configs.value = response.data || []
   } catch (err) {
     notification.error('Gagal mengambil data pengaturan THR')
@@ -136,10 +136,10 @@ async function save() {
     if (payload.max_months === '') payload.max_months = null
     
     if (editingItem.value?.id) {
-      await api.put(`/api/v1/settings/payroll-configs/thr/${editingItem.value.id}`, payload)
+      await api.put(`/api/v1/payroll/thr-configs/${editingItem.value.id}`, payload)
       notification.success('Aturan THR berhasil diupdate')
     } else {
-      await api.post(`/api/v1/settings/payroll-configs/thr`, payload)
+      await api.post(`/api/v1/payroll/thr-configs`, payload)
       notification.success('Aturan THR berhasil ditambahkan')
     }
     form.value = null
@@ -152,7 +152,7 @@ async function save() {
 async function deleteConfig(item) {
   if (!confirm(`Hapus aturan THR ini?`)) return
   try {
-    await api.destroy(`/api/v1/settings/payroll-configs/thr/${item.id}`)
+    await api.destroy(`/api/v1/payroll/thr-configs/${item.id}`)
     notification.success('Aturan THR berhasil dihapus')
     fetchData()
   } catch (err) {

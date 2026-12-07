@@ -2,6 +2,7 @@ package payroll
 
 import (
 	"database/sql"
+	stderrors "errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"gorm.io/gorm"
 
 	"hris/internal/httpx"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 type thrRow struct {
@@ -241,6 +243,37 @@ type placementRow struct {
 	TenureStartDate string `gorm:"column:tenure_start_date"`
 }
 
+var errThrConfigMissing = stderrors.New("konfigurasi THR untuk masa kerja ini belum diatur")
+
+// selectThrConfig chooses the active bracket that contains months. Ties are
+// broken by the narrowest max_months, then the smallest id.
+func selectThrConfig(db *gorm.DB, months int) (*thrConfig, error) {
+	rows := []thrConfig{}
+	if err := db.Table("thr_configs").
+		Where("deleted_at IS NULL AND is_active = 1").Order("min_months DESC, max_months, id").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for i := range rows {
+		cfg := &rows[i]
+		if int(cfg.MinMonths) > months {
+			continue
+		}
+		if cfg.MaxMonths != nil && int(*cfg.MaxMonths) < months {
+			continue
+		}
+		return cfg, nil
+	}
+	return nil, errThrConfigMissing
+}
+
+func thrPercentage(cfg *thrConfig) float64 {
+	v, err := strconv.ParseFloat(strings.TrimSpace(cfg.Percentage), 64)
+	if err != nil {
+		return 100
+	}
+	return v
+}
+
 func (h *handler) thrGenerate(w http.ResponseWriter, r *http.Request) {
 	body := decodeBody(r)
 	thrYear, _ := asInt(body["thr_year"])
@@ -283,6 +316,29 @@ func (h *handler) thrGenerate(w http.ResponseWriter, r *http.Request) {
 			AND (end_date IS NULL OR DATE(end_date) >= ?)`, wb.ID, referenceDate, windowStart).
 		Pluck("employee_id", &employeeIDs)
 
+	var multiBook []struct {
+		EmployeeID int64  `gorm:"column:employee_id"`
+		Name       string `gorm:"column:name"`
+	}
+	if len(employeeIDs) > 0 {
+		h.deps.DB.Table("employee_work_histories wh").
+			Select("wh.employee_id, e.name").
+			Joins("JOIN employees e ON e.id = wh.employee_id AND e.deleted_at IS NULL").
+			Where(`wh.deleted_at IS NULL AND wh.employee_id IN ? AND DATE(wh.start_date) <= ?
+				AND (wh.end_date IS NULL OR DATE(wh.end_date) >= ?)`, employeeIDs, referenceDate, windowStart).
+			Group("wh.employee_id, e.name").
+			Having("COUNT(DISTINCT wh.work_base_id) > 1").Scan(&multiBook)
+	}
+	if len(multiBook) > 0 {
+		names := make([]string, 0, len(multiBook))
+		for _, row := range multiBook {
+			names = append(names, row.Name)
+		}
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{"success": false,
+			"message": "Karyawan berikut berada di lebih dari satu work base pada periode THR: " + strings.Join(names, ", ")})
+		return
+	}
+
 	uid := h.userID(r)
 	generated := 0
 	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
@@ -319,6 +375,10 @@ func (h *handler) thrGenerate(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			months := fullMonths(joinDate, referenceDate)
+			cfg, err := selectThrConfig(tx, months)
+			if err != nil {
+				return err
+			}
 			sisaHari := daysBetween(formatDate(joinTime.AddDate(0, months, 0)), referenceDate)
 			lama := ""
 			if months >= 12 {
@@ -330,17 +390,33 @@ func (h *handler) thrGenerate(w http.ResponseWriter, r *http.Request) {
 			target := PeriodByDate(h.deps.DB, referenceDate)
 			var gajiPokok, tunjangan, tjMasaKerja float64
 			if target != nil {
-				values := SalaryValues(tx, empID, target.ID)
-				gajiPokok = values["GAJI_POKOK"]
-				tunjangan = values["TUNJANGAN"]
-				tjMasaKerja = values["TUNJANGAN_MASA_KERJA"]
+				values, err := SalaryValues(tx, empID, target.ID)
+				if err != nil {
+					return err
+				}
+				meta, err := payrollread.NewReadService(tx).ComponentMeta([]int64{empID}, target.ID)
+				if err != nil {
+					return err
+				}
+				amounts := payrollread.PayrollAmounts(values, meta[empID])
+				gajiPokok = amounts.GajiPokok
+				tunjangan = amounts.Tunjangan
+				tjMasaKerja = amounts.TJMasaKerja
 			}
 			basis := gajiPokok + tunjangan + tjMasaKerja
+			percentage := thrPercentage(cfg)
 			raw := 0.0
-			if months >= 12 {
-				raw = basis
-			} else {
-				raw = ((basis / 12) / 30) * float64(daysTotal)
+			if cfg.IsProrated {
+				days := daysTotal
+				if days > 360 {
+					days = 360
+				}
+				raw = basis * percentage / 100 * (float64(days) / 360)
+			} else if int(cfg.MinMonths) <= months {
+				raw = basis * percentage / 100
+			}
+			if raw <= 0 {
+				continue
 			}
 			rounded := ceil100(raw)
 			pembulatan := rounded - raw
@@ -349,10 +425,14 @@ func (h *handler) thrGenerate(w http.ResponseWriter, r *http.Request) {
 			_ = tx.Table("employee_profiles").Select("bank_account_number").
 				Where("employee_id = ? AND deleted_at IS NULL", empID).Limit(1).Scan(&noAccount)
 
-			var existingID int64
-			_ = tx.Table("employee_thr").Select("id").
-				Where("employee_id = ? AND thr_year = ? AND deleted_at IS NULL", empID, thrYear).
-				Limit(1).Scan(&existingID).Error
+			var existing struct {
+				ID        int64          `gorm:"column:id"`
+				DeletedAt sql.NullString `gorm:"column:deleted_at"`
+			}
+			_ = tx.Table("employee_thr").Select("id, deleted_at").
+				Where("employee_id = ? AND thr_year = ?", empID, thrYear).
+				Limit(1).Scan(&existing).Error
+			existingID := existing.ID
 
 			// The `premi` column is the editable THR "Tunjangan" line in the UI
 			// and print template; write the salary tunjangan there (old bug wrote
@@ -369,6 +449,7 @@ func (h *handler) thrGenerate(w http.ResponseWriter, r *http.Request) {
 				values["updated_by"] = *uid
 			}
 			if existingID > 0 {
+				values["deleted_at"] = nil
 				if err := tx.Table("employee_thr").Where("id = ?", existingID).Updates(values).Error; err != nil {
 					return err
 				}
@@ -389,6 +470,10 @@ func (h *handler) thrGenerate(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
+		if stderrors.Is(err, errThrConfigMissing) {
+			httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{"success": false, "message": "Konfigurasi THR untuk masa kerja karyawan belum diatur."})
+			return
+		}
 		httpx.JSON(w, http.StatusInternalServerError, httpx.H{"success": false, "message": "Gagal generate THR: " + err.Error()})
 		return
 	}
@@ -423,13 +508,18 @@ func (h *handler) thrUpdate(w http.ResponseWriter, r *http.Request) {
 		GajiPokok  float64        `gorm:"column:gaji_pokok"`
 		TotalBulan int            `gorm:"column:total_bulan"`
 		SisaHari   int            `gorm:"column:sisa_hari"`
+		Status     string         `gorm:"column:status"`
 		Catatan    sql.NullString `gorm:"column:catatan"`
 	}
 	err := h.deps.DB.Table("employee_thr").
-		Select("id, gaji_pokok, total_bulan, sisa_hari, catatan").
+		Select("id, gaji_pokok, total_bulan, sisa_hari, status, catatan").
 		Where("id = ? AND deleted_at IS NULL", id).Take(&row).Error
 	if err != nil {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
+		return
+	}
+	if row.Status != "draft" {
+		httpx.Err(w, http.StatusForbidden, "THR yang sudah disetujui/dibayar tidak boleh diubah.")
 		return
 	}
 	body := decodeBody(r)
@@ -453,12 +543,21 @@ func (h *handler) thrUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	basis := row.GajiPokok + tunjangan + tjMasaKerja
+	cfg, err := selectThrConfig(h.deps.DB, row.TotalBulan)
+	if err != nil {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Konfigurasi THR untuk masa kerja ini belum diatur.")
+		return
+	}
+	percentage := thrPercentage(cfg)
 	raw := 0.0
-	if row.TotalBulan >= 12 {
-		raw = basis
-	} else {
+	if cfg.IsProrated {
 		days := row.TotalBulan*30 + row.SisaHari
-		raw = ((basis / 12) / 30) * float64(days)
+		if days > 360 {
+			days = 360
+		}
+		raw = basis * percentage / 100 * (float64(days) / 360)
+	} else {
+		raw = basis * percentage / 100
 	}
 	rounded := ceil100(raw)
 	pembulatan := rounded - raw
@@ -490,13 +589,57 @@ func (h *handler) thrUpdate(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) thrDestroy(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
-	var count int64
-	h.deps.DB.Table("employee_thr").Where("id = ? AND deleted_at IS NULL", id).Count(&count)
-	if count == 0 {
+	var row struct {
+		ID     int64  `gorm:"column:id"`
+		Status string `gorm:"column:status"`
+	}
+	if err := h.deps.DB.Table("employee_thr").Select("id, status").
+		Where("id = ? AND deleted_at IS NULL", id).Take(&row).Error; err != nil {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
-	_ = h.deps.DB.Table("employee_thr").Where("id = ?", id).
-		Updates(map[string]any{"deleted_at": time.Now()}).Error
+	if row.Status != "draft" {
+		httpx.Err(w, http.StatusForbidden, "THR yang sudah disetujui/dibayar tidak boleh dihapus.")
+		return
+	}
+	if err := h.deps.DB.Table("employee_thr").Where("id = ?", id).
+		Updates(map[string]any{"deleted_at": time.Now()}).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menghapus data THR.")
+		return
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"success": true, "message": "Data THR berhasil dihapus."})
+}
+
+// thrStatus moves one THR row through draft -> approved -> paid. Backward
+// transitions are not part of the normal flow.
+func (h *handler) thrStatus(w http.ResponseWriter, r *http.Request) {
+	id := pathID(r)
+	var row struct {
+		ID     int64  `gorm:"column:id"`
+		Status string `gorm:"column:status"`
+	}
+	if err := h.deps.DB.Table("employee_thr").Select("id, status").
+		Where("id = ? AND deleted_at IS NULL", id).Take(&row).Error; err != nil {
+		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
+		return
+	}
+	body := decodeBody(r)
+	target, _ := asString(body["target"])
+	if target != "approved" && target != "paid" {
+		httpx.Validation(w, map[string][]string{"target": {"Target status harus approved atau paid."}})
+		return
+	}
+	if (row.Status == "draft" && target == "approved") || (row.Status == "approved" && target == "paid") {
+		updates := map[string]any{"status": target, "updated_at": time.Now()}
+		if uid := h.userID(r); uid != nil {
+			updates["updated_by"] = *uid
+		}
+		if err := h.deps.DB.Table("employee_thr").Where("id = ?", id).Updates(updates).Error; err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan status THR.")
+			return
+		}
+		httpx.JSON(w, http.StatusOK, httpx.H{"success": true, "message": "Status THR berhasil diubah.", "status": target})
+		return
+	}
+	httpx.Err(w, http.StatusUnprocessableEntity, "Transisi status THR tidak valid.")
 }

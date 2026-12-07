@@ -11,7 +11,7 @@ import (
 // SalaryResolver resolves the salary components BPJS uses as its wage base.
 // It is injected by the router (payroll.SalaryValues) so the BPJS package does
 // not import Payroll while Payroll reads contributions through ReadService.
-type SalaryResolver func(db *gorm.DB, employeeID, periodID int64) map[string]float64
+type SalaryResolver func(db *gorm.DB, employeeID, periodID int64) (map[string]float64, error)
 
 type handler struct {
 	deps   *core.Deps

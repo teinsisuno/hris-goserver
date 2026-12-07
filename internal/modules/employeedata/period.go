@@ -3,6 +3,7 @@ package employeedata
 import (
 	"database/sql"
 	"fmt"
+	payrollread "hris/internal/modules/payroll/readservice"
 	"io/fs"
 	"net/http"
 	"os"
@@ -427,30 +428,21 @@ func (h *handler) applyMembership(p *payPeriod, employeeID int64, inPeriod bool,
 }
 
 func (h *handler) payrollLocked(employeeID, periodID int64) bool {
-	var n int64
-	h.db().Table("pay_records").
-		Where("employee_id = ? AND pay_period_id = ? AND locked_at IS NOT NULL AND deleted_at IS NULL", employeeID, periodID).
-		Count(&n)
-	return n > 0
+	status, err := payrollread.NewReadService(h.db()).LockStatus(periodID, 0, []int64{employeeID})
+	return err == nil && status.AnyLocked()
 }
 
 func (h *handler) payrollLockedTx(tx *gorm.DB, employeeID, periodID int64) bool {
-	var n int64
-	tx.Table("pay_records").
-		Where("employee_id = ? AND pay_period_id = ? AND locked_at IS NOT NULL AND deleted_at IS NULL", employeeID, periodID).
-		Count(&n)
-	return n > 0
+	status, err := payrollread.NewReadService(tx).LockStatus(periodID, 0, []int64{employeeID})
+	return err == nil && status.AnyLocked()
 }
 
 // periodLockedTx reports whether any payroll row in the period is locked. A
 // locked period owns its membership; adding a new member would change its
 // salary components.
 func (h *handler) periodLockedTx(tx *gorm.DB, periodID int64) bool {
-	var n int64
-	tx.Table("pay_records").
-		Where("pay_period_id = ? AND locked_at IS NOT NULL AND deleted_at IS NULL", periodID).
-		Count(&n)
-	return n > 0
+	status, err := payrollread.NewReadService(tx).LockStatus(periodID, 0, nil)
+	return err == nil && status.AnyLocked()
 }
 
 func (h *handler) employeeOnBoardTx(tx *gorm.DB, p *payPeriod, workBaseID, employeeID int64) bool {

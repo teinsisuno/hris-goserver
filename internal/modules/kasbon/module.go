@@ -16,6 +16,7 @@ import (
 	"hris/internal/core"
 	"hris/internal/domain"
 	"hris/internal/httpx"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 type handler struct {
@@ -336,14 +337,11 @@ func (h *handler) recordsFor(periodID int64, employeeIDs []int64) map[int64]*kas
 }
 
 func (h *handler) lockedCount(periodID int64, employeeIDs []int64) int64 {
-	if len(employeeIDs) == 0 {
+	status, err := payrollread.NewReadService(h.deps.DB).LockStatus(periodID, 0, employeeIDs)
+	if err != nil {
 		return 0
 	}
-	var n int64
-	h.deps.DB.Table("pay_records").
-		Where("pay_period_id = ? AND employee_id IN ? AND status = 'locked' AND deleted_at IS NULL", periodID, employeeIDs).
-		Count(&n)
-	return n
+	return int64(status.Locked)
 }
 
 func (h *handler) workBaseActive(id int64) bool {

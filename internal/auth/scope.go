@@ -72,6 +72,22 @@ var explicitScopes = map[string]explicitScope{
 	"export pph":         {"pph_export", ScopeView},
 	"manage pph configs": {"pph_configs", ScopeAll},
 
+	// Payroll (M11): legacy verbs that do not follow the generic mapping.
+	"manage payroll periods":       {"payroll_periods", ScopeAll},
+	"generate payroll":             {"payroll_records", ScopeCreate | ScopeUpdate},
+	"edit payroll":                 {"payroll_records", ScopeUpdate},
+	"close payroll":                {"payroll_records", ScopeUpdate},
+	"lock payroll":                 {"payroll_records", ScopeUpdate},
+	"unlock payroll":               {"payroll_records", ScopeUpdate},
+	"print payslip":                {"payroll_payslips", ScopeView},
+	"export payroll":               {"payroll_export", ScopeView},
+	"manage payroll configs":       {"payroll_configs", ScopeAll},
+	"manage payroll lock password": {"payroll_lock", ScopeView | ScopeUpdate},
+	"view thr":                     {"payroll_thr", ScopeView},
+	"generate thr":                 {"payroll_thr", ScopeCreate | ScopeUpdate},
+	"manage thr configs":           {"payroll_configs", ScopeAll},
+	"export thr":                   {"payroll_export", ScopeView},
+
 	// Dashboard access and switch.
 	"view admin dashboard":      {"admin.dashboard", ScopeView},
 	"view supervisor dashboard": {"supervisor.dashboard", ScopeView},
@@ -112,6 +128,12 @@ var multiScopes = map[string][]explicitScope{
 		{"pph_roster", ScopeView},
 		{"pph_report", ScopeView},
 		{"pph_configs", ScopeView},
+	},
+	// Payroll reading is split into period and record resources; both are
+	// needed to open the pay-period dropdown and the payroll page.
+	"view payroll": {
+		{"payroll_periods", ScopeView},
+		{"payroll_records", ScopeView},
 	},
 }
 

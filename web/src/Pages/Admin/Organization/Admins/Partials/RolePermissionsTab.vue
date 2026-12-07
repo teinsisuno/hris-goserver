@@ -191,6 +191,7 @@ const GROUP_CONFIG = [
   { key: 'bpjs', label: 'BPJS', resources: ['bpjs_membership', 'bpjs_contributions', 'bpjs_configs', 'bpjs_export'] },
   { key: 'nonemployee', label: 'Non Karyawan', resources: ['non_employees', 'non_employee_income', 'non_employee_report', 'non_employee_export'] },
   { key: 'pph', label: 'PPh 21', resources: ['pph_roster', 'pph_configs', 'pph_report', 'pph_export'] },
+  { key: 'payroll', label: 'Payroll', resources: ['payroll_periods', 'payroll_records', 'payroll_configs', 'payroll_payslips', 'payroll_thr', 'payroll_export', 'payroll_lock'] },
   { key: 'dashboard', label: 'Dashboard', resources: ['admin.dashboard', 'supervisor.dashboard', 'dashboard.switch'] },
 ]
 

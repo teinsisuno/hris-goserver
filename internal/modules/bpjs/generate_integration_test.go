@@ -48,12 +48,12 @@ func TestGenerateIuranRollback(t *testing.T) {
 		t.Fatalf("config: %v (%v)", config, err)
 	}
 
-	salary := func(_ *gorm.DB, _, _ int64) map[string]float64 {
+	salary := func(_ *gorm.DB, _, _ int64) (map[string]float64, error) {
 		return map[string]float64{
 			"GAJI_POKOK":           5_000_000,
 			"TUNJANGAN_MASA_KERJA": 500_000,
 			"TUNJANGAN":            500_000,
-		}
+		}, nil
 	}
 	h := &handler{deps: &core.Deps{DB: tx}, salary: salary, read: NewReadService(tx)}
 

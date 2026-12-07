@@ -35,6 +35,7 @@
 
         <!-- Setting Button -->
         <button
+          v-if="canManageConfig"
           @click="showSettings = true"
           class="h-10 px-3 text-sm rounded-lg border border-(--border-soft) hover:bg-(--bg-hover) flex items-center gap-1.5 transition-colors"
           title="Pengaturan Tampilan"
@@ -389,7 +390,7 @@
           </div>
           <div class="flex gap-2">
             <BaseButton variant="ghost" @click="showSettings = false">Batal</BaseButton>
-            <BaseButton variant="primary" :loading="savingConfig" @click="saveConfig">Simpan</BaseButton>
+            <BaseButton variant="primary" :loading="savingConfig" :disabled="!canManageConfig" @click="saveConfig">Simpan</BaseButton>
           </div>
         </div>
       </div>
@@ -407,9 +408,12 @@ import { IconDownload, IconFileInvoice, IconRefresh, IconSearch } from '../../..
 import GajiKaryawanSettings from '../../../../Components/ReportPage/settings/GajiKaryawanSettings.vue'
 import { groupByPayrollSections, normalizePayrollSections } from '../../../../composables/usePayrollSections'
 import { useApi } from '../../../../composables/useApi'
+import { usePermissionStore } from '../../../../Stores/permission'
 import { useNotificationStore } from '../../../../Stores/notification'
 
 const { get, post, put } = useApi()
+const permission = usePermissionStore()
+const canManageConfig = permission.canUpdate('payroll_configs')
 const notification = useNotificationStore()
 
 // Buku kerja aktif (pita tab work base di halaman induk). Laporan payroll selalu

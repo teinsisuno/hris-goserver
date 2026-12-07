@@ -1,6 +1,7 @@
 package payroll
 
 import (
+	"database/sql"
 	"fmt"
 	"net/http"
 	"time"
@@ -91,9 +92,23 @@ func (h *handler) periodsIndex(w http.ResponseWriter, _ *http.Request) {
 		Where("deleted_at IS NULL").
 		Order("start_date DESC").Scan(&rows)
 
+	type totalRow struct {
+		PayPeriodID int64   `gorm:"column:pay_period_id"`
+		N           int     `gorm:"column:n"`
+		Amount      float64 `gorm:"column:amount"`
+	}
+	totals := map[int64]totalRow{}
+	var trows []totalRow
+	h.deps.DB.Table("pay_records").
+		Select("pay_period_id, COUNT(DISTINCT employee_id) AS n, COALESCE(SUM(gaji_bersih),0) AS amount").
+		Where("deleted_at IS NULL").Group("pay_period_id").Scan(&trows)
+	for _, t := range trows {
+		totals[t.PayPeriodID] = t
+	}
 	data := make([]map[string]any, 0, len(rows))
 	for _, r := range rows {
 		p := &PeriodData{StartDate: r.StartDate, EndDate: r.EndDate}
+		total := totals[r.ID]
 		data = append(data, map[string]any{
 			"id":                 r.ID,
 			"period_code":        fmt.Sprintf("PAY-%d-%02d", r.Year, r.Month),
@@ -103,8 +118,8 @@ func (h *handler) periodsIndex(w http.ResponseWriter, _ *http.Request) {
 			"tanggal_penggajian": nullIfEmpty(r.TanggalGaji),
 			"status":             r.Status,
 			"is_split":           r.IsSplit != 0,
-			"total_employees":    0,
-			"total_amount":       0,
+			"total_employees":    total.N,
+			"total_amount":       total.Amount,
 			"date_range":         periodDateRange(p),
 		})
 	}
@@ -189,6 +204,22 @@ func (h *handler) periodStore(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		status = s
+	}
+
+	var conflict struct {
+		ID        int64        `gorm:"column:id"`
+		DeletedAt sql.NullTime `gorm:"column:deleted_at"`
+	}
+	err := h.deps.DB.Table("pay_periods").Select("id, deleted_at").
+		Where("period_year = ? AND period_month = ?", endParsed.Year(), int(endParsed.Month())).
+		Limit(1).Take(&conflict).Error
+	if err == nil && conflict.ID > 0 {
+		if conflict.DeletedAt.Valid {
+			invalid(w, "period_year", "Periode untuk tahun/bulan ini pernah dihapus. Pulihkan atau gunakan periode lain.")
+		} else {
+			invalid(w, "period_year", "Periode untuk tahun/bulan ini sudah ada.")
+		}
+		return
 	}
 
 	var userID *int64
@@ -295,6 +326,14 @@ func (h *handler) periodUpdate(w http.ResponseWriter, r *http.Request) {
 			updates["period_month"] = int(t.Month())
 		}
 	}
+	if _, hasStart := updates["start_date"]; hasStart || updates["end_date"] != nil || updates["is_split"] != nil {
+		var n int64
+		h.deps.DB.Table("pay_records").Where("pay_period_id = ? AND deleted_at IS NULL", id).Count(&n)
+		if n > 0 {
+			httpx.Err(w, http.StatusConflict, "Periode sudah memiliki data payroll; tanggal dan split tidak boleh diubah.")
+			return
+		}
+	}
 	updates["updated_at"] = time.Now()
 	if u := auth.UserFrom(r.Context()); u != nil {
 		updates["updated_by"] = u.ID
@@ -313,11 +352,11 @@ func (h *handler) periodDestroy(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
-	var locked int64
+	var payrollRows int64
 	h.deps.DB.Table("pay_records").
-		Where("pay_period_id = ? AND status = ? AND deleted_at IS NULL", id, "locked").Count(&locked)
-	if locked > 0 {
-		httpx.Err(w, http.StatusForbidden, "Tidak dapat menghapus periode untuk payroll yang sudah dikunci.")
+		Where("pay_period_id = ? AND status IN ? AND deleted_at IS NULL", id, []string{"generated", "locked"}).Count(&payrollRows)
+	if payrollRows > 0 {
+		httpx.Err(w, http.StatusForbidden, "Tidak dapat menghapus periode yang sudah memiliki payroll final/dikunci.")
 		return
 	}
 	if err := h.deps.DB.Table("pay_periods").Where("id = ?", id).

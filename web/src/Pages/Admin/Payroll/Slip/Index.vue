@@ -27,7 +27,7 @@
         <!-- Batch Print -->
         <BaseButton
           variant="success"
-          :disabled="!selectedPeriodId || records.length === 0"
+          :disabled="!selectedPeriodId || records.length === 0 || !canPrint"
           @click="openPrintModal"
         >
           <template #icon-left>
@@ -174,7 +174,7 @@
               </td>
               <td class="border border-(--border-soft) px-2 py-2 text-center sticky-col">
                 <button
-                  @click="printSingle(record)"
+                  @click="canPrint ? printSingle(record) : null"
                   class="w-8 h-8 flex items-center justify-center rounded-md bg-(--bg-elevated) border border-(--border-soft) text-(--text-muted) hover:text-(--primary) hover:border-(--primary)/40 transition-colors mx-auto cursor-pointer"
                   title="Cetak Slip Gaji"
                 >
@@ -280,7 +280,7 @@
 
       <template #footer>
         <BaseButton variant="secondary" @click="showPrintModal = false">Batal</BaseButton>
-        <BaseButton variant="success" :disabled="printableRecords.length === 0" @click="confirmBulkPrint">
+        <BaseButton variant="success" :disabled="printableRecords.length === 0 || !canPrint" @click="confirmBulkPrint">
           <template #icon-left>
             <svg class="w-4 h-4" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
           </template>
@@ -301,12 +301,15 @@ import BaseModal from '@/Components/BaseModal.vue'
 import PageTabs from '@/Components/PageTabs.vue'
 import { IconSearch, IconFileInvoice } from '@/Components/Icons/index.js'
 import { useApi } from '@/composables/useApi'
+import { usePermissionStore } from '@/Stores/permission'
 import { buildDocumentHeader, renderDocumentHeader, escapeHtml, documentHeaderCss } from '@/composables/documentHeader'
 import { useNotificationStore } from '@/Stores/notification'
 import { useWorkBaseStore } from '@/Stores/workBase'
 
 // No inline templates allowed due to vue runtime compiler restriction
 const { get } = useApi()
+const permission = usePermissionStore()
+const canPrint = permission.canView('payroll_payslips')
 const notification = useNotificationStore()
 const route = useRoute()
 const workBase = useWorkBaseStore()

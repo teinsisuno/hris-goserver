@@ -1,4 +1,4 @@
-package settings
+package payroll
 
 import (
 	"encoding/json"
@@ -121,7 +121,7 @@ func parseComponentInput(v *verrs, body map[string]any, ignoreID *int64) (*compo
 		in.Konfigurasi = nil
 	}
 
-	if u, ok := nullableInt(v, body, "urutan"); ok && u != nil {
+	if u, ok := nullableCfgInt(v, body, "urutan"); ok && u != nil {
 		min, max := int64(0), int64(9999)
 		checkMinMax(v, "urutan", *u, &min, &max)
 		in.Urutan = u
@@ -133,7 +133,7 @@ func parseComponentInput(v *verrs, body map[string]any, ignoreID *int64) (*compo
 	if raw, exists := body["description"]; exists {
 		in.DescPresent = true
 		if raw != nil {
-			s, ok := asString(raw)
+			s, ok := cfgString(raw)
 			if !ok {
 				v.add("description", "The description field must be a string.")
 			} else {
@@ -156,7 +156,7 @@ func (h *handler) componentCodeTaken(code string, ignoreID *int64) bool {
 }
 
 func (h *handler) storeComponent(w http.ResponseWriter, r *http.Request) {
-	body, err := decodeBody(r)
+	body, err := decodeConfigBody(r)
 	if err != nil {
 		httpx.Err(w, http.StatusUnprocessableEntity, "The given data was invalid.")
 		return
@@ -178,7 +178,7 @@ func (h *handler) storeComponent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	uuid := newUUID()
+	uuid := newConfigUUID()
 	now := dbNow()
 	var konf any
 	if in.Konfigurasi != nil {
@@ -218,7 +218,7 @@ func (h *handler) updateComponent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	body, err := decodeBody(r)
+	body, err := decodeConfigBody(r)
 	if err != nil {
 		httpx.Err(w, http.StatusUnprocessableEntity, "The given data was invalid.")
 		return
@@ -323,7 +323,7 @@ func (h *handler) assertKonfigurasi(w http.ResponseWriter, v *verrs, in *compone
 		persen, ok := konf["persen"]
 		if !ok || persen == nil {
 			v.add("konfigurasi.persen", "The konfigurasi.persen field is required.")
-		} else if f, okNum := asFloat(persen); !okNum {
+		} else if f, okNum := cfgFloat(persen); !okNum {
 			v.add("konfigurasi.persen", "The konfigurasi.persen field must be a number.")
 		} else {
 			if f < 0 {
@@ -346,7 +346,7 @@ func (h *handler) assertKonfigurasi(w http.ResponseWriter, v *verrs, in *compone
 			ids := make([]int64, 0, len(dasar))
 			for i, el := range dasar {
 				field := fmt.Sprintf("konfigurasi.dasar.%d", i)
-				id, okInt := asInt(el)
+				id, okInt := cfgInt(el)
 				if !okInt {
 					v.add(field, fmt.Sprintf("The %s field must be an integer.", field))
 					continue
@@ -387,7 +387,7 @@ func (h *handler) assertKonfigurasi(w http.ResponseWriter, v *verrs, in *compone
 		child, ok := konf["child"]
 		if !ok || child == nil {
 			v.add("konfigurasi.child", "The konfigurasi.child field is required.")
-		} else if s, okStr := asString(child); !okStr || !contains(componentChildren, s) {
+		} else if s, okStr := cfgString(child); !okStr || !contains(componentChildren, s) {
 			v.add("konfigurasi.child", "The selected konfigurasi.child is invalid.")
 		}
 
@@ -398,7 +398,7 @@ func (h *handler) assertKonfigurasi(w http.ResponseWriter, v *verrs, in *compone
 		case !exists || kolomRaw == nil:
 			v.add("konfigurasi.kolom", "Komponen konektor harus menunjuk salah satu slot nilai.")
 		default:
-			s, okStr := asString(kolomRaw)
+			s, okStr := cfgString(kolomRaw)
 			if !okStr {
 				v.add("konfigurasi.kolom", "Komponen konektor harus menunjuk salah satu slot nilai.")
 			} else if !contains(konektorSlots, s) {

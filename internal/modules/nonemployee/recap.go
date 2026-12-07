@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"hris/internal/httpx"
-	"hris/internal/modules/payroll"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 // recapRow adalah gabungan master + (opsional) baris penghasilan satu masa.
@@ -185,12 +185,12 @@ func (h *handler) pphRecap(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, fields)
 		return
 	}
-	period, ok := payroll.LoadPeriod(h.deps.DB, periodID)
+	period, ok := payrollread.LoadPeriod(h.deps.DB, periodID)
 	if !ok {
 		httpx.Validation(w, map[string][]string{"period_id": {"Periode payroll tidak ditemukan."}})
 		return
 	}
-	wb, ok := payroll.LoadWorkBase(h.deps.DB, workBaseID)
+	wb, ok := payrollread.LoadWorkBase(h.deps.DB, workBaseID)
 	if !ok {
 		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan."}})
 		return

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"hris/internal/httpx"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 const workDays = 25
@@ -100,24 +101,13 @@ func (s *service) loadPayRecords(periodID int64, employeeIDs []int64) map[int64]
 	if len(employeeIDs) == 0 {
 		return out
 	}
-	type row struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		GajiPokok  float64 `gorm:"column:gaji_pokok"`
-		TJMK       float64 `gorm:"column:tj_masa_kerja"`
-		Tunjangan  float64 `gorm:"column:tunjangan"`
-		PremiHadir float64 `gorm:"column:premi_hadir"`
-		GajiKotor  float64 `gorm:"column:gaji_kotor"`
-		UpahLembur float64 `gorm:"column:upah_lembur"`
-		GajiBersih float64 `gorm:"column:gaji_bersih"`
+	rows, err := payrollread.NewReadService(s.h.d.DB).Records(periodID, 0, employeeIDs)
+	if err != nil {
+		return out
 	}
-	var rows []row
-	s.h.d.DB.Raw(`SELECT employee_id, gaji_pokok, tj_masa_kerja, tunjangan, premi_hadir,
-			gaji_kotor, upah_lembur, gaji_bersih
-		FROM pay_records WHERE deleted_at IS NULL AND pay_period_id = ? AND employee_id IN ?`,
-		periodID, employeeIDs).Scan(&rows)
-	for _, r := range rows {
-		out[r.EmployeeID] = payRecord{
-			GajiPokok: r.GajiPokok, TJMK: r.TJMK,
+	for id, r := range rows {
+		out[id] = payRecord{
+			GajiPokok: r.GajiPokok, TJMK: r.TJMasaKerja,
 			Tunjangan: r.Tunjangan, PremiHadir: r.PremiHadir,
 			GajiKotor: r.GajiKotor, UpahLembur: r.UpahLembur,
 			GajiBersih: r.GajiBersih,

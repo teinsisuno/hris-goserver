@@ -35,6 +35,7 @@ type payslipRecord struct {
 	Pph          float64 `gorm:"column:pph"`
 	Cashbon      float64 `gorm:"column:cashbon"`
 	PotKehadiran float64 `gorm:"column:pot_kehadiran"`
+	PotonganLain float64 `gorm:"column:potongan_lain"`
 	Pblt         float64 `gorm:"column:pblt"`
 	GajiBersih   float64 `gorm:"column:gaji_bersih"`
 }
@@ -71,7 +72,7 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	memberIDs := periodMemberIDs(h.deps.DB, p.ID, workBaseID)
+	memberIDs := payrollMemberIDs(h.deps.DB, p.ID, workBaseID)
 	fixedWorkDay := FixedWorkingDay(h.deps.DB) // payroll_config, not SystemSetting::first()
 	records := []payslipRecord{}
 	if len(memberIDs) > 0 {
@@ -80,7 +81,7 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 				pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
 				pr.deduct_day, pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur,
 				pr.premi_hadir, pr.revisi, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen,
-				pr.pph, pr.cashbon, pr.pot_kehadiran, pr.pblt, pr.gaji_bersih`).
+				pr.pph, pr.cashbon, pr.pot_kehadiran, pr.potongan_lain, pr.pblt, pr.gaji_bersih`).
 			Joins("JOIN employees e ON e.id = pr.employee_id").
 			Where("pr.pay_period_id = ? AND pr.deleted_at IS NULL AND pr.employee_id IN ?", p.ID, memberIDs).
 			Where("pr.status IN ?", []string{"generated", "locked"})
@@ -128,7 +129,7 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 					pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
 					pr.deduct_day, pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur,
 					pr.premi_hadir, pr.revisi, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen,
-					pr.pph, pr.cashbon, pr.pot_kehadiran, pr.pblt, pr.gaji_bersih`).
+					pr.pph, pr.cashbon, pr.pot_kehadiran, pr.potongan_lain, pr.pblt, pr.gaji_bersih`).
 				Where("pr.pay_period_id = ? AND pr.deleted_at IS NULL AND pr.employee_id IN ?", p.ID, memberIDs).
 				Where("pr.status IN ?", []string{"generated", "locked"}).
 				Where("pr.segment = ?", other).
@@ -197,6 +198,7 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 			"pph":             rec.Pph,
 			"cashbon":         rec.Cashbon,
 			"pot_kehadiran":   potKehadiran,
+			"potongan_lain":   rec.PotonganLain,
 			"pblt":            rec.Pblt,
 			"gaji_bersih":     rec.GajiBersih,
 		}
@@ -293,54 +295,19 @@ func (h *handler) leaveBalances(p *PeriodData, empIDs []int64) map[int64]int {
 	if len(empIDs) == 0 {
 		return out
 	}
-	// Preserve the old slip semantics: the active leave period overlapping the
-	// pay period first, then the latest active period. The ledger fallback is
-	// now restricted to the CT decrement type through ReadService.
-	var lpID int64
-	if p.StartDate != "" && p.EndDate != "" {
-		_ = h.deps.DB.Table("leave_periods").Select("id").
-			Where("status = 'active' AND DATE(start_date) <= ? AND DATE(end_date) >= ?", p.EndDate, p.StartDate).
-			Order("start_date DESC").Limit(1).Scan(&lpID).Error
+	svc := leavemodule.NewReadService(h.deps.DB)
+	lp, err := svc.PeriodForRange(p.StartDate, p.EndDate)
+	if err != nil || lp == nil {
+		lp, err = svc.ActivePeriod()
 	}
-	if lpID == 0 {
-		_ = h.deps.DB.Table("leave_periods").Select("id").
-			Where("status = 'active'").Order("start_date DESC").Limit(1).Scan(&lpID).Error
-	}
-	if lpID == 0 {
+	if err != nil || lp == nil {
 		return out
 	}
-	var ctID int64
-	_ = h.deps.DB.Table("leave_types").Select("id").Where("code = ?", "CT").Limit(1).Scan(&ctID).Error
-	if ctID == 0 {
+	ct, err := svc.TypeByCode("CT")
+	if err != nil || ct == nil {
 		return out
 	}
-
-	var latest []struct {
-		EmployeeID int64           `gorm:"column:employee_id"`
-		Sisa       sql.NullFloat64 `gorm:"column:sisa_cuti"`
-	}
-	h.deps.DB.Raw(`SELECT employee_id, sisa_cuti FROM leave_requests WHERE id IN (
-			SELECT MAX(id) FROM leave_requests
-			WHERE leave_period_id = ? AND leave_type_id = ? AND sisa_cuti IS NOT NULL
-				AND deleted_at IS NULL AND employee_id IN ?
-			GROUP BY employee_id)
-		AND deleted_at IS NULL`, lpID, ctID, empIDs).Scan(&latest)
-	for _, row := range latest {
-		if row.Sisa.Valid {
-			out[row.EmployeeID] = int(row.Sisa.Float64)
-		}
-	}
-
-	missing := []int64{}
-	for _, id := range empIDs {
-		if _, ok := out[id]; !ok {
-			missing = append(missing, id)
-		}
-	}
-	if len(missing) == 0 {
-		return out
-	}
-	balances, err := leavemodule.NewReadService(h.deps.DB).BalancesForType(lpID, ctID, missing)
+	balances, err := svc.BalancesForType(lp.ID, ct.ID, empIDs)
 	if err != nil {
 		return out
 	}

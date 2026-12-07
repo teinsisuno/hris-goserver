@@ -12,6 +12,7 @@ import (
 	"hris/internal/auth"
 	"hris/internal/core"
 	"hris/internal/httpx"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 // Mount registers the admin dashboard. The Supervisor dashboard lives in a
@@ -499,9 +500,10 @@ func (h *handler) estimatePayroll(periodID int64, start, today string, year, mon
 }
 
 func (h *handler) includedGroupCodes() map[string]bool {
-	var cfg string
-	h.d.DB.Raw(`SELECT COALESCE(config,'') FROM payroll_configs
-		WHERE config_type = 'gaji_karyawan' ORDER BY id DESC LIMIT 1`).Scan(&cfg)
+	cfg := ""
+	if row, err := payrollread.NewReadService(h.d.DB).Config("gaji_karyawan"); err == nil && row != nil {
+		cfg = string(row.Raw)
+	}
 
 	out := map[string]bool{}
 	// Lightweight extraction: every quoted code inside the config's "sections".
@@ -522,22 +524,13 @@ func (h *handler) groupCodesByEmployee(ids []int64) map[int64][]string {
 		Code       string `gorm:"column:code"`
 		MemberID   int64  `gorm:"column:member_id"`
 	}
-	var rows []row
-	h.d.DB.Raw(`SELECT m.employee_id, g.code, m.id AS member_id
-		FROM employee_group_members m
-		JOIN employee_group_masters g ON g.id = m.employee_group_master_id
-		WHERE m.deleted_at IS NULL AND g.group_label = 'MANAJEMEN GAJI'
-		  AND m.employee_id IN ?
-		ORDER BY m.id ASC`, ids).Scan(&rows)
+	codes, err := payrollread.NewReadService(h.d.DB).GroupCodes(ids)
+	if err != nil {
+		return map[int64][]string{}
+	}
 	out := map[int64][]string{}
-	last := map[int64]int64{}
-	for _, r := range rows {
-		// latest membership row wins (payrollGroupCodes uses the last by id)
-		if prev, ok := last[r.EmployeeID]; ok && prev == r.MemberID {
-			continue
-		}
-		out[r.EmployeeID] = []string{r.Code}
-		last[r.EmployeeID] = r.MemberID
+	for id, code := range codes {
+		out[id] = []string{code}
 	}
 	return out
 }

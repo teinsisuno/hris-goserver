@@ -16,7 +16,13 @@ import (
 
 	"hris/internal/httpx"
 	"hris/internal/modules/kasbon"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
+
+// PeriodData and WorkBaseData are aliases of the shared read model.
+type PeriodData = payrollread.Period
+
+type WorkBaseData = payrollread.WorkBase
 
 // ─── JSON body helpers ────────────────────────────────────────────────────
 
@@ -255,157 +261,7 @@ func isoTime(v sql.NullString) any {
 
 func dateTimeNow() string { return time.Now().Format("2006-01-02 15:04:05") }
 
-// ─── Period ───────────────────────────────────────────────────────────────
-
-type PeriodData struct {
-	ID          int64
-	UUID        string
-	Name        string
-	Year        int
-	Month       int
-	StartDate   string
-	EndDate     string
-	TanggalGaji string
-	IsSplit     bool
-	Status      string
-	CreatedBy   int64
-	UpdatedBy   int64
-	CreatedAt   string
-	UpdatedAt   string
-}
-
-func LoadPeriod(db *gorm.DB, id int64) (*PeriodData, bool) {
-	var row struct {
-		ID          int64  `gorm:"column:id"`
-		UUID        string `gorm:"column:uuid"`
-		Name        string `gorm:"column:name"`
-		Year        int    `gorm:"column:period_year"`
-		Month       int    `gorm:"column:period_month"`
-		StartDate   string `gorm:"column:start_date"`
-		EndDate     string `gorm:"column:end_date"`
-		TanggalGaji string `gorm:"column:tanggal_penggajian"`
-		IsSplit     int    `gorm:"column:is_split"`
-		Status      string `gorm:"column:status"`
-		CreatedBy   int64  `gorm:"column:created_by"`
-		UpdatedBy   int64  `gorm:"column:updated_by"`
-		CreatedAt   string `gorm:"column:created_at"`
-		UpdatedAt   string `gorm:"column:updated_at"`
-	}
-	err := db.Table("pay_periods").
-		Select(`id, uuid, name, period_year, period_month,
-			COALESCE(DATE_FORMAT(start_date,'%Y-%m-%d'),'') AS start_date,
-			COALESCE(DATE_FORMAT(end_date,'%Y-%m-%d'),'') AS end_date,
-			COALESCE(DATE_FORMAT(tanggal_penggajian,'%Y-%m-%d'),'') AS tanggal_penggajian,
-			is_split, status, COALESCE(created_by,0) AS created_by, COALESCE(updated_by,0) AS updated_by,
-			COALESCE(DATE_FORMAT(created_at,'%Y-%m-%d %H:%i:%s'),'') AS created_at,
-			COALESCE(DATE_FORMAT(updated_at,'%Y-%m-%d %H:%i:%s'),'') AS updated_at`).
-		Where("id = ? AND deleted_at IS NULL", id).Take(&row).Error
-	if err != nil {
-		return nil, false
-	}
-	return &PeriodData{
-		ID: row.ID, UUID: row.UUID, Name: row.Name, Year: row.Year, Month: row.Month,
-		StartDate: row.StartDate, EndDate: row.EndDate, TanggalGaji: row.TanggalGaji,
-		IsSplit: row.IsSplit != 0, Status: row.Status,
-		CreatedBy: row.CreatedBy, UpdatedBy: row.UpdatedBy,
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
-	}, true
-}
-
-func PeriodByMonth(db *gorm.DB, year, month int) *PeriodData {
-	var id int64
-	err := db.Table("pay_periods").Select("id").
-		Where("period_year = ? AND period_month = ? AND deleted_at IS NULL", year, month).
-		Scan(&id).Error
-	if err != nil || id == 0 {
-		return nil
-	}
-	p, _ := LoadPeriod(db, id)
-	return p
-}
-
-func PeriodByDate(db *gorm.DB, date string) *PeriodData {
-	var id int64
-	_ = db.Table("pay_periods").Select("id").
-		Where("DATE(start_date) <= ? AND DATE(end_date) >= ? AND deleted_at IS NULL", date, date).
-		Order("start_date DESC").Scan(&id).Error
-	if id == 0 {
-		// Same fallback as PayPeriod::forDate(): last period that already started.
-		_ = db.Table("pay_periods").Select("id").
-			Where("DATE(start_date) <= ? AND deleted_at IS NULL", date).
-			Order("start_date DESC").Scan(&id).Error
-		if id == 0 {
-			return nil
-		}
-	}
-	p, _ := LoadPeriod(db, id)
-	return p
-}
-
-func workBaseExists(db *gorm.DB, id int64) bool {
-	var n int64
-	db.Table("work_bases").Where("id = ? AND deleted_at IS NULL", id).Count(&n)
-	return n > 0
-}
-
-type WorkBaseData struct {
-	ID        int64
-	Code      string
-	Name      string
-	IsPrimary bool
-}
-
-func LoadWorkBase(db *gorm.DB, id int64) (*WorkBaseData, bool) {
-	var row struct {
-		ID        int64  `gorm:"column:id"`
-		Code      string `gorm:"column:code"`
-		Name      string `gorm:"column:name"`
-		IsPrimary int    `gorm:"column:is_primary"`
-	}
-	err := db.Table("work_bases").Select("id, code, name, is_primary").
-		Where("id = ? AND deleted_at IS NULL", id).Take(&row).Error
-	if err != nil {
-		return nil, false
-	}
-	return &WorkBaseData{ID: row.ID, Code: row.Code, Name: row.Name, IsPrimary: row.IsPrimary != 0}, true
-}
-
-func primaryWorkBaseID(db *gorm.DB) int64 {
-	var id int64
-	_ = db.Table("work_bases").Select("id").Where("is_primary = 1 AND deleted_at IS NULL").
-		Order("id").Scan(&id).Error
-	return id
-}
-
 // ─── Payroll config (fixed days / sections) ───────────────────────────────
-
-func FixedWorkingDay(db *gorm.DB) int {
-	var v sql.NullInt64
-	db.Table("system_settings").Select("fixed_working_day").
-		Where("`key` = ?", "payroll_config").Limit(1).Scan(&v)
-	if v.Valid && v.Int64 > 0 {
-		return int(v.Int64)
-	}
-	return 25
-}
-
-func SplitDays(db *gorm.DB) map[string]int {
-	out := map[string]int{}
-	var raw sql.NullString
-	db.Table("system_settings").Select("value").
-		Where("`key` = ?", "payroll_config").Limit(1).Scan(&raw)
-	if raw.Valid && raw.String != "" {
-		var m map[string]any
-		if json.Unmarshal([]byte(raw.String), &m) == nil {
-			for k, v := range m {
-				if n, ok := asInt(v); ok {
-					out[k] = n
-				}
-			}
-		}
-	}
-	return out
-}
 
 func defaultPayrollConfig() map[string]any {
 	return map[string]any{
@@ -551,22 +407,9 @@ func periodMemberIDs(db *gorm.DB, periodID, workBaseID int64) []int64 {
 }
 
 func groupCodesFor(db *gorm.DB, employeeIDs []int64) map[int64]string {
-	out := map[int64]string{}
-	if len(employeeIDs) == 0 {
-		return out
-	}
-	var rows []struct {
-		EmployeeID int64  `gorm:"column:employee_id"`
-		Code       string `gorm:"column:code"`
-	}
-	db.Table("employee_group_members m").
-		Select("m.employee_id, gm.code").
-		Joins("JOIN employee_group_masters gm ON gm.id = m.employee_group_master_id").
-		Where("m.employee_id IN ? AND m.deleted_at IS NULL AND gm.deleted_at IS NULL AND gm.group_label = ?",
-			employeeIDs, "MANAJEMEN GAJI").
-		Order("m.id").Scan(&rows)
-	for _, r := range rows {
-		out[r.EmployeeID] = r.Code
+	out, err := payrollread.NewReadService(db).GroupCodes(employeeIDs)
+	if err != nil {
+		return map[int64]string{}
 	}
 	return out
 }
@@ -719,319 +562,49 @@ func loadEmployees(db *gorm.DB, ids []int64) map[int64]*EmployeeInfo {
 	return out
 }
 
-// ─── Salary resolver (same formula as Employee::componentValue) ───────────
-
-var salaryValueColumns = map[string]bool{
-	"gaji_pokok": true, "tunjangan": true, "tunjangan_masa_kerja": true,
-	"tunjangan_lain": true, "premi": true, "insentif": true, "extra_1": true, "extra_2": true,
-}
-
-type salaryComponentRow struct {
-	Code        string `gorm:"column:code"`
-	Template    string `gorm:"column:template"`
-	Konfigurasi string `gorm:"column:konfigurasi"`
-}
-
-// SalaryValues resolves every salary component the employee is entitled to in
-// the given pay period, matching Employee::salaryValuesFrom().
-func SalaryValues(db *gorm.DB, employeeID, periodID int64) map[string]float64 {
-	out := map[string]float64{}
-	period, ok := LoadPeriod(db, periodID)
-	if !ok {
-		return out
-	}
-
-	var comps []salaryComponentRow
-	db.Table("employee_salary_components esc").
-		Select("sc.code, sc.template, COALESCE(sc.konfigurasi,'') AS konfigurasi").
-		Joins("JOIN salary_components sc ON sc.id = esc.salary_component_id AND sc.deleted_at IS NULL").
-		Where("esc.employee_id = ? AND esc.pay_period_id = ?", employeeID, periodID).
-		Scan(&comps)
-	if len(comps) == 0 {
-		return out
-	}
-
-	record := salaryRecord(db, employeeID, period.StartDate)
-	tenureYears, hasTenure := tenureYearsAt(db, employeeID, period.EndDate)
-
-	for _, c := range comps {
-		code := strings.ToUpper(strings.TrimSpace(c.Code))
-		if code == "" {
-			continue
-		}
-		var konf map[string]any
-		if c.Konfigurasi != "" {
-			_ = json.Unmarshal([]byte(c.Konfigurasi), &konf)
-		}
-		if konf == nil {
-			konf = map[string]any{}
-		}
-		switch c.Template {
-		case "konektor":
-			col, _ := asString(konf["kolom"])
-			if salaryValueColumns[col] {
-				out[code] = record[col]
-			} else {
-				out[code] = 0
-			}
-		case "nominal":
-			v, _ := asFloat(konf["nominal"])
-			out[code] = v
-		case "hitungan":
-			if child, _ := asString(konf["child"]); child == "masa_kerja_bertingkat" && hasTenure {
-				best := 0.0
-				bestMin := -1
-				for _, item := range asList(konf["tingkat"]) {
-					m := asMap(item)
-					minYears, ok1 := asInt(m["min_tahun"])
-					nominal, ok2 := asFloat(m["nominal"])
-					if !ok1 || !ok2 {
-						continue
-					}
-					if minYears <= tenureYears && minYears > bestMin {
-						bestMin = minYears
-						best = nominal
-					}
-				}
-				out[code] = best
-			} else {
-				out[code] = 0
-			}
-		default:
-			out[code] = 0
-		}
-	}
-	return out
-}
-
-func salaryRecord(db *gorm.DB, employeeID int64, effectiveOn string) map[string]float64 {
-	out := map[string]float64{}
-	if effectiveOn == "" {
-		return out
-	}
-	var row struct {
-		GajiPokok          float64 `gorm:"column:gaji_pokok"`
-		Tunjangan          float64 `gorm:"column:tunjangan"`
-		TunjanganMasaKerja float64 `gorm:"column:tunjangan_masa_kerja"`
-		TunjanganLain      float64 `gorm:"column:tunjangan_lain"`
-		Premi              float64 `gorm:"column:premi"`
-		Insentif           float64 `gorm:"column:insentif"`
-		Extra1             float64 `gorm:"column:extra_1"`
-		Extra2             float64 `gorm:"column:extra_2"`
-	}
-	err := db.Table("employee_salaries").
-		Select("gaji_pokok, tunjangan, tunjangan_masa_kerja, tunjangan_lain, premi, insentif, extra_1, extra_2").
-		Where("employee_id = ? AND deleted_at IS NULL AND DATE(effective_date) <= ?", employeeID, effectiveOn).
-		Order("effective_date DESC, id DESC").Limit(1).Take(&row).Error
-	if err != nil {
-		return out
-	}
-	out["gaji_pokok"] = row.GajiPokok
-	out["tunjangan"] = row.Tunjangan
-	out["tunjangan_masa_kerja"] = row.TunjanganMasaKerja
-	out["tunjangan_lain"] = row.TunjanganLain
-	out["premi"] = row.Premi
-	out["insentif"] = row.Insentif
-	out["extra_1"] = row.Extra1
-	out["extra_2"] = row.Extra2
-	return out
-}
-
-// SalaryRecordID returns the employee_salaries row effective in the period.
-func SalaryRecordID(db *gorm.DB, employeeID, periodID int64) int64 {
-	period, ok := LoadPeriod(db, periodID)
-	if !ok || period.StartDate == "" {
-		return 0
-	}
-	var id int64
-	_ = db.Table("employee_salaries").Select("id").
-		Where("employee_id = ? AND deleted_at IS NULL AND DATE(effective_date) <= ?", employeeID, period.StartDate).
-		Order("effective_date DESC, id DESC").Limit(1).Scan(&id).Error
-	return id
-}
-
-func SalaryNominal(db *gorm.DB, employeeID, periodID int64, code string) float64 {
-	return SalaryValues(db, employeeID, periodID)[strings.ToUpper(code)]
-}
-
-func tenureYearsAt(db *gorm.DB, employeeID int64, until string) (int, bool) {
-	if until == "" {
-		until = today()
-	}
-	var raw sql.NullString
-	_ = db.Table("employee_work_histories").Select("DATE_FORMAT(COALESCE(tenure_start_date, start_date),'%Y-%m-%d')").
-		Where("employee_id = ? AND deleted_at IS NULL AND end_date IS NULL", employeeID).
-		Order("start_date DESC, id DESC").Limit(1).Scan(&raw)
-	if !raw.Valid || raw.String == "" {
-		_ = db.Table("employee_work_histories").Select("DATE_FORMAT(COALESCE(tenure_start_date, start_date),'%Y-%m-%d')").
-			Where("employee_id = ? AND deleted_at IS NULL", employeeID).
-			Order("start_date DESC, id DESC").Limit(1).Scan(&raw)
-	}
-	if !raw.Valid || raw.String == "" {
-		return 0, false
-	}
-	start, ok1 := parseDate(raw.String)
-	end, ok2 := parseDate(until)
-	if !ok1 || !ok2 || start.After(end) {
-		return 0, false
-	}
-	years := end.Year() - start.Year()
-	if end.Month() < start.Month() || (end.Month() == start.Month() && end.Day() < start.Day()) {
-		years--
-	}
-	if years < 0 {
-		years = 0
-	}
-	return years, true
-}
-
 // ─── Kasbon / BPJS ────────────────────────────────────────────────────────
 
 func kasbonForPeriod(db *gorm.DB, periodID int64) (map[int64]float64, error) {
 	return kasbon.NewService(db).AmountsForPeriod(periodID)
 }
 
-// SalaryValuesBatch resolves salary components for many employees at once.
-// It follows exactly the same rules as SalaryValues()/Employee::componentValue,
-// but issues a fixed number of queries instead of four per employee.
-func SalaryValuesBatch(db *gorm.DB, employeeIDs []int64, periodID int64) map[int64]map[string]float64 {
-	out := map[int64]map[string]float64{}
-	for _, id := range employeeIDs {
-		out[id] = map[string]float64{}
-	}
-	if len(employeeIDs) == 0 {
-		return out
-	}
-	period, ok := LoadPeriod(db, periodID)
-	if !ok {
-		return out
-	}
+func FixedWorkingDay(db *gorm.DB) int { return payrollread.FixedWorkingDay(db) }
 
-	var comps []struct {
-		EmployeeID  int64  `gorm:"column:employee_id"`
-		Code        string `gorm:"column:code"`
-		Template    string `gorm:"column:template"`
-		Konfigurasi string `gorm:"column:konfigurasi"`
-	}
-	db.Table("employee_salary_components esc").
-		Select("esc.employee_id, sc.code, sc.template, COALESCE(sc.konfigurasi,'') AS konfigurasi").
-		Joins("JOIN salary_components sc ON sc.id = esc.salary_component_id AND sc.deleted_at IS NULL").
-		Where("esc.employee_id IN ? AND esc.pay_period_id = ?", employeeIDs, periodID).
-		Scan(&comps)
-	if len(comps) == 0 {
-		return out
-	}
+func SplitDays(db *gorm.DB) map[string]int { return payrollread.SplitDays(db) }
 
-	records := map[int64]map[string]float64{}
-	var recRows []struct {
-		EmployeeID         int64   `gorm:"column:employee_id"`
-		GajiPokok          float64 `gorm:"column:gaji_pokok"`
-		Tunjangan          float64 `gorm:"column:tunjangan"`
-		TunjanganMasaKerja float64 `gorm:"column:tunjangan_masa_kerja"`
-		TunjanganLain      float64 `gorm:"column:tunjangan_lain"`
-		Premi              float64 `gorm:"column:premi"`
-		Insentif           float64 `gorm:"column:insentif"`
-		Extra1             float64 `gorm:"column:extra_1"`
-		Extra2             float64 `gorm:"column:extra_2"`
-	}
-	if period.StartDate != "" {
-		db.Table("employee_salaries").
-			Select(`employee_id, gaji_pokok, tunjangan, tunjangan_masa_kerja, tunjangan_lain,
-				premi, insentif, extra_1, extra_2`).
-			Where("deleted_at IS NULL AND employee_id IN ? AND DATE(effective_date) <= ?", employeeIDs, period.StartDate).
-			Order("employee_id, effective_date DESC, id DESC").Scan(&recRows)
-	}
-	for _, r := range recRows {
-		if _, seen := records[r.EmployeeID]; seen {
-			continue
-		}
-		records[r.EmployeeID] = map[string]float64{
-			"gaji_pokok": r.GajiPokok, "tunjangan": r.Tunjangan,
-			"tunjangan_masa_kerja": r.TunjanganMasaKerja, "tunjangan_lain": r.TunjanganLain,
-			"premi": r.Premi, "insentif": r.Insentif, "extra_1": r.Extra1, "extra_2": r.Extra2,
-		}
-	}
+func LoadPeriod(db *gorm.DB, id int64) (*PeriodData, bool) { return payrollread.LoadPeriod(db, id) }
 
-	tenure := map[int64]int{}
-	var tenRows []struct {
-		EmployeeID int64  `gorm:"column:employee_id"`
-		StartDate  string `gorm:"column:start_date"`
-		IsCurrent  int    `gorm:"column:is_current"`
-	}
-	db.Table("employee_work_histories").
-		Select(`employee_id, DATE_FORMAT(COALESCE(tenure_start_date, start_date),'%Y-%m-%d') AS start_date,
-			CASE WHEN end_date IS NULL THEN 1 ELSE 0 END AS is_current`).
-		Where("deleted_at IS NULL AND employee_id IN ?", employeeIDs).
-		Order("employee_id, is_current DESC, start_date DESC, id DESC").Scan(&tenRows)
-	until := period.EndDate
-	if until == "" {
-		until = today()
-	}
-	for _, r := range tenRows {
-		if _, seen := tenure[r.EmployeeID]; seen {
-			continue
-		}
-		if years, ok := yearsBetween(r.StartDate, until); ok {
-			tenure[r.EmployeeID] = years
-		} else {
-			tenure[r.EmployeeID] = -1
-		}
-	}
-
-	for _, c := range comps {
-		code := strings.ToUpper(strings.TrimSpace(c.Code))
-		if code == "" {
-			continue
-		}
-		var konf map[string]any
-		if c.Konfigurasi != "" {
-			_ = json.Unmarshal([]byte(c.Konfigurasi), &konf)
-		}
-		if konf == nil {
-			konf = map[string]any{}
-		}
-		switch c.Template {
-		case "konektor":
-			col, _ := asString(konf["kolom"])
-			if salaryValueColumns[col] {
-				out[c.EmployeeID][code] = records[c.EmployeeID][col]
-			}
-		case "nominal":
-			v, _ := asFloat(konf["nominal"])
-			out[c.EmployeeID][code] = v
-		case "hitungan":
-			child, _ := asString(konf["child"])
-			years, has := tenure[c.EmployeeID]
-			if child == "masa_kerja_bertingkat" && has && years >= 0 {
-				best, bestMin := 0.0, -1
-				for _, item := range asList(konf["tingkat"]) {
-					m := asMap(item)
-					minYears, ok1 := asInt(m["min_tahun"])
-					nominal, ok2 := asFloat(m["nominal"])
-					if !ok1 || !ok2 || minYears > years || minYears <= bestMin {
-						continue
-					}
-					bestMin, best = minYears, nominal
-				}
-				out[c.EmployeeID][code] = best
-			}
-		}
-	}
-	return out
+func PeriodByMonth(db *gorm.DB, year, month int) *PeriodData {
+	return payrollread.PeriodByMonth(db, year, month)
 }
 
-func yearsBetween(start, end string) (int, bool) {
-	s, ok1 := parseDate(start)
-	e, ok2 := parseDate(end)
-	if !ok1 || !ok2 || s.After(e) {
-		return 0, false
-	}
-	years := e.Year() - s.Year()
-	if e.Month() < s.Month() || (e.Month() == s.Month() && e.Day() < s.Day()) {
-		years--
-	}
-	if years < 0 {
-		years = 0
-	}
-	return years, true
+func PeriodByDate(db *gorm.DB, date string) *PeriodData { return payrollread.PeriodByDate(db, date) }
+
+func workBaseExists(db *gorm.DB, id int64) bool {
+	var n int64
+	db.Table("work_bases").Where("id = ? AND deleted_at IS NULL AND is_active = 1", id).Count(&n)
+	return n > 0
+}
+
+func LoadWorkBase(db *gorm.DB, id int64) (*WorkBaseData, bool) {
+	return payrollread.LoadWorkBase(db, id)
+}
+
+func primaryWorkBaseID(db *gorm.DB) int64 {
+	var id int64
+	_ = db.Table("work_bases").Select("id").Where("is_primary = 1 AND deleted_at IS NULL AND is_active = 1").
+		Order("id").Scan(&id).Error
+	return id
+}
+
+func SalaryValues(db *gorm.DB, employeeID, periodID int64) (map[string]float64, error) {
+	return payrollread.SalaryValues(db, employeeID, periodID)
+}
+
+func SalaryValuesBatch(db *gorm.DB, employeeIDs []int64, periodID int64) (map[int64]map[string]float64, error) {
+	return payrollread.SalaryValuesBatch(db, employeeIDs, periodID)
+}
+
+func SalaryRecordID(db *gorm.DB, employeeID, periodID int64) (int64, error) {
+	return payrollread.SalaryRecordID(db, employeeID, periodID)
 }

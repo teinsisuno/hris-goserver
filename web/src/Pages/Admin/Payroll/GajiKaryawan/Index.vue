@@ -30,7 +30,7 @@
         <!-- Export Button -->
         <BaseButton
           variant="success"
-          :disabled="!selectedPeriodId || records.length === 0"
+          :disabled="!selectedPeriodId || records.length === 0 || !canExport"
           @click="handleExport"
         >
           <template #icon-left>
@@ -44,7 +44,7 @@
           v-if="showSimpanButton"
           variant="primary"
           :loading="processingSimpan"
-          :disabled="!selectedPeriodId"
+          :disabled="!selectedPeriodId || !canSimpan"
           @click="handleSimpan"
         >
           <template #icon-left>
@@ -60,7 +60,7 @@
           v-if="showFinalisasiButton"
           variant="warning"
           :loading="processingFinalisasi"
-          :disabled="!selectedPeriodId"
+          :disabled="!selectedPeriodId || !canFinalisasi"
           @click="handleFinalisasi"
         >
           Finalisasi
@@ -71,7 +71,7 @@
           v-if="showLockButton"
           variant="danger"
           :loading="processingLock"
-          :disabled="!selectedPeriodId"
+          :disabled="!selectedPeriodId || !canLock"
           @click="handleLock"
         >
           Lock
@@ -81,7 +81,7 @@
         <BaseButton
           v-if="showUnlockButton"
           variant="secondary"
-          :disabled="!selectedPeriodId"
+          :disabled="!selectedPeriodId || !canLock"
           @click="openUnlockModal"
         >
           Unlock
@@ -90,7 +90,7 @@
         <!-- Update Data: tambah karyawan yang belum tercatat di pay_records -->
         <BaseButton
           variant="secondary"
-          :disabled="!selectedPeriodId"
+          :disabled="!selectedPeriodId || !canSync"
           :loading="processingSync"
           title="Tambahkan karyawan yang belum tercatat di payroll periode ini"
           @click="openSyncModal"
@@ -760,7 +760,12 @@ const periodLabel = computed(() => {
 
 const isOnTheFly = computed(() => mode.value === 'on_the_fly')
 const isLocked = computed(() => recordStatus.value === 'locked')
-const canEditRecords = computed(() => !isOnTheFly.value && !isLocked.value)
+const canSimpan = computed(() => permission.canCreate('payroll_records') || permission.canUpdate('payroll_records'))
+const canFinalisasi = computed(() => permission.canUpdate('payroll_records'))
+const canLock = computed(() => permission.canUpdate('payroll_records'))
+const canSync = computed(() => canSimpan.value)
+const canExport = computed(() => permission.canView('payroll_export'))
+const canEditRecords = computed(() => !isOnTheFly.value && !isLocked.value && permission.canUpdate('payroll_records'))
 
 // Parse manual YYYY-MM-DD (hindari bug timezone `new Date(isoString)`)
 const isPeriodEnded = computed(() => {

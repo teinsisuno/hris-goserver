@@ -37,3 +37,22 @@ func TestPageSettingsListRouteRemoved(t *testing.T) {
 		t.Error("PUT page-settings/{pageKey} harus tetap ada")
 	}
 }
+
+func TestPayrollConfigRoutesRemoved(t *testing.T) {
+	routes := settingsRoutes(t)
+	for _, route := range []string{
+		"GET /api/v1/settings/payroll",
+		"POST /api/v1/settings/payroll",
+		"GET /api/v1/settings/payroll-lock-password",
+		"PUT /api/v1/settings/payroll-lock-password",
+		"GET /api/v1/settings/payroll-configs/components",
+		"POST /api/v1/settings/payroll-configs/components",
+		"GET /api/v1/settings/payroll-configs/overtime",
+		"GET /api/v1/settings/payroll-configs/calculator",
+		"GET /api/v1/settings/payroll-configs/thr",
+	} {
+		if routes[route] {
+			t.Errorf("route payroll masih ada di settings: %s", route)
+		}
+	}
+}

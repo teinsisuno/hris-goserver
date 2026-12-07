@@ -10,6 +10,7 @@ import { IconGift } from '../../../Components/Icons/index.js'
 import { useApi } from '../../../composables/useApi'
 import { useNotification } from '../../../composables/useNotification'
 import { useWorkBaseStore } from '../../../Stores/workBase'
+import { usePermissionStore } from '../../../Stores/permission'
 
 /**
  * **Perhitungan THR** — daftar hasil hitung THR satu tahun untuk **satu buku kerja**.
@@ -23,6 +24,10 @@ const route = useRoute()
 const { get, post, put, destroy } = useApi()
 const notify = useNotification()
 const workBase = useWorkBaseStore()
+const permission = usePermissionStore()
+const canGenerate = computed(() => permission.canCreate('payroll_thr') || permission.canUpdate('payroll_thr'))
+const canUpdate = computed(() => permission.canUpdate('payroll_thr'))
+const canDelete = computed(() => permission.canDelete('payroll_thr'))
 
 // Tab baru boleh tampil setelah work base selesai dimuat; kalau tidak, PageTabs
 // menormalkan URL ke tab kosong sebelum daftarnya ada.
@@ -237,6 +242,19 @@ async function saveEdit() {
     }
 }
 
+async function advanceStatus(item) {
+    const target = item.status === 'draft' ? 'approved' : 'paid'
+    try {
+        const res = await post(`/api/v1/payroll/thr/${item.id}/status`, { target })
+        if (res.success) {
+            notify.success('Status THR diperbarui.')
+            await fetchData()
+        }
+    } catch (error) {
+        notify.error(error.message || 'Gagal mengubah status THR.')
+    }
+}
+
 async function deleteRow(id) {
     if (!confirm('Hapus data THR ini?')) return
     try {
@@ -423,7 +441,7 @@ onMounted(async () => {
         </p>
       </div>
       <div class="ui-toolbar">
-        <BaseButton variant="primary" @click="openGenModal">
+        <BaseButton variant="primary" :disabled="!canGenerate" @click="openGenModal">
           <IconGift class="w-4 h-4" />
           Generate THR
         </BaseButton>
@@ -521,10 +539,11 @@ onMounted(async () => {
                 <button @click="openPrint(item)" class="text-gray-500 hover:text-blue-600" title="Cetak Slip">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
                 </button>
-                <button @click="openEdit(item)" class="text-gray-500 hover:text-primary-600" title="Edit Komponen">
+                <button @click="canUpdate ? openEdit(item) : null" :disabled="!canUpdate" class="text-gray-500 hover:text-primary-600 disabled:opacity-40" title="Edit Komponen">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
                 </button>
-                <button @click="deleteRow(item.id)" class="text-gray-500 hover:text-red-600" title="Hapus">
+                <button v-if="item.status !== 'paid'" @click="canUpdate ? advanceStatus(item) : null" :disabled="!canUpdate" class="text-gray-500 hover:text-green-600 disabled:opacity-40" title="Ubah Status">{{ item.status === 'draft' ? 'Setujui' : 'Bayar' }}</button>
+                <button @click="canDelete ? deleteRow(item.id) : null" :disabled="!canDelete" class="text-gray-500 hover:text-red-600 disabled:opacity-40" title="Hapus">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                 </button>
             </div>
@@ -595,7 +614,7 @@ onMounted(async () => {
       </div>
       <template #footer>
         <BaseButton variant="outline" @click="showEditModal = false">Batal</BaseButton>
-        <BaseButton variant="primary" @click="saveEdit" :disabled="editLoading">Simpan</BaseButton>
+        <BaseButton variant="primary" @click="saveEdit" :disabled="editLoading || !canUpdate">Simpan</BaseButton>
       </template>
     </BaseModal>
 

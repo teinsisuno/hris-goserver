@@ -162,8 +162,8 @@ const form = ref({
 async function fetchData() {
   try {
     const [rulesRes, wpRes] = await Promise.all([
-      api.get('/api/v1/settings/payroll-configs/overtime'),
-      api.get('/api/v1/settings/payroll-configs/work-patterns')
+      api.get('/api/v1/attendance/overtime-rules'),
+      api.get('/api/schedule/work-patterns')
     ])
     rules.value = rulesRes.data || []
     workPatterns.value = wpRes.data || []
@@ -222,10 +222,10 @@ function removeHour(index) {
 async function save() {
   try {
     if (form.value.id) {
-      await api.put(`/api/v1/settings/payroll-configs/overtime/${form.value.id}`, form.value)
+      await api.put(`/api/v1/attendance/overtime-rules/${form.value.id}`, form.value)
       notification.success('Aturan lembur berhasil diupdate')
     } else {
-      await api.post('/api/v1/settings/payroll-configs/overtime', form.value)
+      await api.post('/api/v1/attendance/overtime-rules', form.value)
       notification.success('Aturan lembur berhasil ditambahkan')
     }
     editing.value = false
@@ -238,7 +238,7 @@ async function save() {
 async function deleteRule(id) {
   if (confirm('Yakin ingin menghapus aturan ini?')) {
     try {
-      await api.destroy(`/api/v1/settings/payroll-configs/overtime/${id}`)
+      await api.destroy(`/api/v1/attendance/overtime-rules/${id}`)
       notification.success('Aturan lembur dihapus')
       fetchData()
     } catch (err) {

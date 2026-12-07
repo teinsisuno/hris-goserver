@@ -81,6 +81,15 @@ func TestAttendanceRouteMatrix(t *testing.T) {
 		"GET /api/v1/attendance/configs",
 		"GET /api/v1/attendance/configs/{page}",
 		"PUT /api/v1/attendance/configs/{page}",
+
+		"GET /api/v1/attendance/overtime-rules",
+		"POST /api/v1/attendance/overtime-rules",
+		"PUT /api/v1/attendance/overtime-rules/{id}",
+		"DELETE /api/v1/attendance/overtime-rules/{id}",
+		"GET /api/v1/attendance/calculator-configs",
+		"POST /api/v1/attendance/calculator-configs",
+		"PUT /api/v1/attendance/calculator-configs/{id}",
+		"DELETE /api/v1/attendance/calculator-configs/{id}",
 	}
 	if len(routes) != len(want) {
 		t.Errorf("route terdaftar = %d, want %d", len(routes), len(want))

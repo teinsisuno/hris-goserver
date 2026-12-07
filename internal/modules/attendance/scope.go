@@ -3,8 +3,8 @@ package attendance
 import (
 	"net/http"
 
-	"hris/internal/domain"
 	"hris/internal/httpx"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 // workBaseActive verifies that a work base exists and is active.
@@ -74,8 +74,8 @@ func (h *handler) employeeInPeriodWorkBase(employeeID, periodID, workBaseID int6
 // payrollLocked reports whether the period is locked. The caller decides
 // whether to reject or to report the condition in a job summary.
 func (h *handler) payrollLocked(periodID, workBaseID int64, employeeIDs []int64) bool {
-	locked, err := domain.PeriodLocked(h.deps.DB, periodID, workBaseID, employeeIDs)
-	return err == nil && locked
+	status, err := payrollread.NewReadService(h.deps.DB).LockStatus(periodID, workBaseID, employeeIDs)
+	return err == nil && status.AnyLocked()
 }
 
 func (h *handler) rejectPayrollLocked(w http.ResponseWriter, periodID, workBaseID int64, employeeIDs []int64) bool {

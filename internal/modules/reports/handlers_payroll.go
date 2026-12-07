@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"hris/internal/httpx"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 type payrollSection struct {
@@ -17,10 +18,8 @@ type payrollSection struct {
 }
 
 func (h *handler) payrollSections() []payrollSection {
-	var cfg string
-	h.d.DB.Raw(`SELECT COALESCE(config,'') FROM payroll_configs
-		WHERE config_type = 'gaji_karyawan' ORDER BY id DESC LIMIT 1`).Scan(&cfg)
-	if cfg == "" {
+	cfg, err := payrollread.NewReadService(h.d.DB).Config("gaji_karyawan")
+	if err != nil || cfg == nil || len(cfg.Raw) == 0 {
 		return []payrollSection{
 			{Key: "A", Label: "A. KARYAWAN ALL IN", Codes: []string{"ALL IN", "AUTO SPV"}},
 			{Key: "B", Label: "B. KARYAWAN BULANAN PRINT", Codes: []string{"JAKARTA", "PRODUKSI", "SECURITY", "DRIVER"}},
@@ -28,7 +27,7 @@ func (h *handler) payrollSections() []payrollSection {
 	}
 
 	var parsed map[string]any
-	if err := json.Unmarshal([]byte(cfg), &parsed); err != nil {
+	if err := json.Unmarshal(cfg.Raw, &parsed); err != nil {
 		return nil
 	}
 	labels := map[string]string{}

@@ -6,7 +6,7 @@
         <h1 class="text-xl font-semibold text-(--text-main)">Penggajian</h1>
         <p class="text-sm text-(--text-muted) mt-1">Kelola periode penggajian</p>
       </div>
-      <BaseButton variant="primary" @click="openCreate">
+      <BaseButton variant="primary" :disabled="!canCreate" @click="openCreate">
         <template #icon-left>
           <IconPlus class="w-4 h-4" />
         </template>
@@ -55,8 +55,8 @@
                 </Badge>
               </td>
               <td class="px-4 py-3 text-right">
-                <button @click="openEdit(p)" class="text-(--primary) hover:underline text-xs mr-3">Edit</button>
-                <button @click="handleDelete(p)" class="text-(--danger) hover:underline text-xs">Hapus</button>
+                <button @click="canUpdate ? openEdit(p) : null" :disabled="!canUpdate" class="text-(--primary) hover:underline text-xs mr-3 disabled:opacity-40">Edit</button>
+                <button @click="canDelete ? handleDelete(p) : null" :disabled="!canDelete" class="text-(--danger) hover:underline text-xs disabled:opacity-40">Hapus</button>
               </td>
             </tr>
           </tbody>
@@ -89,7 +89,7 @@
       </div>
       <template #footer>
         <BaseButton variant="ghost" @click="closeModal">Batal</BaseButton>
-        <BaseButton variant="primary" :disabled="saving" @click="handleSave">
+        <BaseButton variant="primary" :disabled="saving || !(editing ? canUpdate : canCreate)" @click="handleSave">
           {{ saving ? 'Menyimpan...' : 'Simpan' }}
         </BaseButton>
       </template>
@@ -121,9 +121,14 @@ import Badge from '@/Components/Badge.vue'
 import TextInput from '@/Components/TextInput.vue'
 import { IconPlus } from '@/Components/Icons/index.js'
 import { useApi } from '@/composables/useApi'
+import { usePermissionStore } from '@/Stores/permission'
 
 const { get, post, put, destroy } = useApi()
 const router = useRouter()
+const permission = usePermissionStore()
+const canCreate = permission.canCreate('payroll_periods')
+const canUpdate = permission.canUpdate('payroll_periods')
+const canDelete = permission.canDelete('payroll_periods')
 
 const periods = ref([])
 const showModal = ref(false)

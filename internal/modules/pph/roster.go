@@ -14,7 +14,7 @@ import (
 	"hris/internal/auth"
 	"hris/internal/httpx"
 	bpjsmodule "hris/internal/modules/bpjs"
-	"hris/internal/modules/payroll"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 // ─── GET /pph/periods ─────────────────────────────────────────────────────
@@ -171,7 +171,7 @@ func (h *handler) rosterIndex(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, errors)
 		return
 	}
-	period, ok := payroll.LoadPeriod(h.deps.DB, int64(periodID))
+	period, ok := payrollread.LoadPeriod(h.deps.DB, int64(periodID))
 	if !ok {
 		httpx.Validation(w, map[string][]string{"period_id": {"Periode payroll tidak ditemukan."}})
 		return
@@ -271,7 +271,7 @@ func (h *handler) rosterGenerate(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, validationErrors)
 		return
 	}
-	period, ok := payroll.LoadPeriod(h.deps.DB, int64(periodID))
+	period, ok := payrollread.LoadPeriod(h.deps.DB, int64(periodID))
 	if !ok {
 		httpx.Validation(w, map[string][]string{"period_id": {"Periode payroll tidak ditemukan."}})
 		return
@@ -293,11 +293,6 @@ func (h *handler) rosterGenerate(w http.ResponseWriter, r *http.Request) {
 	if config == nil {
 		httpx.Err(w, http.StatusUnprocessableEntity,
 			"Konfigurasi PPh belum ada. Buka menu PPh 21 → Konfigurasi Pajak Karyawan dan terbitkan versi pertama.")
-		return
-	}
-	if config.PphMethod == "gross_up" {
-		httpx.Err(w, http.StatusUnprocessableEntity,
-			"Metode PPh gross_up belum didukung. Gunakan gross atau net pada konfigurasi.")
 		return
 	}
 	employees := h.pphCandidates(period.ID, wb.ID, "")
@@ -377,7 +372,7 @@ func (h *handler) rosterGenerate(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, ErrPtkpMissing):
 			httpx.Err(w, http.StatusUnprocessableEntity, "Generate PPh dibatalkan: "+err.Error())
 		case errors.Is(err, ErrGrossUpUnsupported):
-			httpx.Err(w, http.StatusUnprocessableEntity, "Generate PPh dibatalkan: metode gross_up belum didukung.")
+			httpx.Err(w, http.StatusUnprocessableEntity, "Generate PPh dibatalkan: perhitungan gross_up tidak konvergen.")
 		default:
 			httpx.Err(w, http.StatusInternalServerError, "Generate PPh dibatalkan.")
 		}
@@ -411,7 +406,7 @@ func (h *handler) rosterGenerate(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *handler) storePphRecord(db *gorm.DB, period *payroll.PeriodData, wb *payroll.WorkBaseData, config *configData, emp pphEmployee, uid *int64) error {
+func (h *handler) storePphRecord(db *gorm.DB, period *payrollread.PeriodData, wb *payrollread.WorkBaseData, config *configData, emp pphEmployee, uid *int64) error {
 	profileNpwp := emp.Npwp
 	if profileNpwp == "" && config.NikAsNpwp != 0 {
 		profileNpwp = emp.Nik
@@ -427,7 +422,10 @@ func (h *handler) storePphRecord(db *gorm.DB, period *payroll.PeriodData, wb *pa
 		ptkpStatus = "TK/0"
 	}
 
-	salary := h.salaryForPeriod(emp.ID, period.ID)
+	salary, err := h.salaryForPeriod(emp.ID, period.ID)
+	if err != nil {
+		return err
+	}
 	overtime := h.overtimeSums(period.ID, []int64{emp.ID})[emp.ID]
 	lemburBonusThr := round2(overtime.Nominal + overtime.Insentif)
 	bpjsRows, err := bpjsmodule.NewReadService(db).ForPeriodWithFallback(period.ID, []int64{emp.ID})
@@ -516,7 +514,7 @@ func mathMax(a, b float64) float64 {
 	return b
 }
 
-func (h *handler) fillDecemberSummary(db *gorm.DB, employeeID int64, period *payroll.PeriodData, config *configData, ptkp string, hasNpwp bool, uid *int64) error {
+func (h *handler) fillDecemberSummary(db *gorm.DB, employeeID int64, period *payrollread.PeriodData, config *configData, ptkp string, hasNpwp bool, uid *int64) error {
 	records := []pphRecord{}
 	if err := db.Table("employee_pph ep").
 		Select(pphRecordSelect()).
@@ -573,7 +571,7 @@ func (h *handler) rosterUpdate(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
-	period, ok := payroll.LoadPeriod(h.deps.DB, rec.PayPeriodID)
+	period, ok := payrollread.LoadPeriod(h.deps.DB, rec.PayPeriodID)
 	if !ok {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Periode payroll baris PPh tidak ditemukan.")
 		return
