@@ -66,6 +66,12 @@ var explicitScopes = map[string]explicitScope{
 	"manage non employee pph data": {"non_employee_income", ScopeAll},
 	"export non employee pph":      {"non_employee_export", ScopeView},
 
+	// PPh 21: the legacy verbs mix roster, report, and configuration access.
+	"manage pph data":    {"pph_roster", ScopeUpdate | ScopeDelete},
+	"generate pph":       {"pph_roster", ScopeCreate | ScopeUpdate},
+	"export pph":         {"pph_export", ScopeView},
+	"manage pph configs": {"pph_configs", ScopeAll},
+
 	// Dashboard access and switch.
 	"view admin dashboard":      {"admin.dashboard", ScopeView},
 	"view supervisor dashboard": {"supervisor.dashboard", ScopeView},
@@ -99,6 +105,13 @@ var multiScopes = map[string][]explicitScope{
 		{"non_employees", ScopeView},
 		{"non_employee_income", ScopeView},
 		{"non_employee_report", ScopeView},
+	},
+	// `view pph` historically opened the roster, annual report, and the
+	// configuration page (even when the sidebar hid Configuration).
+	"view pph": {
+		{"pph_roster", ScopeView},
+		{"pph_report", ScopeView},
+		{"pph_configs", ScopeView},
 	},
 }
 

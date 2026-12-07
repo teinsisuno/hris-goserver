@@ -240,6 +240,13 @@ func DefaultRegistry() *Registry {
 	for _, table := range []string{"non_employees", "non_employee_incomes"} {
 		mustRegister(r, Rule{Table: table, Owner: OwnerNonEmployee, ReadAll: true})
 	}
+	// M10 PPh: the module owns configuration, rates, and employee PPh rows.
+	// Payroll, Reports, and Non-Employee read through pph/readservice.
+	for _, table := range []string{
+		"pph_configs", "ptkp_rates", "ter_rates", "progressive_rates", "employee_pph",
+	} {
+		mustRegister(r, Rule{Table: table, Owner: OwnerPPh, ReadAll: true})
+	}
 	return r
 }
 
