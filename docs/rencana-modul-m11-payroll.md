@@ -1184,32 +1184,130 @@ Semua tes memakai DB development dalam transaksi dan rollback:
 
 ## 15. Keputusan Final
 
-**Status:** menunggu persetujuan pengguna. Belum ada eksekusi kode.
+User menyetujui D-1 sampai D-17 pada 7 Desember 2026 dan meminta eksekusi langsung.
 
 | # | Keputusan | Status |
 |---|-----------|--------|
-| D-1 s.d. D-17 | Menunggu review | ⏳ |
+| D-1 | 7 resource Payroll | Disetujui & dieksekusi |
+| D-2 | Label grup dari tab payroll `employee_group_settings` | Disetujui & dieksekusi |
+| D-3 | Anggota payroll = membership ∩ section; sisanya `excluded` | Disetujui & dieksekusi |
+| D-4 | `potongan_lain` additive + mapping komponen | Disetujui & dieksekusi |
+| D-5 | `persentase`/`masa_kerja_bertingkat` didukung; 4 child kehadiran ditolak | Disetujui & dieksekusi |
+| D-6 | Finalisasi wajib `employee_pph` lengkap; draft memberi `pph_missing` | Disetujui & dieksekusi |
+| D-7 | `gross_up` diimplementasikan | Disetujui & dieksekusi |
+| D-8 | THR memakai config bracket + transisi status | Disetujui & dieksekusi |
+| D-9 | THR per karyawan/tahun; multi-buku ditolak | Disetujui & dieksekusi |
+| D-10 | Karyawan Extra tetap display-only | Disetujui & dieksekusi |
+| D-11 | Password unlock di-hash; error lock/unlock dipropagasi | Disetujui & dieksekusi |
+| D-12 | `view payroll` = periods + records V | Disetujui & dieksekusi |
+| D-13 | Konfigurasi pindah ke Payroll; overtime/kalkulasi ke Attendance | Disetujui & dieksekusi |
+| D-14 | Halaman periode legacy dihapus | Disetujui & dieksekusi |
+| D-15 | Ekspor payroll/THR dihidupkan; permission dipetakan | Disetujui & dieksekusi |
+| D-16 | Data historis tidak di-backfill | Disetujui & dieksekusi |
+| D-17 | G-M11 digabung ke G-CORE | Disetujui & dieksekusi |
 
 ---
 
 ## 16. Hasil Implementasi M11
 
-**Status:** belum dieksekusi.
+**Status:** dieksekusi 7 Desember 2026 di branch `m11-payroll`; baseline dokumen `0a62394`, implementasi `b0be251`. Verifikasi gate penuh tetap digabung ke G-CORE.
+
+### 16.1 RBAC dan route
+
+- `internal/auth/catalog.go` — 7 resource baru: `payroll_periods` All, `payroll_records` All, `payroll_configs` All, `payroll_payslips` V, `payroll_thr` All, `payroll_export` V, `payroll_lock` V+U. Katalog 46 → **53**.
+- `internal/auth/scope.go` — mapping 15 permission lama; `view payroll` menjadi periods+records V.
+- `internal/modules/payroll/module.go` — **37 route** V/C/U/D + `RequireManagementReadOnly`.
+- `internal/modules/attendance/module.go` — **8 route** `overtime-rules`/`calculator-configs` dengan `attendance_configs`.
+- `internal/modules/settings/module.go` — 21 route payroll dihapus.
+- `cmd/routedump` — 37 route `/api/v1/payroll/*`, 8 route Attendance config, 0 route Settings payroll.
+
+### 16.2 Kepemilikan tabel
+
+- `internal/platform/dbpolicy/policy.go` — `OwnerPayroll` untuk `pay_periods`, `pay_records`, `payroll_configs`, `salary_components`, `thr_configs`, `employee_thr`.
+- `settings` tidak lagi menulis tabel Payroll/Attendance; komponen/THR pindah ke paket Payroll, overtime/kalkulasi ke paket Attendance.
+- `pay_records.potongan_lain` ditambahkan lewat `scripts/2026-12-08-m11-payroll.sql`; backup DB dibuat sebelum DDL.
+
+### 16.3 Readservice dan resolver
+
+- `internal/modules/payroll/readservice` — Period, WorkBase, Config, Records, Summary, LockStatus, GroupCodes, ComponentMeta, SalaryValues.
+- Resolver mendukung `nominal`, `konektor`, `persentase`, `hitungan/masa_kerja_bertingkat`; empat child kehadiran ditolak `422`.
+- PPh/Non-Employee bermigrasi dari paket `payroll` ke `payroll/readservice`; Reports, Dashboard, BPJS, Kasbon, Attendance, Employee memakai readservice untuk lock/group/config.
+- `domain.PeriodLocked`/`domain.FixedWorkingDay` dihapus; pembaca pindah ke readservice.
+
+### 16.4 Grup, periode, dan membership
+
+- Label grup dibaca dari `employee_group_settings` (`payroll_gaji`, fallback `%PAYROLL%`, fallback `base_group_karyawan`).
+- API periode 11: **150 baris** (149 karyawan payroll + 1 Karyawan Extra), `excluded=56` (`JAKARTA`, `NON_ALLIN`), `group_options` 7 grup.
+- Work base wajib dan harus aktif; `bulk-update-cabang` menolak `work_base_id=0`.
+- Periode: konflik tahun/bulan → `422`; update tanggal/split ditolak bila sudah ada payroll; delete ditolak bila ada generated/locked; `total_employees`/`total_amount` dihitung.
+
+### 16.5 Komponen, PPh, dan siklus payroll
+
+- `TUNJANGAN_LAIN`/`INSENTIF`/`EXTRA_1`/`EXTRA_2`/allowance non-slot dipetakan ke `tunjangan`; `INSENTIF` ke `premi`; deduction ke `potongan_lain`.
+- `config_snapshot` diisi saat simpan, sync-missing, dan finalisasi.
+- Finalisasi membaca `employee_pph.ForPeriod`, memakai `pph_deducted`, dan menolak `422` bila ada anggota tanpa PPh.
+- DTP → PPh 0; `net` → tidak dipotong; `gross_up` dihitung iteratif dan ditambahkan ke `gaji_kotor` (kecuali DTP).
+- Lock/unlock mempropagasi error; password baru di-hash bcrypt, password plaintext lama dinaikkan saat unlock berhasil.
+- Koreksi lembur menghormati ALL IN/DRIVER dan menghitung ulang `potongan_lain`.
+
+### 16.6 THR
+
+- Config bracket: `min_months`/`max_months`/`is_prorated`/`percentage` dipakai di generate dan edit.
+- Generate transaksional; baris soft-deleted dipulihkan; multi-work-base ditolak `422`.
+- Status `draft → approved → paid` lewat `POST /thr/{id}/status`; delete hanya draft.
+- Ekspor THR XLSX tersedia.
+
+### 16.7 Frontend
+
+- Route Payroll memakai `meta.resource`/`scope`; 7 entri `ROUTE_PERMISSIONS` payroll dihapus.
+- Menu Payroll berisi 5 item; item payroll di Data Master dihapus; Attendance mendapat “Konfigurasi Kehadiran”.
+- Halaman Gaji Karyawan, Penggajian, Slip, THR, Konfigurasi memakai scope dan tombol disabled V-only.
+- Tab Aturan Lembur/Kalkulasi pindah ke Attendance; Konfigurasi Payroll hanya Komponen Gaji + THR.
+- RolePermissionsTab mendapat grup **Payroll** berisi 7 resource.
+- `/admin/payroll/periods` dan `/admin/payroll/periods/:id` dihapus; `scripts/pages.json`/`api-paths.json` diperbarui.
+
+### 16.8 Verifikasi yang sudah dijalankan
+
+- `go build ./...` — lulus.
+- `go test ./...` — lulus.
+- `go vet ./...` — lulus.
+- Integrasi `HRIS_PAYROLL_IT=1 go test ./internal/modules/payroll ./internal/modules/payroll/readservice` — lulus (membership 149, THR generate rollback).
+- Integrasi `HRIS_PPH_IT=1 go test ./internal/modules/pph` — lulus (termasuk gross-up).
+- `npm run build` — lulus.
+- `node --test src/utils/permissionScopes.test.js` — 3/3 lulus.
+- `go run ./cmd/routedump` — 37 route Payroll, 8 route Attendance config, 0 route Settings payroll.
+- `go run ./cmd/migrate-scopes -dry-run -report -preserve-existing` — `unknown=0`, `new_scope_rows=18`.
+- `go run ./cmd/migrate-scopes -apply -preserve-existing` — `permission_scopes` **164 baris / 47 resource**.
+- `node scripts/smoke.mjs` — **19/19 lulus**.
+- `node scripts/sweep.mjs` — 352 endpoint, tidak ada 5xx; 405/422 untuk method/parameter yang memang tidak valid.
+- `scripts/2026-12-08-m11-payroll-integrity.sql` — 0 pelanggaran baru; temuan legacy: 396 baris final tanpa PPh, 1 baris nonmember, 3 config THR aktif.
+- Server dibangun ulang; `/api/health` 200; ekspor payroll/THR 200; slip periode 11 **149** baris.
+
+### 16.9 Sisa pekerjaan / utang
+
+- `pay_records` historis (396 generated) tetap `pph=0`; tidak di-backfill sesuai D-16.
+- 57 baris `pay_records` lama berasal dari grup di luar section (`JAKARTA`, `NON_ALLIN`) dan kini tidak ditampilkan; dilaporkan, tidak dihapus.
+- `thr_configs` masih memiliki 3 baris aktif tumpang tindih; pemilihan bracket deterministik, perapian data diserahkan ke pengguna.
+- Reports/Dashboard `statistik` masih memakai agregasi langsung lintas work base; kontrak `Summary` per buku tersedia, migrasi penuh masuk M12.
+- Karyawan Extra tetap display-only (tidak masuk slip/laporan final).
+- `payroll_configs`/`salary_components`/`thr_configs` masih menyimpan kolom temporal legacy yang tidak dipakai; tidak di-drop.
+- Uji login role non-superadmin di browser belum dijalankan ulang; route matrix dan migrasi scope sudah diuji.
+- Gate G-M11 penuh digabung ke G-CORE.
 
 ---
 
-## 17. Operasional yang Akan Dijalankan
+## 17. Operasional yang Dijalankan
 
-| Langkah | Rencana |
-|---------|---------|
+| Langkah | Hasil |
+|---------|-------|
 | Branch | `m11-payroll` |
-| Backup DB | Sebelum DDL, migrasi scope, dan uji finalisasi nyata |
-| DDL | `potongan_lain` additive (jika D-4 disetujui) |
-| Migrasi scope | dry-run `unknown=0`, apply, verifikasi 7 resource |
-| Build & test | `go build`, `go vet`, `go test`, integrasi `HRIS_PAYROLL_IT=1` |
-| Frontend | `npm run build`, permission test, page sweep |
-| Route | `cmd/routedump`: 37 route Payroll, 0 route Settings payroll-configs lama |
-| Integritas | `scripts/2026-12-08-m11-payroll-integrity.sql` |
-| Smoke | minimal 18 pemeriksaan, termasuk jumlah baris payroll > 0 |
-| Server | bangun ulang `hris.exe`, health check, smoke |
-| Dokumentasi | Perbarui hasil implementasi dan catatan commit |
+| Backup DB | `hris_go-backup-m11-20261207-183135.sql` (277 MB) sebelum DDL |
+| DDL | `scripts/2026-12-08-m11-payroll.sql` — `pay_records.potongan_lain` ditambahkan |
+| Migrasi scope | dry-run `unknown=0`, `new_scope_rows=18`; apply selesai; `permission_scopes` 164/47 |
+| Build & test | `go build`, `go test`, `go vet`, integrasi payroll/readservice/PPH lulus |
+| Frontend | `npm run build` lulus; permission test 3/3 |
+| Route | 37 Payroll, 8 Attendance config, 0 Settings payroll |
+| Integritas | Skrip M11 dijalankan; temuan legacy terdokumentasi, 0 pelanggaran baru |
+| Smoke | 19/19 lulus |
+| Sweep | 352 endpoint, 0 × 5xx |
+| Server | `hris.exe` dibangun ulang; health 200; ekspor payroll/THR 200 |
