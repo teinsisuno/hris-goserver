@@ -1210,7 +1210,7 @@ User menyetujui D-1 sampai D-17 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 ## 16. Hasil Implementasi M11
 
-**Status:** dieksekusi 7 Desember 2026 di branch `m11-payroll`; baseline dokumen `0a62394`, implementasi `b0be251`. Verifikasi gate penuh tetap digabung ke G-CORE.
+**Status:** dieksekusi 7 Desember 2026 di branch `m11-payroll`; baseline dokumen `0a62394`, implementasi `b0be251`, perbaikan review `4452699`. Verifikasi gate penuh tetap digabung ke G-CORE.
 
 ### 16.1 RBAC dan route
 
@@ -1271,8 +1271,9 @@ User menyetujui D-1 sampai D-17 pada 7 Desember 2026 dan meminta eksekusi langsu
 - `go build ./...` — lulus.
 - `go test ./...` — lulus.
 - `go vet ./...` — lulus.
-- Integrasi `HRIS_PAYROLL_IT=1 go test ./internal/modules/payroll ./internal/modules/payroll/readservice` — lulus (membership 149, THR generate rollback).
+- Integrasi `HRIS_PAYROLL_IT=1 go test ./internal/modules/payroll ./internal/modules/payroll/readservice` — lulus (membership 149, simpan 149 draft + snapshot, finalisasi memakai PPh, THR generate rollback, THR paid tidak di-reset).
 - Integrasi `HRIS_PPH_IT=1 go test ./internal/modules/pph` — lulus (termasuk gross-up).
+- Review independen menemukan dan memperbaiki: PPh/potongan_lain ganda pada periode split, THR paid ter-reset, validasi sections/hierarki komponen, error Attendance/Leave ditelan, dan kolom `potongan_lain` di layar.
 - `npm run build` — lulus.
 - `node --test src/utils/permissionScopes.test.js` — 3/3 lulus.
 - `go run ./cmd/routedump` — 37 route Payroll, 8 route Attendance config, 0 route Settings payroll.
@@ -1292,6 +1293,7 @@ User menyetujui D-1 sampai D-17 pada 7 Desember 2026 dan meminta eksekusi langsu
 - Karyawan Extra tetap display-only (tidak masuk slip/laporan final).
 - `payroll_configs`/`salary_components`/`thr_configs` masih menyimpan kolom temporal legacy yang tidak dipakai; tidak di-drop.
 - Uji login role non-superadmin di browser belum dijalankan ulang; route matrix dan migrasi scope sudah diuji.
+- Review mencatat sisa minor: konflik unik saat update periode, beberapa error mutasi kecil, urutan/format ekspor lama, dan cakupan tes route × role belum penuh; tidak memblokir karena guard dan tes integrasi utama sudah ada.
 - Gate G-M11 penuh digabung ke G-CORE.
 
 ---
@@ -1301,6 +1303,7 @@ User menyetujui D-1 sampai D-17 pada 7 Desember 2026 dan meminta eksekusi langsu
 | Langkah | Hasil |
 |---------|-------|
 | Branch | `m11-payroll` |
+| Commit | `b0be251` (implementasi), `4452699` (perbaikan review), `fdaff62` (dokumen hasil) |
 | Backup DB | `hris_go-backup-m11-20261207-183135.sql` (277 MB) sebelum DDL |
 | DDL | `scripts/2026-12-08-m11-payroll.sql` — `pay_records.potongan_lain` ditambahkan |
 | Migrasi scope | dry-run `unknown=0`, `new_scope_rows=18`; apply selesai; `permission_scopes` 164/47 |
