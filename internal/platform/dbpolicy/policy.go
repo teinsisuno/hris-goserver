@@ -13,19 +13,20 @@ import (
 type Owner string
 
 const (
-	OwnerMasterData Owner = "masterdata"
-	OwnerPlatform   Owner = "platform"
-	OwnerOrg        Owner = "org"
-	OwnerEmployee   Owner = "employee"
-	OwnerSchedule   Owner = "schedule"
-	OwnerKasbon     Owner = "kasbon"
-	OwnerLeave      Owner = "leave"
-	OwnerAttendance Owner = "attendance"
-	OwnerPayroll    Owner = "payroll"
-	OwnerBPJS       Owner = "bpjs"
-	OwnerPPh        Owner = "pph"
-	OwnerReport     Owner = "report"
-	OwnerSupervisor Owner = "supervisor"
+	OwnerMasterData  Owner = "masterdata"
+	OwnerPlatform    Owner = "platform"
+	OwnerOrg         Owner = "org"
+	OwnerEmployee    Owner = "employee"
+	OwnerSchedule    Owner = "schedule"
+	OwnerKasbon      Owner = "kasbon"
+	OwnerLeave       Owner = "leave"
+	OwnerAttendance  Owner = "attendance"
+	OwnerPayroll     Owner = "payroll"
+	OwnerBPJS        Owner = "bpjs"
+	OwnerNonEmployee Owner = "nonemployee"
+	OwnerPPh         Owner = "pph"
+	OwnerReport      Owner = "report"
+	OwnerSupervisor  Owner = "supervisor"
 )
 
 var (
@@ -233,6 +234,11 @@ func DefaultRegistry() *Registry {
 	// Reports read through bpjs.ReadService; writes stay in BPJS.
 	for _, table := range []string{"employee_bpjs", "bpjs_configs"} {
 		mustRegister(r, Rule{Table: table, Owner: OwnerBPJS, ReadAll: true})
+	}
+	// M9 Non-Employee: the module owns the master and income tables. PPh reads
+	// them through nonemployee.ReadService; writes stay in Non-Employee.
+	for _, table := range []string{"non_employees", "non_employee_incomes"} {
+		mustRegister(r, Rule{Table: table, Owner: OwnerNonEmployee, ReadAll: true})
 	}
 	return r
 }

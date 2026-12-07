@@ -61,6 +61,11 @@ var explicitScopes = map[string]explicitScope{
 	"edit employee bpjs": {"bpjs_membership", ScopeUpdate},
 	"export bpjs":        {"bpjs_export", ScopeView},
 
+	// Non-employee: the legacy process/export verbs do not map to the new
+	// resource names.
+	"manage non employee pph data": {"non_employee_income", ScopeAll},
+	"export non employee pph":      {"non_employee_export", ScopeView},
+
 	// Dashboard access and switch.
 	"view admin dashboard":      {"admin.dashboard", ScopeView},
 	"view supervisor dashboard": {"supervisor.dashboard", ScopeView},
@@ -88,6 +93,12 @@ var multiScopes = map[string][]explicitScope{
 	"view bpjs": {
 		{"bpjs_contributions", ScopeView},
 		{"bpjs_configs", ScopeView},
+	},
+	// `view non employees` historically opened Data, PPh, and Laporan pages.
+	"view non employees": {
+		{"non_employees", ScopeView},
+		{"non_employee_income", ScopeView},
+		{"non_employee_report", ScopeView},
 	},
 }
 

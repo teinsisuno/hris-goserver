@@ -38,6 +38,15 @@ func (h *handler) pphRecapExport(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan."}})
 		return
 	}
+	active, err := workBaseActive(h.deps.DB, workBaseID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa work base.")
+		return
+	}
+	if !active {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
+		return
+	}
 
 	filters := recapFilters{
 		PeriodID:   periodID,
@@ -45,7 +54,11 @@ func (h *handler) pphRecapExport(w http.ResponseWriter, r *http.Request) {
 		Category:   strings.TrimSpace(r.URL.Query().Get("category")),
 		Search:     strings.TrimSpace(r.URL.Query().Get("search")),
 	}
-	rows := h.recapRows(filters)
+	rows, err := h.recapRows(filters)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat rekap PPh.")
+		return
+	}
 	if len(rows) == 0 {
 		httpx.Err(w, http.StatusUnprocessableEntity,
 			"Tidak ada non karyawan pada buku ini untuk diekspor.")
@@ -196,9 +209,23 @@ func (h *handler) pphAnnualExport(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan."}})
 		return
 	}
+	active, err := workBaseActive(h.deps.DB, workBaseID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa work base.")
+		return
+	}
+	if !active {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
+		return
+	}
 
 	search := strings.TrimSpace(r.URL.Query().Get("search"))
-	records := filterRecords(ReportRows(h.deps.DB, workBaseID, year), search)
+	records, err := NewReadService(h.deps.DB).ReportRows(workBaseID, year)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat laporan tahunan.")
+		return
+	}
+	records = filterRecords(records, search)
 	if len(records) == 0 {
 		httpx.Err(w, http.StatusUnprocessableEntity,
 			"Tidak ada data PPh non karyawan untuk tahun & buku ini.")

@@ -253,6 +253,36 @@ func TestDefaultRegistryKasbonTable(t *testing.T) {
 	}
 }
 
+func TestDefaultRegistryNonEmployeeTables(t *testing.T) {
+	r := DefaultRegistry()
+	for _, table := range []string{"non_employees", "non_employee_incomes"} {
+		rule, ok := r.Rule(table)
+		if !ok {
+			t.Fatalf("table %s tidak terdaftar", table)
+		}
+		if rule.Owner != OwnerNonEmployee {
+			t.Errorf("%s owner = %s, want %s", table, rule.Owner, OwnerNonEmployee)
+		}
+		if err := r.CheckWrite(OwnerNonEmployee, table, nil); err != nil {
+			t.Errorf("nonemployee harus boleh menulis %s: %v", table, err)
+		}
+		if err := r.CheckWrite(OwnerPPh, table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("pph tidak boleh menulis %s, err = %v", table, err)
+		}
+		if err := r.CheckRead(OwnerPPh, table, nil); err != nil {
+			t.Errorf("pph harus boleh membaca %s: %v", table, err)
+		}
+	}
+	for _, table := range []string{
+		"pph_configs", "ter_rates", "progressive_rates",
+		"employees", "employee_profiles", "pay_periods", "work_bases",
+	} {
+		if err := r.CheckWrite(OwnerNonEmployee, table, nil); !errors.Is(err, ErrForbidden) && !errors.Is(err, ErrUnknownTable) {
+			t.Errorf("nonemployee tidak boleh menulis %s, err = %v", table, err)
+		}
+	}
+}
+
 func TestDefaultRegistryBpjsTables(t *testing.T) {
 	r := DefaultRegistry()
 	for _, table := range []string{"employee_bpjs", "bpjs_configs"} {

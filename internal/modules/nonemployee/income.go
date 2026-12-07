@@ -2,14 +2,20 @@ package nonemployee
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
 	"hris/internal/httpx"
 	"hris/internal/modules/payroll"
 )
+
+var errDuplicateIncome = errors.New("penghasilan masa ini sudah dicatat")
 
 const incomeSelect = `i.id, i.uuid, i.non_employee_id, i.pay_period_id, i.work_base_id,
 	i.period_year, i.period_month, i.category, i.calc_method, i.pph_config_id,
@@ -103,6 +109,7 @@ func (r incomeRow) mapValue() httpx.H {
 type incomeInput struct {
 	NonEmployeeID int64
 	PeriodID      int64
+	WorkBaseID    int64
 	Honorarium    float64
 	Tunjangan     float64
 	LainLain      float64
@@ -146,9 +153,20 @@ func (h *handler) validateIncome(body map[string]any, current *incomeRow) (field
 			v.add("period_id", "Masa payroll wajib dipilih.")
 		}
 		in.PeriodID = int64(periodID)
+
+		workBaseID, _ := asInt(body["work_base_id"])
+		if workBaseID <= 0 {
+			v.add("work_base_id", "Work base wajib dipilih.")
+		}
+		in.WorkBaseID = int64(workBaseID)
 	} else {
 		in.NonEmployeeID = current.NonEmployeeID
 		in.PeriodID = current.PayPeriodID
+		if !current.WorkBaseID.Valid || current.WorkBaseID.Int64 <= 0 {
+			v.add("work_base_id", "Penghasilan historis belum punya work base; lengkapi lewat migrasi data.")
+		} else {
+			in.WorkBaseID = current.WorkBaseID.Int64
+		}
 	}
 
 	for _, item := range []struct {
@@ -254,8 +272,17 @@ func (h *handler) validateIncome(body map[string]any, current *incomeRow) (field
 
 // computeIncome menjalankan validasi silang (kategori/metode/konfigurasi) lalu
 // mengembalikan payload siap simpan. Nilai pajak tidak pernah datang dari klien.
-func (h *handler) computeIncome(in incomeInput, emp *masterRow, period *payroll.PeriodData) (map[string]any, fieldErrors) {
+func (h *handler) computeIncome(in incomeInput, emp *masterRow, period *payroll.PeriodData) (map[string]any, fieldErrors, error) {
 	v := newFieldErrors()
+
+	if in.WorkBaseID <= 0 {
+		v.add("work_base_id", "Work base wajib dipilih.")
+		return nil, v, nil
+	}
+	if !emp.WorkBaseID.Valid || emp.WorkBaseID.Int64 != in.WorkBaseID {
+		v.add("work_base_id", "Non karyawan tidak terdaftar pada work base ini.")
+		return nil, v, nil
+	}
 
 	method := in.CalcMethod
 	if method == "" {
@@ -266,20 +293,33 @@ func (h *handler) computeIncome(in incomeInput, emp *masterRow, period *payroll.
 	}
 	if !methodAllowed(emp.Category, method) {
 		v.add("calc_method", "Metode "+method+" tidak berlaku untuk kategori "+emp.Category+".")
-		return nil, v
+		return nil, v, nil
 	}
-	cfg := loadTaxConfig(h.deps.DB)
+	cfg, err := loadTaxConfig(h.deps.DB)
+	if err != nil {
+		return nil, nil, err
+	}
 	if method == methodTerBulanan && cfg == nil {
 		v.add("calc_method", "Konfigurasi PPh belum ada. Terbitkan dulu di menu PPh 21 → Konfigurasi Pajak Karyawan.")
-		return nil, v
+		return nil, v, nil
 	}
 	if method == methodTerHarian && in.HariKerja <= 0 {
 		v.add("hari_kerja", "Hari kerja wajib diisi untuk penghasilan harian.")
-		return nil, v
+		return nil, v, nil
 	}
 
-	ter := dbTerLookup(h.deps.DB, cfg)
-	progressive := dbProgressiveLookup(h.deps.DB, cfg)
+	ter, err := dbTerLookup(h.deps.DB, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	if method == methodTerBulanan && ter == nil {
+		v.add("calc_method", "Tabel TER belum tersedia untuk konfigurasi PPh aktif.")
+		return nil, v, nil
+	}
+	progressive, err := dbProgressiveLookup(h.deps.DB, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	hasNpwp := emp.HasNpwp != 0
 	if cfg != nil && cfg.NikAsNpwp {
@@ -303,7 +343,7 @@ func (h *handler) computeIncome(in incomeInput, emp *masterRow, period *payroll.
 	row := map[string]any{
 		"non_employee_id": in.NonEmployeeID,
 		"pay_period_id":   in.PeriodID,
-		"work_base_id":    nullableID(emp.WorkBaseID.Int64),
+		"work_base_id":    in.WorkBaseID,
 		"period_year":     period.Year,
 		"period_month":    period.Month,
 		"category":        emp.Category,
@@ -331,7 +371,7 @@ func (h *handler) computeIncome(in incomeInput, emp *masterRow, period *payroll.
 	if cfg != nil {
 		row["pph_config_id"] = cfg.ID
 	}
-	return row, v
+	return row, v, nil
 }
 
 // ─── Preview ──────────────────────────────────────────────────────────────
@@ -359,12 +399,29 @@ func (h *handler) pphPreview(w http.ResponseWriter, r *http.Request) {
 		v.respond(w)
 		return
 	}
-	row, computeErr := h.computeIncome(in, emp, period)
+	active, err := workBaseActive(h.deps.DB, in.WorkBaseID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa work base.")
+		return
+	}
+	if !active {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
+		return
+	}
+	row, computeErr, err := h.computeIncome(in, emp, period)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi PPh.")
+		return
+	}
 	if !computeErr.empty() {
 		computeErr.respond(w)
 		return
 	}
-	cfg := loadTaxConfig(h.deps.DB)
+	cfg, err := loadTaxConfig(h.deps.DB)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi PPh.")
+		return
+	}
 	var configPayload any
 	if cfg != nil {
 		configPayload = httpx.H{
@@ -378,6 +435,7 @@ func (h *handler) pphPreview(w http.ResponseWriter, r *http.Request) {
 			"non_employee_id":   row["non_employee_id"],
 			"non_employee_code": emp.Code,
 			"non_employee_name": emp.Name,
+			"work_base_id":      row["work_base_id"],
 			"category":          row["category"],
 			"category_label":    categoryLabel(emp.Category),
 			"calc_method":       row["calc_method"],
@@ -427,17 +485,21 @@ func (h *handler) incomeStore(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"period_id": {"Periode payroll tidak ditemukan."}})
 		return
 	}
-	var existing int64
-	h.deps.DB.Table("non_employee_incomes").
-		Where("non_employee_id = ? AND pay_period_id = ? AND deleted_at IS NULL",
-			in.NonEmployeeID, in.PeriodID).Count(&existing)
-	if existing > 0 {
-		httpx.Validation(w, map[string][]string{
-			"non_employee_id": {"Penghasilan masa ini sudah dicatat; ubah baris yang ada."}})
+	active, err := workBaseActive(h.deps.DB, in.WorkBaseID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa work base.")
+		return
+	}
+	if !active {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
 		return
 	}
 
-	row, computeErr := h.computeIncome(in, emp, period)
+	row, computeErr, err := h.computeIncome(in, emp, period)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi PPh.")
+		return
+	}
 	if !computeErr.empty() {
 		computeErr.respond(w)
 		return
@@ -449,7 +511,31 @@ func (h *handler) incomeStore(w http.ResponseWriter, r *http.Request) {
 		row["created_by"] = *uid
 		row["updated_by"] = *uid
 	}
-	if err := h.deps.DB.Table("non_employee_incomes").Create(row).Error; err != nil {
+	err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		var lockedID int64
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Table("non_employees").Select("id").
+			Where("id = ? AND deleted_at IS NULL", in.NonEmployeeID).
+			Take(&lockedID).Error; err != nil {
+			return err
+		}
+		var existing int64
+		if err := tx.Table("non_employee_incomes").
+			Where("non_employee_id = ? AND pay_period_id = ? AND deleted_at IS NULL",
+				in.NonEmployeeID, in.PeriodID).Count(&existing).Error; err != nil {
+			return err
+		}
+		if existing > 0 {
+			return errDuplicateIncome
+		}
+		return tx.Table("non_employee_incomes").Create(row).Error
+	})
+	if errors.Is(err, errDuplicateIncome) {
+		httpx.Validation(w, map[string][]string{
+			"non_employee_id": {"Penghasilan masa ini sudah dicatat; ubah baris yang ada."}})
+		return
+	}
+	if err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan penghasilan.")
 		return
 	}
@@ -488,7 +574,20 @@ func (h *handler) incomeUpdate(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Periode payroll tidak ditemukan.")
 		return
 	}
-	row, computeErr := h.computeIncome(in, emp, period)
+	active, err := workBaseActive(h.deps.DB, in.WorkBaseID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa work base.")
+		return
+	}
+	if !active {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
+		return
+	}
+	row, computeErr, err := h.computeIncome(in, emp, period)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi PPh.")
+		return
+	}
 	if !computeErr.empty() {
 		computeErr.respond(w)
 		return
@@ -533,8 +632,15 @@ func (h *handler) pphRecalculate(w http.ResponseWriter, r *http.Request) {
 	}
 	periodID, _ := asInt(body["period_id"])
 	workBaseID, _ := asInt(body["work_base_id"])
+	fields := map[string][]string{}
 	if periodID <= 0 {
-		httpx.Validation(w, map[string][]string{"period_id": {"Masa payroll wajib dipilih."}})
+		fields["period_id"] = []string{"Masa payroll wajib dipilih."}
+	}
+	if workBaseID <= 0 {
+		fields["work_base_id"] = []string{"Work base wajib dipilih."}
+	}
+	if len(fields) > 0 {
+		httpx.Validation(w, fields)
 		return
 	}
 	period, ok := payroll.LoadPeriod(h.deps.DB, int64(periodID))
@@ -542,17 +648,32 @@ func (h *handler) pphRecalculate(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"period_id": {"Periode payroll tidak ditemukan."}})
 		return
 	}
+	active, err := workBaseActive(h.deps.DB, int64(workBaseID))
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa work base.")
+		return
+	}
+	if !active {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
+		return
+	}
 
 	var rows []incomeRow
-	q := h.deps.DB.Table("non_employee_incomes i").
+	err = h.deps.DB.Table("non_employee_incomes i").
 		Select(incomeSelect).
-		Where("i.pay_period_id = ? AND i.deleted_at IS NULL", period.ID)
-	if workBaseID > 0 {
-		q = q.Where("i.work_base_id = ?", workBaseID)
+		Where("i.pay_period_id = ? AND i.work_base_id = ? AND i.deleted_at IS NULL",
+			period.ID, workBaseID).
+		Order("i.id").Scan(&rows).Error
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat penghasilan.")
+		return
 	}
-	q.Order("i.id").Scan(&rows)
 
-	updated := 0
+	type pendingUpdate struct {
+		id      int64
+		payload map[string]any
+	}
+	pending := make([]pendingUpdate, 0, len(rows))
 	errorsList := []string{}
 	for _, row := range rows {
 		emp, found := h.loadMaster(row.NonEmployeeID)
@@ -560,9 +681,14 @@ func (h *handler) pphRecalculate(w http.ResponseWriter, r *http.Request) {
 			errorsList = append(errorsList, fmt.Sprintf("baris #%d: non karyawan tidak ditemukan", row.ID))
 			continue
 		}
+		if !row.WorkBaseID.Valid || row.WorkBaseID.Int64 <= 0 {
+			errorsList = append(errorsList, fmt.Sprintf("%s: work base belum diisi", emp.Name))
+			continue
+		}
 		in := incomeInput{
 			NonEmployeeID: row.NonEmployeeID,
 			PeriodID:      row.PayPeriodID,
+			WorkBaseID:    row.WorkBaseID.Int64,
 			Honorarium:    row.Honorarium,
 			Tunjangan:     row.Tunjangan,
 			LainLain:      row.LainLain,
@@ -573,7 +699,11 @@ func (h *handler) pphRecalculate(w http.ResponseWriter, r *http.Request) {
 			ReferenceNo:   row.ReferenceNo,
 			Notes:         row.Notes,
 		}
-		payload, computeErr := h.computeIncome(in, emp, period)
+		payload, computeErr, err := h.computeIncome(in, emp, period)
+		if err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi PPh.")
+			return
+		}
 		if !computeErr.empty() {
 			errorsList = append(errorsList, fmt.Sprintf("%s: %s", emp.Name, firstError(computeErr)))
 			continue
@@ -582,12 +712,25 @@ func (h *handler) pphRecalculate(w http.ResponseWriter, r *http.Request) {
 		if uid := currentUserID(r); uid != nil {
 			payload["updated_by"] = *uid
 		}
-		if err := h.deps.DB.Table("non_employee_incomes").
-			Where("id = ?", row.ID).Updates(payload).Error; err != nil {
-			errorsList = append(errorsList, fmt.Sprintf("%s: %v", emp.Name, err))
-			continue
+		pending = append(pending, pendingUpdate{id: row.ID, payload: payload})
+	}
+
+	updated := 0
+	if len(pending) > 0 {
+		err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
+			for _, item := range pending {
+				if err := tx.Table("non_employee_incomes").
+					Where("id = ?", item.id).Updates(item.payload).Error; err != nil {
+					return err
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan hasil hitung ulang.")
+			return
 		}
-		updated++
+		updated = len(pending)
 	}
 
 	message := fmt.Sprintf("PPh dihitung ulang untuk %d baris.", updated)

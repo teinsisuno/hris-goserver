@@ -282,6 +282,12 @@ func uuid() string {
 	return string(out)
 }
 
+// tempCode is a short unique placeholder used while the real NE-xxxx code is
+// derived from the auto-increment id inside the same transaction.
+func tempCode() string {
+	return "T" + strings.ReplaceAll(uuid(), "-", "")[:20]
+}
+
 func pathID(r *http.Request) int64 {
 	n, err := strconv.ParseInt(strings.TrimSpace(chi.URLParam(r, "id")), 10, 64)
 	if err != nil || n <= 0 {

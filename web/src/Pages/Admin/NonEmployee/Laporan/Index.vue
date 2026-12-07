@@ -43,7 +43,7 @@ const monthlyTotals = ref([])
 const detail = ref(null)
 const showDetail = ref(false)
 
-const canExport = computed(() => permission.can('export non employee pph'))
+const canExport = computed(() => permission.canView('non_employee_export'))
 
 const tabs = computed(() => {
   if (!ready.value) return []

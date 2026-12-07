@@ -145,6 +145,12 @@ func (h *handler) annualIndex(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	nonEmployee, err := h.nonEmployeeSummary(r, year, workBaseID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat ringkasan PPh non karyawan.")
+		return
+	}
+
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"rows": rows,
 		"stats": httpx.H{
@@ -161,26 +167,29 @@ func (h *handler) annualIndex(w http.ResponseWriter, r *http.Request) {
 		"detailEmployee":     detailEmployee,
 		"monthlyDetail":      monthlyDetail,
 		"december_breakdown": decemberBreakdown,
-		"non_employee":       h.nonEmployeeSummary(r, year, workBaseID),
+		"non_employee":       nonEmployee,
 	})
 }
 
 // nonEmployeeSummary menarik (read-only) total PPh non karyawan dari modul Non
 // Karyawan. Modul ini tidak pernah menulis ke sana; angka karyawan tidak
 // berubah oleh kehadiran blok ini.
-func (h *handler) nonEmployeeSummary(r *http.Request, year int, workBaseID int64) httpx.H {
+func (h *handler) nonEmployeeSummary(r *http.Request, year int, workBaseID int64) (httpx.H, error) {
 	empty := httpx.H{
 		"source": "modul non karyawan",
 		"stats":  httpx.H{"count": 0, "total_bruto": 0.0, "total_pph": 0.0, "total_dipotong": 0.0},
 		"rows":   []httpx.H{},
 	}
 	if r.URL.Query().Get("include_non_employee") == "0" {
-		return empty
+		return empty, nil
 	}
 
-	records := nonemployee.ReportRows(h.deps.DB, workBaseID, year)
+	records, err := nonemployee.NewReadService(h.deps.DB).ReportRows(workBaseID, year)
+	if err != nil {
+		return empty, err
+	}
 	if len(records) == 0 {
-		return empty
+		return empty, nil
 	}
 
 	type agg struct {
@@ -230,7 +239,7 @@ func (h *handler) nonEmployeeSummary(r *http.Request, year int, workBaseID int64
 			"total_pph": round2(totalPph), "total_dipotong": round2(totalDeducted),
 		},
 		"rows": list,
-	}
+	}, nil
 }
 
 func nonEmployeeCategoryLabel(category string) string {
@@ -363,17 +372,25 @@ func (h *handler) annualExport(w http.ResponseWriter, r *http.Request) {
 	sheet = append(sheet, totalLine)
 
 	sheets := []xlsxSheet{{Name: "PPh 21", Rows: sheet}}
-	if extra, ok := h.nonEmployeeSheet(year, workBaseID, search); ok {
+	extra, ok, sheetErr := h.nonEmployeeSheet(year, workBaseID, search)
+	if sheetErr != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat sheet PPh non karyawan.")
+		return
+	}
+	if ok {
 		sheets = append(sheets, extra)
 	}
 	writeXLSXMulti(w, fmt.Sprintf("Laporan_PPh21_%d.xlsx", year), sheets)
 }
 
 // nonEmployeeSheet menyiapkan sheet kedua berisi ringkasan non karyawan.
-func (h *handler) nonEmployeeSheet(year int, workBaseID int64, search string) (xlsxSheet, bool) {
-	records := nonemployee.ReportRows(h.deps.DB, workBaseID, year)
+func (h *handler) nonEmployeeSheet(year int, workBaseID int64, search string) (xlsxSheet, bool, error) {
+	records, err := nonemployee.NewReadService(h.deps.DB).ReportRows(workBaseID, year)
+	if err != nil {
+		return xlsxSheet{}, false, err
+	}
 	if len(records) == 0 {
-		return xlsxSheet{}, false
+		return xlsxSheet{}, false, nil
 	}
 	type agg struct {
 		code, name, category string
@@ -396,7 +413,7 @@ func (h *handler) nonEmployeeSheet(year int, workBaseID int64, search string) (x
 		entry.deducted += rec.Deducted
 	}
 	if len(order) == 0 {
-		return xlsxSheet{}, false
+		return xlsxSheet{}, false, nil
 	}
 
 	rows := [][]xlsxCell{
@@ -419,5 +436,5 @@ func (h *handler) nonEmployeeSheet(year int, workBaseID int64, search string) (x
 	rows = append(rows, []xlsxCell{
 		"TOTAL", "", "", round2(totalGross), round2(totalPph), round2(totalDeducted),
 	})
-	return xlsxSheet{Name: "PPh Non Karyawan", Rows: rows}, true
+	return xlsxSheet{Name: "PPh Non Karyawan", Rows: rows}, true, nil
 }

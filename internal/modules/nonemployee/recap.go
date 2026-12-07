@@ -122,7 +122,7 @@ type recapFilters struct {
 	Search     string
 }
 
-func (h *handler) recapRows(f recapFilters) []recapRow {
+func (h *handler) recapRows(f recapFilters) ([]recapRow, error) {
 	q := h.deps.DB.Table("non_employees ne").
 		Select(`ne.id AS non_employee_id, ne.code, ne.name, ne.category,
 			ne.calc_method AS default_method, COALESCE(ne.nik,'') AS nik,
@@ -135,8 +135,8 @@ func (h *handler) recapRows(f recapFilters) []recapRow {
 			DATE_FORMAT(i.payment_date,'%Y-%m-%d') AS payment_date,
 			i.reference_no, i.notes`).
 		Joins(`LEFT JOIN non_employee_incomes i
-			ON i.non_employee_id = ne.id AND i.pay_period_id = ? AND i.deleted_at IS NULL`,
-			f.PeriodID).
+			ON i.non_employee_id = ne.id AND i.pay_period_id = ? AND i.work_base_id = ? AND i.deleted_at IS NULL`,
+			f.PeriodID, f.WorkBaseID).
 		Where("ne.deleted_at IS NULL").
 		Where("((ne.is_active = 1 AND ne.work_base_id = ?) OR i.id IS NOT NULL)", f.WorkBaseID)
 
@@ -150,14 +150,16 @@ func (h *handler) recapRows(f recapFilters) []recapRow {
 	}
 
 	var rows []recapRow
-	q.Order("ne.name").Scan(&rows)
-	return rows
+	if err := q.Order("ne.name").Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
 }
 
-func (h *handler) configPayloadValue() any {
-	cfg := loadTaxConfig(h.deps.DB)
-	if cfg == nil {
-		return nil
+func (h *handler) configPayloadValue() (any, error) {
+	cfg, err := loadTaxConfig(h.deps.DB)
+	if err != nil || cfg == nil {
+		return nil, err
 	}
 	return httpx.H{
 		"id":                  cfg.ID,
@@ -166,7 +168,7 @@ func (h *handler) configPayloadValue() any {
 		"non_npwp_penalty":    cfg.NonNpwpPenalty,
 		"non_npwp_multiplier": cfg.NonNpwpMultiplier,
 		"nik_as_npwp":         cfg.NikAsNpwp,
-	}
+	}, nil
 }
 
 func (h *handler) pphRecap(w http.ResponseWriter, r *http.Request) {
@@ -193,6 +195,15 @@ func (h *handler) pphRecap(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan."}})
 		return
 	}
+	active, err := workBaseActive(h.deps.DB, workBaseID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa work base.")
+		return
+	}
+	if !active {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
+		return
+	}
 
 	f := recapFilters{
 		PeriodID:   periodID,
@@ -200,7 +211,11 @@ func (h *handler) pphRecap(w http.ResponseWriter, r *http.Request) {
 		Category:   strings.TrimSpace(r.URL.Query().Get("category")),
 		Search:     strings.TrimSpace(r.URL.Query().Get("search")),
 	}
-	rows := h.recapRows(f)
+	rows, err := h.recapRows(f)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat rekap PPh.")
+		return
+	}
 
 	data := make([]httpx.H, 0, len(rows))
 	type bucket struct {
@@ -253,6 +268,12 @@ func (h *handler) pphRecap(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	configPayload, err := h.configPayloadValue()
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi PPh.")
+		return
+	}
+
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"period": httpx.H{
 			"id": period.ID, "name": period.Name,
@@ -263,15 +284,16 @@ func (h *handler) pphRecap(w http.ResponseWriter, r *http.Request) {
 		"rows":        data,
 		"by_category": byCategory,
 		"stats": httpx.H{
-			"total_penerima": len(data),
-			"total_dicatat":  recorded,
-			"total_bruto":    round2(totalGross),
-			"total_dpp":      round2(totalDPP),
-			"total_pph":      round2(totalPPh),
-			"total_dtp":      round2(totalDTP),
-			"total_dipotong": round2(totalDeducted),
+			"total_penerima":  len(data),
+			"total_terdaftar": len(data),
+			"total_dicatat":   recorded,
+			"total_bruto":     round2(totalGross),
+			"total_dpp":       round2(totalDPP),
+			"total_pph":       round2(totalPPh),
+			"total_dtp":       round2(totalDTP),
+			"total_dipotong":  round2(totalDeducted),
 		},
-		"config": h.configPayloadValue(),
+		"config": configPayload,
 		"filters": httpx.H{
 			"period_id":    f.PeriodID,
 			"work_base_id": f.WorkBaseID,

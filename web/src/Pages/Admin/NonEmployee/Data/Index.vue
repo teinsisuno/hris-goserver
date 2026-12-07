@@ -46,7 +46,10 @@ const errors = ref({})
 const warnings = ref([])
 const form = ref(emptyForm())
 
-const canManage = computed(() => permission.can('manage non employees'))
+const canCreate = computed(() => permission.canCreate('non_employees'))
+const canUpdate = computed(() => permission.canUpdate('non_employees'))
+const canDelete = computed(() => permission.canDelete('non_employees'))
+const showUnassigned = ref(false)
 
 const tabs = computed(() => {
   if (!ready.value) return []
@@ -181,11 +184,11 @@ function applyErrors(error) {
 }
 
 async function load() {
-  if (!activeWorkBase.value?.id) return
+  if (!showUnassigned.value && !activeWorkBase.value?.id) return
   loading.value = true
   try {
     const params = new URLSearchParams({
-      work_base_id: String(activeWorkBase.value.id),
+      work_base_id: showUnassigned.value ? '0' : String(activeWorkBase.value.id),
     })
     if (search.value.trim()) params.set('search', search.value.trim())
     if (category.value) params.set('category', category.value)
@@ -199,6 +202,11 @@ async function load() {
   } finally {
     loading.value = false
   }
+}
+
+function toggleUnassigned() {
+  showUnassigned.value = !showUnassigned.value
+  load()
 }
 
 function openCreate() {
@@ -307,7 +315,7 @@ async function save() {
 }
 
 async function destroy(row) {
-  if (!canManage.value || removing.value) return
+  if (!canDelete.value || removing.value) return
   if (!confirm(`Hapus non karyawan ${row.name}?`)) return
   removing.value = true
   try {
@@ -337,7 +345,10 @@ watch(search, () => {
   searchTimeout = setTimeout(load, 400)
 })
 
-watch([category, activeFilter, () => activeWorkBase.value?.id], load)
+watch([category, activeFilter, () => activeWorkBase.value?.id], () => {
+  showUnassigned.value = false
+  load()
+})
 
 onMounted(async () => {
   await workBase.fetch()
@@ -355,7 +366,8 @@ onMounted(async () => {
         <h1 class="ui-page-title">Data Non Karyawan</h1>
         <p class="ui-page-sub">
           Freelance, intern, dan komisaris — penerima penghasilan yang bukan karyawan
-          <template v-if="activeWorkBase"> · {{ activeWorkBase.code }} — {{ activeWorkBase.name }}</template>
+          <template v-if="showUnassigned"> · Belum ditugaskan ke work base</template>
+          <template v-else-if="activeWorkBase"> · {{ activeWorkBase.code }} — {{ activeWorkBase.name }}</template>
         </p>
       </div>
 
@@ -364,7 +376,11 @@ onMounted(async () => {
           <template #icon-left><i class="bx bx-refresh text-lg"></i></template>
           Muat ulang
         </BaseButton>
-        <BaseButton v-if="canManage" variant="primary" @click="openCreate">
+        <BaseButton variant="secondary" :disabled="loading" @click="toggleUnassigned">
+          <template #icon-left><i class="bx bx-filter text-lg"></i></template>
+          {{ showUnassigned ? 'Kembali ke buku aktif' : 'Belum ditugaskan' }}
+        </BaseButton>
+        <BaseButton v-if="canCreate" variant="primary" @click="openCreate">
           <template #icon-left><i class="bx bx-plus text-lg"></i></template>
           Tambah Non Karyawan
         </BaseButton>
@@ -453,7 +469,7 @@ onMounted(async () => {
           <template #item.actions="{ item }">
             <div class="flex items-center justify-end gap-1">
               <button
-                v-if="canManage"
+                v-if="canUpdate"
                 class="ui-row-action ui-row-action-primary"
                 title="Ubah"
                 @click="openEdit(item)"
@@ -461,7 +477,7 @@ onMounted(async () => {
                 <i class="bx bx-pencil text-lg"></i>
               </button>
               <button
-                v-if="canManage"
+                v-if="canDelete"
                 class="ui-row-action ui-row-action-danger"
                 title="Hapus"
                 @click="destroy(item)"

@@ -13,46 +13,55 @@ type handler struct{ deps *core.Deps }
 // tabel non_employees & non_employee_incomes yang ditulis, tabel lain dibaca.
 func Mount(r chi.Router, d *core.Deps) {
 	h := &handler{deps: d}
-	perm := auth.RequirePermission
 
 	r.Group(func(r chi.Router) {
 		r.Use(d.Auth.RequireAuth)
+		r.Use(auth.RequireManagementReadOnly)
 
-		// ── Statis dulu (jangan sampai tertangkap /{id}) ─────────────────
-		r.With(perm("view non employees")).
-			Get("/api/v1/non-employees/periods", h.periods)
-		r.With(perm("view non employees")).
-			Get("/api/v1/non-employees/options", h.options)
+		// Referensi yang dipakai ketiga halaman.
+		r.With(auth.RequireAnyResourceScope(
+			auth.ResourceScope{Resource: "non_employees", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "non_employee_income", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "non_employee_report", Scope: auth.ScopeView},
+		)).Get("/api/v1/non-employees/periods", h.periods)
+		r.With(auth.RequireAnyResourceScope(
+			auth.ResourceScope{Resource: "non_employees", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "non_employee_income", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "non_employee_report", Scope: auth.ScopeView},
+		)).Get("/api/v1/non-employees/options", h.options)
 
-		// ── PPh: pencatatan ──────────────────────────────────────────────
-		r.With(perm("manage non employee pph data")).
+		// PPh: pencatatan.
+		r.With(auth.RequireAnyScope("non_employee_income", auth.ScopeCreate, auth.ScopeUpdate)).
 			Post("/api/v1/non-employees/pph/preview", h.pphPreview)
-		r.With(perm("manage non employee pph data")).
+		r.With(auth.RequireCreate("non_employee_income")).
 			Post("/api/v1/non-employees/pph/incomes", h.incomeStore)
-		r.With(perm("manage non employee pph data")).
+		r.With(auth.RequireUpdate("non_employee_income")).
 			Put("/api/v1/non-employees/pph/incomes/{id}", h.incomeUpdate)
-		r.With(perm("manage non employee pph data")).
+		r.With(auth.RequireDelete("non_employee_income")).
 			Delete("/api/v1/non-employees/pph/incomes/{id}", h.incomeDestroy)
-		r.With(perm("manage non employee pph data")).
+		r.With(auth.RequireAnyScope("non_employee_income", auth.ScopeCreate, auth.ScopeUpdate)).
 			Post("/api/v1/non-employees/pph/recalculate", h.pphRecalculate)
 
-		// ── PPh: laporan ─────────────────────────────────────────────────
-		r.With(perm("view non employees")).
+		// PPh: laporan.
+		r.With(auth.RequireView("non_employee_income")).
 			Get("/api/v1/non-employees/pph/recap", h.pphRecap)
-		r.With(perm("view non employees")).
+		r.With(auth.RequireView("non_employee_report")).
 			Get("/api/v1/non-employees/pph/annual", h.pphAnnual)
-		r.With(perm("export non employee pph")).
+		r.With(auth.RequireView("non_employee_export")).
 			Get("/api/v1/non-employees/pph/recap/export", h.pphRecapExport)
-		r.With(perm("export non employee pph")).
+		r.With(auth.RequireView("non_employee_export")).
 			Get("/api/v1/non-employees/pph/annual/export", h.pphAnnualExport)
 
-		// ── Master ───────────────────────────────────────────────────────
-		r.With(perm("view non employees")).Get("/api/v1/non-employees", h.index)
-		r.With(perm("view non employees")).Get("/api/v1/non-employees/", h.index)
-		r.With(perm("manage non employees")).Post("/api/v1/non-employees", h.store)
-		r.With(perm("manage non employees")).Post("/api/v1/non-employees/", h.store)
-		r.With(perm("view non employees")).Get("/api/v1/non-employees/{id}", h.show)
-		r.With(perm("manage non employees")).Put("/api/v1/non-employees/{id}", h.update)
-		r.With(perm("manage non employees")).Delete("/api/v1/non-employees/{id}", h.destroy)
+		// Master.
+		r.With(auth.RequireView("non_employees")).
+			Get("/api/v1/non-employees", h.index)
+		r.With(auth.RequireCreate("non_employees")).
+			Post("/api/v1/non-employees", h.store)
+		r.With(auth.RequireView("non_employees")).
+			Get("/api/v1/non-employees/{id}", h.show)
+		r.With(auth.RequireUpdate("non_employees")).
+			Put("/api/v1/non-employees/{id}", h.update)
+		r.With(auth.RequireDelete("non_employees")).
+			Delete("/api/v1/non-employees/{id}", h.destroy)
 	})
 }

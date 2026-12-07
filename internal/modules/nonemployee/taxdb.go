@@ -2,6 +2,7 @@ package nonemployee
 
 import (
 	"database/sql"
+	"errors"
 	"math"
 
 	"gorm.io/gorm"
@@ -10,7 +11,7 @@ import (
 // loadTaxConfig membaca konfigurasi PPh aktif. Modul ini tidak pernah menulis
 // ke tabel konfigurasi; kalau belum ada konfigurasi, pemanggil memakai
 // fallback (Pasal 17 bawaan) dan metode TER akan ditolak.
-func loadTaxConfig(db *gorm.DB) *taxConfig {
+func loadTaxConfig(db *gorm.DB) (*taxConfig, error) {
 	var row struct {
 		ID                int64   `gorm:"column:id"`
 		NonNpwpPenalty    int     `gorm:"column:non_npwp_penalty"`
@@ -24,8 +25,14 @@ func loadTaxConfig(db *gorm.DB) *taxConfig {
 		Where("is_active = 1 AND deleted_at IS NULL").
 		Order("effective_date DESC, version DESC, id DESC").
 		Limit(1).Take(&row).Error
-	if err != nil || row.ID == 0 {
-		return nil
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if row.ID == 0 {
+		return nil, nil
 	}
 	return &taxConfig{
 		ID:                row.ID,
@@ -34,7 +41,7 @@ func loadTaxConfig(db *gorm.DB) *taxConfig {
 		NikAsNpwp:         row.NikAsNpwp != 0,
 		CalculationMethod: row.CalculationMethod,
 		PphMethod:         row.PphMethod,
-	}
+	}, nil
 }
 
 type terRow struct {
@@ -45,9 +52,9 @@ type terRow struct {
 
 // dbTerLookup memuat tabel TER satu kali lalu mengembalikan pencarinya.
 // Tarif tersimpan dalam persen (0,25 = 0,25%).
-func dbTerLookup(db *gorm.DB, cfg *taxConfig) terLookup {
+func dbTerLookup(db *gorm.DB, cfg *taxConfig) (terLookup, error) {
 	if cfg == nil {
-		return nil
+		return nil, nil
 	}
 	var rows []struct {
 		Category  string          `gorm:"column:category"`
@@ -55,13 +62,16 @@ func dbTerLookup(db *gorm.DB, cfg *taxConfig) terLookup {
 		MaxIncome sql.NullFloat64 `gorm:"column:max_income"`
 		Rate      float64         `gorm:"column:rate"`
 	}
-	db.Table("ter_rates").
+	err := db.Table("ter_rates").
 		Select("category, min_income, max_income, rate").
 		Where("pph_config_id = ?", cfg.ID).
 		Order("category, sort_order").
-		Scan(&rows)
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
 	if len(rows) == 0 {
-		return nil
+		return nil, nil
 	}
 	byCategory := map[string][]terRow{}
 	for _, r := range rows {
@@ -89,27 +99,30 @@ func dbTerLookup(db *gorm.DB, cfg *taxConfig) terLookup {
 			return 0
 		}
 		return best
-	}
+	}, nil
 }
 
 // dbProgressiveLookup memakai progressive_rates bila tersedia; nil berarti
 // pemanggil memakai pasal17Fallback.
-func dbProgressiveLookup(db *gorm.DB, cfg *taxConfig) progressiveLookup {
+func dbProgressiveLookup(db *gorm.DB, cfg *taxConfig) (progressiveLookup, error) {
 	if cfg == nil {
-		return nil
+		return nil, nil
 	}
 	var rows []struct {
 		MinIncome float64         `gorm:"column:min_income"`
 		MaxIncome sql.NullFloat64 `gorm:"column:max_income"`
 		Rate      float64         `gorm:"column:rate"`
 	}
-	db.Table("progressive_rates").
+	err := db.Table("progressive_rates").
 		Select("min_income, max_income, rate").
 		Where("pph_config_id = ?", cfg.ID).
 		Order("sort_order").
-		Scan(&rows)
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
 	if len(rows) == 0 {
-		return nil
+		return nil, nil
 	}
 	return func(pkp float64) float64 {
 		if pkp <= 0 {
@@ -134,5 +147,5 @@ func dbProgressiveLookup(db *gorm.DB, cfg *taxConfig) progressiveLookup {
 			cursor = upper
 		}
 		return round2(tax)
-	}
+	}, nil
 }

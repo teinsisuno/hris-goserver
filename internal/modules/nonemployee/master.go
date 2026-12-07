@@ -7,9 +7,21 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"hris/internal/httpx"
-	"hris/internal/modules/payroll"
 )
+
+func workBaseActive(db *gorm.DB, id int64) (bool, error) {
+	if id <= 0 {
+		return false, nil
+	}
+	var count int64
+	err := db.Table("work_bases").
+		Where("id = ? AND deleted_at IS NULL AND is_active = 1", id).
+		Count(&count).Error
+	return count > 0, err
+}
 
 const masterSelect = `ne.id, ne.uuid, ne.code, ne.name, ne.category, ne.calc_method,
 	COALESCE(ne.nik,'') AS nik, COALESCE(ne.npwp,'') AS npwp, ne.has_npwp,
@@ -118,8 +130,13 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 	case "0":
 		q = q.Where("ne.is_active = 0")
 	}
-	if wbID := queryInt64(r, "work_base_id"); wbID > 0 {
-		q = q.Where("ne.work_base_id = ?", wbID)
+	if _, present := r.URL.Query()["work_base_id"]; present {
+		wbID := queryInt64(r, "work_base_id")
+		if wbID > 0 {
+			q = q.Where("ne.work_base_id = ?", wbID)
+		} else {
+			q = q.Where("ne.work_base_id IS NULL")
+		}
 	}
 
 	var rows []masterRow
@@ -213,6 +230,10 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 		v.respond(w)
 		return
 	}
+	if wbID, ok := data["work_base_id"].(int64); !ok || wbID <= 0 {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base wajib dipilih."}})
+		return
+	}
 	if uid := currentUserID(r); uid != nil {
 		data["created_by"] = *uid
 		data["updated_by"] = *uid
@@ -221,26 +242,25 @@ func (h *handler) store(w http.ResponseWriter, r *http.Request) {
 	data["created_at"] = time.Now()
 	data["updated_at"] = time.Now()
 
-	var created *masterRow
-	for attempt := 0; attempt < 3; attempt++ {
-		data["code"] = h.nextCode()
-		if err := h.deps.DB.Table("non_employees").Create(data).Error; err != nil {
-			if strings.Contains(strings.ToLower(err.Error()), "duplicate") {
-				continue
-			}
-			httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan non karyawan.")
-			return
+	var createdID int64
+	err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		data["code"] = tempCode()
+		if err := tx.Table("non_employees").Create(data).Error; err != nil {
+			return err
 		}
-		var row masterRow
-		h.deps.DB.Table("non_employees ne").
-			Select(masterSelect).
-			Joins("LEFT JOIN work_bases wb ON wb.id = ne.work_base_id AND wb.deleted_at IS NULL").
-			Where("ne.uuid = ?", data["uuid"]).Take(&row)
-		created = &row
-		break
+		if err := tx.Raw("SELECT LAST_INSERT_ID()").Scan(&createdID).Error; err != nil {
+			return err
+		}
+		return tx.Table("non_employees").Where("id = ?", createdID).
+			Update("code", fmt.Sprintf("NE-%04d", createdID)).Error
+	})
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan non karyawan.")
+		return
 	}
-	if created == nil {
-		httpx.Err(w, http.StatusInternalServerError, "Gagal membuat kode non karyawan. Coba lagi.")
+	created, ok := h.loadMaster(createdID)
+	if !ok {
+		httpx.Err(w, http.StatusInternalServerError, "Non karyawan tersimpan, tetapi gagal dimuat ulang.")
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, httpx.H{
@@ -266,6 +286,44 @@ func (h *handler) update(w http.ResponseWriter, r *http.Request) {
 	if !v.empty() {
 		v.respond(w)
 		return
+	}
+
+	// Work base wajib dan konsisten. Perubahan buku hanya boleh bila belum ada
+	// riwayat penghasilan; riwayat tetap di buku asal.
+	resultWB := current.WorkBaseID
+	if hasKey(body, "work_base_id") {
+		if wbID, ok := data["work_base_id"].(int64); ok {
+			resultWB = sql.NullInt64{Int64: wbID, Valid: true}
+		} else {
+			resultWB = sql.NullInt64{}
+		}
+	}
+	if !resultWB.Valid || resultWB.Int64 <= 0 {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base wajib dipilih."}})
+		return
+	}
+	active, err := workBaseActive(h.deps.DB, resultWB.Int64)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa work base.")
+		return
+	}
+	if !active {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
+		return
+	}
+	if current.WorkBaseID.Valid && current.WorkBaseID.Int64 != resultWB.Int64 {
+		var incomes int64
+		if err := h.deps.DB.Table("non_employee_incomes").
+			Where("non_employee_id = ? AND deleted_at IS NULL", id).
+			Count(&incomes).Error; err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa riwayat penghasilan.")
+			return
+		}
+		if incomes > 0 {
+			httpx.Err(w, http.StatusUnprocessableEntity,
+				"Work base tidak dapat diubah karena non karyawan sudah punya riwayat penghasilan.")
+			return
+		}
 	}
 	if len(data) > 0 {
 		data["updated_at"] = time.Now()
@@ -320,6 +378,14 @@ func (h *handler) options(w http.ResponseWriter, r *http.Request) {
 		Where("ne.deleted_at IS NULL")
 	if onlyActive {
 		q = q.Where("ne.is_active = 1")
+	}
+	if _, present := r.URL.Query()["work_base_id"]; present {
+		wbID := queryInt64(r, "work_base_id")
+		if wbID > 0 {
+			q = q.Where("ne.work_base_id = ?", wbID)
+		} else {
+			q = q.Where("ne.work_base_id IS NULL")
+		}
 	}
 	q.Order("ne.name").Scan(&rows)
 	data := make([]httpx.H, 0, len(rows))
@@ -491,8 +557,10 @@ func (h *handler) validateMaster(body map[string]any, current *masterRow) (field
 		wbID, _ := asInt(body["work_base_id"])
 		if wbID <= 0 {
 			data["work_base_id"] = nil
-		} else if _, ok := payroll.LoadWorkBase(h.deps.DB, int64(wbID)); !ok {
-			v.add("work_base_id", "Work base tidak ditemukan.")
+		} else if active, err := workBaseActive(h.deps.DB, int64(wbID)); err != nil {
+			v.add("work_base_id", "Gagal memeriksa work base.")
+		} else if !active {
+			v.add("work_base_id", "Work base tidak ditemukan atau tidak aktif.")
 		} else {
 			data["work_base_id"] = int64(wbID)
 		}
@@ -574,12 +642,6 @@ func (h *handler) validateMaster(body map[string]any, current *masterRow) (field
 	}
 
 	return v, data
-}
-
-func (h *handler) nextCode() string {
-	var maxID int64
-	h.deps.DB.Table("non_employees").Select("COALESCE(MAX(id),0)").Scan(&maxID)
-	return fmt.Sprintf("NE-%04d", maxID+1)
 }
 
 // employeeMatchWarnings memberi tahu (tanpa memblokir) bila NIK/NPWP sudah

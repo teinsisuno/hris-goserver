@@ -51,8 +51,10 @@ const form = ref(emptyForm())
 const preview = ref(null)
 const errors = ref({})
 
-const canManage = computed(() => permission.can('manage non employee pph data'))
-const canExport = computed(() => permission.can('export non employee pph'))
+const canCreate = computed(() => permission.canCreate('non_employee_income'))
+const canUpdate = computed(() => permission.canUpdate('non_employee_income'))
+const canDelete = computed(() => permission.canDelete('non_employee_income'))
+const canExport = computed(() => permission.canView('non_employee_export'))
 
 const tabs = computed(() => {
   if (!ready.value) return []
@@ -166,8 +168,16 @@ async function fetchPeriods() {
 }
 
 async function fetchOptions() {
+  if (!activeWorkBase.value?.id) {
+    options.value = []
+    return
+  }
   try {
-    const response = await api.get('/api/v1/non-employees/options')
+    const params = new URLSearchParams({
+      work_base_id: String(activeWorkBase.value.id),
+      active: '1',
+    })
+    const response = await api.get(`/api/v1/non-employees/options?${params.toString()}`)
     options.value = response.data ?? []
   } catch {
     options.value = []
@@ -198,7 +208,7 @@ async function load() {
 }
 
 function openCreate(row = null) {
-  if (!canManage.value) return
+  if (!canCreate.value) return
   editing.value = null
   preview.value = null
   errors.value = {}
@@ -208,7 +218,7 @@ function openCreate(row = null) {
 }
 
 async function openEdit(row) {
-  if (!canManage.value || !row.has_record) return
+  if (!canUpdate.value || !row.has_record) return
   editing.value = row
   preview.value = null
   errors.value = {}
@@ -231,6 +241,7 @@ function requestBody() {
   return {
     non_employee_id: Number(value.non_employee_id || 0),
     period_id: Number(periodId.value || 0),
+    work_base_id: Number(activeWorkBase.value?.id || 0),
     honorarium: Number(value.honorarium || 0),
     tunjangan: Number(value.tunjangan || 0),
     lain_lain: Number(value.lain_lain || 0),
@@ -284,7 +295,7 @@ async function save() {
 }
 
 async function destroy() {
-  if (!editing.value) return
+  if (!canDelete.value || !editing.value) return
   if (!confirm('Hapus catatan penghasilan masa ini?')) return
   try {
     const response = await api.destroy(`/api/v1/non-employees/pph/incomes/${editing.value.id}`)
@@ -344,7 +355,10 @@ watch(search, () => {
 })
 
 watch(category, load)
-watch([periodId, () => activeWorkBase.value?.id], load)
+watch([periodId, () => activeWorkBase.value?.id], () => {
+  fetchOptions()
+  load()
+})
 watch(
   () => form.value.non_employee_id,
   () => {
@@ -380,7 +394,7 @@ onMounted(async () => {
           <template #icon-left><i class="bx bx-refresh text-lg"></i></template>
           Muat ulang
         </BaseButton>
-        <BaseButton v-if="canManage" variant="outline" :disabled="recalculating || !rows.length" @click="recalculate">
+        <BaseButton v-if="canUpdate" variant="outline" :disabled="recalculating || !rows.length" @click="recalculate">
           <template #icon-left><i class="bx bx-revision text-lg"></i></template>
           Hitung ulang masa
         </BaseButton>
@@ -388,7 +402,7 @@ onMounted(async () => {
           <template #icon-left><i class="bx bx-download text-lg"></i></template>
           Ekspor
         </BaseButton>
-        <BaseButton v-if="canManage" variant="primary" @click="openCreate()">
+        <BaseButton v-if="canCreate" variant="primary" @click="openCreate()">
           <template #icon-left><i class="bx bx-plus text-lg"></i></template>
           Catat Penghasilan
         </BaseButton>
@@ -471,7 +485,7 @@ onMounted(async () => {
           <template #item.actions="{ item }">
             <div class="flex items-center justify-end gap-1">
               <button
-                v-if="canManage && !item.has_record"
+                v-if="canCreate && !item.has_record"
                 class="ui-row-action ui-row-action-primary"
                 title="Catat penghasilan"
                 @click="openCreate(item)"
@@ -479,7 +493,7 @@ onMounted(async () => {
                 <i class="bx bx-plus text-lg"></i>
               </button>
               <button
-                v-if="canManage && item.has_record"
+                v-if="canUpdate && item.has_record"
                 class="ui-row-action ui-row-action-primary"
                 title="Ubah"
                 @click="openEdit(item)"

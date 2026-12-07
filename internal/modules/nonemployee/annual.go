@@ -6,8 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"gorm.io/gorm"
-
 	"hris/internal/httpx"
 	"hris/internal/modules/payroll"
 )
@@ -31,48 +29,6 @@ type ReportRow struct {
 	PPh           float64
 	Deducted      float64
 	IsDTP         bool
-}
-
-// ReportRows membaca penghasilan non karyawan satu tahun pada satu work base.
-func ReportRows(db *gorm.DB, workBaseID int64, year int) []ReportRow {
-	out := []ReportRow{}
-	if workBaseID <= 0 || year <= 0 {
-		return out
-	}
-	var rows []struct {
-		NonEmployeeID int64   `gorm:"column:non_employee_id"`
-		Code          string  `gorm:"column:code"`
-		Name          string  `gorm:"column:name"`
-		Nik           string  `gorm:"column:nik"`
-		Npwp          string  `gorm:"column:npwp"`
-		Ptkp          string  `gorm:"column:ptkp_status"`
-		Category      string  `gorm:"column:category"`
-		HasNpwp       int     `gorm:"column:has_npwp"`
-		Month         int     `gorm:"column:period_month"`
-		Gross         float64 `gorm:"column:gross_income"`
-		PPh           float64 `gorm:"column:pph_amount"`
-		Deducted      float64 `gorm:"column:pph_deducted"`
-		IsDTP         int     `gorm:"column:is_dtp"`
-	}
-	db.Table("non_employee_incomes i").
-		Select(`i.non_employee_id, ne.code, ne.name,
-			COALESCE(ne.nik,'') AS nik, COALESCE(i.npwp,'') AS npwp,
-			COALESCE(i.ptkp_status,'') AS ptkp_status, i.category, i.has_npwp,
-			i.period_month, i.gross_income, i.pph_amount, i.pph_deducted, i.is_dtp`).
-		Joins("JOIN non_employees ne ON ne.id = i.non_employee_id AND ne.deleted_at IS NULL").
-		Where("i.deleted_at IS NULL AND i.work_base_id = ? AND i.period_year = ?", workBaseID, year).
-		Order("ne.name, i.period_month").
-		Scan(&rows)
-	for _, r := range rows {
-		out = append(out, ReportRow{
-			NonEmployeeID: r.NonEmployeeID,
-			Code:          r.Code, Name: r.Name, Nik: r.Nik, Npwp: r.Npwp,
-			Ptkp: r.Ptkp, Category: r.Category, HasNpwp: r.HasNpwp != 0,
-			Month: r.Month, Gross: round2(r.Gross), PPh: round2(r.PPh),
-			Deducted: round2(r.Deducted), IsDTP: r.IsDTP != 0,
-		})
-	}
-	return out
 }
 
 // ReportTotals merangkum baris-baris laporan.
@@ -221,14 +177,32 @@ func (h *handler) pphAnnual(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan."}})
 		return
 	}
+	active, err := workBaseActive(h.deps.DB, workBaseID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa work base.")
+		return
+	}
+	if !active {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
+		return
+	}
 
-	records := filterRecords(ReportRows(h.deps.DB, workBaseID, year), search)
+	records, err := NewReadService(h.deps.DB).ReportRows(workBaseID, year)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat laporan tahunan.")
+		return
+	}
+	records = filterRecords(records, search)
 	matrix := buildAnnualMatrix(records)
 
 	var years []int
-	h.deps.DB.Table("non_employee_incomes").
-		Select("DISTINCT period_year").Where("deleted_at IS NULL").
-		Order("period_year DESC").Pluck("period_year", &years)
+	if err := h.deps.DB.Table("non_employee_incomes").
+		Select("DISTINCT period_year").
+		Where("deleted_at IS NULL AND work_base_id = ?", workBaseID).
+		Order("period_year DESC").Pluck("period_year", &years).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat daftar tahun.")
+		return
+	}
 	if years == nil {
 		years = []int{}
 	}
