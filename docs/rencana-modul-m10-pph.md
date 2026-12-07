@@ -993,7 +993,7 @@ User menyetujui D-1 sampai D-14 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 ## 16. Hasil Implementasi M10
 
-**Status:** dieksekusi 7 Desember 2026 di branch `m10-pph`, commit utama `9ae16da`, perbaikan `10f170a`. Verifikasi gate penuh tetap digabung ke G-CORE.
+**Status:** dieksekusi 7 Desember 2026 di branch `m10-pph`, commit utama `9ae16da`, perbaikan `10f170a` dan `4d4ff08`. Verifikasi gate penuh tetap digabung ke G-CORE.
 
 ### 16.1 RBAC dan route
 
@@ -1071,11 +1071,11 @@ User menyetujui D-1 sampai D-14 pada 7 Desember 2026 dan meminta eksekusi langsu
 - `go run ./cmd/routedump | grep -i api/v1/pph` — **13 route**; `/config/versions` tidak ada.
 - `go run ./cmd/migrate-scopes -dry-run -report -preserve-existing` — `unknown=0`, `new_scope_rows=11`.
 - `go run ./cmd/migrate-scopes -apply -preserve-existing` — `permission_scopes` **146/41**.
-- `HRIS_PPH_IT=1 go test ./internal/modules/pph ./internal/modules/pph/readservice ./internal/modules/nonemployee` — seluruh tes integrasi lulus (config per tanggal, roster generate rollback, December true-up, store record, publish inheritance, **fillDecemberSummary memakai tx**, **koreksi Desember mempertahankan override**, **penalti progresif Non-NPWP**).
+- `HRIS_PPH_IT=1 go test ./internal/modules/pph ./internal/modules/pph/readservice ./internal/modules/nonemployee` — seluruh tes integrasi lulus (config per tanggal, roster generate rollback, December true-up, store record, publish inheritance, **fillDecemberSummary memakai tx**, **koreksi Desember mempertahankan override**, **penalti progresif Non-NPWP**, **TER hilang mengembalikan sentinel**).
 - `scripts/2026-12-07-m10-pph-integrity.sql` — berjalan; 0 temuan pada config/PTKP/TER/progresif/employee_pph; config 1 dipakai 2 income Non-Employee; 11 baris `permission_scopes` PPh.
 - `node scripts/smoke.mjs` — **15/15 lulus**.
 - Smoke PPh GET: `periods`, `roster`, `annual`, `config`, `annual/export` — **200**.
-- Server dibangun ulang; PID **20756**; `/api/health` **200**.
+- Server dibangun ulang; PID **8020**; `/api/health` **200**.
 
 ### 16.9 Sisa pekerjaan / utang
 
@@ -1094,13 +1094,13 @@ User menyetujui D-1 sampai D-14 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 | Langkah | Hasil |
 |---------|-------|
-| Commit | `9ae16da` + perbaikan `10f170a` di branch `m10-pph` |
+| Commit | `9ae16da` + perbaikan `10f170a`, `4d4ff08` di branch `m10-pph` |
 | Backup DB | Tidak dijalankan; perubahan DB hanya **11 baris `permission_scopes`** (aditif, `new_scope_rows=11`) |
 | Migrasi scope | dry-run `unknown=0`, `new_scope_rows=11`; apply selesai; `permission_scopes` **146 baris / 41 resource** |
 | Skrip integritas | `scripts/2026-12-07-m10-pph-integrity.sql` berjalan; 0 pelanggaran pada config/PTKP/TER/progresif/employee_pph |
 | Build & test | `go build ./...`, `go test ./...`, `go vet ./...` lulus; tes integrasi PPh lulus |
 | Frontend | `npm run build` lulus; `permissionScopes.test.js` 3/3 |
 | Route | `cmd/routedump` 13 route PPh; `/config/versions` hilang |
-| Server | `hris.exe` dibangun ulang; PID **20756**; `/api/health` **200** |
+| Server | `hris.exe` dibangun ulang; PID **8020**; `/api/health` **200** |
 | Smoke demo | `node scripts/smoke.mjs` — **15/15 lulus** |
 | Smoke PPh GET | periods/roster/annual/config/annual-export — **200** |

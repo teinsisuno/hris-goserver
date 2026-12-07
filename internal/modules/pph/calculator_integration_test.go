@@ -3,6 +3,7 @@ package pph
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -381,6 +382,35 @@ func TestProgressiveNonNpwpPenaltyAppliesBeforeMonthlyRate(t *testing.T) {
 	}
 	if tax.PphRate != 2.7 {
 		t.Fatalf("rate efektif = %v, want 2.7", tax.PphRate)
+	}
+}
+
+func TestMissingTerRatesReturnsSentinel(t *testing.T) {
+	gdb := pphTestDB(t)
+	tx := gdb.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin: %v", tx.Error)
+	}
+	defer tx.Rollback()
+
+	cfgRow := map[string]any{
+		"uuid": uuid(), "version": 98, "effective_date": "2026-01-01",
+		"is_active": false, "calculation_method": "ter", "pph_method": "gross",
+		"non_npwp_penalty": true, "non_npwp_multiplier": 1.20,
+		"nik_as_npwp": true, "is_dtp": false,
+		"created_at": time.Now(), "updated_at": time.Now(),
+	}
+	if err := tx.Table("pph_configs").Create(cfgRow).Error; err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	var configID int64
+	if err := tx.Raw("SELECT LAST_INSERT_ID()").Scan(&configID).Error; err != nil {
+		t.Fatalf("config id: %v", err)
+	}
+	cfg := &configData{ID: configID, CalculationMethod: "ter", PphMethod: "gross", NikAsNpwp: 1}
+	_, err := monthlyTaxFor(tx, cfg, 10_000_000, 9_000_000, "TK/0", true)
+	if !errors.Is(err, ErrTerRatesMissing) {
+		t.Fatalf("error = %v, want ErrTerRatesMissing", err)
 	}
 }
 
