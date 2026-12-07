@@ -295,7 +295,7 @@ func (h *handler) computeIncome(in incomeInput, emp *masterRow, period *payroll.
 		v.add("calc_method", "Metode "+method+" tidak berlaku untuk kategori "+emp.Category+".")
 		return nil, v, nil
 	}
-	cfg, err := loadTaxConfig(h.deps.DB)
+	cfg, err := loadTaxConfigForDate(h.deps.DB, period.EndDate)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"hris/internal/httpx"
+	"hris/internal/modules/pph/readservice"
 )
 
 func (h *handler) rekapPphKompensasi(w http.ResponseWriter, r *http.Request) {
@@ -14,10 +15,15 @@ func (h *handler) rekapPphKompensasi(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	httpx.JSON(w, http.StatusOK, h.buildRekapPph(f))
+	out, err := h.buildRekapPph(f)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data PPh.")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, out)
 }
 
-func (h *handler) buildRekapPph(f *filters) httpx.H {
+func (h *handler) buildRekapPph(f *filters) (httpx.H, error) {
 	p := f.Period
 	startDate := p.StartDate
 	endDate := p.EndDate
@@ -27,7 +33,10 @@ func (h *handler) buildRekapPph(f *filters) httpx.H {
 	payRecords := h.svc.loadPayRecords(f.PeriodID, ids)
 	bpjs := h.loadBpjs(f.PeriodID, ids)
 	overtimeSums := h.loadOvertimeSums(f.PeriodID, ids)
-	pphByEmployee := h.loadPph(f.PeriodID, ids)
+	pphByEmployee, err := h.loadPph(f.PeriodID, f.WorkBaseID, ids)
+	if err != nil {
+		return httpx.H{}, err
+	}
 	rules := h.groupRules()
 	masters := h.groupMasters()
 
@@ -157,25 +166,23 @@ func (h *handler) buildRekapPph(f *filters) httpx.H {
 		"period_name": p.Name,
 		"date_start":  startDate,
 		"date_end":    endDate,
-	}
+	}, nil
 }
 
-func (h *handler) loadPph(periodID int64, employeeIDs []int64) map[int64]float64 {
+func (h *handler) loadPph(periodID, workBaseID int64, employeeIDs []int64) (map[int64]float64, error) {
 	out := map[int64]float64{}
 	if len(employeeIDs) == 0 {
-		return out
+		return out, nil
 	}
-	type row struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		PphAmount  float64 `gorm:"column:pph_amount"`
+	rows, err := readservice.NewReadService(h.d.DB).
+		ForPeriod(periodID, workBaseID, employeeIDs)
+	if err != nil {
+		return nil, err
 	}
-	var rows []row
-	h.d.DB.Raw(`SELECT employee_id, pph_amount FROM employee_pph
-		WHERE pay_period_id = ? AND employee_id IN ?`, periodID, employeeIDs).Scan(&rows)
-	for _, r := range rows {
-		out[r.EmployeeID] = r.PphAmount
+	for id, row := range rows {
+		out[id] = row.PPhAmount
 	}
-	return out
+	return out, nil
 }
 
 func (h *handler) loadKompensasi(p *period, startDate string, groupOf map[int64]string, employees []employeeInfo) []httpx.H {
@@ -272,7 +279,11 @@ func (h *handler) exportRekapPph(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	out := h.buildRekapPph(f)
+	out, err := h.buildRekapPph(f)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data PPh.")
+		return
+	}
 	rows, _ := out["pph"].([]httpx.H)
 	if len(rows) == 0 {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Tidak ada data PPh untuk diekspor pada periode & buku ini.")
@@ -287,7 +298,11 @@ func (h *handler) exportRekapKompensasi(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	out := h.buildRekapPph(f)
+	out, err := h.buildRekapPph(f)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data PPh.")
+		return
+	}
 	rows, _ := out["kompensasi"].([]httpx.H)
 
 	paidDates := r.URL.Query().Get("paid_dates")

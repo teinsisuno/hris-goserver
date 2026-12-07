@@ -2,45 +2,46 @@ package nonemployee
 
 import (
 	"database/sql"
-	"errors"
 	"math"
 
 	"gorm.io/gorm"
+
+	"hris/internal/modules/pph/readservice"
 )
 
 // loadTaxConfig membaca konfigurasi PPh aktif. Modul ini tidak pernah menulis
 // ke tabel konfigurasi; kalau belum ada konfigurasi, pemanggil memakai
 // fallback (Pasal 17 bawaan) dan metode TER akan ditolak.
 func loadTaxConfig(db *gorm.DB) (*taxConfig, error) {
-	var row struct {
-		ID                int64   `gorm:"column:id"`
-		NonNpwpPenalty    int     `gorm:"column:non_npwp_penalty"`
-		NonNpwpMultiplier float64 `gorm:"column:non_npwp_multiplier"`
-		NikAsNpwp         int     `gorm:"column:nik_as_npwp"`
-		CalculationMethod string  `gorm:"column:calculation_method"`
-		PphMethod         string  `gorm:"column:pph_method"`
-	}
-	err := db.Table("pph_configs").
-		Select("id, non_npwp_penalty, non_npwp_multiplier, nik_as_npwp, calculation_method, pph_method").
-		Where("is_active = 1 AND deleted_at IS NULL").
-		Order("effective_date DESC, version DESC, id DESC").
-		Limit(1).Take(&row).Error
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil
+	return loadTaxConfigForDate(db, "")
+}
+
+// loadTaxConfigForDate memilih konfigurasi yang berlaku pada tanggal periode.
+// Tanggal kosong berarti konfigurasi aktif (untuk payload tanpa periode).
+func loadTaxConfigForDate(db *gorm.DB, date string) (*taxConfig, error) {
+	svc := readservice.NewReadService(db)
+	var (
+		row *readservice.Config
+		err error
+	)
+	if date == "" {
+		row, err = svc.ActiveConfig()
+	} else {
+		row, err = svc.ConfigForDate(date)
 	}
 	if err != nil {
 		return nil, err
 	}
-	if row.ID == 0 {
+	if row == nil || row.ID == 0 {
 		return nil, nil
 	}
 	return &taxConfig{
 		ID:                row.ID,
-		NonNpwpPenalty:    row.NonNpwpPenalty != 0,
+		NonNpwpPenalty:    row.NonNpwpPenalty,
 		NonNpwpMultiplier: row.NonNpwpMultiplier,
-		NikAsNpwp:         row.NikAsNpwp != 0,
+		NikAsNpwp:         row.NikAsNpwp,
 		CalculationMethod: row.CalculationMethod,
-		PphMethod:         row.PphMethod,
+		PphMethod:         row.PPhMethod,
 	}, nil
 }
 
@@ -56,17 +57,7 @@ func dbTerLookup(db *gorm.DB, cfg *taxConfig) (terLookup, error) {
 	if cfg == nil {
 		return nil, nil
 	}
-	var rows []struct {
-		Category  string          `gorm:"column:category"`
-		MinIncome float64         `gorm:"column:min_income"`
-		MaxIncome sql.NullFloat64 `gorm:"column:max_income"`
-		Rate      float64         `gorm:"column:rate"`
-	}
-	err := db.Table("ter_rates").
-		Select("category, min_income, max_income, rate").
-		Where("pph_config_id = ?", cfg.ID).
-		Order("category, sort_order").
-		Scan(&rows).Error
+	rows, err := readservice.NewReadService(db).TerRates(cfg.ID, "")
 	if err != nil {
 		return nil, err
 	}
@@ -108,16 +99,7 @@ func dbProgressiveLookup(db *gorm.DB, cfg *taxConfig) (progressiveLookup, error)
 	if cfg == nil {
 		return nil, nil
 	}
-	var rows []struct {
-		MinIncome float64         `gorm:"column:min_income"`
-		MaxIncome sql.NullFloat64 `gorm:"column:max_income"`
-		Rate      float64         `gorm:"column:rate"`
-	}
-	err := db.Table("progressive_rates").
-		Select("min_income, max_income, rate").
-		Where("pph_config_id = ?", cfg.ID).
-		Order("sort_order").
-		Scan(&rows).Error
+	rows, err := readservice.NewReadService(db).ProgressiveRates(cfg.ID)
 	if err != nil {
 		return nil, err
 	}
