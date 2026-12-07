@@ -971,16 +971,130 @@ go run ./cmd/migrate-scopes -apply -preserve-existing
 
 ## 15. Keputusan Final
 
-*Diisi setelah user menyetujui §14.*
+User menyetujui D-1 sampai D-14 pada 7 Desember 2026 dan meminta eksekusi langsung.
+
+| # | Keputusan | Status |
+|---|-----------|--------|
+| D-1 | 4 resource: `pph_roster`, `pph_configs`, `pph_report`, `pph_export` | Disetujui & dieksekusi |
+| D-2 | Konfigurasi dipilih berdasarkan tanggal periode | Disetujui & dieksekusi |
+| D-3 | Versi terbit immutable; edit aktif hanya sebelum dipakai `employee_pph` | Disetujui & dieksekusi |
+| D-4 | `progressive` bulanan memakai metode disetahunkan ÷ 12 | Disetujui & dieksekusi |
+| D-5 | `gross` dan `net` diimplementasikan; `gross_up` ditolak `422` | Disetujui & dieksekusi |
+| D-6 | Desember true-up: `pph_amount` = PPh setahun − Jan–Nov | Disetujui & dieksekusi |
+| D-7 | PTKP kosong → TK/0 warning; status/tarif hilang → `422` | Disetujui & dieksekusi |
+| D-8 | Generate satu transaksi penuh | Disetujui & dieksekusi |
+| D-9 | Duplikat lintas work base ditolak; unique `(employee, period)` dipertahankan | Disetujui & dieksekusi |
+| D-10 | Guard `pay_records.status='locked'`; peringatan `generated` | Disetujui & dieksekusi |
+| D-11 | `view pph` juga memberi `pph_configs` V; menu Konfigurasi memakai V | Disetujui & dieksekusi |
+| D-12 | `GET /config/versions` dan 5 redirect `/admin/pph/*` dihapus | Disetujui & dieksekusi |
+| D-13 | Grant role lama dipertahankan; tanpa grant otomatis baru | Disetujui & dieksekusi |
+| D-14 | Verifikasi G-M10 digabung ke G-CORE | Disetujui & dieksekusi |
 
 ---
 
 ## 16. Hasil Implementasi M10
 
-*Diisi setelah eksekusi.*
+**Status:** dieksekusi 7 Desember 2026 di branch `m10-pph`, commit `9ae16da`. Verifikasi gate penuh tetap digabung ke G-CORE.
+
+### 16.1 RBAC dan route
+
+- `internal/auth/catalog.go` — 4 resource baru: `pph_roster` All, `pph_configs` All, `pph_report` V, `pph_export` V. Katalog 42 → **46**.
+- `internal/auth/scope.go` — `view pph` menjadi tiga resource V; `manage pph data` → roster U+D; `generate pph` → roster C+U; `export pph` → export V; `manage pph configs` → configs All.
+- `internal/auth/m10_scopes_test.go` — katalog, mapping, multi-resource, sanitize.
+- `internal/auth/rbac_v2_test.go` — jumlah katalog 46.
+- `internal/modules/pph/module.go` — **13 route** memakai V/C/U/D dan `RequireManagementReadOnly`; `GET /config/versions` dihapus.
+- `internal/modules/pph/module_route_test.go` — mengunci 13 route dan memastikan `/config/versions` tidak terdaftar.
+- `cmd/routedump` — **13 route** `/api/v1/pph/*`.
+
+### 16.2 Kepemilikan tabel
+
+- `internal/platform/dbpolicy/policy.go` — 5 rule `OwnerPPh`: `pph_configs`, `ptkp_rates`, `ter_rates`, `progressive_rates`, `employee_pph` (`ReadAll`).
+- `internal/platform/dbpolicy/m10_policy_test.go` — PPh boleh menulis kelima tabel; modul lain tidak; PPh tidak menulis BPJS/Non-Employee/Payroll/Employee/Org.
+- Migrasi scope: `unknown=0`, `new_scope_rows=11`, `permission_scopes` **146 baris / 41 resource**; PPh rows untuk role 2, 3, dan 6.
+
+### 16.3 Konfigurasi dan kalkulasi
+
+- `configForDate`/`readservice.ConfigForDate` memilih versi berdasarkan akhir periode; `is_active` hanya untuk UI.
+- `configSaveGeneral/Ptkp/Ter/Progressive` menolak versi yang sudah dipakai `employee_pph` (`422`); update tarif transaksional; error DB dipropagasikan.
+- `configPublish` transaksional, memvalidasi duplikat tanggal, menutup versi lama, mengkloning PTKP/TER/progresif dengan error yang tidak ditelan.
+- `monthlyTaxFor` — TER bulanan, progresif disetahunkan ÷ 12, biaya jabatan, PTKP, penalti Non-NPWP, DTP, `gross`/`net`; `gross_up` ditolak `422`.
+- `annualCalc` — rekonsiliasi tahunan; `fillDecemberSummary` menulis `annualized_income`, `pkp`, `pph_paid_until_nov`, `pph_amount` = angsuran final Desember, `pph_rate` efektif, `pph_deducted` sesuai metode/DTP.
+- PTKP kosong → TK/0; status tidak dikenal, TER kosong, progresif kosong → error eksplisit.
+- NPWP: NIK hanya dipakai sebagai NPWP bila `nik_as_npwp=1`.
+
+### 16.4 Roster, work base, dan lock
+
+- `rosterRecords` memfilter `pay_period_id` + `work_base_id`.
+- Work base wajib aktif (`is_active=1`) di roster/generate/laporan.
+- Karyawan di lebih dari satu work base pada periode yang sama ditolak `422` dengan daftar nama.
+- Generate memakai satu transaksi penuh; delete+insert dalam transaksi; error membatalkan seluruh generate.
+- Guard `pay_records.status='locked'` → `403`; status `generated` → peringatan `payroll_generated` dan pesan generate ulang.
+- Gaji memakai `salaryForPeriod(employeeID, periodID)`, bukan `PeriodByMonth`.
+- Koreksi: periode/work base/config immutable; gross/netto dihitung ulang; PTKP divalidasi; `pph_amount` tanpa input dihitung ulang; Desember dihitung ulang setelah koreksi.
+- Hapus: guard lock; baris dihapus permanen (tabel tanpa soft delete).
+
+### 16.5 Laporan tahunan dan ekspor
+
+- `employeeDetail` memakai snapshot `pph_config_id` baris terakhir/Desember, bukan config aktif.
+- `availableYears` difilter work base.
+- `include_non_employee=0` berlaku untuk layar dan ekspor.
+- Ekspor XLSX memakai data yang sama dengan layar.
+
+### 16.6 Kontrak baca
+
+- `internal/modules/pph/readservice` — `ConfigForDate`, `ActiveConfig`, `ConfigByID`, `PtkpRates`, `TerRates`, `ProgressiveRates`, `ForPeriod`, `ForYear`.
+- `nonemployee/taxdb.go` memakai `readservice`; config dipilih dari akhir periode income.
+- `reports/handlers_pph.go` memakai `readservice.ForPeriod` dan memfilter work base; error dipropagasikan.
+- Payroll (M11) dapat mengimpor `readservice` tanpa siklus; `payroll/gaji.go` belum diubah (`pph=0` tetap sampai M11).
+
+### 16.7 Frontend
+
+- `router/index.js` — tiga route PPh memakai `meta.resource`/`meta.scope`; 5 redirect legacy dihapus; `ROUTE_PERMISSIONS` PPh dihapus.
+- `Layouts/Admin/Sidebar.vue` — tiga item memakai `resource`/`scope`; Konfigurasi memakai `pph_configs` V.
+- `PajakKaryawan/Index.vue` — tombol per scope (disabled V-only), `canRemove` untuk hapus, peringatan DTP global.
+- `LaporanTahunan/Index.vue` — route `pph_report`, ekspor `pph_export` V.
+- `Konfigurasi/Index.vue` — fieldset disabled untuk V-only, tombol publish/simpan per scope, teks Laravel seeder diganti, komentar temporal diperbarui.
+- `RolePermissionsTab.vue` — grup **PPh 21** berisi 4 resource.
+- `scripts/pages.json` — 5 path legacy dihapus.
+
+### 16.8 Verifikasi yang sudah dijalankan
+
+- `go build ./...` — lulus.
+- `go test ./...` — lulus.
+- `go vet ./...` — lulus.
+- `gofmt` pada file yang diubah — bersih.
+- `npm run build` — lulus.
+- `node --test src/utils/permissionScopes.test.js` — 3/3 lulus.
+- `go run ./cmd/routedump | grep -i api/v1/pph` — **13 route**; `/config/versions` tidak ada.
+- `go run ./cmd/migrate-scopes -dry-run -report -preserve-existing` — `unknown=0`, `new_scope_rows=11`.
+- `go run ./cmd/migrate-scopes -apply -preserve-existing` — `permission_scopes` **146/41**.
+- `HRIS_PPH_IT=1 go test ./internal/modules/pph ./internal/modules/pph/readservice ./internal/modules/nonemployee` — seluruh tes integrasi lulus (config per tanggal, roster generate rollback, December true-up, store record).
+- `scripts/2026-12-07-m10-pph-integrity.sql` — berjalan; 0 temuan pada config/PTKP/TER/progresif/employee_pph; config 1 dipakai 2 income Non-Employee; 11 baris `permission_scopes` PPh.
+- `node scripts/smoke.mjs` — **15/15 lulus**.
+- Smoke PPh GET: `periods`, `roster`, `annual`, `config`, `annual/export` — **200**.
+- Server dibangun ulang; PID **20044**; `/api/health` **200**.
+
+### 16.9 Sisa pekerjaan / utang
+
+- `gross_up` belum didukung (D-5); konfigurasi `gross_up` ditolak `422` sampai M11.
+- Payroll belum memakai `employee_pph`; `pay_records.pph` tetap 0 sampai M11.
+- `employee_pph` masih kosong; generate nyata belum dijalankan di DB lokal (hanya uji rollback).
+- Config aktif `is_dtp=1`; PPh dihitung tetapi tidak dipotong pada data demo.
+- Halaman/permission Supervisor PPh tetap deferred.
+- Gate G-M10 penuh digabung ke G-CORE.
 
 ---
 
 ## 17. Operasional yang Dijalankan
 
-*Diisi setelah eksekusi.*
+| Langkah | Hasil |
+|---------|-------|
+| Commit | `9ae16da` di branch `m10-pph` |
+| Migrasi scope | dry-run `unknown=0`, `new_scope_rows=11`; apply selesai; `permission_scopes` **146 baris / 41 resource** |
+| Skrip integritas | `scripts/2026-12-07-m10-pph-integrity.sql` berjalan; 0 pelanggaran pada config/PTKP/TER/progresif/employee_pph |
+| Build & test | `go build ./...`, `go test ./...`, `go vet ./...` lulus; tes integrasi PPh lulus |
+| Frontend | `npm run build` lulus; `permissionScopes.test.js` 3/3 |
+| Route | `cmd/routedump` 13 route PPh; `/config/versions` hilang |
+| Server | `hris.exe` dibangun ulang; PID **20044**; `/api/health` **200** |
+| Smoke demo | `node scripts/smoke.mjs` — **15/15 lulus** |
+| Smoke PPh GET | periods/roster/annual/config/annual-export — **200** |

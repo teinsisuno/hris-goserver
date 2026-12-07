@@ -467,4 +467,4 @@ node --test src/utils/permissionScopes.test.js
 
 Perbandingan route matriks dan gate penuh dilakukan saat verifikasi G-M10/G-CORE. Inventaris ini tidak mengubah kode.
 
-**Status:** baseline M10-01 selesai. Rencana teknis ada di `docs/rencana-modul-m10-pph.md`.
+**Status:** baseline M10-01 selesai. Rencana teknis dan hasil eksekusi ada di `docs/rencana-modul-m10-pph.md` §16. Eksekusi 7 Desember 2026: commit `9ae16da` di branch `m10-pph`; katalog 46 resource; 13 route final; `permission_scopes` 146/41.
