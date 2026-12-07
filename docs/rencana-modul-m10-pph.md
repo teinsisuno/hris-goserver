@@ -555,14 +555,13 @@ Pasang `d.Auth.RequireAuth` + `auth.RequireManagementReadOnly` pada group `/api/
 | `GET /annual` | `RequireView("pph_report")` |
 | `GET /annual/export` | `RequireView("pph_export")` |
 | `GET /config` | `RequireView("pph_configs")` |
-| `GET /config/versions` | `RequireView("pph_configs")` (bila dipertahankan) |
 | `PUT /config/general` | `RequireUpdate("pph_configs")` |
 | `PUT /config/ptkp` | `RequireUpdate("pph_configs")` |
 | `PUT /config/ter` | `RequireUpdate("pph_configs")` |
 | `PUT /config/progressive` | `RequireUpdate("pph_configs")` |
 | `POST /config/publish` | `RequireAnyScope("pph_configs", Create, Update)` |
 
-**Jumlah route final:** **14** (bila `/config/versions` dihapus, menjadi 13; keputusan D-12). Route test mengunci jumlah dan memastikan route lama tidak terdaftar.
+**Jumlah route final:** **13** setelah `GET /config/versions` dihapus. Route test mengunci jumlah dan memastikan route lama tidak terdaftar.
 
 **Middleware group:** `RequireManagementReadOnly` wajib; management GET 200, semua mutasi 403.
 
@@ -930,7 +929,7 @@ go run ./cmd/migrate-scopes -apply -preserve-existing
 
 - `go build ./...`, `go vet ./...`, `go test ./...`, `gofmt` bersih.
 - Katalog 46 resource; mapping 5 permission; tes lulus.
-- 14 route PPh (13 bila `GET /config/versions` dihapus) punya guard V/C/U/D; `RequirePermission` dihapus.
+- 13 route PPh punya guard V/C/U/D; `RequirePermission` dihapus.
 - `RequireManagementReadOnly` aktif; management GET 200, mutasi 403.
 - 5 tabel terdaftar `OwnerPPh`; PPh tidak menulis tabel modul lain.
 - Konfigurasi dipilih berdasarkan tanggal periode; versi terbit immutable.
@@ -1082,6 +1081,8 @@ User menyetujui D-1 sampai D-14 pada 7 Desember 2026 dan meminta eksekusi langsu
 - Config aktif `is_dtp=1`; PPh dihitung tetapi tidak dipotong pada data demo.
 - Halaman/permission Supervisor PPh tetap deferred.
 - Gate G-M10 penuh digabung ke G-CORE.
+- Penerbitan versi pertama pada instalasi yang benar-benar kosong belum menyediakan seed tarif PTKP/TER/progresif; data produksi sudah memiliki config 1 dan tarif lengkap.
+- UI belum menampilkan penanda proaktif “versi ini sudah dipakai employee_pph”; backend menolak edit dengan `422`.
 
 ---
 
@@ -1090,6 +1091,7 @@ User menyetujui D-1 sampai D-14 pada 7 Desember 2026 dan meminta eksekusi langsu
 | Langkah | Hasil |
 |---------|-------|
 | Commit | `9ae16da` di branch `m10-pph` |
+| Backup DB | Tidak dijalankan; perubahan DB hanya **11 baris `permission_scopes`** (aditif, `new_scope_rows=11`) |
 | Migrasi scope | dry-run `unknown=0`, `new_scope_rows=11`; apply selesai; `permission_scopes` **146 baris / 41 resource** |
 | Skrip integritas | `scripts/2026-12-07-m10-pph-integrity.sql` berjalan; 0 pelanggaran pada config/PTKP/TER/progresif/employee_pph |
 | Build & test | `go build ./...`, `go test ./...`, `go vet ./...` lulus; tes integrasi PPh lulus |

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -186,6 +187,79 @@ func TestRosterGenerateRollbackIntegration(t *testing.T) {
 	}
 	if count == 0 {
 		t.Fatal("tidak ada baris employee_pph di transaksi")
+	}
+}
+
+func TestConfigForDateTemporalIntegration(t *testing.T) {
+	gdb := pphTestDB(t)
+	tx := gdb.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin: %v", tx.Error)
+	}
+	defer tx.Rollback()
+
+	if err := tx.Table("pph_configs").Where("id = ?", 1).
+		Updates(map[string]any{"end_date": "2026-06-30"}).Error; err != nil {
+		t.Fatalf("tutup config 1: %v", err)
+	}
+	if err := tx.Table("pph_configs").Create(map[string]any{
+		"uuid": uuid(), "version": 2, "effective_date": "2026-07-01",
+		"is_active": true, "calculation_method": "ter", "pph_method": "gross",
+		"non_npwp_penalty": true, "non_npwp_multiplier": 1.20,
+		"nik_as_npwp": true, "is_dtp": false,
+		"created_at": time.Now(), "updated_at": time.Now(),
+	}).Error; err != nil {
+		t.Fatalf("config 2: %v", err)
+	}
+
+	before, err := configForDate(tx, "2026-05-31")
+	if err != nil || before == nil {
+		t.Fatalf("config Mei: %v %#v", err, before)
+	}
+	if before.ID != 1 {
+		t.Fatalf("config Mei ID = %d, want 1", before.ID)
+	}
+	after, err := configForDate(tx, "2026-07-31")
+	if err != nil || after == nil {
+		t.Fatalf("config Juli: %v %#v", err, after)
+	}
+	if after.ID == 1 || after.Version != 2 {
+		t.Fatalf("config Juli = %#v, want versi 2", after)
+	}
+}
+
+func TestConfigPublishInheritsGeneralIntegration(t *testing.T) {
+	gdb := pphTestDB(t)
+	tx := gdb.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin: %v", tx.Error)
+	}
+	defer tx.Rollback()
+
+	h := &handler{deps: &core.Deps{DB: tx}}
+	body, _ := json.Marshal(map[string]any{"effective_date": "2026-08-01", "description": "versi uji"})
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/pph/config/publish", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	h.configPublish(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("publish = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	cfg, err := configForDate(tx, "2026-08-31")
+	if err != nil || cfg == nil || cfg.Version != 2 {
+		t.Fatalf("config baru: %v %#v", err, cfg)
+	}
+	var current struct {
+		IsDTP      int     `gorm:"column:is_dtp"`
+		Multiplier float64 `gorm:"column:non_npwp_multiplier"`
+		NikAsNpwp  int     `gorm:"column:nik_as_npwp"`
+	}
+	if err := tx.Table("pph_configs").Select("is_dtp, non_npwp_multiplier, nik_as_npwp").
+		Where("id = ?", cfg.ID).Take(&current).Error; err != nil {
+		t.Fatalf("baca config baru: %v", err)
+	}
+	if current.IsDTP != 1 || current.Multiplier != 1.20 || current.NikAsNpwp != 1 {
+		t.Fatalf("config baru tidak mewarisi setting umum: %#v", current)
 	}
 }
 

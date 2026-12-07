@@ -1,6 +1,7 @@
 package pph
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"gorm.io/gorm"
 
+	"hris/internal/auth"
 	"hris/internal/httpx"
 	bpjsmodule "hris/internal/modules/bpjs"
 	"hris/internal/modules/payroll"
@@ -681,7 +683,7 @@ func (h *handler) rosterUpdate(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case rec.IsDtp != 0:
 		rec.PphDeducted = 0
-	case cfg != nil && cfg.PphMethod == "net":
+	case cfg != nil && (cfg.IsDtp != 0 || cfg.PphMethod == "net"):
 		rec.PphDeducted = 0
 	default:
 		rec.PphDeducted = rec.PphAmount
@@ -733,11 +735,13 @@ func (h *handler) rosterUpdate(w http.ResponseWriter, r *http.Request) {
 func (h *handler) rosterDestroy(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
 	var rec struct {
-		EmployeeID  int64 `gorm:"column:employee_id"`
-		PayPeriodID int64 `gorm:"column:pay_period_id"`
+		EmployeeID  int64   `gorm:"column:employee_id"`
+		PayPeriodID int64   `gorm:"column:pay_period_id"`
+		WorkBaseID  *int64  `gorm:"column:work_base_id"`
+		PphAmount   float64 `gorm:"column:pph_amount"`
 	}
 	err := h.deps.DB.Table("employee_pph").
-		Select("employee_id, pay_period_id").Where("id = ?", id).Take(&rec).Error
+		Select("employee_id, pay_period_id, work_base_id, pph_amount").Where("id = ?", id).Take(&rec).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
@@ -759,7 +763,26 @@ func (h *handler) rosterDestroy(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menghapus baris PPh.")
 		return
 	}
+	h.writePPhAudit(r, "pph.roster.delete", id, map[string]any{
+		"employee_id": rec.EmployeeID, "pay_period_id": rec.PayPeriodID,
+		"work_base_id": rec.WorkBaseID, "pph_amount": rec.PphAmount,
+	}, nil)
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Baris PPh dihapus."})
+}
+
+// writePPhAudit records a PPh roster mutation in the platform audit log.
+func (h *handler) writePPhAudit(r *http.Request, action string, modelID int64, oldValue, newValue any) {
+	oldJSON, _ := json.Marshal(oldValue)
+	newJSON, _ := json.Marshal(newValue)
+	var userID any
+	if user := auth.UserFrom(r.Context()); user != nil {
+		userID = user.ID
+	}
+	_ = h.deps.DB.Exec(`INSERT INTO audit_logs
+		(uuid, `+"`context`"+`, user_id, action, module, model_type, model_id, old_values, new_values, ip_address, user_agent, created_at, updated_at)
+		VALUES (?, 'main', ?, ?, 'pph', 'employee_pph', ?, ?, ?, ?, ?, NOW(), NOW())`,
+		uuid(), userID, action, modelID, string(oldJSON), string(newJSON),
+		auth.ClientIP(r), strings.TrimSpace(r.UserAgent())).Error
 }
 
 func pathID(r *http.Request) int64 {

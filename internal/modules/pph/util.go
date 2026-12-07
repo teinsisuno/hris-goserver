@@ -391,7 +391,6 @@ const (
 	biayaJabatanRate       = 0.05
 	biayaJabatanMonthlyCap = 500000.0
 	biayaJabatanAnnualCap  = 6000000.0
-	ptkpFallback           = 54000000.0
 )
 
 var (

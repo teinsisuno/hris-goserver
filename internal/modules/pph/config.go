@@ -519,6 +519,17 @@ func (h *handler) configPublish(w http.ResponseWriter, r *http.Request) {
 			"nik_as_npwp": true, "is_dtp": false,
 			"created_at": time.Now(), "updated_at": time.Now(),
 		}
+		if current != nil {
+			// A new version inherits the current general settings; only the
+			// fields explicitly sent by the publisher override them.
+			row["calculation_method"] = current.CalculationMethod
+			row["pph_method"] = current.PphMethod
+			row["non_npwp_penalty"] = current.NonNpwpPenalty != 0
+			row["non_npwp_multiplier"] = current.NonNpwpMultiplier
+			row["nik_as_npwp"] = current.NikAsNpwp != 0
+			row["is_dtp"] = current.IsDtp != 0
+			row["description"] = nullableStr(current.Description)
+		}
 		general.apply(row)
 		if uid != nil {
 			row["created_by"] = *uid
