@@ -8,6 +8,10 @@
  * Sengaja tidak memakai `PlacementCard.vue` milik halaman Daftar Karyawan: kartu
  * itu membawa checkbox pilih-massal yang tidak dipakai di sini, dan menambah prop
  * ke komponen bersama berarti menyentuh halaman lain tanpa perlu.
+ *
+ * Klik di badan kartu ikut mencentang kartu itu — sama seperti kartu papan
+ * Grouping Karyawan — supaya memilih beberapa karyawan tidak menuntut bidikan
+ * tepat ke kotak centang kecil.
  */
 const props = defineProps({
   employee: { type: Object, required: true },
@@ -44,6 +48,7 @@ function handleDragStart(event) {
       selected ? 'border-(--primary) ring-1 ring-(--primary)/40' : 'border-(--border-soft)',
     ]"
     @dragstart="handleDragStart"
+    @click="selectable && emit('toggle', employee.id)"
   >
     <!-- `mousedown.stop` supaya menekan kotak centang tidak memulai geseran kartu. -->
     <input

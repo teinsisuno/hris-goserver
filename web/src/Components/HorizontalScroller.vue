@@ -17,12 +17,24 @@
  * anaknya (mis. `w-60 shrink-0`), karena wadahnya selebar isi — bukan selebar
  * halaman.
  *
+ * Selain palang di atas, tepi kiri/kanan papan berlaku sebagai **zona hover**:
+ * menahan penunjuk di sana selama beberapa saat menggeser papan ke arah itu.
+ * Zona ini sengaja tidak berupa elemen yang menutupi papan (gradiennya
+ * `pointer-events-none`), karena lapisan penangkap hover akan memakan klik dan
+ * awal geseran kartu di tepi kolom. Pendeteksiannya lewat `pointermove` pada
+ * wadah gulir, jadi kartu di tepi tetap bisa diseret dan dicentang seperti biasa.
+ *
  * Contoh:
  *   <HorizontalScroller>
  *     <Kolom v-for="item in items" :key="item.id" class="w-60 shrink-0" />
  *   </HorizontalScroller>
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+
+const props = defineProps({
+    // Matikan bila halaman sudah punya kontrol gulir sendiri.
+    edgeScroll: { type: Boolean, default: true },
+})
 
 const scroller = ref(null)
 const content = ref(null)
@@ -31,6 +43,12 @@ const viewportWidth = ref(0)
 const contentWidth = ref(0)
 const scrollLeft = ref(0)
 const dragging = ref(false)
+
+// Tepi yang sedang ditahan penunjuk: `'left'`, `'right'`, atau `'none'`.
+const hoverEdge = ref('none')
+// Kedalaman penunjuk di dalam zona (0 = batas dalam, 1 = tepi) — makin dekat
+// tepi makin cepat geserannya.
+const edgeDepth = ref(0)
 
 const overflowing = computed(() => contentWidth.value > viewportWidth.value + 1)
 
@@ -125,9 +143,78 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
     stopDrag()
+    stopEdgeScroll()
     window.removeEventListener('resize', measure)
     observer?.disconnect()
 })
+
+// ── Zona hover tepi kiri/kanan ──────────────────────────────────────────
+//
+// Lebar zona sengaja sedang (2,5rem): cukup untuk ditahan tanpa harus
+// menempelkan kursor ke piksel terakhir, tetapi tidak memakan area baca kolom
+// paling tepi. Kecepatan dasar 4px/frame supaya papan langsung bergerak begitu
+// zona dimasuki — bukan menunggu penunjuk hampir menyentuh tepi.
+const EDGE_ZONE = 40
+const EDGE_MIN_SPEED = 4
+const EDGE_MAX_SPEED = 18
+
+let edgeFrame = null
+
+function stopEdgeScroll() {
+    hoverEdge.value = 'none'
+    edgeDepth.value = 0
+
+    if (edgeFrame !== null) {
+        cancelAnimationFrame(edgeFrame)
+        edgeFrame = null
+    }
+}
+
+function onEdgePointerMove(event) {
+    const el = scroller.value
+
+    if (!props.edgeScroll || !overflowing.value || !el) return stopEdgeScroll()
+
+    // Layar sentuh sudah punya geser dua jari; zona hover hanya untuk penunjuk.
+    if (event.pointerType === 'touch') return stopEdgeScroll()
+
+    const rect = el.getBoundingClientRect()
+    if (rect.width === 0) return stopEdgeScroll()
+
+    const x = event.clientX - rect.left
+    const zone = Math.min(EDGE_ZONE, rect.width / 4)
+
+    if (x <= zone) {
+        hoverEdge.value = 'left'
+        edgeDepth.value = 1 - Math.max(x, 0) / zone
+    } else if (x >= rect.width - zone) {
+        hoverEdge.value = 'right'
+        edgeDepth.value = 1 - Math.max(rect.width - x, 0) / zone
+    } else {
+        return stopEdgeScroll()
+    }
+
+    if (edgeFrame === null) edgeFrame = requestAnimationFrame(tickEdgeScroll)
+}
+
+function tickEdgeScroll() {
+    edgeFrame = null
+
+    const el = scroller.value
+    if (!el || hoverEdge.value === 'none') return stopEdgeScroll()
+
+    const direction = hoverEdge.value === 'left' ? -1 : 1
+    const speed = EDGE_MIN_SPEED + edgeDepth.value * (EDGE_MAX_SPEED - EDGE_MIN_SPEED)
+    const before = el.scrollLeft
+
+    el.scrollLeft = before + direction * speed
+
+    // Sampai di ujung: gulirannya tidak bergerak lagi, jadi zona berhenti
+    // berdenyut alih-alih berputar tanpa hasil.
+    if (Math.abs(el.scrollLeft - before) < 1) return stopEdgeScroll()
+
+    edgeFrame = requestAnimationFrame(tickEdgeScroll)
+}
 </script>
 
 <template>
@@ -146,14 +233,35 @@ onBeforeUnmount(() => {
             />
         </div>
 
-        <div
-            ref="scroller"
-            class="no-native-bar overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--primary-glow)"
-            tabindex="0"
-            @scroll="onScroll"
-        >
-            <div ref="content" class="flex w-max items-stretch gap-3">
-                <slot />
+        <div class="relative">
+            <div
+                ref="scroller"
+                class="no-native-bar overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--primary-glow)"
+                tabindex="0"
+                @scroll="onScroll"
+                @pointermove="onEdgePointerMove"
+                @pointerleave="stopEdgeScroll"
+            >
+                <div ref="content" class="flex w-max items-stretch gap-3">
+                    <slot />
+                </div>
+            </div>
+
+            <!-- Penanda zona tepi: hanya tampil selama penunjuk menahannya, dan
+                 tidak pernah menangkap pointer (lihat catatan di atas). -->
+            <div
+                class="pointer-events-none absolute inset-y-0 left-0 flex w-10 items-center justify-center bg-gradient-to-r from-(--bg-main) to-transparent transition-opacity duration-150"
+                :class="hoverEdge === 'left' ? 'opacity-100' : 'opacity-0'"
+                aria-hidden="true"
+            >
+                <i class="bx bx-chevron-left text-2xl text-(--primary)"></i>
+            </div>
+            <div
+                class="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-center justify-center bg-gradient-to-l from-(--bg-main) to-transparent transition-opacity duration-150"
+                :class="hoverEdge === 'right' ? 'opacity-100' : 'opacity-0'"
+                aria-hidden="true"
+            >
+                <i class="bx bx-chevron-right text-2xl text-(--primary)"></i>
             </div>
         </div>
     </div>

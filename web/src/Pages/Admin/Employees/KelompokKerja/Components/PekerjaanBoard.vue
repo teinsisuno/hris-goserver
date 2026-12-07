@@ -15,11 +15,12 @@
  * Seperti Tab Bagian, menggeser hanya menyiapkan perubahan — database baru
  * tersentuh setelah Simpan dan konfirmasi.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useApi } from '../../../../../composables/useApi'
 import { useNotificationStore } from '../../../../../Stores/notification'
 import BaseButton from '../../../../../Components/BaseButton.vue'
 import ConfirmDialog from '../../../../../Components/ConfirmDialog.vue'
+import HorizontalScroller from '../../../../../Components/HorizontalScroller.vue'
 import BoardColumn from './BoardColumn.vue'
 import EmployeeGroupCard from './EmployeeGroupCard.vue'
 import RenameModal from './RenameModal.vue'
@@ -261,56 +262,6 @@ async function submitRename(name) {
     renameLoading.value = false
   }
 }
-
-// ── Scrollbar horizontal di atas papan ───────────────────────────────────
-//
-// Papan ini jauh lebih tinggi dari layar (satu kolom bisa memuat puluhan kartu),
-// jadi scrollbar bawaan papan — yang menempel di dasar konten — baru terlihat
-// setelah menggulir seluruh halaman ke bawah. Solusinya: papan tetap menggulir
-// seperti biasa, tapi scrollbar bawaannya disembunyikan dan digantikan satu pita
-// tipis di atas kolom yang tingginya hanya selebar papan. Pita itu `sticky`,
-// jadi tetap terjangkau berapa pun jauh halaman digulir.
-//
-// Mengganti tinggi papan (mis. `max-height` + scroll sendiri) akan melanggar
-// uistyle.md §10.6/§10.8 — yang menggulir tetap dokumen.
-const scrollbarEl = ref(null)
-const stripEl = ref(null)
-const contentEl = ref(null)
-const contentWidth = ref(0)
-const viewportWidth = ref(0)
-
-// Pita hanya ditampilkan kalau papan memang lebih lebar dari layar — kalau semua
-// kolom muat, pita kosong hanya jadi ruang mati di atas kolom.
-const hasHorizontalOverflow = computed(() => contentWidth.value > viewportWidth.value + 1)
-
-// Menyamakan posisi kedua elemen. Penjaga `Math.abs(...) < 1` sudah cukup untuk
-// memutus umpan balik: penetapan `scrollLeft` memicu event pada elemen tujuan,
-// yang saat itu sudah punya nilai sama dan langsung berhenti.
-function mirrorScroll(from, to) {
-  if (!from || !to) return
-  if (Math.abs(to.scrollLeft - from.scrollLeft) < 1) return
-
-  to.scrollLeft = from.scrollLeft
-}
-
-const onScrollbarScroll = () => mirrorScroll(scrollbarEl.value, stripEl.value)
-const onStripScroll = () => mirrorScroll(stripEl.value, scrollbarEl.value)
-
-let contentObserver = null
-
-onMounted(() => {
-  // Lebar pita mengikuti lebar isi papan, bukan lebar kolomnya — jadi harus
-  // diukur ulang setiap kali kolom bertambah/berkurang (ganti filter atau muat ulang).
-  contentObserver = new ResizeObserver(() => {
-    contentWidth.value = contentEl.value?.offsetWidth ?? 0
-    viewportWidth.value = stripEl.value?.clientWidth ?? 0
-  })
-
-  if (contentEl.value) contentObserver.observe(contentEl.value)
-  if (stripEl.value) contentObserver.observe(stripEl.value)
-})
-
-onBeforeUnmount(() => contentObserver?.disconnect())
 </script>
 
 <template>
@@ -361,24 +312,17 @@ onBeforeUnmount(() => contentObserver?.disconnect())
       </div>
     </div>
 
-    <!-- Pita scrollbar: tingginya hanya selebar papan, jadi selalu terjangkau. -->
-    <div
-      v-show="hasHorizontalOverflow"
-      ref="scrollbarEl"
-      class="board-top-scroll"
-      aria-hidden="true"
-      @scroll.passive="onScrollbarScroll"
-    >
-      <div class="board-top-scroll-track" :style="{ width: `${contentWidth}px` }"></div>
-    </div>
-
-    <div ref="stripEl" class="board-strip" @scroll.passive="onStripScroll">
-      <div ref="contentEl" class="flex w-max items-start gap-3 pb-1">
+    <!-- Kolom berjajar mendatar; gulirannya lewat `HorizontalScroller` supaya
+         palangnya berada di atas papan dan tepi kiri/kanan bisa dipakai untuk
+         menggeser — sama dengan papan Grouping Karyawan. -->
+    <HorizontalScroller>
       <BoardColumn
         v-for="position in orderedPositions"
         :key="position.id"
         :title="position.name"
         :code="position.code"
+        icon="bx-briefcase"
+        unit="orang"
         :count="columnEmployees(position.id).length"
         :dragging="draggedId !== null"
         selectable
@@ -414,6 +358,8 @@ onBeforeUnmount(() => contentObserver?.disconnect())
       <!-- Hanya jadi sumber: mengosongkan jabatan tidak punya arti di mesin masa kerja. -->
       <BoardColumn
         title="Belum Berposisi"
+        icon="bx-help-circle"
+        unit="orang"
         :count="unassignedEmployees.length"
         muted
         :droppable="false"
@@ -437,6 +383,8 @@ onBeforeUnmount(() => contentObserver?.disconnect())
       <BoardColumn
         v-if="inactiveEmployees.length"
         title="Pekerjaan Tidak Aktif"
+        icon="bx-block"
+        unit="orang"
         :count="inactiveEmployees.length"
         muted
         :droppable="false"
@@ -456,8 +404,7 @@ onBeforeUnmount(() => contentObserver?.disconnect())
           @toggle="toggleSelection"
         />
       </BoardColumn>
-      </div>
-    </div>
+    </HorizontalScroller>
 
     <ConfirmDialog
       :show="showConfirm"
@@ -480,76 +427,3 @@ onBeforeUnmount(() => contentObserver?.disconnect())
     />
   </div>
 </template>
-
-<style scoped>
-/* Pita scrollbar di atas kolom. `sticky` menempel tepat di bawah topbar
-   (yang juga sticky pada `top: 0` setinggi `--shell-topbar-h`), jadi tetap
-   terjangkau berapa pun jauh halaman digulir. Latarnya sengaja diisi warna
-   halaman supaya kolom yang lewat di bawahnya tidak tembus pandang. */
-.board-top-scroll {
-  position: sticky;
-  top: var(--shell-topbar-h);
-  z-index: 10;
-  /* Harus lebih tinggi dari scrollbar yang digambar — kalau tidak, Chrome
-     memotongnya dan pita tampak kosong. */
-  height: 1.25rem;
-  overflow-x: auto;
-  overflow-y: hidden;
-  background: var(--bg-main);
-}
-
-/* Catatan: `scrollbar-width`/`scrollbar-color` sengaja TIDAK dipasang. Begitu
-   salah satunya diisi, Chrome beralih ke scrollbar standar dan mengabaikan
-   seluruh aturan `::-webkit-scrollbar` di bawah — termasuk penyembunyian tombol
-   panah yang membuat pita tampak berantakan. */
-
-.board-top-scroll::-webkit-scrollbar {
-  height: 0.625rem;
-}
-
-.board-top-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.board-top-scroll::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: 9999px;
-}
-
-.board-top-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--text-soft);
-}
-
-/* Tombol panah bawaan Chrome tidak sepadan dengan lebar pita — thumbnya saja
-   yang dibutuhkan, karena papan juga bisa digeser lewat roda/trackpad. */
-.board-top-scroll::-webkit-scrollbar-button,
-.board-top-scroll::-webkit-scrollbar-button:horizontal:decrement,
-.board-top-scroll::-webkit-scrollbar-button:horizontal:increment,
-.board-top-scroll::-webkit-scrollbar-button:start:decrement,
-.board-top-scroll::-webkit-scrollbar-button:end:increment {
-  display: none;
-  width: 0;
-  height: 0;
-}
-
-.board-top-scroll::-webkit-scrollbar-corner {
-  background: transparent;
-}
-
-/* Sengaja setinggi 1px: yang dibutuhkan hanya lebarnya, supaya pita bisa
-   digulir sejauh isi papan. */
-.board-top-scroll-track {
-  height: 1px;
-}
-
-/* Papan aslinya tetap menggulir (roda tetikus, trackpad, papan tuts), tapi
-   scrollbar bawaannya disembunyikan karena sudah diwakili pita di atas. */
-.board-strip {
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.board-strip::-webkit-scrollbar {
-  display: none;
-}
-</style>

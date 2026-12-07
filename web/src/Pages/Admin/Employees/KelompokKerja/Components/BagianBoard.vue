@@ -16,6 +16,7 @@ import { useApi } from '../../../../../composables/useApi'
 import { useNotificationStore } from '../../../../../Stores/notification'
 import BaseButton from '../../../../../Components/BaseButton.vue'
 import ConfirmDialog from '../../../../../Components/ConfirmDialog.vue'
+import HorizontalScroller from '../../../../../Components/HorizontalScroller.vue'
 import BoardColumn from './BoardColumn.vue'
 import PositionCard from './PositionCard.vue'
 import RenameModal from './RenameModal.vue'
@@ -39,6 +40,8 @@ const showConfirm = ref(false)
 const saving = ref(false)
 const renameTarget = ref(null)
 const renameLoading = ref(false)
+// Pekerjaan yang dicentang. Kartu yang digeser saat tercentang membawa seluruh pilihan.
+const selectedIds = ref(new Set())
 
 const effectiveDepartment = (position) =>
   localPlacement.value[position.id] ?? position.department_id
@@ -88,6 +91,41 @@ const pendingChanges = computed(() =>
 
 const hasChanges = computed(() => pendingChanges.value.length > 0)
 
+const selectedCount = computed(() => selectedIds.value.size)
+
+const isSelected = (positionId) => selectedIds.value.has(positionId)
+
+const columnSelectedCount = (positions) =>
+  positions.filter((position) => isSelected(position.id)).length
+
+function toggleSelection(positionId) {
+  const next = new Set(selectedIds.value)
+
+  if (next.has(positionId)) next.delete(positionId)
+  else next.add(positionId)
+
+  selectedIds.value = next
+}
+
+// Memilih seluruh kartu yang sedang tampak di kolom itu — termasuk kolom
+// "Tanpa Bagian", karena pekerjaan di sana justru yang paling sering dipindahkan.
+function toggleAll(positions) {
+  const ids = positions.map((position) => position.id)
+  const next = new Set(selectedIds.value)
+  const allSelected = ids.length > 0 && ids.every((id) => next.has(id))
+
+  for (const id of ids) {
+    if (allSelected) next.delete(id)
+    else next.add(id)
+  }
+
+  selectedIds.value = next
+}
+
+function clearSelection() {
+  selectedIds.value = new Set()
+}
+
 const departmentName = (id) => {
   if (id == null) return 'Tanpa Bagian'
 
@@ -122,23 +160,30 @@ function onDragStart(positionId) {
 
 function onDrop(departmentId) {
   if (!props.canRename) return
-  const positionId = draggedId.value
+  const sourceId = draggedId.value
   draggedId.value = null
 
-  if (positionId == null) return
+  if (sourceId == null) return
 
-  const position = props.positions.find((item) => item.id === positionId)
-  if (!position) return
+  // Kartu yang digeser sambil tercentang berarti "bawa semua yang tercentang";
+  // menggeser kartu yang tidak tercentang hanya memindahkan kartu itu sendiri.
+  const movingIds = selectedIds.value.has(sourceId) ? [...selectedIds.value] : [sourceId]
 
-  if (position.department_id === departmentId) {
-    delete localPlacement.value[positionId]
-  } else {
-    localPlacement.value[positionId] = departmentId
+  for (const positionId of movingIds) {
+    const position = props.positions.find((item) => item.id === positionId)
+    if (!position) continue
+
+    if (position.department_id === departmentId) {
+      delete localPlacement.value[positionId]
+    } else {
+      localPlacement.value[positionId] = departmentId
+    }
   }
 }
 
 function cancelChanges() {
   localPlacement.value = {}
+  clearSelection()
 }
 
 async function saveChanges() {
@@ -207,10 +252,16 @@ async function submitRename(name) {
   <div class="space-y-4">
     <div class="ui-toolbar justify-between">
       <p class="text-sm text-(--text-muted)">
-        Geser pekerjaan ke bagian lain, lalu simpan. Perubahan belum tersimpan sebelum ditekan Simpan.
+        Geser pekerjaan ke bagian lain, lalu simpan. Centang beberapa kartu untuk memindahkannya
+        sekaligus. Perubahan belum tersimpan sebelum ditekan Simpan.
       </p>
 
       <div class="ui-toolbar">
+        <template v-if="selectedCount > 0">
+          <span class="text-sm font-semibold text-(--text-main)">{{ selectedCount }} dipilih</span>
+          <BaseButton variant="ghost" size="sm" @click="clearSelection">Bersihkan</BaseButton>
+        </template>
+
         <BaseButton v-if="hasChanges" variant="secondary" :disabled="saving" @click="cancelChanges">
           Batal
         </BaseButton>
@@ -228,7 +279,9 @@ async function submitRename(name) {
       </div>
     </div>
 
-    <div class="flex items-start gap-3 overflow-x-auto pb-2">
+    <!-- Kolom berjajar mendatar; gulirannya lewat `HorizontalScroller` supaya
+         palangnya berada di atas papan — sama dengan papan Grouping Karyawan. -->
+    <HorizontalScroller>
       <BoardColumn
         v-for="department in departments"
         :key="department.id"
@@ -236,8 +289,11 @@ async function submitRename(name) {
         :code="department.code"
         :count="(positionsByDepartment[department.id] || []).length"
         :dragging="draggedId !== null"
+        selectable
+        :selected-count="columnSelectedCount(positionsByDepartment[department.id] || [])"
         empty-text="Belum ada pekerjaan"
         @drop="onDrop(department.id)"
+        @toggle-all="toggleAll(positionsByDepartment[department.id] || [])"
       >
         <template #actions>
           <button
@@ -258,7 +314,10 @@ async function submitRename(name) {
           :position="position"
           :employee-count="employeeCount(position)"
           :can-rename="canRename"
+          selectable
+          :selected="isSelected(position.id)"
           @dragstart="onDragStart"
+          @toggle="toggleSelection"
           @rename="renameTarget = { ...$event, type: 'position' }"
         />
       </BoardColumn>
@@ -266,10 +325,14 @@ async function submitRename(name) {
       <BoardColumn
         v-if="orphanPositions.length"
         title="Tanpa Bagian"
+        icon="bx-help-circle"
         :count="orphanPositions.length"
         muted
+        selectable
+        :selected-count="columnSelectedCount(orphanPositions)"
         empty-text="Belum ada pekerjaan"
         @drop="onDrop(null)"
+        @toggle-all="toggleAll(orphanPositions)"
       >
         <PositionCard
           v-for="position in orphanPositions"
@@ -277,11 +340,14 @@ async function submitRename(name) {
           :position="position"
           :employee-count="employeeCount(position)"
           :can-rename="canRename"
+          selectable
+          :selected="isSelected(position.id)"
           @dragstart="onDragStart"
+          @toggle="toggleSelection"
           @rename="renameTarget = { ...$event, type: 'position' }"
         />
       </BoardColumn>
-    </div>
+    </HorizontalScroller>
 
     <ConfirmDialog
       :show="showConfirm"

@@ -6,21 +6,27 @@
  * kartu karyawan. Isinya diserahkan lewat slot supaya kolom tidak perlu tahu apa
  * yang sedang dikelompokkan.
  *
- * Tinggi minimum drop zone diatur lewat CSS scoped, bukan class Tailwind: kolom
- * kosong tanpa tinggi sama sekali tidak bisa jadi sasaran geser, dan token
- * spacing proyek ini tidak punya ukuran untuk keperluan itu.
+ * Bentuknya mengikuti kolom papan Grouping Karyawan (`Grouping/Components/
+ * KanbanColumn.vue`): kepala berikon, jumlah isi sebagai baris "N orang", dan
+ * tinggi isi dibatasi token `--table-max-h` dengan gulirannya sendiri. Papan
+ * kelompok kerja bisa memuat puluhan kartu per kolom, jadi tanpa batas itu satu
+ * kolom memanjang jauh ke bawah dan kolom lain tidak lagi sejajar dengannya.
  *
- * Sengaja **tanpa** `max-height`/`overflow-y` sendiri (uistyle.md §10.6/§10.8) —
- * yang menggulir adalah dokumen, dan satu-satunya scroller baru di halaman ini
- * adalah strip horizontal di papan.
+ * Kolom tetap boleh kosong dan tetap bisa jadi sasaran geser — tinggi minimum
+ * drop zone diatur lewat CSS scoped, bukan class Tailwind, karena token spacing
+ * proyek ini tidak punya ukuran untuk keperluan itu.
  */
 import { computed } from 'vue'
 
 const props = defineProps({
   title: { type: String, required: true },
   code: { type: String, default: null },
+  // Nama ikon Boxicon tanpa awalan `bx` — kepala kolom menambahkannya sendiri.
+  icon: { type: String, default: 'bx-folder' },
   // Jumlah kartu di dalam kolom — juga penentu kapan teks kosong ditampilkan.
   count: { type: Number, default: 0 },
+  // Satuan isi kolom: "orang" untuk kartu karyawan, "pekerjaan" untuk kartu posisi.
+  unit: { type: String, default: 'pekerjaan' },
   // Kolom penampung (mis. "Belum Berposisi") diberi warna netral, bukan aksen.
   muted: { type: Boolean, default: false },
   // Kolom yang tidak boleh menerima kartu tetap menampilkan isinya, tapi diam saat digeser.
@@ -46,39 +52,55 @@ function handleDrop() {
 </script>
 
 <template>
-  <section class="flex w-64 shrink-0 flex-col gap-2">
+  <section class="flex w-60 shrink-0 flex-col">
+    <!-- Kepala kolom — bentuknya sama dengan papan Grouping Karyawan. -->
     <header
-      class="flex items-center gap-2 rounded-md border border-(--border-soft) border-t-2 bg-(--bg-card) px-3 py-2"
-      :class="muted ? 'border-t-(--text-soft)' : 'border-t-(--primary)'"
+      class="mb-2 flex items-center justify-between gap-2 rounded-md border-t-2 px-3 py-2"
+      :class="muted
+        ? 'border-t-(--text-soft) bg-(--bg-elevated)'
+        : 'border-t-(--primary) bg-(--bg-elevated)'"
     >
-      <input
-        v-if="selectable"
-        type="checkbox"
-        class="ui-checkbox shrink-0"
-        :checked="allSelected"
-        :indeterminate="partlySelected"
-        :aria-label="`Pilih semua di ${title}`"
-        @change="emit('toggle-all')"
-      >
+      <div class="flex min-w-0 items-center gap-2">
+        <div
+          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-(--border-soft) bg-(--bg-card)"
+          :class="muted ? 'text-(--text-muted)' : 'text-(--primary)'"
+        >
+          <i :class="['bx', icon, 'text-lg']" aria-hidden="true"></i>
+        </div>
 
-      <div class="min-w-0 flex-grow">
-        <p v-if="code" class="text-[10px] font-semibold uppercase tracking-wide text-(--text-soft)">
-          {{ code }}
-        </p>
-        <h3 class="truncate text-sm font-bold text-(--text-main)" :title="title">{{ title }}</h3>
+        <div class="min-w-0">
+          <p
+            v-if="code"
+            class="truncate text-[10px] font-semibold uppercase tracking-wide text-(--text-soft)"
+          >
+            {{ code }}
+          </p>
+          <h3 class="truncate text-xs font-bold text-(--text-main)" :title="title">{{ title }}</h3>
+          <p class="text-xs text-(--text-muted)">{{ count }} {{ unit }}</p>
+        </div>
       </div>
 
-      <span class="ui-badge ui-badge-neutral shrink-0">{{ count }}</span>
+      <div class="flex shrink-0 items-center gap-1">
+        <input
+          v-if="selectable"
+          type="checkbox"
+          class="ui-checkbox shrink-0"
+          :checked="allSelected"
+          :indeterminate="partlySelected"
+          :aria-label="`Pilih semua di ${title}`"
+          @change="emit('toggle-all')"
+        >
 
-      <slot name="actions" />
+        <slot name="actions" />
+      </div>
     </header>
 
     <div
-      class="board-drop flex flex-col gap-2 rounded-md border-2 border-dashed p-2 transition-colors"
+      class="board-drop flex flex-1 flex-col gap-2 overflow-y-auto rounded-md border-2 border-dashed p-2 transition-colors"
       :class="[
         dragging && droppable
-          ? 'border-(--primary) bg-(--primary-glow)'
-          : 'border-(--border-soft) bg-(--bg-elevated)/30',
+          ? 'border-(--primary) bg-(--primary-soft)'
+          : 'border-(--border-soft) bg-(--bg-elevated)',
         dragging && !droppable ? 'opacity-60' : '',
       ]"
       @dragover.prevent
@@ -94,8 +116,11 @@ function handleDrop() {
 </template>
 
 <style scoped>
-/* Kolom kosong harus tetap punya tinggi agar bisa jadi sasaran geser. */
+/* Sama seperti papan Grouping Karyawan (`uistyle.md` §10.2 butir 6): tinggi area
+   jatuh dibatasi token yang juga dipakai area gulir tabel, dan kolom yang lebih
+   panjang menggulir sendiri alih-alih memanjangkan halaman. */
 .board-drop {
   min-height: 5rem;
+  max-height: var(--table-max-h);
 }
 </style>
