@@ -993,7 +993,7 @@ User menyetujui D-1 sampai D-14 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 ## 16. Hasil Implementasi M10
 
-**Status:** dieksekusi 7 Desember 2026 di branch `m10-pph`, commit utama `9ae16da`, perbaikan `10f170a` dan `4d4ff08`. Verifikasi gate penuh tetap digabung ke G-CORE.
+**Status:** dieksekusi 7 Desember 2026 di branch `m10-pph`, commit utama `9ae16da`, perbaikan `10f170a`, `4d4ff08`, regresi `c729c03`. Verifikasi gate penuh tetap digabung ke G-CORE.
 
 ### 16.1 RBAC dan route
 
@@ -1094,7 +1094,7 @@ User menyetujui D-1 sampai D-14 pada 7 Desember 2026 dan meminta eksekusi langsu
 
 | Langkah | Hasil |
 |---------|-------|
-| Commit | `9ae16da` + perbaikan `10f170a`, `4d4ff08` di branch `m10-pph` |
+| Commit | `9ae16da` + perbaikan `10f170a`, `4d4ff08`, regresi `c729c03` di branch `m10-pph` |
 | Backup DB | Tidak dijalankan; perubahan DB hanya **11 baris `permission_scopes`** (aditif, `new_scope_rows=11`) |
 | Migrasi scope | dry-run `unknown=0`, `new_scope_rows=11`; apply selesai; `permission_scopes` **146 baris / 41 resource** |
 | Skrip integritas | `scripts/2026-12-07-m10-pph-integrity.sql` berjalan; 0 pelanggaran pada config/PTKP/TER/progresif/employee_pph |
