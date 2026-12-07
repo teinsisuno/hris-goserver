@@ -7,9 +7,10 @@ import (
 	"strconv"
 	"strings"
 
+	"gorm.io/gorm"
+
 	"hris/internal/httpx"
 	"hris/internal/modules/nonemployee"
-	"hris/internal/modules/payroll"
 )
 
 var monthNames = []string{"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"}
@@ -106,8 +107,11 @@ func (h *handler) annualFilters(w http.ResponseWriter, r *http.Request) (int, in
 		httpx.Validation(w, errors)
 		return 0, 0, "", 0, false
 	}
-	if _, ok := payroll.LoadWorkBase(h.deps.DB, workBaseID); !ok {
-		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan."}})
+	if _, ok, err := loadActiveWorkBase(h.deps.DB, workBaseID); err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat work base.")
+		return 0, 0, "", 0, false
+	} else if !ok {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
 		return 0, 0, "", 0, false
 	}
 	return year, workBaseID, search, employeeID, true
@@ -128,8 +132,14 @@ func (h *handler) annualIndex(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var years []int
-	h.deps.DB.Table("pay_periods").Select("DISTINCT period_year").
-		Where("deleted_at IS NULL").Order("period_year DESC").Pluck("period_year", &years)
+	if err := h.deps.DB.Table("employee_pph ep").
+		Select("DISTINCT p.period_year").
+		Joins("JOIN pay_periods p ON p.id = ep.pay_period_id AND p.deleted_at IS NULL").
+		Where("ep.work_base_id = ?", workBaseID).
+		Order("p.period_year DESC").Pluck("p.period_year", &years).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat daftar tahun.")
+		return
+	}
 	if years == nil {
 		years = []int{}
 	}
@@ -140,7 +150,12 @@ func (h *handler) annualIndex(w http.ResponseWriter, r *http.Request) {
 	if employeeID > 0 {
 		if recs, present := grouped[employeeID]; present && len(recs) > 0 {
 			var monthly map[string]any
-			detailEmployee, monthly, decemberBreakdown = h.employeeDetail(recs)
+			var err error
+			detailEmployee, monthly, decemberBreakdown, err = h.employeeDetail(recs)
+			if err != nil {
+				httpx.Err(w, http.StatusInternalServerError, "Gagal memuat rincian PPh karyawan.")
+				return
+			}
 			monthlyDetail = monthly
 		}
 	}
@@ -254,7 +269,7 @@ func nonEmployeeCategoryLabel(category string) string {
 	return category
 }
 
-func (h *handler) employeeDetail(records []pphRecord) (any, map[string]any, any) {
+func (h *handler) employeeDetail(records []pphRecord) (any, map[string]any, any, error) {
 	first := records[0]
 	nik := first.Nik
 	if nik == "" {
@@ -298,10 +313,16 @@ func (h *handler) employeeDetail(records []pphRecord) (any, map[string]any, any)
 		}
 	}
 
-	config := loadActiveConfig(h.deps.DB)
+	config, err := annualConfigForRecords(h.deps.DB, records)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	var breakdown any
 	if config != nil {
-		annual := annualCalc(h.deps.DB, config, records, first.PtkpStatus, first.HasNpwp != 0)
+		annual, err := annualCalc(h.deps.DB, config, records, first.PtkpStatus, first.HasNpwp != 0)
+		if err != nil {
+			return nil, nil, nil, err
+		}
 		gajiSetahun, tunjanganSetahun, lemburSetahun := 0.0, 0.0, 0.0
 		for _, rec := range records {
 			gajiSetahun += rec.GajiPokok
@@ -326,7 +347,28 @@ func (h *handler) employeeDetail(records []pphRecord) (any, map[string]any, any)
 			"lembur_bonus_thr":   round2(lemburSetahun),
 		}
 	}
-	return detail, monthly, breakdown
+	return detail, monthly, breakdown, nil
+}
+
+// annualConfigForRecords prefers the configuration snapshot of the last
+// stored row (usually December), then falls back to the December of that year.
+func annualConfigForRecords(db *gorm.DB, records []pphRecord) (*configData, error) {
+	for i := len(records) - 1; i >= 0; i-- {
+		if !records[i].PphConfigID.Valid {
+			continue
+		}
+		config, err := configByID(db, records[i].PphConfigID.Int64)
+		if err != nil {
+			return nil, err
+		}
+		if config != nil {
+			return config, nil
+		}
+	}
+	if len(records) == 0 {
+		return nil, nil
+	}
+	return configForDate(db, strconv.Itoa(records[0].PeriodYear)+"-12-31")
 }
 
 // ─── Export ───────────────────────────────────────────────────────────────
@@ -372,13 +414,15 @@ func (h *handler) annualExport(w http.ResponseWriter, r *http.Request) {
 	sheet = append(sheet, totalLine)
 
 	sheets := []xlsxSheet{{Name: "PPh 21", Rows: sheet}}
-	extra, ok, sheetErr := h.nonEmployeeSheet(year, workBaseID, search)
-	if sheetErr != nil {
-		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat sheet PPh non karyawan.")
-		return
-	}
-	if ok {
-		sheets = append(sheets, extra)
+	if r.URL.Query().Get("include_non_employee") != "0" {
+		extra, ok, sheetErr := h.nonEmployeeSheet(year, workBaseID, search)
+		if sheetErr != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal memuat sheet PPh non karyawan.")
+			return
+		}
+		if ok {
+			sheets = append(sheets, extra)
+		}
 	}
 	writeXLSXMulti(w, fmt.Sprintf("Laporan_PPh21_%d.xlsx", year), sheets)
 }

@@ -1,12 +1,14 @@
 package pph
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"gorm.io/gorm"
 
 	"hris/internal/httpx"
 	bpjsmodule "hris/internal/modules/bpjs"
@@ -43,13 +45,13 @@ func (h *handler) periods(w http.ResponseWriter, _ *http.Request) {
 
 // ─── Roster ───────────────────────────────────────────────────────────────
 
-func (h *handler) rosterRecords(periodID int64, employeeIDs []int64) map[int64]*pphRecord {
+func (h *handler) rosterRecords(periodID, workBaseID int64, employeeIDs []int64) (map[int64]*pphRecord, error) {
 	out := map[int64]*pphRecord{}
 	if len(employeeIDs) == 0 {
-		return out
+		return out, nil
 	}
 	var rows []pphRecord
-	h.deps.DB.Table("employee_pph ep").
+	err := h.deps.DB.Table("employee_pph ep").
 		Select(`ep.id, ep.employee_id, ep.pay_period_id, ep.pph_config_id, ep.work_base_id,
 			COALESCE(ep.npwp,'') AS npwp, COALESCE(ep.nik,'') AS nik, ep.has_npwp,
 			COALESCE(ep.ptkp_status,'') AS ptkp_status, ep.gaji_pokok, ep.premi, ep.tunjangan,
@@ -58,12 +60,15 @@ func (h *handler) rosterRecords(periodID int64, employeeIDs []int64) map[int64]*
 			ep.bpjs_kes_karyawan, ep.total_pengurang, ep.netto_income, ep.annualized_income,
 			ep.pkp, ep.pph_rate, ep.pph_amount, ep.pph_deducted, ep.pph_paid_until_nov,
 			ep.is_dtp, ep.is_december_calc`).
-		Where("ep.pay_period_id = ? AND ep.employee_id IN ?", periodID, employeeIDs).
-		Scan(&rows)
+		Where("ep.pay_period_id = ? AND ep.work_base_id = ? AND ep.employee_id IN ?", periodID, workBaseID, employeeIDs).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
 	for i := range rows {
 		out[rows[i].EmployeeID] = &rows[i]
 	}
-	return out
+	return out, nil
 }
 
 func rosterRow(emp pphEmployee, rec *pphRecord) map[string]any {
@@ -169,9 +174,13 @@ func (h *handler) rosterIndex(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"period_id": {"Periode payroll tidak ditemukan."}})
 		return
 	}
-	wb, ok := payroll.LoadWorkBase(h.deps.DB, int64(workBaseID))
+	wb, ok, err := loadActiveWorkBase(h.deps.DB, int64(workBaseID))
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat work base.")
+		return
+	}
 	if !ok {
-		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan."}})
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
 		return
 	}
 
@@ -180,7 +189,11 @@ func (h *handler) rosterIndex(w http.ResponseWriter, r *http.Request) {
 	for _, e := range employees {
 		ids = append(ids, e.ID)
 	}
-	records := h.rosterRecords(period.ID, ids)
+	records, err := h.rosterRecords(period.ID, wb.ID, ids)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat baris PPh.")
+		return
+	}
 	rows := make([]map[string]any, 0, len(employees))
 	for _, e := range employees {
 		rows = append(rows, rosterRow(e, records[e.ID]))
@@ -214,7 +227,11 @@ func (h *handler) rosterIndex(w http.ResponseWriter, r *http.Request) {
 		"total_non_npwp":       nonNpwp,
 	}
 
-	config := loadActiveConfig(h.deps.DB)
+	config, err := configForDate(h.deps.DB, period.EndDate)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi PPh.")
+		return
+	}
 	var configPayloadValue any
 	if config != nil {
 		configPayloadValue = configPayload(config)
@@ -257,47 +274,107 @@ func (h *handler) rosterGenerate(w http.ResponseWriter, r *http.Request) {
 		httpx.Validation(w, map[string][]string{"period_id": {"Periode payroll tidak ditemukan."}})
 		return
 	}
-	wb, ok := payroll.LoadWorkBase(h.deps.DB, int64(workBaseID))
-	if !ok {
-		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan."}})
+	wb, ok, err := loadActiveWorkBase(h.deps.DB, int64(workBaseID))
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat work base.")
 		return
 	}
-	config := loadActiveConfig(h.deps.DB)
+	if !ok {
+		httpx.Validation(w, map[string][]string{"work_base_id": {"Work base tidak ditemukan atau tidak aktif."}})
+		return
+	}
+	config, err := configForDate(h.deps.DB, period.EndDate)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi PPh.")
+		return
+	}
 	if config == nil {
 		httpx.Err(w, http.StatusUnprocessableEntity,
 			"Konfigurasi PPh belum ada. Buka menu PPh 21 → Konfigurasi Pajak Karyawan dan terbitkan versi pertama.")
 		return
 	}
+	if config.PphMethod == "gross_up" {
+		httpx.Err(w, http.StatusUnprocessableEntity,
+			"Metode PPh gross_up belum didukung. Gunakan gross atau net pada konfigurasi.")
+		return
+	}
 	employees := h.pphCandidates(period.ID, wb.ID, "")
 	warnings := h.duplicateWarnings(period.ID, employees)
 	ids := make([]int64, 0, len(employees))
+	names := map[int64]string{}
 	for _, e := range employees {
 		ids = append(ids, e.ID)
+		names[e.ID] = e.Code + " — " + e.Name
 	}
-	existingRecords := h.rosterRecords(period.ID, ids)
+
+	multi, err := h.multiWorkBaseEmployees(period.ID, ids)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa work base karyawan.")
+		return
+	}
+	if len(multi) > 0 {
+		labels := make([]string, 0, len(multi))
+		for _, id := range multi {
+			if name, ok := names[id]; ok {
+				labels = append(labels, name)
+			}
+		}
+		httpx.Err(w, http.StatusUnprocessableEntity,
+			"Karyawan berikut terdaftar di lebih dari satu work base pada periode ini: "+
+				strings.Join(labels, ", ")+". PPh hanya menyimpan satu baris per karyawan × periode.")
+		return
+	}
+
+	locked, err := h.payrollLocked(period.ID, ids)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa status payroll.")
+		return
+	}
+	if locked > 0 {
+		httpx.Err(w, http.StatusForbidden, "Payroll periode ini sudah dikunci untuk sebagian karyawan.")
+		return
+	}
+
+	existingRecords, err := h.rosterRecords(period.ID, wb.ID, ids)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat baris PPh.")
+		return
+	}
 
 	uid := h.userID(r)
 	generated, skipped, replaced := 0, 0, 0
 	errorsList := []string{}
 
-	for _, emp := range employees {
-		existing := existingRecords[emp.ID]
-		if existing != nil && !force {
-			skipped++
-			continue
-		}
-		if existing != nil {
-			if err := h.deps.DB.Exec("DELETE FROM employee_pph WHERE id = ?", existing.ID).Error; err != nil {
-				errorsList = append(errorsList, emp.Name+": "+err.Error())
+	err = h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		for _, emp := range employees {
+			existing := existingRecords[emp.ID]
+			if existing != nil && !force {
+				skipped++
 				continue
 			}
-			replaced++
+			if existing != nil {
+				if err := tx.Exec("DELETE FROM employee_pph WHERE id = ?", existing.ID).Error; err != nil {
+					return fmt.Errorf("%s: %w", emp.Name, err)
+				}
+				replaced++
+			}
+			if err := h.storePphRecord(tx, period, wb, config, emp, uid); err != nil {
+				return fmt.Errorf("%s: %w", emp.Name, err)
+			}
+			generated++
 		}
-		if err := h.storePphRecord(period, wb, config, emp, uid); err != nil {
-			errorsList = append(errorsList, emp.Name+": "+err.Error())
-			continue
-		}
-		generated++
+		return nil
+	})
+	if err != nil {
+		errorsList = append(errorsList, err.Error())
+		httpx.Err(w, http.StatusInternalServerError, "Generate PPh dibatalkan: "+err.Error())
+		return
+	}
+
+	generatedPayroll, err := h.payrollGenerated(period.ID, ids)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa status payroll.")
+		return
 	}
 
 	message := "PPh berhasil dihitung untuk " + fmt.Sprint(generated) + " karyawan."
@@ -307,19 +384,23 @@ func (h *handler) rosterGenerate(w http.ResponseWriter, r *http.Request) {
 	if skipped > 0 {
 		message += " " + fmt.Sprint(skipped) + " dilewati karena sudah pernah dihitung."
 	}
+	if generatedPayroll > 0 {
+		message += " Payroll sudah digenerate untuk " + fmt.Sprint(generatedPayroll) + " karyawan; generate ulang payroll agar memakai PPh terbaru."
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
-		"generated": generated,
-		"skipped":   skipped,
-		"replaced":  replaced,
-		"errors":    errorsList,
-		"warnings":  warnings,
-		"message":   message,
+		"generated":         generated,
+		"skipped":           skipped,
+		"replaced":          replaced,
+		"errors":            errorsList,
+		"warnings":          warnings,
+		"payroll_generated": generatedPayroll,
+		"message":           message,
 	})
 }
 
-func (h *handler) storePphRecord(period *payroll.PeriodData, wb *payroll.WorkBaseData, config *configData, emp pphEmployee, uid *int64) error {
+func (h *handler) storePphRecord(db *gorm.DB, period *payroll.PeriodData, wb *payroll.WorkBaseData, config *configData, emp pphEmployee, uid *int64) error {
 	profileNpwp := emp.Npwp
-	if profileNpwp == "" {
+	if profileNpwp == "" && config.NikAsNpwp != 0 {
 		profileNpwp = emp.Nik
 	}
 	hasNpwp := false
@@ -333,10 +414,10 @@ func (h *handler) storePphRecord(period *payroll.PeriodData, wb *payroll.WorkBas
 		ptkpStatus = "TK/0"
 	}
 
-	salary := h.salaryForMonth(emp.ID, period.Year, period.Month)
+	salary := h.salaryForPeriod(emp.ID, period.ID)
 	overtime := h.overtimeSums(period.ID, []int64{emp.ID})[emp.ID]
 	lemburBonusThr := round2(overtime.Nominal + overtime.Insentif)
-	bpjsRows, err := bpjsmodule.NewReadService(h.deps.DB).ForPeriodWithFallback(period.ID, []int64{emp.ID})
+	bpjsRows, err := bpjsmodule.NewReadService(db).ForPeriodWithFallback(period.ID, []int64{emp.ID})
 	if err != nil {
 		return err
 	}
@@ -347,7 +428,10 @@ func (h *handler) storePphRecord(period *payroll.PeriodData, wb *payroll.WorkBas
 	biaya := biayaJabatan(gross)
 	pengurang := round2(biaya + bpjs.EmployeeJHT + bpjs.EmployeeJP + bpjs.EmployeeKesehatan)
 	netto := round2(mathMax(0, gross-pengurang))
-	tax := monthlyTaxFor(h.deps.DB, config, gross, ptkpStatus, hasNpwp)
+	tax, err := monthlyTaxFor(db, config, gross, netto, ptkpStatus, hasNpwp)
+	if err != nil {
+		return err
+	}
 
 	row := map[string]any{
 		"uuid":                uuid(),
@@ -393,12 +477,14 @@ func (h *handler) storePphRecord(period *payroll.PeriodData, wb *payroll.WorkBas
 		row["created_by"] = *uid
 		row["updated_by"] = *uid
 	}
-	if err := h.deps.DB.Table("employee_pph").Create(row).Error; err != nil {
+	if err := db.Table("employee_pph").Create(row).Error; err != nil {
 		return err
 	}
 
 	if period.Month == 12 {
-		h.fillDecemberSummary(emp.ID, period, config, ptkpStatus, hasNpwp, uid)
+		if err := h.fillDecemberSummary(db, emp.ID, period, config, ptkpStatus, hasNpwp, uid); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -417,26 +503,42 @@ func mathMax(a, b float64) float64 {
 	return b
 }
 
-func (h *handler) fillDecemberSummary(employeeID int64, period *payroll.PeriodData, config *configData, ptkp string, hasNpwp bool, uid *int64) {
+func (h *handler) fillDecemberSummary(db *gorm.DB, employeeID int64, period *payroll.PeriodData, config *configData, ptkp string, hasNpwp bool, uid *int64) error {
 	records := []pphRecord{}
-	h.deps.DB.Table("employee_pph ep").
+	if err := db.Table("employee_pph ep").
 		Select(pphRecordSelect()).
 		Joins("JOIN pay_periods p ON p.id = ep.pay_period_id AND p.deleted_at IS NULL").
 		Joins("JOIN employees e ON e.id = ep.employee_id AND e.deleted_at IS NULL").
 		Where("ep.employee_id = ? AND p.period_year = ?", employeeID, period.Year).
-		Scan(&records)
-	annual := annualCalc(h.deps.DB, config, records, ptkp, hasNpwp)
+		Scan(&records).Error; err != nil {
+		return err
+	}
+	annual, err := annualCalc(h.deps.DB, config, records, ptkp, hasNpwp)
+	if err != nil {
+		return err
+	}
+	rate := 0.0
+	if annual.Pkp > 0 {
+		rate = round4(annual.PphSetahun / annual.Pkp * 100)
+	}
+	deducted := annual.PphDesember
+	if config.IsDtp != 0 || config.PphMethod == "net" {
+		deducted = 0
+	}
 	updates := map[string]any{
 		"is_december_calc":   true,
 		"annualized_income":  annual.NettoSetahun,
 		"pkp":                annual.Pkp,
 		"pph_paid_until_nov": annual.PphJanNov,
+		"pph_rate":           rate,
+		"pph_amount":         annual.PphDesember,
+		"pph_deducted":       deducted,
 		"updated_at":         time.Now(),
 	}
 	if uid != nil {
 		updates["updated_by"] = *uid
 	}
-	_ = h.deps.DB.Table("employee_pph").
+	return h.deps.DB.Table("employee_pph").
 		Where("employee_id = ? AND pay_period_id = ?", employeeID, period.ID).Updates(updates).Error
 }
 
@@ -456,6 +558,28 @@ func (h *handler) rosterUpdate(w http.ResponseWriter, r *http.Request) {
 		Where("id = ?", id).Take(&rec).Error
 	if err != nil {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
+		return
+	}
+	period, ok := payroll.LoadPeriod(h.deps.DB, rec.PayPeriodID)
+	if !ok {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Periode payroll baris PPh tidak ditemukan.")
+		return
+	}
+	cfg, err := configForDate(h.deps.DB, period.EndDate)
+	if rec.PphConfigID.Valid {
+		cfg, err = configByID(h.deps.DB, rec.PphConfigID.Int64)
+	}
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi PPh.")
+		return
+	}
+	locked, err := h.payrollLocked(rec.PayPeriodID, []int64{rec.EmployeeID})
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa status payroll.")
+		return
+	}
+	if locked > 0 {
+		httpx.Err(w, http.StatusForbidden, "Payroll periode ini sudah dikunci.")
 		return
 	}
 	body := decodeBody(r)
@@ -482,7 +606,19 @@ func (h *handler) rosterUpdate(w http.ResponseWriter, r *http.Request) {
 			invalid(w, "ptkp_status", "Status PTKP maksimal 10 karakter.")
 			return
 		}
+		if s == "" {
+			s = "TK/0"
+		}
 		rec.PtkpStatus = s
+	}
+	if rec.PtkpStatus == "" {
+		rec.PtkpStatus = "TK/0"
+	}
+	if cfg != nil {
+		if _, err := ptkpValue(h.deps.DB, cfg, rec.PtkpStatus); err != nil {
+			invalid(w, "ptkp_status", "Status PTKP tidak ada pada konfigurasi periode ini.")
+			return
+		}
 	}
 	if v, present := body["has_npwp"]; present {
 		b, _ := asBool(v)
@@ -507,6 +643,8 @@ func (h *handler) rosterUpdate(w http.ResponseWriter, r *http.Request) {
 	rec.TotalPengurang = round2(pengurang)
 	rec.NettoIncome = round2(mathMax(0, gross-pengurang))
 
+	_, amountProvided := body["pph_amount"]
+	_, rateProvided := body["pph_rate"]
 	if v, present := body["pph_rate"]; present {
 		f, ok := asFloat(v)
 		if !ok || f < 0 || f > 100 {
@@ -523,9 +661,29 @@ func (h *handler) rosterUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		rec.PphAmount = f
 	}
-	if rec.IsDtp != 0 {
+	if !amountProvided {
+		if cfg == nil {
+			httpx.Err(w, http.StatusUnprocessableEntity, "Konfigurasi PPh tidak ditemukan untuk periode ini.")
+			return
+		}
+		if rateProvided {
+			rec.PphAmount = round2(rec.GrossIncome * (rec.PphRate / 100))
+		} else {
+			tax, err := monthlyTaxFor(h.deps.DB, cfg, rec.GrossIncome, rec.NettoIncome, rec.PtkpStatus, rec.HasNpwp != 0)
+			if err != nil {
+				invalid(w, "pph_amount", "PPh tidak dapat dihitung: "+err.Error())
+				return
+			}
+			rec.PphRate = tax.PphRate
+			rec.PphAmount = tax.PphAmount
+		}
+	}
+	switch {
+	case rec.IsDtp != 0:
 		rec.PphDeducted = 0
-	} else {
+	case cfg != nil && cfg.PphMethod == "net":
+		rec.PphDeducted = 0
+	default:
 		rec.PphDeducted = rec.PphAmount
 	}
 	updates := map[string]any{
@@ -539,12 +697,21 @@ func (h *handler) rosterUpdate(w http.ResponseWriter, r *http.Request) {
 		"has_npwp": rec.HasNpwp != 0, "pph_rate": rec.PphRate, "pph_amount": rec.PphAmount,
 		"pph_deducted": rec.PphDeducted, "is_dtp": rec.IsDtp != 0, "updated_at": time.Now(),
 	}
+	if rec.IsDecemberCalc == 0 {
+		updates["annualized_income"] = round2(rec.NettoIncome * 12)
+	}
 	if uid := h.userID(r); uid != nil {
 		updates["updated_by"] = *uid
 	}
 	if err := h.deps.DB.Table("employee_pph").Where("id = ?", id).Updates(updates).Error; err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan koreksi PPh.")
 		return
+	}
+	if rec.IsDecemberCalc != 0 && cfg != nil {
+		if err := h.fillDecemberSummary(h.deps.DB, rec.EmployeeID, period, cfg, rec.PtkpStatus, rec.HasNpwp != 0, h.userID(r)); err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal menghitung ulang ringkasan Desember.")
+			return
+		}
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"message": "Data PPh diperbarui.",
@@ -565,10 +732,27 @@ func (h *handler) rosterUpdate(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) rosterDestroy(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
-	var count int64
-	h.deps.DB.Table("employee_pph").Where("id = ?", id).Count(&count)
-	if count == 0 {
+	var rec struct {
+		EmployeeID  int64 `gorm:"column:employee_id"`
+		PayPeriodID int64 `gorm:"column:pay_period_id"`
+	}
+	err := h.deps.DB.Table("employee_pph").
+		Select("employee_id, pay_period_id").Where("id = ?", id).Take(&rec).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
+		return
+	}
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat baris PPh.")
+		return
+	}
+	locked, err := h.payrollLocked(rec.PayPeriodID, []int64{rec.EmployeeID})
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa status payroll.")
+		return
+	}
+	if locked > 0 {
+		httpx.Err(w, http.StatusForbidden, "Payroll periode ini sudah dikunci.")
 		return
 	}
 	if err := h.deps.DB.Exec("DELETE FROM employee_pph WHERE id = ?", id).Error; err != nil {

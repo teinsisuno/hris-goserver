@@ -119,9 +119,9 @@ const allMenus = [
     title: 'PPh 21',
     icon: 'bx bx-receipt',
     children: [
-      { title: 'Pajak Karyawan', icon: 'bx bx-user-pin', route: '/admin/pph/pajak-karyawan', permission: 'view pph' },
-      { title: 'Laporan Pajak Tahunan', icon: 'bx bx-bar-chart-alt-2', route: '/admin/pph/laporan-tahunan', permission: 'view pph' },
-      { title: 'Konfigurasi Pajak Karyawan', icon: 'bx bx-cog', route: '/admin/pph/konfigurasi', permission: 'manage pph configs' },
+      { title: 'Pajak Karyawan', icon: 'bx bx-user-pin', route: '/admin/pph/pajak-karyawan', resource: 'pph_roster', scope: 'view' },
+      { title: 'Laporan Pajak Tahunan', icon: 'bx bx-bar-chart-alt-2', route: '/admin/pph/laporan-tahunan', resource: 'pph_report', scope: 'view' },
+      { title: 'Konfigurasi Pajak Karyawan', icon: 'bx bx-cog', route: '/admin/pph/konfigurasi', resource: 'pph_configs', scope: 'view' },
     ],
   },
   {

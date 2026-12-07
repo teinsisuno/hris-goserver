@@ -4,6 +4,8 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strconv"
@@ -190,7 +192,7 @@ type configData struct {
 	Description       sql.NullString `gorm:"column:description"`
 }
 
-func loadActiveConfig(db *gorm.DB) *configData {
+func loadActiveConfig(db *gorm.DB) (*configData, error) {
 	var row configData
 	err := db.Table("pph_configs").
 		Select(`id, version, COALESCE(DATE_FORMAT(effective_date,'%Y-%m-%d'),'') AS effective_date,
@@ -199,13 +201,40 @@ func loadActiveConfig(db *gorm.DB) *configData {
 			nik_as_npwp, is_dtp, description`).
 		Where("is_active = 1 AND deleted_at IS NULL").
 		Order("effective_date DESC, version DESC, id DESC").Limit(1).Take(&row).Error
-	if err != nil {
-		return nil
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
 	}
-	return &row
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
 }
 
-func configByID(db *gorm.DB, id int64) *configData {
+// configForDate returns the configuration effective on date. An empty date
+// falls back to the active configuration (used by the settings screen).
+func configForDate(db *gorm.DB, date string) (*configData, error) {
+	date = strings.TrimSpace(date)
+	if date == "" {
+		return loadActiveConfig(db)
+	}
+	var row configData
+	err := db.Table("pph_configs").
+		Select(`id, version, COALESCE(DATE_FORMAT(effective_date,'%Y-%m-%d'),'') AS effective_date,
+			COALESCE(DATE_FORMAT(end_date,'%Y-%m-%d'),'') AS end_date, is_active,
+			calculation_method, pph_method, non_npwp_penalty, non_npwp_multiplier,
+			nik_as_npwp, is_dtp, description`).
+		Where("deleted_at IS NULL AND effective_date <= ? AND (end_date IS NULL OR end_date >= ?)", date, date).
+		Order("effective_date DESC, version DESC, id DESC").Limit(1).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
+}
+
+func configByID(db *gorm.DB, id int64) (*configData, error) {
 	var row configData
 	err := db.Table("pph_configs").
 		Select(`id, version, COALESCE(DATE_FORMAT(effective_date,'%Y-%m-%d'),'') AS effective_date,
@@ -213,10 +242,13 @@ func configByID(db *gorm.DB, id int64) *configData {
 			calculation_method, pph_method, non_npwp_penalty, non_npwp_multiplier,
 			nik_as_npwp, is_dtp, description`).
 		Where("id = ? AND deleted_at IS NULL", id).Take(&row).Error
-	if err != nil {
-		return nil
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
 	}
-	return &row
+	if err != nil {
+		return nil, err
+	}
+	return &row, nil
 }
 
 func configPayload(c *configData) map[string]any {
@@ -269,28 +301,28 @@ type progressiveRate struct {
 	SortOrder   int             `gorm:"column:sort_order"`
 }
 
-func loadPtkpRates(db *gorm.DB, configID int64) []ptkpRate {
+func loadPtkpRates(db *gorm.DB, configID int64) ([]ptkpRate, error) {
 	rows := []ptkpRate{}
-	db.Table("ptkp_rates").
+	err := db.Table("ptkp_rates").
 		Select("id, status_code, status_name, value, sort_order").
-		Where("pph_config_id = ?", configID).Order("sort_order").Scan(&rows)
-	return rows
+		Where("pph_config_id = ?", configID).Order("sort_order").Scan(&rows).Error
+	return rows, err
 }
 
-func loadTerRates(db *gorm.DB, configID int64) []terRate {
+func loadTerRates(db *gorm.DB, configID int64) ([]terRate, error) {
 	rows := []terRate{}
-	db.Table("ter_rates").
+	err := db.Table("ter_rates").
 		Select("id, category, min_income, max_income, rate, sort_order").
-		Where("pph_config_id = ?", configID).Order("category, sort_order").Scan(&rows)
-	return rows
+		Where("pph_config_id = ?", configID).Order("category, sort_order").Scan(&rows).Error
+	return rows, err
 }
 
-func loadProgressiveRates(db *gorm.DB, configID int64) []progressiveRate {
+func loadProgressiveRates(db *gorm.DB, configID int64) ([]progressiveRate, error) {
 	rows := []progressiveRate{}
-	db.Table("progressive_rates").
+	err := db.Table("progressive_rates").
 		Select("id, min_income, max_income, rate, description, sort_order").
-		Where("pph_config_id = ?", configID).Order("sort_order").Scan(&rows)
-	return rows
+		Where("pph_config_id = ?", configID).Order("sort_order").Scan(&rows).Error
+	return rows, err
 }
 
 func ptkpPayload(rows []ptkpRate) []map[string]any {
@@ -334,20 +366,23 @@ func progressivePayload(rows []progressiveRate) []map[string]any {
 	return out
 }
 
-func versions(db *gorm.DB) []map[string]any {
+func versions(db *gorm.DB) ([]map[string]any, error) {
 	var rows []configData
-	db.Table("pph_configs").
+	err := db.Table("pph_configs").
 		Select(`id, version, COALESCE(DATE_FORMAT(effective_date,'%Y-%m-%d'),'') AS effective_date,
 			COALESCE(DATE_FORMAT(end_date,'%Y-%m-%d'),'') AS end_date, is_active,
 			calculation_method, pph_method, non_npwp_penalty, non_npwp_multiplier,
 			nik_as_npwp, is_dtp, description`).
 		Where("deleted_at IS NULL").
-		Order("effective_date DESC, version DESC").Scan(&rows)
+		Order("effective_date DESC, version DESC").Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
 	out := make([]map[string]any, 0, len(rows))
 	for i := range rows {
 		out = append(out, configPayload(&rows[i]))
 	}
-	return out
+	return out, nil
 }
 
 // ─── Calculation (tariffs always from the active config tables) ───────────
@@ -357,6 +392,13 @@ const (
 	biayaJabatanMonthlyCap = 500000.0
 	biayaJabatanAnnualCap  = 6000000.0
 	ptkpFallback           = 54000000.0
+)
+
+var (
+	ErrTerRatesMissing         = errors.New("tabel TER belum tersedia")
+	ErrProgressiveRatesMissing = errors.New("tabel progresif belum tersedia")
+	ErrPtkpMissing             = errors.New("tarif PTKP tidak ditemukan")
+	ErrGrossUpUnsupported      = errors.New("metode PPh gross_up belum didukung")
 )
 
 func terCategory(ptkp string) string {
@@ -370,16 +412,21 @@ func terCategory(ptkp string) string {
 	}
 }
 
-func terRateFor(db *gorm.DB, config *configData, ptkp string, gross float64) float64 {
+func terRateFor(db *gorm.DB, config *configData, ptkp string, gross float64) (float64, error) {
 	category := terCategory(ptkp)
-	rows := []terRate{}
-	db.Table("ter_rates").
-		Select("id, category, min_income, max_income, rate, sort_order").
-		Where("pph_config_id = ? AND category = ?", config.ID, category).
-		Order("sort_order").Scan(&rows)
+	rows, err := loadTerRates(db, config.ID)
+	if err != nil {
+		return 0, err
+	}
+	if len(rows) == 0 {
+		return 0, ErrTerRatesMissing
+	}
 	for _, r := range rows {
+		if r.Category != category {
+			continue
+		}
 		if r.MinIncome <= gross && (!r.MaxIncome.Valid || r.MaxIncome.Float64 >= gross) {
-			return r.Rate
+			return r.Rate, nil
 		}
 	}
 	// Decimal gross can fall in the one-rupiah gap of the PP 58/2023 table;
@@ -387,26 +434,32 @@ func terRateFor(db *gorm.DB, config *configData, ptkp string, gross float64) flo
 	best := -1.0
 	bestMin := math.Inf(-1)
 	for _, r := range rows {
+		if r.Category != category {
+			continue
+		}
 		if r.MinIncome <= gross && r.MinIncome > bestMin {
 			bestMin = r.MinIncome
 			best = r.Rate
 		}
 	}
-	if bestMin == math.Inf(-1) {
-		return 0
+	if math.IsInf(bestMin, -1) {
+		return 0, fmt.Errorf("%w untuk kategori %s", ErrTerRatesMissing, category)
 	}
-	return best
+	return best, nil
 }
 
-func ptkpValue(db *gorm.DB, config *configData, status string) float64 {
+func ptkpValue(db *gorm.DB, config *configData, status string) (float64, error) {
 	var v sql.NullFloat64
-	db.Table("ptkp_rates").Select("value").
+	err := db.Table("ptkp_rates").Select("value").
 		Where("pph_config_id = ? AND status_code = ? AND is_active = 1", config.ID, status).
-		Limit(1).Scan(&v)
-	if v.Valid {
-		return v.Float64
+		Limit(1).Scan(&v).Error
+	if err != nil {
+		return 0, err
 	}
-	return ptkpFallback
+	if !v.Valid {
+		return 0, fmt.Errorf("%w: %s", ErrPtkpMissing, status)
+	}
+	return v.Float64, nil
 }
 
 func biayaJabatan(gross float64) float64 {
@@ -420,6 +473,8 @@ func nonNpwpMultiplier(config *configData) float64 {
 	return 1.2
 }
 
+func round4(v float64) float64 { return math.Round(v*10000) / 10000 }
+
 type monthlyTax struct {
 	TerCategory string
 	PphRate     float64
@@ -428,14 +483,44 @@ type monthlyTax struct {
 	IsDtp       bool
 }
 
-func monthlyTaxFor(db *gorm.DB, config *configData, gross float64, ptkp string, hasNpwp bool) monthlyTax {
-	rate := terRateFor(db, config, ptkp, gross)
-	amount := round2(gross * (rate / 100))
+// monthlyTaxFor menghitung PPh bulanan. gross dipakai untuk TER; netto
+// dipakai untuk metode progressive yang disetahunkan.
+func monthlyTaxFor(db *gorm.DB, config *configData, gross, netto float64, ptkp string, hasNpwp bool) (monthlyTax, error) {
+	var amount, rate float64
+	switch config.CalculationMethod {
+	case "progressive":
+		ptkpVal, err := ptkpValue(db, config, ptkp)
+		if err != nil {
+			return monthlyTax{}, err
+		}
+		pkp := math.Floor(math.Max(0, netto*12-ptkpVal)/1000) * 1000
+		annual, err := progressiveTax(db, config, pkp)
+		if err != nil {
+			return monthlyTax{}, err
+		}
+		amount = round2(annual / 12)
+		if gross > 0 {
+			rate = round4(amount / gross * 100)
+		}
+	default:
+		terRate, err := terRateFor(db, config, ptkp, gross)
+		if err != nil {
+			return monthlyTax{}, err
+		}
+		rate = terRate
+		amount = round2(gross * (rate / 100))
+	}
 	if !hasNpwp && config.NonNpwpPenalty != 0 {
 		amount = round2(amount * nonNpwpMultiplier(config))
 	}
 	isDtp := config.IsDtp != 0
 	deducted := amount
+	switch config.PphMethod {
+	case "net":
+		deducted = 0
+	case "gross_up":
+		return monthlyTax{}, ErrGrossUpUnsupported
+	}
 	if isDtp {
 		deducted = 0
 	}
@@ -445,14 +530,20 @@ func monthlyTaxFor(db *gorm.DB, config *configData, gross float64, ptkp string, 
 		PphAmount:   amount,
 		PphDeducted: deducted,
 		IsDtp:       isDtp,
-	}
+	}, nil
 }
 
-func progressiveTax(db *gorm.DB, config *configData, pkp float64) float64 {
+func progressiveTax(db *gorm.DB, config *configData, pkp float64) (float64, error) {
 	if pkp <= 0 {
-		return 0
+		return 0, nil
 	}
-	rows := loadProgressiveRates(db, config.ID)
+	rows, err := loadProgressiveRates(db, config.ID)
+	if err != nil {
+		return 0, err
+	}
+	if len(rows) == 0 {
+		return 0, ErrProgressiveRatesMissing
+	}
 	tax := 0.0
 	cursor := 0.0
 	for _, r := range rows {
@@ -472,7 +563,7 @@ func progressiveTax(db *gorm.DB, config *configData, pkp float64) float64 {
 		}
 		cursor = upper
 	}
-	return round2(tax)
+	return round2(tax), nil
 }
 
 type pphRecord struct {
@@ -540,7 +631,7 @@ type annualResult struct {
 	PphDesember    float64 `json:"pph_desember"`
 }
 
-func annualCalc(db *gorm.DB, config *configData, records []pphRecord, ptkp string, hasNpwp bool) annualResult {
+func annualCalc(db *gorm.DB, config *configData, records []pphRecord, ptkp string, hasNpwp bool) (annualResult, error) {
 	bruto, biaya, jht, jp := 0.0, 0.0, 0.0, 0.0
 	janNov := 0.0
 	for _, rec := range records {
@@ -554,10 +645,16 @@ func annualCalc(db *gorm.DB, config *configData, records []pphRecord, ptkp strin
 	}
 	biaya = math.Min(biayaJabatanAnnualCap, biaya)
 	netto := math.Max(0, bruto-biaya-jht-jp)
-	ptkpVal := ptkpValue(db, config, ptkp)
+	ptkpVal, err := ptkpValue(db, config, ptkp)
+	if err != nil {
+		return annualResult{}, err
+	}
 	pkp := math.Max(0, netto-ptkpVal)
 	pkp = math.Floor(pkp/1000) * 1000
-	pphSetahun := progressiveTax(db, config, pkp)
+	pphSetahun, err := progressiveTax(db, config, pkp)
+	if err != nil {
+		return annualResult{}, err
+	}
 	if !hasNpwp && config.NonNpwpPenalty != 0 {
 		pphSetahun = round2(pphSetahun * nonNpwpMultiplier(config))
 	}
@@ -574,7 +671,7 @@ func annualCalc(db *gorm.DB, config *configData, records []pphRecord, ptkp strin
 		PphSetahun:     pphSetahun,
 		PphJanNov:      round2(janNov),
 		PphDesember:    math.Max(0, round2(pphSetahun-janNov)),
-	}
+	}, nil
 }
 
 // ─── Employee + salary helpers ────────────────────────────────────────────
@@ -614,18 +711,71 @@ type salaryComponents struct {
 	SourceID  int64
 }
 
-func (h *handler) salaryForMonth(employeeID int64, year, month int) salaryComponents {
-	target := payroll.PeriodByMonth(h.deps.DB, year, month)
-	if target == nil {
-		return salaryComponents{}
-	}
-	values := payroll.SalaryValues(h.deps.DB, employeeID, target.ID)
+func (h *handler) salaryForPeriod(employeeID, periodID int64) salaryComponents {
+	values := payroll.SalaryValues(h.deps.DB, employeeID, periodID)
 	return salaryComponents{
 		GajiPokok: values["GAJI_POKOK"],
 		Tunjangan: values["TUNJANGAN"] + values["TUNJANGAN_MASA_KERJA"] + values["TUNJANGAN_LAIN"],
 		Premi:     values["PREMI"] + values["INSENTIF"],
-		SourceID:  payroll.SalaryRecordID(h.deps.DB, employeeID, target.ID),
+		SourceID:  payroll.SalaryRecordID(h.deps.DB, employeeID, periodID),
 	}
+}
+
+func loadActiveWorkBase(db *gorm.DB, id int64) (*payroll.WorkBaseData, bool, error) {
+	var row struct {
+		ID        int64  `gorm:"column:id"`
+		Code      string `gorm:"column:code"`
+		Name      string `gorm:"column:name"`
+		IsPrimary int    `gorm:"column:is_primary"`
+	}
+	err := db.Table("work_bases").Select("id, code, name, is_primary").
+		Where("id = ? AND deleted_at IS NULL AND is_active = 1", id).Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return &payroll.WorkBaseData{ID: row.ID, Code: row.Code, Name: row.Name, IsPrimary: row.IsPrimary != 0}, true, nil
+}
+
+func (h *handler) payrollLocked(periodID int64, employeeIDs []int64) (int64, error) {
+	if len(employeeIDs) == 0 {
+		return 0, nil
+	}
+	var count int64
+	err := h.deps.DB.Table("pay_records").
+		Where("pay_period_id = ? AND deleted_at IS NULL AND employee_id IN ? AND status = ?",
+			periodID, employeeIDs, "locked").
+		Count(&count).Error
+	return count, err
+}
+
+func (h *handler) payrollGenerated(periodID int64, employeeIDs []int64) (int64, error) {
+	if len(employeeIDs) == 0 {
+		return 0, nil
+	}
+	var count int64
+	err := h.deps.DB.Table("pay_records").
+		Where("pay_period_id = ? AND deleted_at IS NULL AND employee_id IN ? AND status = ?",
+			periodID, employeeIDs, "generated").
+		Count(&count).Error
+	return count, err
+}
+
+// multiWorkBaseEmployees returns employees registered in more than one work
+// base for the same period. PPh stores one row per employee × period, so
+// generating for two books would silently collide.
+func (h *handler) multiWorkBaseEmployees(periodID int64, employeeIDs []int64) ([]int64, error) {
+	if len(employeeIDs) == 0 {
+		return nil, nil
+	}
+	var ids []int64
+	err := h.deps.DB.Table("employee_period_members").
+		Select("employee_id").
+		Where("pay_period_id = ? AND employee_id IN ?", periodID, employeeIDs).
+		Group("employee_id").Having("COUNT(*) > 1").Pluck("employee_id", &ids).Error
+	return ids, err
 }
 
 type overtimeSum struct {

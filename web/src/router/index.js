@@ -220,16 +220,10 @@ const routes = [
       { path: 'payroll/bpjs/keanggotaan', name: 'payroll.bpjs.keanggotaan', component: BpjsKeanggotaanIndex, meta: { title: 'Keanggotaan BPJS', resource: 'bpjs_membership', scope: 'view' } },
       { path: 'payroll/bpjs/iuran', name: 'payroll.bpjs.iuran', component: BpjsIuranIndex, meta: { title: 'Iuran BPJS', resource: 'bpjs_contributions', scope: 'view' } },
       { path: 'payroll/bpjs/konfigurasi', name: 'payroll.bpjs.konfigurasi', component: BpjsKonfigurasiIndex, meta: { title: 'Konfigurasi BPJS', resource: 'bpjs_configs', scope: 'view' } },
-      // Modul PPh 21 — tiga halaman tetap (16 Nov 2026). Route lama dibiarkan
-      // sebagai redirect supaya tautan/bookmark yang beredar tidak mati.
-      { path: 'pph', redirect: '/admin/pph/pajak-karyawan' },
-      { path: 'pph/ter', redirect: '/admin/pph/konfigurasi' },
-      { path: 'pph/tahunan', redirect: '/admin/pph/konfigurasi' },
-      { path: 'pph/employees', redirect: '/admin/pph/pajak-karyawan' },
-      { path: 'pph/bulanan', redirect: '/admin/pph/pajak-karyawan' },
-      { path: 'pph/pajak-karyawan', name: 'pph.pajak-karyawan', component: PphPajakKaryawanIndex, meta: { title: 'Pajak Karyawan' } },
-      { path: 'pph/laporan-tahunan', name: 'pph.laporan-tahunan', component: PphLaporanTahunanIndex, meta: { title: 'Laporan Pajak Tahunan' } },
-      { path: 'pph/konfigurasi', name: 'pph.konfigurasi', component: PphKonfigurasiIndex, meta: { title: 'Konfigurasi Pajak Karyawan' } },
+      // Modul PPh 21 — tiga halaman tetap.
+      { path: 'pph/pajak-karyawan', name: 'pph.pajak-karyawan', component: PphPajakKaryawanIndex, meta: { title: 'Pajak Karyawan', resource: 'pph_roster', scope: 'view' } },
+      { path: 'pph/laporan-tahunan', name: 'pph.laporan-tahunan', component: PphLaporanTahunanIndex, meta: { title: 'Laporan Pajak Tahunan', resource: 'pph_report', scope: 'view' } },
+      { path: 'pph/konfigurasi', name: 'pph.konfigurasi', component: PphKonfigurasiIndex, meta: { title: 'Konfigurasi Pajak Karyawan', resource: 'pph_configs', scope: 'view' } },
       // Modul Non Karyawan — berdiri sendiri; PPh 21 hanya menarik datanya.
       { path: 'non-employee', name: 'non-employee.data', component: NonEmployeeDataIndex, meta: { title: 'Data Non Karyawan', resource: 'non_employees', scope: 'view' } },
       { path: 'non-employee/pph', name: 'non-employee.pph', component: NonEmployeePphIndex, meta: { title: 'PPh Non Karyawan', resource: 'non_employee_income', scope: 'view' } },
@@ -367,9 +361,6 @@ const ROUTE_PERMISSIONS = {
   'payroll.slip': { permission: 'print payslip' },
   'payroll.thr': { permission: 'view thr' },
   'payroll.configs': { permission: 'manage payroll configs' },
-  'pph.pajak-karyawan': { permission: 'view pph' },
-  'pph.laporan-tahunan': { permission: 'view pph' },
-  'pph.konfigurasi': { permission: 'view pph' },
   'schedule.work-patterns': { resource: 'work_patterns', scope: 'view' },
   'schedule.work-patterns.details': { resource: 'work_patterns', scope: 'view' },
   'schedule.shifts': { resource: 'shifts', scope: 'view' },

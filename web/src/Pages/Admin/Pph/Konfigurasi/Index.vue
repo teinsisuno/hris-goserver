@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useApi } from '../../../../composables/useApi'
 import { useNotification } from '../../../../composables/useNotification'
-import { usePermissionStore } from '../../../../Stores/permission'
+import { usePermission } from '../../../../composables/usePermission'
 import PageTabs from '../../../../Components/PageTabs.vue'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
@@ -12,15 +12,15 @@ import Badge from '../../../../Components/Badge.vue'
 /**
  * **Konfigurasi Pajak Karyawan** — satu halaman, empat tabel tarif.
  *
- * Tab menyunting **versi aktif**. Hitungan PPh selalu memakai versi aktif
- * terbaru (bukan dipilih menurut tanggal periode), dan `effective_date` hanya
- * jejak kapan versi itu mulai berlaku. Menerbitkan versi dengan tanggal yang
- * sama berarti **menimpa** versi tersebut; tanggal baru membuat versi baru dan
+ * Tab menyunting **versi aktif**. Hitungan PPh memilih versi berdasarkan
+ * tanggal akhir periode, sehingga versi lama tetap dipakai untuk periode lama.
+ * Menerbitkan versi dengan tanggal yang sama berarti **menimpa** versi
+ * tersebut; tanggal baru membuat versi baru, menutup versi sebelumnya, dan
  * menyalin seluruh tabel tarifnya.
  */
 const api = useApi()
 const notification = useNotification()
-const permission = usePermissionStore()
+const { canCreate, canUpdate } = usePermission()
 
 const loading = ref(false)
 const saving = ref(false)
@@ -35,7 +35,8 @@ const versions = ref([])
 
 const publishForm = ref({ effective_date: '', description: '' })
 
-const canManage = computed(() => permission.can('manage pph configs'))
+const canManage = computed(() => canUpdate('pph_configs'))
+const canPublish = computed(() => canCreate('pph_configs') || canUpdate('pph_configs'))
 const categories = ['A', 'B', 'C']
 
 const tabs = [
@@ -213,15 +214,15 @@ onMounted(load)
       </div>
 
       <div class="ui-toolbar">
-        <BaseButton v-if="canManage && config" variant="outline" @click="openPublish">
+        <BaseButton :disabled="!canPublish" variant="outline" @click="openPublish">
           <template #icon-left><i class="bx bx-git-branch text-lg"></i></template>
           Terbitkan Versi Baru
         </BaseButton>
 
         <BaseButton
-          v-if="canManage && saveLabel"
+          v-if="saveLabel"
           variant="primary"
-          :disabled="saving || !config"
+          :disabled="!canManage || saving || !config"
           @click="saveCurrent"
         >
           {{ saving ? 'Menyimpan…' : saveLabel }}
@@ -235,12 +236,13 @@ onMounted(load)
       <i class="bx bx-error-circle text-3xl block mb-2 text-(--warning)"></i>
       <p class="text-(--text-main) font-medium">Konfigurasi PPh belum ada.</p>
       <p class="text-sm text-(--text-muted) mt-1">
-        Jalankan <code class="font-mono">php artisan db:seed --class=PphConfigSeeder</code> untuk mengisi
-        versi pertama (PTKP, TER PP 58/2023, progresif UU HPP).
+        Terbitkan versi pertama, lalu lengkapi tabel PTKP, TER PP 58/2023, dan
+        progresif UU HPP pada versi tersebut.
       </p>
     </BaseCard>
 
     <template v-else>
+      <fieldset :disabled="!canManage" class="contents">
       <div class="grid grid-cols-1 gap-2 md:grid-cols-4">
         <div class="ui-card">
           <div class="text-xs text-(--text-muted)">Versi aktif</div>
@@ -461,6 +463,7 @@ onMounted(load)
           </table>
         </div>
       </BaseCard>
+      </fieldset>
     </template>
 
     <BaseModal :show="showPublish" title="Terbitkan Versi Konfigurasi" @close="showPublish = false">

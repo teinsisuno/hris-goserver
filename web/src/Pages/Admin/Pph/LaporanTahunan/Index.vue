@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useApi } from '../../../../composables/useApi'
 import { useCurrency } from '../../../../composables/useCurrency'
 import { useNotification } from '../../../../composables/useNotification'
+import { usePermission } from '../../../../composables/usePermission'
 import { useWorkBaseStore } from '../../../../Stores/workBase'
 import PageTabs from '../../../../Components/PageTabs.vue'
 import BaseButton from '../../../../Components/BaseButton.vue'
@@ -22,6 +23,7 @@ const api = useApi()
 const route = useRoute()
 const notification = useNotification()
 const { format: formatRupiah } = useCurrency()
+const { canView } = usePermission()
 const workBase = useWorkBaseStore()
 
 const ready = ref(false)
@@ -59,6 +61,7 @@ const activeKey = computed(() => {
 })
 
 const activeWorkBase = computed(() => workBase.findByCode(activeKey.value))
+const canExport = computed(() => canView('pph_export'))
 
 const yearOptions = computed(() => years.value.map((value) => ({ value: String(value), label: String(value) })))
 
@@ -240,7 +243,7 @@ onMounted(async () => {
       </div>
 
       <div class="ui-toolbar">
-        <BaseButton variant="outline" :disabled="exporting || rows.length === 0" @click="exportExcel">
+        <BaseButton variant="outline" :disabled="!canExport || exporting || rows.length === 0" @click="exportExcel">
           <template #icon-left><i class="bx bx-download text-lg"></i></template>
           {{ exporting ? 'Menyiapkan…' : 'Export Excel' }}
         </BaseButton>

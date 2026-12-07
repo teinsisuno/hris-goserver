@@ -2,6 +2,7 @@ package pph
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -11,34 +12,59 @@ import (
 	"hris/internal/httpx"
 )
 
-func (h *handler) configPayloadFull() map[string]any {
-	config := loadActiveConfig(h.deps.DB)
-	versionList := versions(h.deps.DB)
+var errRateNotFound = errors.New("tarif tidak ditemukan pada versi aktif")
+
+func (h *handler) configPayloadFull() (map[string]any, error) {
+	config, err := loadActiveConfig(h.deps.DB)
+	if err != nil {
+		return nil, err
+	}
+	versionList, err := versions(h.deps.DB)
+	if err != nil {
+		return nil, err
+	}
 	if config == nil {
 		return map[string]any{
 			"config": nil, "ptkp": []any{}, "ter": []any{}, "progressive": []any{},
 			"versions": versionList,
-		}
+		}, nil
+	}
+	ptkp, err := loadPtkpRates(h.deps.DB, config.ID)
+	if err != nil {
+		return nil, err
+	}
+	ter, err := loadTerRates(h.deps.DB, config.ID)
+	if err != nil {
+		return nil, err
+	}
+	progressive, err := loadProgressiveRates(h.deps.DB, config.ID)
+	if err != nil {
+		return nil, err
 	}
 	return map[string]any{
 		"config":      configPayload(config),
-		"ptkp":        ptkpPayload(loadPtkpRates(h.deps.DB, config.ID)),
-		"ter":         terPayload(loadTerRates(h.deps.DB, config.ID)),
-		"progressive": progressivePayload(loadProgressiveRates(h.deps.DB, config.ID)),
+		"ptkp":        ptkpPayload(ptkp),
+		"ter":         terPayload(ter),
+		"progressive": progressivePayload(progressive),
 		"versions":    versionList,
-	}
+	}, nil
 }
 
 func (h *handler) configShow(w http.ResponseWriter, _ *http.Request) {
-	httpx.JSON(w, http.StatusOK, h.configPayloadFull())
-}
-
-func (h *handler) configVersions(w http.ResponseWriter, _ *http.Request) {
-	httpx.Data(w, versions(h.deps.DB))
+	payload, err := h.configPayloadFull()
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi PPh.")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, payload)
 }
 
 func (h *handler) activeConfigOrFail(w http.ResponseWriter) *configData {
-	config := loadActiveConfig(h.deps.DB)
+	config, err := loadActiveConfig(h.deps.DB)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi PPh.")
+		return nil
+	}
 	if config == nil {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Belum ada konfigurasi PPh. Terbitkan versi pertama terlebih dahulu.")
 		return nil
@@ -46,9 +72,35 @@ func (h *handler) activeConfigOrFail(w http.ResponseWriter) *configData {
 	return config
 }
 
+func configUsed(db *gorm.DB, configID int64) (bool, error) {
+	var count int64
+	err := db.Table("employee_pph").Where("pph_config_id = ?", configID).Count(&count).Error
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+func rejectUsedConfig(w http.ResponseWriter, db *gorm.DB, configID int64) bool {
+	used, err := configUsed(db, configID)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa pemakaian konfigurasi.")
+		return true
+	}
+	if used {
+		httpx.Err(w, http.StatusUnprocessableEntity,
+			"Versi konfigurasi ini sudah dipakai perhitungan PPh. Terbitkan versi baru sebelum mengubah tarif.")
+		return true
+	}
+	return false
+}
+
 func (h *handler) configSaveGeneral(w http.ResponseWriter, r *http.Request) {
 	config := h.activeConfigOrFail(w)
 	if config == nil {
+		return
+	}
+	if rejectUsedConfig(w, h.deps.DB, config.ID) {
 		return
 	}
 	body := decodeBody(r)
@@ -101,7 +153,11 @@ func (h *handler) configSaveGeneral(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan konfigurasi.")
 		return
 	}
-	updated := configByID(h.deps.DB, config.ID)
+	updated, err := configByID(h.deps.DB, config.ID)
+	if err != nil || updated == nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi yang disimpan.")
+		return
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"message": "Konfigurasi umum disimpan.",
 		"config":  configPayload(updated),
@@ -168,20 +224,37 @@ func (h *handler) configSavePtkp(w http.ResponseWriter, r *http.Request) {
 	if config == nil {
 		return
 	}
+	if rejectUsedConfig(w, h.deps.DB, config.ID) {
+		return
+	}
 	rates, ok := parseRates(decodeBody(r), false)
 	if !ok {
 		invalid(w, "rates", "Daftar tarif PTKP wajib diisi.")
 		return
 	}
-	for _, rate := range rates {
-		var count int64
-		h.deps.DB.Table("ptkp_rates").Where("id = ? AND pph_config_id = ?", rate.ID, config.ID).Count(&count)
-		if count == 0 {
-			invalid(w, "rates", "Tarif PTKP tidak ditemukan pada versi aktif.")
-			return
+	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		for _, rate := range rates {
+			var count int64
+			if err := tx.Table("ptkp_rates").Where("id = ? AND pph_config_id = ?", rate.ID, config.ID).Count(&count).Error; err != nil {
+				return err
+			}
+			if count == 0 {
+				return errRateNotFound
+			}
+			if err := tx.Table("ptkp_rates").Where("id = ?", rate.ID).
+				Updates(map[string]any{"value": rate.Value, "updated_at": time.Now()}).Error; err != nil {
+				return err
+			}
 		}
-		_ = h.deps.DB.Table("ptkp_rates").Where("id = ?", rate.ID).
-			Updates(map[string]any{"value": rate.Value, "updated_at": time.Now()}).Error
+		return nil
+	})
+	if errors.Is(err, errRateNotFound) {
+		invalid(w, "rates", "Tarif PTKP tidak ditemukan pada versi aktif.")
+		return
+	}
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan tarif PTKP.")
+		return
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Tarif PTKP disimpan."})
 }
@@ -191,22 +264,39 @@ func (h *handler) configSaveTer(w http.ResponseWriter, r *http.Request) {
 	if config == nil {
 		return
 	}
+	if rejectUsedConfig(w, h.deps.DB, config.ID) {
+		return
+	}
 	rates, ok := parseRates(decodeBody(r), true)
 	if !ok {
 		invalid(w, "rates", "Daftar tarif TER wajib diisi.")
 		return
 	}
-	for _, rate := range rates {
-		var count int64
-		h.deps.DB.Table("ter_rates").Where("id = ? AND pph_config_id = ?", rate.ID, config.ID).Count(&count)
-		if count == 0 {
-			invalid(w, "rates", "Tarif TER tidak ditemukan pada versi aktif.")
-			return
+	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		for _, rate := range rates {
+			var count int64
+			if err := tx.Table("ter_rates").Where("id = ? AND pph_config_id = ?", rate.ID, config.ID).Count(&count).Error; err != nil {
+				return err
+			}
+			if count == 0 {
+				return errRateNotFound
+			}
+			if err := tx.Table("ter_rates").Where("id = ?", rate.ID).Updates(map[string]any{
+				"min_income": rate.MinIncome, "max_income": nullFloat(rate.MaxIncome),
+				"rate": rate.Rate, "updated_at": time.Now(),
+			}).Error; err != nil {
+				return err
+			}
 		}
-		_ = h.deps.DB.Table("ter_rates").Where("id = ?", rate.ID).Updates(map[string]any{
-			"min_income": rate.MinIncome, "max_income": nullFloat(rate.MaxIncome),
-			"rate": rate.Rate, "updated_at": time.Now(),
-		}).Error
+		return nil
+	})
+	if errors.Is(err, errRateNotFound) {
+		invalid(w, "rates", "Tarif TER tidak ditemukan pada versi aktif.")
+		return
+	}
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan tarif TER.")
+		return
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Tarif TER disimpan."})
 }
@@ -216,22 +306,39 @@ func (h *handler) configSaveProgressive(w http.ResponseWriter, r *http.Request) 
 	if config == nil {
 		return
 	}
+	if rejectUsedConfig(w, h.deps.DB, config.ID) {
+		return
+	}
 	rates, ok := parseRates(decodeBody(r), true)
 	if !ok {
 		invalid(w, "rates", "Daftar tarif progresif wajib diisi.")
 		return
 	}
-	for _, rate := range rates {
-		var count int64
-		h.deps.DB.Table("progressive_rates").Where("id = ? AND pph_config_id = ?", rate.ID, config.ID).Count(&count)
-		if count == 0 {
-			invalid(w, "rates", "Tarif progresif tidak ditemukan pada versi aktif.")
-			return
+	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+		for _, rate := range rates {
+			var count int64
+			if err := tx.Table("progressive_rates").Where("id = ? AND pph_config_id = ?", rate.ID, config.ID).Count(&count).Error; err != nil {
+				return err
+			}
+			if count == 0 {
+				return errRateNotFound
+			}
+			if err := tx.Table("progressive_rates").Where("id = ?", rate.ID).Updates(map[string]any{
+				"min_income": rate.MinIncome, "max_income": nullFloat(rate.MaxIncome),
+				"rate": rate.Rate, "updated_at": time.Now(),
+			}).Error; err != nil {
+				return err
+			}
 		}
-		_ = h.deps.DB.Table("progressive_rates").Where("id = ?", rate.ID).Updates(map[string]any{
-			"min_income": rate.MinIncome, "max_income": nullFloat(rate.MaxIncome),
-			"rate": rate.Rate, "updated_at": time.Now(),
-		}).Error
+		return nil
+	})
+	if errors.Is(err, errRateNotFound) {
+		invalid(w, "rates", "Tarif progresif tidak ditemukan pada versi aktif.")
+		return
+	}
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan tarif progresif.")
+		return
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Tarif progresif disimpan."})
 }
@@ -344,6 +451,22 @@ func (h *handler) configPublish(w http.ResponseWriter, r *http.Request) {
 			nik_as_npwp, is_dtp, description`).
 		Where("deleted_at IS NULL AND DATE(effective_date) = ?", effectiveDate).
 		Limit(1).Take(&sameDate).Error
+	if sameErr != nil && !errors.Is(sameErr, gorm.ErrRecordNotFound) {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa versi pada tanggal efektif.")
+		return
+	}
+	if sameErr == nil {
+		used, err := configUsed(h.deps.DB, sameDate.ID)
+		if err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal memeriksa pemakaian konfigurasi.")
+			return
+		}
+		if used {
+			httpx.Err(w, http.StatusUnprocessableEntity,
+				"Versi pada tanggal ini sudah dipakai perhitungan PPh. Pilih tanggal efektif baru untuk menerbitkan versi.")
+			return
+		}
+	}
 
 	endDate := formatDate(parsed.AddDate(0, 0, -1))
 	var resultID int64
@@ -370,7 +493,10 @@ func (h *handler) configPublish(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 
-		current := loadActiveConfig(tx)
+		current, err := loadActiveConfig(tx)
+		if err != nil {
+			return err
+		}
 		if current != nil {
 			closeUpdates := map[string]any{"is_active": false, "end_date": endDate, "updated_at": time.Now()}
 			if uid != nil {
@@ -382,7 +508,9 @@ func (h *handler) configPublish(w http.ResponseWriter, r *http.Request) {
 		}
 
 		var maxVersion int
-		_ = tx.Table("pph_configs").Select("COALESCE(MAX(version),0)").Scan(&maxVersion).Error
+		if err := tx.Table("pph_configs").Select("COALESCE(MAX(version),0)").Scan(&maxVersion).Error; err != nil {
+			return err
+		}
 		row := map[string]any{
 			"uuid": uuid(), "version": maxVersion + 1, "effective_date": effectiveDate,
 			"is_active": true, "scope_type": "instance", "scope_id": nil,
@@ -405,7 +533,9 @@ func (h *handler) configPublish(w http.ResponseWriter, r *http.Request) {
 		}
 		resultID = newID
 		if current != nil {
-			h.cloneRates(tx, current.ID, newID, uid)
+			if err := h.cloneRates(tx, current.ID, newID, uid); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -414,11 +544,20 @@ func (h *handler) configPublish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result := configByID(h.deps.DB, resultID)
+	result, err := configByID(h.deps.DB, resultID)
+	if err != nil || result == nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat versi konfigurasi yang diterbitkan.")
+		return
+	}
+	payload, err := h.configPayloadFull()
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat konfigurasi setelah publish.")
+		return
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"message": "Versi " + itoa(result.Version) + " berlaku mulai " + result.EffectiveDate + ".",
 		"config":  configPayload(result),
-		"payload": h.configPayloadFull(),
+		"payload": payload,
 	})
 }
 
@@ -434,8 +573,12 @@ func itoa(n int) string {
 	return digits
 }
 
-func (h *handler) cloneRates(tx *gorm.DB, fromID, toID int64, uid *int64) {
-	for _, r := range loadPtkpRates(tx, fromID) {
+func (h *handler) cloneRates(tx *gorm.DB, fromID, toID int64, uid *int64) error {
+	ptkp, err := loadPtkpRates(tx, fromID)
+	if err != nil {
+		return err
+	}
+	for _, r := range ptkp {
 		row := map[string]any{
 			"pph_config_id": toID, "status_code": r.StatusCode, "status_name": r.StatusName,
 			"value": r.Value, "sort_order": r.SortOrder, "is_active": true,
@@ -444,9 +587,15 @@ func (h *handler) cloneRates(tx *gorm.DB, fromID, toID int64, uid *int64) {
 		if uid != nil {
 			row["created_by"] = *uid
 		}
-		_ = tx.Table("ptkp_rates").Create(row).Error
+		if err := tx.Table("ptkp_rates").Create(row).Error; err != nil {
+			return err
+		}
 	}
-	for _, r := range loadTerRates(tx, fromID) {
+	ter, err := loadTerRates(tx, fromID)
+	if err != nil {
+		return err
+	}
+	for _, r := range ter {
 		row := map[string]any{
 			"pph_config_id": toID, "category": r.Category, "min_income": r.MinIncome,
 			"max_income": nullFloat(r.MaxIncome), "rate": r.Rate, "sort_order": r.SortOrder,
@@ -455,9 +604,15 @@ func (h *handler) cloneRates(tx *gorm.DB, fromID, toID int64, uid *int64) {
 		if uid != nil {
 			row["created_by"] = *uid
 		}
-		_ = tx.Table("ter_rates").Create(row).Error
+		if err := tx.Table("ter_rates").Create(row).Error; err != nil {
+			return err
+		}
 	}
-	for _, r := range loadProgressiveRates(tx, fromID) {
+	progressive, err := loadProgressiveRates(tx, fromID)
+	if err != nil {
+		return err
+	}
+	for _, r := range progressive {
 		row := map[string]any{
 			"pph_config_id": toID, "min_income": r.MinIncome, "max_income": nullFloat(r.MaxIncome),
 			"rate": r.Rate, "description": nullableStr(r.Description), "sort_order": r.SortOrder,
@@ -466,6 +621,9 @@ func (h *handler) cloneRates(tx *gorm.DB, fromID, toID int64, uid *int64) {
 		if uid != nil {
 			row["created_by"] = *uid
 		}
-		_ = tx.Table("progressive_rates").Create(row).Error
+		if err := tx.Table("progressive_rates").Create(row).Error; err != nil {
+			return err
+		}
 	}
+	return nil
 }

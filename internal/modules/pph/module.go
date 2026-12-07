@@ -13,29 +13,33 @@ type handler struct{ deps *core.Deps }
 // Konfigurasi).
 func Mount(r chi.Router, d *core.Deps) {
 	h := &handler{deps: d}
-	perm := auth.RequirePermission
 
 	r.Group(func(r chi.Router) {
 		r.Use(d.Auth.RequireAuth)
+		r.Use(auth.RequireManagementReadOnly)
 
-		r.Route("/api/v1/pph", func(r chi.Router) {
-			r.With(perm("view pph")).Get("/periods", h.periods)
+		// Referensi yang dipakai ketiga halaman.
+		r.With(auth.RequireAnyResourceScope(
+			auth.ResourceScope{Resource: "pph_roster", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "pph_report", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "pph_configs", Scope: auth.ScopeView},
+		)).Get("/api/v1/pph/periods", h.periods)
 
-			r.With(perm("view pph")).Get("/roster", h.rosterIndex)
-			r.With(perm("generate pph")).Post("/roster/generate", h.rosterGenerate)
-			r.With(perm("manage pph data")).Put("/roster/{id}", h.rosterUpdate)
-			r.With(perm("manage pph data")).Delete("/roster/{id}", h.rosterDestroy)
+		r.With(auth.RequireView("pph_roster")).Get("/api/v1/pph/roster", h.rosterIndex)
+		r.With(auth.RequireAnyScope("pph_roster", auth.ScopeCreate, auth.ScopeUpdate)).
+			Post("/api/v1/pph/roster/generate", h.rosterGenerate)
+		r.With(auth.RequireUpdate("pph_roster")).Put("/api/v1/pph/roster/{id}", h.rosterUpdate)
+		r.With(auth.RequireDelete("pph_roster")).Delete("/api/v1/pph/roster/{id}", h.rosterDestroy)
 
-			r.With(perm("view pph")).Get("/annual", h.annualIndex)
-			r.With(perm("export pph")).Get("/annual/export", h.annualExport)
+		r.With(auth.RequireView("pph_report")).Get("/api/v1/pph/annual", h.annualIndex)
+		r.With(auth.RequireView("pph_export")).Get("/api/v1/pph/annual/export", h.annualExport)
 
-			r.With(perm("view pph")).Get("/config", h.configShow)
-			r.With(perm("view pph")).Get("/config/versions", h.configVersions)
-			r.With(perm("manage pph configs")).Put("/config/general", h.configSaveGeneral)
-			r.With(perm("manage pph configs")).Put("/config/ptkp", h.configSavePtkp)
-			r.With(perm("manage pph configs")).Put("/config/ter", h.configSaveTer)
-			r.With(perm("manage pph configs")).Put("/config/progressive", h.configSaveProgressive)
-			r.With(perm("manage pph configs")).Post("/config/publish", h.configPublish)
-		})
+		r.With(auth.RequireView("pph_configs")).Get("/api/v1/pph/config", h.configShow)
+		r.With(auth.RequireUpdate("pph_configs")).Put("/api/v1/pph/config/general", h.configSaveGeneral)
+		r.With(auth.RequireUpdate("pph_configs")).Put("/api/v1/pph/config/ptkp", h.configSavePtkp)
+		r.With(auth.RequireUpdate("pph_configs")).Put("/api/v1/pph/config/ter", h.configSaveTer)
+		r.With(auth.RequireUpdate("pph_configs")).Put("/api/v1/pph/config/progressive", h.configSaveProgressive)
+		r.With(auth.RequireAnyScope("pph_configs", auth.ScopeCreate, auth.ScopeUpdate)).
+			Post("/api/v1/pph/config/publish", h.configPublish)
 	})
 }

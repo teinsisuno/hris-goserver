@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import { useApi } from '../../../../composables/useApi'
 import { useCurrency } from '../../../../composables/useCurrency'
 import { useNotification } from '../../../../composables/useNotification'
-import { usePermissionStore } from '../../../../Stores/permission'
+import { usePermission } from '../../../../composables/usePermission'
 import { useWorkBaseStore } from '../../../../Stores/workBase'
 import PageTabs from '../../../../Components/PageTabs.vue'
 import BaseButton from '../../../../Components/BaseButton.vue'
@@ -26,7 +26,7 @@ const api = useApi()
 const route = useRoute()
 const notification = useNotification()
 const { format: formatRupiah } = useCurrency()
-const permission = usePermissionStore()
+const { canCreate, canUpdate, canDelete } = usePermission()
 const workBase = useWorkBaseStore()
 
 const ready = ref(false)
@@ -46,8 +46,9 @@ const saving = ref(false)
 const editTarget = ref(null)
 const form = ref({})
 
-const canGenerate = computed(() => permission.can('generate pph'))
-const canEdit = computed(() => permission.can('manage pph data'))
+const canGenerate = computed(() => canCreate('pph_roster') || canUpdate('pph_roster'))
+const canEdit = computed(() => canUpdate('pph_roster'))
+const canRemove = computed(() => canDelete('pph_roster'))
 
 // ── Tab work base (pola sama dengan halaman Data Karyawan) ────────────────
 const tabs = computed(() => {
@@ -263,6 +264,9 @@ onMounted(async () => {
           <template v-if="activeWorkBase"> · {{ activeWorkBase.code }} — {{ activeWorkBase.name }}</template>
           <template v-if="activeConfig"> · tarif versi {{ activeConfig.version }}</template>
         </p>
+        <p v-if="activeConfig?.is_dtp" class="mt-1 text-xs font-medium text-(--warning)">
+          DTP global aktif: PPh dihitung dan dilaporkan, tetapi tidak dipotong dari gaji.
+        </p>
       </div>
 
       <div class="ui-toolbar">
@@ -272,9 +276,8 @@ onMounted(async () => {
         </BaseButton>
 
         <BaseButton
-          v-if="canGenerate"
           variant="outline"
-          :disabled="generating || !hasRows"
+          :disabled="!canGenerate || generating || !hasRows"
           @click="generate(true)"
         >
           <template #icon-left><i class="bx bx-revision text-lg"></i></template>
@@ -282,9 +285,8 @@ onMounted(async () => {
         </BaseButton>
 
         <BaseButton
-          v-if="canGenerate"
           variant="primary"
-          :disabled="generating || !periodId"
+          :disabled="!canGenerate || generating || !periodId"
           @click="generate(false)"
         >
           <template #icon-left><i class="bx bx-calculator text-lg"></i></template>
@@ -400,9 +402,10 @@ onMounted(async () => {
               </td>
               <td class="text-right">
                 <button
-                  v-if="canEdit && row.has_record"
+                  v-if="row.has_record"
                   class="ui-row-action"
                   title="Koreksi baris"
+                  :disabled="!canEdit"
                   @click="openEdit(row)"
                 >
                   <i class="bx bx-pencil"></i>
@@ -467,7 +470,7 @@ onMounted(async () => {
 
       <template #footer>
         <div class="flex items-center justify-between gap-2 w-full">
-          <BaseButton variant="danger" size="sm" @click="destroyRow">Hapus baris</BaseButton>
+          <BaseButton variant="danger" size="sm" :disabled="!canRemove" @click="destroyRow">Hapus baris</BaseButton>
           <div class="flex gap-2">
             <BaseButton variant="ghost" @click="showEdit = false">Batal</BaseButton>
             <BaseButton variant="primary" :disabled="saving" @click="saveEdit">
