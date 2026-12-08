@@ -87,6 +87,9 @@ func TestCommissioningEndToEnd(t *testing.T) {
 	if reopened.Session.Status != StatusInProgress {
 		t.Fatalf("status setelah reopen = %s", reopened.Session.Status)
 	}
+	if reopened.Session.SnapshotHash != "" {
+		t.Fatalf("snapshot hash harus kosong setelah reopen, got %q", reopened.Session.SnapshotHash)
+	}
 	if len(reopened.Signatures) != 0 {
 		t.Fatalf("signature aktif setelah reopen = %d", len(reopened.Signatures))
 	}

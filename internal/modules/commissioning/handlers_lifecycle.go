@@ -101,7 +101,8 @@ func (h *handler) reopenRecord(sessionID int64, reason string, userID int64) err
 	}
 	if err := tx.Exec(`UPDATE commissioning_sessions
 		SET status = ?, reopen_count = reopen_count + 1, last_reopened_by = ?,
-		    last_reopened_at = ?, reopen_reason = ?, completed_at = NULL, ready_at = NULL, updated_at = ?
+		    last_reopened_at = ?, reopen_reason = ?, completed_at = NULL, ready_at = NULL,
+		    snapshot_hash = '', updated_at = ?
 		WHERE id = ?`, StatusInProgress, userID, now, reason, now, sessionID).Error; err != nil {
 		tx.Rollback()
 		return err
