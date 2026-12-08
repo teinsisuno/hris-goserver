@@ -399,7 +399,7 @@ func (s *service) buildItem(
 
 		totalUangMakan += uangMakanDay
 		totalOvertime += overtimeDay
-		if status != "izn" && status != "absent" && status != "off" {
+		if status != "izn" && status != "itm" && status != "absent" && status != "off" {
 			activeDayCount++
 		}
 		totalInsentif += rec.Insentif

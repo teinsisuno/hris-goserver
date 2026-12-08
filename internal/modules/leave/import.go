@@ -369,7 +369,7 @@ func (p *importParser) findType(raw string) *LeaveType {
 	if typ, ok := p.typeCache[raw]; ok {
 		return typ
 	}
-	aliases := map[string]string{"CUTI": "CT", "IZIN": "ITM", "SAKIT": "SKT"}
+	aliases := map[string]string{"CUTI": "CT", "IZIN": "ITM", "IZN": "ITM", "SAKIT": "SKT"}
 	code := raw
 	if alias, ok := aliases[raw]; ok {
 		code = alias
