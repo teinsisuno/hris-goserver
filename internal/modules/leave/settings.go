@@ -31,7 +31,7 @@ var settingDefs = []settingMeta{
 	{"attachment_required_by_default", "bool", false, "Lampiran wajib secara bawaan", "Dipakai jenis cuti yang belum diatur."},
 	{"attachment_max_size_kb", "int", 5120, "Ukuran maksimal lampiran (KB)", ""},
 	{"attachment_allowed_mimes", "string", "pdf,jpg,jpeg,png", "Jenis berkas lampiran", ""},
-	{"document_number_format", "string", "{n} / SPc / KUS / {roman} / {year}", "Format nomor dokumen", "Penanda: {n} urutan, {roman} bulan romawi, {year} tahun, {month} bulan angka, {code} kode jenis cuti."},
+	{"document_number_format", "string", "{n} / {prefix} / KUS / {roman} / {year}", "Format nomor dokumen", "Penanda: {n} urutan, {roman} bulan romawi, {year} tahun, {month} bulan angka, {code} kode jenis cuti, {prefix} SPC (cuti) / SPI (izin) / SPIS (sakit)."},
 	{"calendar_show_team", "bool", true, "Tampilkan kalender tim", ""},
 	{"calendar_show_company", "bool", true, "Tampilkan kalender perusahaan", ""},
 	{"calendar_density_warning", "int", 3, "Ambang peringatan penumpukan cuti (orang/hari)", "Sel di kalender ditandai bila jumlah orang cuti pada tanggal itu mencapai angka ini."},

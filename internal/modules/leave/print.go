@@ -3,6 +3,7 @@ package leave
 import (
 	"html/template"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -32,7 +33,8 @@ type printData struct {
 	Col2         []printItem
 	Izin         []printIzin
 	StartDate    string
-	SisaCuti     int64
+	SisaLabel    string
+	SisaValue    string
 	Deadline     string
 	Applicant    string
 }
@@ -122,7 +124,7 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 10pt; color: #000; 
 <table class="date-table">
 <tr>
 <td style="width:35%;">Terhitung mulai tanggal</td><td class="val">{{.StartDate}}</td>
-<td style="width:35%;">Sisa cuti tahunan</td><td class="val">: {{.SisaCuti}}</td>
+<td style="width:35%;">{{.SisaLabel}}</td><td class="val">: {{.SisaValue}}</td>
 </tr>
 </table>
 </div>
@@ -204,10 +206,7 @@ func (h *handler) printForm(w http.ResponseWriter, r *http.Request) {
 		tanggalMasuk = joinDate
 	}
 
-	sisa := int64(0)
-	if req.SisaCuti != nil {
-		sisa = int64(*req.SisaCuti)
-	}
+	sisaLabel, sisaValue := printSisaInfo(typ, req.SisaCuti)
 	docNo := ""
 	if req.DocumentNumber != nil {
 		docNo = *req.DocumentNumber
@@ -256,7 +255,8 @@ func (h *handler) printForm(w http.ResponseWriter, r *http.Request) {
 		Col2:         col2,
 		Izin:         izinItems,
 		StartDate:    startFormatted,
-		SisaCuti:     sisa,
+		SisaLabel:    sisaLabel,
+		SisaValue:    sisaValue,
 		Deadline:     deadline,
 		Applicant:    nama,
 	}
@@ -264,6 +264,21 @@ func (h *handler) printForm(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
 	_ = printTemplate.Execute(w, data)
+}
+
+// printSisaInfo renders the "Sisa ..." row of the printed form. The label
+// follows the request's leave type; only quota-managed (decrement) types have
+// a numeric balance, everything else has no balance and prints "none".
+func printSisaInfo(typ *LeaveType, sisa *float64) (label, value string) {
+	label = "Sisa " + typ.Name
+	if !typ.consumesBalance() {
+		return label, "none"
+	}
+	balance := float64(0)
+	if sisa != nil {
+		balance = *sisa
+	}
+	return label, strconv.FormatFloat(balance, 'f', -1, 64)
 }
 
 func noteTanggalMasuk(req *LeaveRequest) string {

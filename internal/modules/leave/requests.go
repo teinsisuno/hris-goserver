@@ -639,15 +639,55 @@ func (s *Service) generateDocumentNumber(tx *gorm.DB, req *LeaveRequest, typ *Le
 	roman := []string{"", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"}
 	month := int(issued.Month())
 	code := typ.Code
-	format := s.settings.String("document_number_format")
+	format := normalizeDocumentFormat(s.settings.String("document_number_format"))
 	replacer := strings.NewReplacer(
 		"{n}", itoa(int(count)+1),
 		"{roman}", roman[month],
 		"{month}", fmt.Sprintf("%02d", month),
 		"{year}", fmt.Sprintf("%d", issued.Year()),
 		"{code}", code,
+		"{prefix}", documentPrefix(typ),
 	)
 	return replacer.Replace(format)
+}
+
+// documentPrefix is the letter-number code for a leave type: permit types use
+// SPI, sickness uses SPIS, and all other leave types use SPC.
+func documentPrefix(typ *LeaveType) string {
+	switch {
+	case typ.isPermitCategory():
+		return "SPI"
+	case typ.Category == "sick":
+		return "SPIS"
+	default:
+		return "SPC"
+	}
+}
+
+// normalizeDocumentFormat turns a legacy literal code segment (e.g. "SPCI")
+// into the {prefix} token so the number follows the request's leave type.
+// Formats that already use {prefix} or another placeholder are left untouched.
+func normalizeDocumentFormat(format string) string {
+	if strings.Contains(format, "{prefix}") {
+		return format
+	}
+	parts := strings.Split(format, "/")
+	nIdx := -1
+	for i, p := range parts {
+		if strings.Contains(p, "{n}") {
+			nIdx = i
+			break
+		}
+	}
+	if nIdx < 0 || nIdx+1 >= len(parts) {
+		return format
+	}
+	code := strings.TrimSpace(parts[nIdx+1])
+	if code == "" || strings.ContainsAny(code, "{}") {
+		return format
+	}
+	parts[nIdx+1] = strings.Replace(parts[nIdx+1], code, "{prefix}", 1)
+	return strings.Join(parts, "/")
 }
 
 func (s *Service) assertNoOverlap(employeeID int64, startDate, endDate string, ignore *int64) []Conflict {
