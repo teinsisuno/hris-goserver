@@ -163,7 +163,7 @@ const lastUpdatedBy = ref('');
 
 onMounted(async () => {
   try {
-    const res = await get(`/api/v1/settings/report-configs/${props.reportType}`);
+    const res = await get(`/api/v1/reports/configs/${props.reportType}`);
     const data = res.data || res;
     selectedGroups.value = data.employee_groups || [];
     localConfig.value = data.config || {};
@@ -189,7 +189,7 @@ async function save() {
     // Sync selectedExtraIds ke localConfig sebelum save
     const configToSave = { ...localConfig.value, extra_employee_ids: selectedExtraIds.value };
 
-    const res = await put(`/api/v1/settings/report-configs/${props.reportType}`, {
+    const res = await put(`/api/v1/reports/configs/${props.reportType}`, {
       employee_groups: selectedGroups.value,
       config: configToSave,
     });

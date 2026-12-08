@@ -20,14 +20,6 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.Route("/api/v1/settings", func(r chi.Router) {
 			h.mountSalaryGrades(r, "/salary-grades")
 
-			// Report configs.
-			r.With(auth.RequirePermission("view reports")).
-				Get("/report-configs", h.reportConfigsIndex)
-			r.With(auth.RequirePermission("view reports")).
-				Get("/report-configs/{report_type}", h.reportConfigShow)
-			r.With(auth.RequirePermission("manage report configs")).
-				Put("/report-configs/{report_type}", h.reportConfigUpdate)
-
 			// Employee data (categories, groups, group settings, by-group, periods).
 			r.Route("/employee-data", func(r chi.Router) {
 				r.Use(auth.RequireManagementReadOnly)

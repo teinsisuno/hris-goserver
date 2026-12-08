@@ -686,30 +686,6 @@ func (h *handler) writePayrollResumeWorkbook(w http.ResponseWriter, rowsA, rowsB
 	h.sendWorkbook(w, f, filename)
 }
 
-func (h *handler) writeTransferWorkbook(w http.ResponseWriter, data []httpx.H, filename string, payDate *string) {
-	f, s := newWorkbook()
-	sub := "Tanggal Penggajian: -"
-	if payDate != nil {
-		sub = "Tanggal Penggajian: " + *payDate
-	}
-	row := prepareSheet(f, s, "Transfer", []string{"DAFTAR TRANSFER GAJI", sub}, 6)
-	headers := []string{"No", "Nama", "Bank", "No Rekening", "Nama Rekening", "Nominal"}
-	writeHeader(f, s, "Transfer", row, headers)
-	dataStart := row + 1
-	for i, r := range data {
-		writeRow(f, s, "Transfer", dataStart+i, []any{
-			i + 1, r["name"], r["bank_name"], r["bank_account_number"], r["bank_account_name"], r["gaji_bersih"],
-		}, map[int]bool{6: true})
-	}
-	if len(data) > 0 {
-		addTotalRow(f, s, "Transfer", dataStart+len(data), dataStart, dataStart+len(data)-1, 5, []int{6})
-	}
-	writeWidths(f, "Transfer", []float64{5, 28, 18, 20, 24, 16})
-	freezeAt(f, "Transfer", fmt.Sprintf("B%d", dataStart))
-	_ = f.DeleteSheet("Sheet1")
-	h.sendWorkbook(w, f, filename)
-}
-
 func (h *handler) writeKirimAllWorkbook(w http.ResponseWriter, sections []payrollSection, byKey map[string][]httpx.H, filename string, payDate *string) {
 	f, s := newWorkbook()
 	sub := "Tanggal Penggajian: -"

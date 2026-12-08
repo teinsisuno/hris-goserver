@@ -141,8 +141,8 @@ const loading = ref(false)
 
 onMounted(async () => {
   try {
-    const res = await get('/api/v1/payroll/periods')
-    periods.value = (res.data || []).map(p => ({
+    const res = await get('/api/v1/reports/options?scope=payroll')
+    periods.value = (res.payroll_periods || []).map(p => ({
       id: p.id,
       name: p.name,
       start_date: p.start_date,

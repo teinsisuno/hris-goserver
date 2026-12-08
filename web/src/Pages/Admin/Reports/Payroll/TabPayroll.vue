@@ -536,8 +536,8 @@ function formatCurrency(value, showZero = false) {
 
 async function fetchPeriods() {
   try {
-    const res = await get('/api/v1/payroll/periods')
-    periods.value = res.data || []
+    const res = await get('/api/v1/reports/options?scope=payroll')
+    periods.value = res.payroll_periods || []
   } catch (error) {
     console.error('Error fetching periods', error)
   }

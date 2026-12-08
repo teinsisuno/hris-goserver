@@ -3,7 +3,6 @@ package reports
 import (
 	"net/http"
 	"sort"
-	"strings"
 
 	"hris/internal/httpx"
 )
@@ -93,11 +92,14 @@ func (h *handler) buildRekapKerja(f *filters) httpx.H {
 	}
 
 	buckets := orderedCatalog(catalog)
-	sections := make([]httpx.H, 0, len(buckets))
+	plans := buildSectionPlans(h.reportSections("rekap-kerja"), buckets)
+	sections := make([]httpx.H, 0, len(plans))
 	groups := make([]httpx.H, 0, len(buckets))
-	for i, g := range buckets {
+	for _, g := range buckets {
 		groups = append(groups, httpx.H{"code": g.Code, "name": g.Name, "label": g.Label, "count": g.Count})
-		bucketsForGroup := byGroup[g.Code]
+	}
+	for _, plan := range plans {
+		bucketsForGroup := aggregateKerjaBuckets(plan.Buckets, byGroup)
 		if len(bucketsForGroup) == 0 {
 			continue
 		}
@@ -118,8 +120,8 @@ func (h *handler) buildRekapKerja(f *filters) httpx.H {
 			return rows[a]["bagian"].(string) < rows[b]["bagian"].(string)
 		})
 		sections = append(sections, httpx.H{
-			"key":    g.Code,
-			"label":  sectionLetter(i) + ". " + strings.ToUpper(g.Label),
+			"key":    plan.Key,
+			"label":  plan.Label,
 			"data":   rows,
 			"totals": sumRows(rows, []string{"jml", "gaji", "lembur", "total", "bpjs_tk", "bpjs_ks", "bpjs"}),
 		})
@@ -194,6 +196,34 @@ func (h *handler) buildRekapKerja(f *filters) httpx.H {
 		},
 		"uang_makan_totals": sumUangMakan(umSections),
 	}
+}
+
+// aggregateKerjaBuckets merges the group buckets that belong to one configured
+// section. Rows with the same "bagian" are added, never overwritten, so merging
+// groups in a section cannot silently drop a group's totals.
+func aggregateKerjaBuckets(buckets []groupBucket, byGroup map[string]map[string]*kerjaBucket) map[string]*kerjaBucket {
+	out := map[string]*kerjaBucket{}
+	for _, bucket := range buckets {
+		for bagian, row := range byGroup[bucket.Code] {
+			if row == nil {
+				continue
+			}
+			target := out[bagian]
+			if target == nil {
+				copied := *row
+				out[bagian] = &copied
+				continue
+			}
+			target.Jml += row.Jml
+			target.Gaji += row.Gaji
+			target.Lembur += row.Lembur
+			target.Total += row.Total
+			target.BpjsTk += row.BpjsTk
+			target.BpjsKs += row.BpjsKs
+			target.Bpjs += row.Bpjs
+		}
+	}
+	return out
 }
 
 type umBucket struct {

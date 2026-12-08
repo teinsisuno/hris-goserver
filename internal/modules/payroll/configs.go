@@ -21,33 +21,39 @@ func configDefault(configType string) any {
 }
 
 func validPayrollSections(raw any) bool {
+	// Sections may be created empty while HR prepares names, but at least one
+	// group must be placed overall so payroll can never become silently empty.
 	switch sections := raw.(type) {
 	case map[string]any:
 		if len(sections) == 0 {
 			return false
 		}
+		total := 0
 		for _, codes := range sections {
 			list, ok := codes.([]any)
-			if !ok || len(list) == 0 {
+			if !ok {
 				return false
 			}
+			total += len(list)
 		}
-		return true
+		return total > 0
 	case []any:
 		if len(sections) == 0 {
 			return false
 		}
+		total := 0
 		for _, item := range sections {
 			m, ok := item.(map[string]any)
 			if !ok {
 				return false
 			}
 			codes, ok := m["codes"].([]any)
-			if !ok || len(codes) == 0 {
+			if !ok {
 				return false
 			}
+			total += len(codes)
 		}
-		return true
+		return total > 0
 	}
 	return false
 }

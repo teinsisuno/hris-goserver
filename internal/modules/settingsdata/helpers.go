@@ -276,3 +276,15 @@ func laravelPaginator(r *http.Request, data []any, total int64, page, perPage in
 }
 
 func now() time.Time { return time.Now() }
+
+// decodeJSON returns a JSON column as decoded Go values, or nil when empty.
+func decodeJSON(v sql.NullString) any {
+	if !v.Valid || v.String == "" {
+		return nil
+	}
+	var out any
+	if err := json.Unmarshal([]byte(v.String), &out); err != nil {
+		return nil
+	}
+	return out
+}

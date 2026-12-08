@@ -64,7 +64,6 @@ const CalendarsShow = () => import('../Pages/Admin/Schedule/Calendars/Show.vue')
 const ScheduleRoster = () => import('../Pages/Admin/Schedule/Roster/Index.vue')
 const RosterGenerate = () => import('../Pages/Admin/Schedule/Roster/Generate.vue')
 const StatistikIndex = () => import('../Pages/Admin/Statistik/Index.vue')
-const ReportsIndex = () => import('../Pages/Admin/Reports/Index.vue')
 // Kasbon — satu halaman: daftar karyawan yang punya kasbon per periode.
 // Model pengajuan/persetujuan/pelunasan sudah dibuang (21 Nov 2026).
 const KasbonIndex = () => import('../Pages/Admin/Kasbon/Index.vue')
@@ -238,20 +237,16 @@ const routes = [
       // Group Pola Kerja — grup sistem modul Jadwal, dibuka dari halaman Pola Kerja.
       { path: 'schedule/group-pola-kerja', name: 'schedule.work-pattern-groups', component: WorkPatternGroups, meta: { title: 'Group Pola Kerja' } },
       { path: 'statistik', name: 'statistik', component: StatistikIndex, meta: { title: 'Statistik' } },
-      { path: 'reports', name: 'reports', component: ReportsIndex, meta: { title: 'Laporan' } },
       { path: 'reports/uang-makan', name: 'reports.uang-makan', component: UangMakanReport, meta: { title: 'Laporan Uang Makan' } },
       { path: 'reports/lembur', name: 'reports.lembur', component: LaporanLemburIndex, meta: { title: 'Laporan Lembur' } },
       { path: 'reports/lembur-uang-makan', name: 'reports.lembur-uang-makan', component: LaporanLemburUangMakan, meta: { title: 'Laporan Lembur & Uang Makan' } },
       { path: 'reports/kehadiran', name: 'reports.kehadiran', component: LaporanKehadiranIndex, meta: { title: 'Laporan Kehadiran' } },
       { path: 'reports/payroll', name: 'reports.payroll', component: LaporanPayrollIndex, meta: { title: 'Laporan Payroll' } },
       { path: 'reports/bpjs', name: 'reports.bpjs', component: LaporanBpjsIndex, meta: { title: 'Laporan BPJS' } },
-      // Laporan PPh pindah ke menu PPh 21 (satu tempat, satu perilaku).
-      { path: 'reports/pph', redirect: '/admin/pph/laporan-tahunan' },
       { path: 'reports/rekap-uang-makan', name: 'reports.rekap-uang-makan', component: RekapUangMakanIndex, meta: { title: 'Rekap Uang Makan' } },
       { path: 'reports/rekap-gaji', name: 'reports.rekap-gaji', component: RekapGajiIndex, meta: { title: 'Rekap Gaji' } },
       { path: 'reports/rekap-kerja', name: 'reports.rekap-kerja', component: RekapKerjaIndex, meta: { title: 'Rekap Kerja' } },
       { path: 'reports/rekap-pph-kompensasi', name: 'reports.rekap-pph-kompensasi', component: RekapPphKompensasiIndex, meta: { title: 'Rekap PPH & Kompensasi' } },
-      { path: 'reports/karyawan-titipan', redirect: '/admin/employees/karyawan-titipan' },
       { path: 'reports/cuti', name: 'reports.cuti', component: LaporanCutiIndex, meta: { title: 'Laporan Cuti' } },
       { path: 'settings', name: 'settings', component: SettingsIndex, meta: { title: 'Pengaturan' } },
       { path: 'file-manager', name: 'file-manager', component: FileManagerIndex, meta: { title: 'File Manager' } },
@@ -360,19 +355,19 @@ const ROUTE_PERMISSIONS = {
   'schedule.roster.generate': { resource: 'rosters', scope: 'create' },
   'schedule.work-pattern-assignments': { resource: 'rosters', scope: 'update' },
   'schedule.work-pattern-groups': { resource: 'rosters', scope: 'update' },
-  'statistik': { permission: 'view reports' },
-  'reports': { permission: 'view reports' },
-  'reports.uang-makan': { permission: 'view reports' },
-  'reports.lembur': { permission: 'view reports' },
-  'reports.lembur-uang-makan': { permission: 'view reports' },
-  'reports.kehadiran': { permission: 'view reports' },
-  'reports.payroll': { permission: 'view payroll reports' },
-  'reports.bpjs': { permission: 'view payroll reports' },
-  'reports.rekap-uang-makan': { permission: 'view reports' },
-  'reports.rekap-gaji': { permission: 'view payroll reports' },
-  'reports.rekap-kerja': { permission: 'view reports' },
-  'reports.rekap-pph-kompensasi': { permission: 'view payroll reports' },
-  'reports.cuti': { permission: 'view leave' },
+  'statistik': { resource: 'reports', scope: 'view' },
+  'reports': { resource: 'reports', scope: 'view' },
+  'reports.uang-makan': { resource: 'reports', scope: 'view' },
+  'reports.lembur': { resource: 'reports', scope: 'view' },
+  'reports.lembur-uang-makan': { resource: 'reports', scope: 'view' },
+  'reports.kehadiran': { resource: 'reports', scope: 'view' },
+  'reports.payroll': { resource: 'payroll_reports', scope: 'view' },
+  'reports.bpjs': { resource: 'payroll_reports', scope: 'view' },
+  'reports.rekap-uang-makan': { resource: 'reports', scope: 'view' },
+  'reports.rekap-gaji': { resource: 'payroll_reports', scope: 'view' },
+  'reports.rekap-kerja': { resource: 'reports', scope: 'view' },
+  'reports.rekap-pph-kompensasi': { resource: 'payroll_reports', scope: 'view' },
+  'reports.cuti': { resource: 'reports', scope: 'view' },
   'master.konstanta': { permission: 'view konstanta', resource: 'konstanta' },
   'master.konstanta-sistem': { permission: 'view konstanta', resource: 'konstanta' },
   'settings': { permission: 'manage page settings', resource: 'settings' },

@@ -11,6 +11,7 @@ import (
 	"hris/internal/core"
 	"hris/internal/domain"
 	"hris/internal/httpx"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 const ungrouped = "__none"
@@ -277,7 +278,8 @@ func (h *handler) groupMasters() map[string]groupMaster {
 	}
 	var rows []row
 	h.d.DB.Raw(`SELECT id, code, name FROM employee_group_masters
-		WHERE group_label = 'MANAJEMEN GAJI' ORDER BY id ASC`).Scan(&rows)
+		WHERE group_label = ? AND is_active = 1 AND deleted_at IS NULL
+		ORDER BY id ASC`, h.payrollGroupLabel()).Scan(&rows)
 	out := map[string]groupMaster{}
 	for _, r := range rows {
 		if _, exists := out[r.Code]; exists {
@@ -286,6 +288,15 @@ func (h *handler) groupMasters() map[string]groupMaster {
 		out[r.Code] = groupMaster{Code: r.Code, Name: r.Name, Order: r.ID}
 	}
 	return out
+}
+
+// payrollGroupLabel resolves the active payroll group label (M11). It never
+// never falls back to the legacy MANAJEMEN GAJI label, which is no longer active.
+func (h *handler) payrollGroupLabel() string {
+	if label, err := payrollread.NewReadService(h.d.DB).PayrollGroupLabel(); err == nil && label != "" {
+		return label
+	}
+	return "base_group_karyawan"
 }
 
 func (h *handler) groupRules() map[string]string {
@@ -476,7 +487,7 @@ func (h *handler) loadEmployeeDetails(ids []int64, whStart, whEnd string) []empl
 		info.KPJks = deref(p.KPJks)
 	}
 
-	// Group Karyawan (MANAJEMEN GAJI) — the latest membership row wins.
+	// Group Karyawan (active payroll label) — the latest membership row wins.
 	type groupRow struct {
 		EmployeeID int64  `gorm:"column:employee_id"`
 		MemberID   int64  `gorm:"column:member_id"`
@@ -487,9 +498,9 @@ func (h *handler) loadEmployeeDetails(ids []int64, whStart, whEnd string) []empl
 	h.d.DB.Raw(`SELECT m.employee_id, m.id AS member_id, g.code, g.name
 		FROM employee_group_members m
 		JOIN employee_group_masters g ON g.id = m.employee_group_master_id
-		WHERE m.deleted_at IS NULL AND g.group_label = 'MANAJEMEN GAJI'
-		  AND m.employee_id IN ?
-		ORDER BY m.id ASC`, ids).Scan(&groups)
+		WHERE m.deleted_at IS NULL AND g.is_active = 1 AND g.deleted_at IS NULL
+		  AND g.group_label = ? AND m.employee_id IN ?
+		ORDER BY m.id ASC`, h.payrollGroupLabel(), ids).Scan(&groups)
 	for _, g := range groups {
 		if info := byID[g.EmployeeID]; info != nil {
 			info.GroupCode = g.Code

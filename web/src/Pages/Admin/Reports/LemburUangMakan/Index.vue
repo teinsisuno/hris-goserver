@@ -14,7 +14,9 @@
       </div>
 
       <div class="ui-toolbar">
-        <BaseButton variant="secondary" @click="showSettings = true">
+        <SectionSettingsButton report-type="lembur_uang_makan" report-label="Lembur & Uang Makan" @saved="loadDetail" />
+
+        <BaseButton v-if="canUpdate('report_configs')" variant="secondary" @click="showSettings = true">
           <template #icon-left><i class="bx bx-cog text-lg"></i></template>
           Setting
         </BaseButton>
@@ -122,12 +124,14 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useApi } from '@/composables/useApi'
+import { usePermission } from '@/composables/usePermission'
 import { useNotification } from '@/composables/useNotification'
 import { useWorkBaseStore } from '@/Stores/workBase'
 import PageTabs from '@/Components/PageTabs.vue'
 import BaseCard from '@/Components/BaseCard.vue'
 import BaseButton from '@/Components/BaseButton.vue'
 import ReportSettingsModal from '@/Components/ReportPage/ReportSettingsModal.vue'
+import SectionSettingsButton from '@/Components/ReportPage/SectionSettingsButton.vue'
 import LemburUangMakanSettingsTable from '@/Components/ReportPage/settings/LemburUangMakanSettingsTable.vue'
 import TabDetail from './TabDetail.vue'
 import TabResume from './TabResume.vue'
@@ -137,14 +141,15 @@ import TabResume from './TabResume.vue'
  *
  * Urutan baku pengambilan karyawan (S15): **work_base → Karyawan Periode → filter**.
  * `work_base_id` selalu dikirim; tanpa buku halaman ini tidak memanggil API.
- * Filter berikutnya adalah Group Karyawan (label MANAJEMEN GAJI), bukan kode
- * legacy `GRP-*` lagi — tabel `employee_groups` sudah kosong.
+ * Filter berikutnya adalah Group Karyawan (label payroll aktif), bukan kode
+ * legacy `GRP-*` lagi.
  *
  * Pita tab work base memasang `?tab=CODE`; tab laporan (Detail/Resume) murni
  * tampilan dan tidak ditulis ke URL.
  */
 const route = useRoute()
 const api = useApi()
+const { canUpdate } = usePermission()
 const notification = useNotification()
 const workBase = useWorkBaseStore()
 
@@ -237,8 +242,8 @@ function params(extra = {}) {
 
 async function loadPeriods() {
   try {
-    const response = await api.get('/api/v1/payroll/periods')
-    periods.value = response.data || []
+    const response = await api.get('/api/v1/reports/options?scope=payroll')
+    periods.value = response.payroll_periods || []
 
     if (!periodId.value && periods.value.length) {
       periodId.value = defaultPeriod()?.id ?? periods.value[0].id

@@ -181,8 +181,8 @@ function params() {
 
 async function loadPeriods() {
   try {
-    const response = await api.get('/api/v1/payroll/periods')
-    periods.value = response.data || []
+    const response = await api.get('/api/v1/reports/options?scope=payroll')
+    periods.value = response.payroll_periods || []
 
     if (!periodId.value && periods.value.length) {
       periodId.value = defaultPeriod()?.id ?? periods.value[0].id

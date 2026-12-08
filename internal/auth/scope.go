@@ -88,6 +88,14 @@ var explicitScopes = map[string]explicitScope{
 	"manage thr configs":           {"payroll_configs", ScopeAll},
 	"export thr":                   {"payroll_export", ScopeView},
 
+	// Report (M12): report access and export are separate resources. Export and
+	// print are read-only actions, so both map to the V-only report_export.
+	"view reports":          {"reports", ScopeView},
+	"export reports":        {"report_export", ScopeView},
+	"print reports":         {"report_export", ScopeView},
+	"view payroll reports":  {"payroll_reports", ScopeView},
+	"manage report configs": {"report_configs", ScopeView | ScopeCreate | ScopeUpdate},
+
 	// Dashboard access and switch.
 	"view admin dashboard":      {"admin.dashboard", ScopeView},
 	"view supervisor dashboard": {"supervisor.dashboard", ScopeView},

@@ -2,7 +2,6 @@ package reports
 
 import (
 	"net/http"
-	"strings"
 
 	"hris/internal/httpx"
 	bpjsmodule "hris/internal/modules/bpjs"
@@ -145,17 +144,23 @@ func (h *handler) buildRekapGaji(f *filters) httpx.H {
 	}
 
 	buckets := orderedCatalog(catalog)
-	sections := make([]httpx.H, 0, len(buckets))
+	plans := buildSectionPlans(h.reportSections("rekap-gaji"), buckets)
+	sections := make([]httpx.H, 0, len(plans))
 	groups := make([]httpx.H, 0, len(buckets))
-	for i, g := range buckets {
+	for _, g := range buckets {
 		groups = append(groups, httpx.H{"code": g.Code, "name": g.Name, "label": g.Label, "count": g.Count})
-		rows := byGroup[g.Code]
+	}
+	for _, plan := range plans {
+		rows := make([]httpx.H, 0)
+		for _, bucket := range plan.Buckets {
+			rows = append(rows, byGroup[bucket.Code]...)
+		}
 		if len(rows) == 0 {
 			continue
 		}
 		sections = append(sections, httpx.H{
-			"key":    g.Code,
-			"label":  sectionLetter(i) + ". " + strings.ToUpper(g.Label),
+			"key":    plan.Key,
+			"label":  plan.Label,
 			"data":   rows,
 			"totals": rekapGajiTotals(rows),
 		})
@@ -238,7 +243,8 @@ func (h *handler) activeGroupMasters() []groupMaster {
 	}
 	var rows []row
 	h.d.DB.Raw(`SELECT id, code, name FROM employee_group_masters
-		WHERE group_label = 'MANAJEMEN GAJI' AND is_active = 1 ORDER BY id ASC`).Scan(&rows)
+		WHERE group_label = ? AND is_active = 1 AND deleted_at IS NULL ORDER BY id ASC`,
+		h.payrollGroupLabel()).Scan(&rows)
 	out := make([]groupMaster, 0, len(rows))
 	seen := map[string]bool{}
 	for _, r := range rows {

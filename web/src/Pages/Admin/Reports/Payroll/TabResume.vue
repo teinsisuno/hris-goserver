@@ -173,8 +173,8 @@ function calculateTotal(data, key) {
 
 async function fetchPeriods() {
   try {
-    const res = await get('/api/v1/payroll/periods')
-    periods.value = res.data || []
+    const res = await get('/api/v1/reports/options?scope=payroll')
+    periods.value = res.payroll_periods || []
   } catch (err) {
     notification.error('Gagal mengambil data periode')
   }

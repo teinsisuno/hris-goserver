@@ -35,7 +35,7 @@
             </tr>
             <tr v-if="groups.length === 0">
               <td colspan="4" class="text-center text-(--text-muted) italic py-4">
-                Belum ada Group Karyawan berlabel MANAJEMEN GAJI di buku ini.
+                Belum ada Group Karyawan berlabel payroll aktif di buku ini.
               </td>
             </tr>
           </tbody>

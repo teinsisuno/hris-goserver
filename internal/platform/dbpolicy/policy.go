@@ -250,6 +250,9 @@ func DefaultRegistry() *Registry {
 	} {
 		mustRegister(r, Rule{Table: table, Owner: OwnerPPh, ReadAll: true})
 	}
+	// M12 Report: the module owns report configuration. Reports read source
+	// tables through the owning module's read service, never by writing them.
+	mustRegister(r, Rule{Table: "report_configs", Owner: OwnerReport, ReadAll: true})
 	return r
 }
 

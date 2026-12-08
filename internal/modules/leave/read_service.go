@@ -141,6 +141,23 @@ func (s *ReadService) ActivePeriod() (*LeavePeriod, error) {
 	return &period, nil
 }
 
+// Periods returns every leave period newest first. Report/options uses it
+// instead of querying leave_periods directly.
+func (s *ReadService) Periods() ([]LeavePeriod, error) {
+	var periods []LeavePeriod
+	err := s.db.Table("leave_periods").
+		Where("deleted_at IS NULL").
+		Order("start_date DESC, id DESC").
+		Find(&periods).Error
+	if err != nil {
+		return nil, err
+	}
+	if periods == nil {
+		periods = []LeavePeriod{}
+	}
+	return periods, nil
+}
+
 func (s *ReadService) PeriodForDate(date string) (*LeavePeriod, error) {
 	var period LeavePeriod
 	err := s.db.Table("leave_periods").

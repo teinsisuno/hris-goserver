@@ -8,7 +8,7 @@
  *   1. **Section** — daftar section tabel. Jumlahnya dinamis; HR menambah,
  *      menamai, dan menghapus section di sini. Kode section (A, B, C, …) dibuat
  *      otomatis karena dipakai laporan & ekspor sebagai identitas.
- *   2. **Penempatan grup** — tiap Group Karyawan (master label MANAJEMEN GAJI)
+ *   2. **Penempatan grup** — tiap Group Karyawan (master label payroll aktif)
  *      ditempatkan ke satu section. Satu grup hanya boleh di satu section.
  *
  * Komponen ini tidak menyimpan sendiri: setiap perubahan mengirim config baru
@@ -26,7 +26,7 @@ import { nextPayrollSectionKey, normalizePayrollSections } from '@/composables/u
 
 const props = defineProps({
   config: { type: Object, default: () => ({}) },
-  // Daftar grup dari server (master label MANAJEMEN GAJI). Bila tidak dikirim,
+  // Daftar grup dari server (master label payroll aktif). Bila tidak dikirim,
   // komponen memakai kode yang sudah tersimpan — jangan hardcode kode legacy,
   // sebab menyimpan ulang bisa menimpa konfigurasi dengan kode yang salah.
   groupOptions: { type: Array, default: () => [] },
@@ -190,11 +190,11 @@ function assignGroup(code, key) {
       <p class="text-sm font-medium text-(--text-main)">Penempatan grup karyawan</p>
       <p class="ui-help">
         Satu grup hanya masuk satu section. Karyawan dicocokkan lewat Group Karyawan
-        (master label MANAJEMEN GAJI).
+        (master label payroll aktif).
       </p>
 
       <div v-if="groupRows.length === 0" class="text-xs italic text-(--text-muted)">
-        Belum ada grup karyawan pada label MANAJEMEN GAJI.
+        Belum ada grup karyawan pada label payroll aktif.
       </div>
 
       <div v-else class="overflow-x-auto">

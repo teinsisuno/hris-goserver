@@ -16,6 +16,7 @@
       </div>
 
       <div class="ui-toolbar print-hide">
+        <SectionSettingsButton report-type="bpjs" report-label="Laporan BPJS" @saved="loadData" />
         <BaseButton variant="secondary" :disabled="!hasData" @click="printPage">
           <template #icon-left><i class="bx bx-printer text-lg"></i></template>
           Print
@@ -227,6 +228,7 @@ import { useWorkBaseStore } from '@/Stores/workBase'
 import PageTabs from '@/Components/PageTabs.vue'
 import BaseCard from '@/Components/BaseCard.vue'
 import BaseButton from '@/Components/BaseButton.vue'
+import SectionSettingsButton from '@/Components/ReportPage/SectionSettingsButton.vue'
 
 /**
  * **Laporan BPJS** — per buku, per Group Karyawan.
@@ -291,8 +293,8 @@ function params() {
 
 async function loadPeriods() {
   try {
-    const response = await api.get('/api/v1/payroll/periods')
-    periods.value = response.data || []
+    const response = await api.get('/api/v1/reports/options?scope=payroll')
+    periods.value = response.payroll_periods || []
 
     if (!periodId.value && periods.value.length) {
       periodId.value = defaultPeriod()?.id ?? periods.value[0].id

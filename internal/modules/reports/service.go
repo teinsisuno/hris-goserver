@@ -522,6 +522,7 @@ func (s *service) buildItem(
 		"total_terima":        totalTerima,
 		"_is_spr":             isSpr,
 		"_is_after_end_date":  isAfterEndDate,
+		"_rule":               rule,
 	}
 	return item, [3]float64{totalOvertime, totalUangMakan, totalTerima}
 }
@@ -563,27 +564,31 @@ func (s *service) detail(p *period, workBaseID int64, selectedCodes []string, on
 	rows := s.rows(p, workBaseID, selectedCodes, onlyWithData)
 	rules := s.h.groupRules()
 
-	sections := make([]httpx.H, 0, len(rows.Catalog))
-	letter := 0
+	plans := buildSectionPlans(s.h.reportSections("lembur_uang_makan"), rows.Catalog)
+	sections := make([]httpx.H, 0, len(plans))
 	all := []httpx.H{}
 
-	for _, g := range rows.Catalog {
-		employees := rows.ByGroup[g.Code]
+	for _, plan := range plans {
+		employees := make([]httpx.H, 0)
+		for _, bucket := range plan.Buckets {
+			employees = append(employees, rows.ByGroup[bucket.Code]...)
+		}
 		if len(employees) == 0 {
 			continue
 		}
-		rule := ruleForCode(g.Code, rules)
-		label := sectionLetter(letter) + ". " + strings.ToUpper(g.Label)
+		rule := ruleALLIN
+		if len(plan.Buckets) > 0 {
+			rule = ruleForCode(plan.Buckets[0].Code, rules)
+		}
 		sections = append(sections, httpx.H{
-			"key":    g.Code,
-			"label":  label,
+			"key":    plan.Key,
+			"label":  plan.Label,
 			"type":   typeForRule(rule),
 			"rule":   rule,
 			"data":   employees,
 			"totals": totalsOf(employees),
 		})
 		all = append(all, employees...)
-		letter++
 	}
 
 	var grand any
@@ -633,6 +638,16 @@ func totalsOf(employees []httpx.H) httpx.H {
 	}
 }
 
+// employeeRule returns the rule that was actually used to calculate an
+// employee's amounts. Sections may merge groups with different rules, so
+// section-wide math must not reuse the first bucket's rule.
+func employeeRule(emp httpx.H, fallback string) string {
+	if rule, ok := emp["_rule"].(string); ok && rule != "" {
+		return rule
+	}
+	return fallback
+}
+
 func (s *service) resume(p *period, workBaseID int64, selectedCodes []string, onlyWithData bool) httpx.H {
 	detail := s.detail(p, workBaseID, selectedCodes, onlyWithData)
 	sectionsIn, _ := detail["sections"].([]httpx.H)
@@ -642,7 +657,6 @@ func (s *service) resume(p *period, workBaseID int64, selectedCodes []string, on
 	for _, section := range sectionsIn {
 		employees, _ := section["data"].([]httpx.H)
 		rule, _ := section["rule"].(string)
-		hariKerjaNol := rule == ruleJKT
 
 		byPosition := map[string][]httpx.H{}
 		for _, emp := range employees {
@@ -666,7 +680,7 @@ func (s *service) resume(p *period, workBaseID int64, selectedCodes []string, on
 					if !ok {
 						continue
 					}
-					if !hariKerjaNol {
+					if employeeRule(emp, rule) != ruleJKT {
 						hk += num(day["upah_per_hari"])
 					}
 					ot += num(day["overtime_nominal"])
@@ -759,7 +773,7 @@ func (s *service) rekap(p *period, workBaseID int64, selectedCodes []string) htt
 					groupName = "TANPA GROUP"
 				}
 			}
-			rows = append(rows, rekapRow(emp, rule, groupName))
+			rows = append(rows, rekapRow(emp, employeeRule(emp, rule), groupName))
 		}
 
 		sections = append(sections, httpx.H{

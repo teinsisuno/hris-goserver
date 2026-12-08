@@ -125,11 +125,17 @@ func (h *handler) buildRekapPph(f *filters) (httpx.H, error) {
 	}
 
 	buckets := orderedCatalog(catalog)
-	sections := make([]httpx.H, 0, len(buckets))
+	plans := buildSectionPlans(h.reportSections("rekap-pph-kompensasi"), buckets)
+	sections := make([]httpx.H, 0, len(plans))
 	groups := make([]httpx.H, 0, len(buckets))
-	for i, g := range buckets {
+	for _, g := range buckets {
 		groups = append(groups, httpx.H{"code": g.Code, "name": g.Name, "label": g.Label, "count": g.Count})
-		rows := byGroup[g.Code]
+	}
+	for _, plan := range plans {
+		rows := make([]httpx.H, 0)
+		for _, bucket := range plan.Buckets {
+			rows = append(rows, byGroup[bucket.Code]...)
+		}
 		if len(rows) == 0 {
 			continue
 		}
@@ -141,8 +147,8 @@ func (h *handler) buildRekapPph(f *filters) (httpx.H, error) {
 			}
 		}
 		sections = append(sections, httpx.H{
-			"key":    g.Code,
-			"label":  sectionLetter(i) + ". " + strings.ToUpper(g.Label),
+			"key":    plan.Key,
+			"label":  plan.Label,
 			"data":   rows,
 			"totals": sectionTotals,
 		})
