@@ -33,6 +33,22 @@ type Gate struct {
 	Problems       []string `json:"problems"`
 }
 
+func itemLabel(item SessionItem) string {
+	label := item.PageNo
+	if label == "" {
+		label = fmt.Sprintf("#%d", item.ID)
+	}
+	text := strings.TrimSpace(item.ProcessText)
+	if text == "" {
+		return label
+	}
+	runes := []rune(text)
+	if len(runes) > 60 {
+		text = string(runes[:57]) + "..."
+	}
+	return label + " " + text
+}
+
 func ValidateItemStatus(status, note string) error {
 	switch status {
 	case ItemPending, ItemPass, ItemFail:
@@ -70,21 +86,36 @@ func EvaluateGate(items []SessionItem, findings []Finding) Gate {
 		activeByItem[finding.SessionItemID] = true
 	}
 
+	devPending, hrPending := 0, 0
+	var failProblems []string
 	for _, item := range items {
-		if item.DevStatus == ItemPass || item.DevStatus == ItemNA {
+		switch item.DevStatus {
+		case ItemPass, ItemNA:
 			gate.DevDone++
-		} else {
-			gate.Problems = append(gate.Problems, fmt.Sprintf("Item %d: pemeriksaan Dev belum lulus", item.ID))
+		case ItemPending, "":
+			devPending++
+		case ItemFail:
+			failProblems = append(failProblems, fmt.Sprintf("%s: status Dev masih Gagal", itemLabel(item)))
 		}
-		if item.HRStatus == ItemPass || item.HRStatus == ItemNA {
+		switch item.HRStatus {
+		case ItemPass, ItemNA:
 			gate.HRDone++
-		} else {
-			gate.Problems = append(gate.Problems, fmt.Sprintf("Item %d: pemeriksaan HR belum lulus", item.ID))
+		case ItemPending, "":
+			hrPending++
+		case ItemFail:
+			failProblems = append(failProblems, fmt.Sprintf("%s: status HR masih Gagal", itemLabel(item)))
 		}
 		if (item.DevStatus == ItemFail || item.HRStatus == ItemFail) && !activeByItem[item.ID] {
-			gate.Problems = append(gate.Problems, fmt.Sprintf("Item %d: status gagal wajib memiliki temuan aktif", item.ID))
+			failProblems = append(failProblems, fmt.Sprintf("%s: status gagal wajib memiliki temuan aktif", itemLabel(item)))
 		}
 	}
+	if devPending > 0 {
+		gate.Problems = append(gate.Problems, fmt.Sprintf("%d item belum diperiksa Dev.", devPending))
+	}
+	if hrPending > 0 {
+		gate.Problems = append(gate.Problems, fmt.Sprintf("%d item belum diperiksa HR.", hrPending))
+	}
+	gate.Problems = append(gate.Problems, failProblems...)
 
 	if gate.P0Active > 0 {
 		gate.Problems = append(gate.Problems, fmt.Sprintf("%d temuan P0 belum selesai/diverifikasi", gate.P0Active))

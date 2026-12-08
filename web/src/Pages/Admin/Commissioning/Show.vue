@@ -282,9 +282,13 @@ onMounted(load)
           <span>P2: {{ progress.p2_active }}</span>
           <span v-if="progress.ready" class="text-(--success) font-semibold">Gate siap ditandatangani</span>
         </div>
-        <div v-if="progress.problems?.length" class="text-xs text-(--danger) space-y-1">
-          <p v-for="problem in progress.problems.slice(0, 5)" :key="problem">- {{ problem }}</p>
-          <p v-if="progress.problems.length > 5">… {{ progress.problems.length - 5 }} masalah lain</p>
+        <div v-if="progress.problems?.length" class="text-xs space-y-1">
+          <p
+            v-for="problem in progress.problems.slice(0, 5)"
+            :key="problem"
+            :class="problem.includes('belum diperiksa') ? 'text-(--text-muted)' : 'text-(--danger)'"
+          >- {{ problem }}</p>
+          <p v-if="progress.problems.length > 5" class="text-(--text-muted)">… {{ progress.problems.length - 5 }} masalah lain</p>
         </div>
       </BaseCard>
 

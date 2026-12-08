@@ -58,3 +58,20 @@ func TestValidateItemStatusNARequiresNote(t *testing.T) {
 		t.Fatalf("na dengan catatan: %v", err)
 	}
 }
+
+func TestGateSummarizesPending(t *testing.T) {
+	items := []SessionItem{{ID: 5817, PageNo: "1.1", ProcessText: "Login", DevStatus: ItemPending, HRStatus: ItemPending}}
+	gate := EvaluateGate(items, nil)
+	if gate.Ready {
+		t.Fatal("pending tidak boleh ready")
+	}
+	if len(gate.Problems) != 2 {
+		t.Fatalf("problems = %d (%v), want 2 ringkasan", len(gate.Problems), gate.Problems)
+	}
+	if gate.Problems[0] != "1 item belum diperiksa Dev." {
+		t.Fatalf("problem Dev = %q", gate.Problems[0])
+	}
+	if gate.Problems[1] != "1 item belum diperiksa HR." {
+		t.Fatalf("problem HR = %q", gate.Problems[1])
+	}
+}
