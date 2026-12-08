@@ -55,5 +55,7 @@ func Mount(r chi.Router, d *core.Deps) {
 			auth.ResourceScope{Resource: "commissioning_hr", Scope: auth.ScopeUpdate},
 			auth.ResourceScope{Resource: "commissioning", Scope: auth.ScopeUpdate},
 		)).Post("/api/v1/commissioning/sessions/{id}/sign", h.signSession)
+		r.With(auth.RequireUpdate("commissioning")).Post("/api/v1/commissioning/sessions/{id}/cancel", h.cancelSession)
+		r.With(auth.RequireRole("superadmin")).Post("/api/v1/commissioning/sessions/{id}/reopen", h.reopenSession)
 	})
 }
