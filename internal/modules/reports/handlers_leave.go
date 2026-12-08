@@ -7,6 +7,9 @@ import (
 
 	"hris/internal/domain"
 	"hris/internal/httpx"
+	employeesmodule "hris/internal/modules/employees"
+	leavemodule "hris/internal/modules/leave"
+	schedulemodule "hris/internal/modules/schedule"
 )
 
 type leavePeriod struct {
@@ -19,22 +22,24 @@ type leavePeriod struct {
 
 func (h *handler) resolveLeavePeriod(r *http.Request) *leavePeriod {
 	id, _ := strconv.ParseInt(r.URL.Query().Get("leave_period_id"), 10, 64)
-	var lp leavePeriod
-	query := `SELECT id, name,
-			DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
-			DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date,
-			COALESCE(status,'') AS status
-		FROM leave_periods WHERE deleted_at IS NULL`
+	svc := leavemodule.NewReadService(h.d.DB)
+	var period *leavemodule.LeavePeriod
 	var err error
 	if id > 0 {
-		err = h.d.DB.Raw(query+" AND id = ?", id).Take(&lp).Error
+		period, err = svc.PeriodByID(id)
 	} else {
-		err = h.d.DB.Raw(query + " AND status = 'active' ORDER BY start_date DESC, id DESC LIMIT 1").Take(&lp).Error
+		period, err = svc.ActivePeriod()
 	}
-	if err != nil {
+	if err != nil || period == nil {
 		return nil
 	}
-	return &lp
+	return &leavePeriod{
+		ID:        period.ID,
+		Name:      period.Name,
+		StartDate: period.StartDate.Str(),
+		EndDate:   period.EndDate.Str(),
+		Status:    period.Status,
+	}
 }
 
 func (h *handler) leavePeriodPayload(lp *leavePeriod) httpx.H {
@@ -59,35 +64,18 @@ type placement struct {
 }
 
 func (h *handler) placementsOn(date string) map[int64]placement {
-	type row struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		DeptID     *int64  `gorm:"column:department_id"`
-		Department *string `gorm:"column:department"`
-		WBID       *int64  `gorm:"column:work_base_id"`
-		WorkBase   *string `gorm:"column:work_base"`
+	rows, err := employeesmodule.NewReadService(h.d.DB).PlacementsOn(date)
+	if err != nil {
+		return map[int64]placement{}
 	}
-	var rows []row
-	h.d.DB.Raw(`SELECT wh.employee_id, wh.department_id, d.name AS department,
-			wh.work_base_id, wb.name AS work_base
-		FROM employee_work_histories wh
-		LEFT JOIN departments d ON d.id = wh.department_id
-		LEFT JOIN work_bases wb ON wb.id = wh.work_base_id
-		WHERE wh.deleted_at IS NULL AND wh.start_date <= ?
-		  AND (wh.end_date IS NULL OR wh.end_date >= ?)
-		ORDER BY wh.start_date DESC, wh.id DESC`, date, date).Scan(&rows)
 	out := map[int64]placement{}
-	for _, r := range rows {
-		if _, exists := out[r.EmployeeID]; exists {
-			continue
+	for id, r := range rows {
+		out[id] = placement{
+			DepartmentID: r.DepartmentID,
+			Department:   r.Department,
+			WorkBaseID:   r.WorkBaseID,
+			WorkBase:     r.WorkBase,
 		}
-		pl := placement{Department: deref(r.Department), WorkBase: deref(r.WorkBase)}
-		if r.DeptID != nil {
-			pl.DepartmentID = *r.DeptID
-		}
-		if r.WBID != nil {
-			pl.WorkBaseID = *r.WBID
-		}
-		out[r.EmployeeID] = pl
 	}
 	return out
 }
@@ -108,41 +96,36 @@ type leaveRequestRow struct {
 
 func (h *handler) loadLeaveRequests(lp *leavePeriod, r *http.Request, includeStatus bool) []leaveRequestRow {
 	q := r.URL.Query()
-	query := `SELECT lr.id, lr.employee_id, COALESCE(e.name,'-') AS employee_name,
-			COALESCE(e.nip,'') AS nip, lr.leave_type_id, COALESCE(lt.name,'-') AS type_name,
-			lr.status,
-			DATE_FORMAT(lr.start_date,'%Y-%m-%d') AS start_date,
-			DATE_FORMAT(lr.end_date,'%Y-%m-%d') AS end_date,
-			lr.days_requested, lr.days_calendar
-		FROM leave_requests lr
-		JOIN employees e ON e.id = lr.employee_id
-		LEFT JOIN leave_types lt ON lt.id = lr.leave_type_id
-		WHERE lr.deleted_at IS NULL AND lr.leave_period_id = ?`
-	args := []any{lp.ID}
-
-	if id, _ := strconv.ParseInt(q.Get("leave_type_id"), 10, 64); id > 0 {
-		query += " AND lr.leave_type_id = ?"
-		args = append(args, id)
-	}
+	filter := leavemodule.RequestFilter{LeaveTypeID: parseInt(r.URL.Query().Get("leave_type_id"))}
 	if includeStatus {
-		if status := q.Get("status"); status != "" {
-			query += " AND lr.status = ?"
-			args = append(args, status)
-		}
+		filter.Status = q.Get("status")
 	}
 	if wbID, _ := strconv.ParseInt(q.Get("work_base_id"), 10, 64); wbID > 0 {
 		ids := domain.InWorkBasePeriod(h.d.DB, wbID, lp.StartDate, lp.EndDate)
 		if len(ids) == 0 {
 			return []leaveRequestRow{}
 		}
-		query += " AND lr.employee_id IN ?"
-		args = append(args, ids)
+		filter.EmployeeIDs = ids
 	}
-	query += " ORDER BY lr.start_date ASC, lr.id ASC"
+	rows, err := leavemodule.NewReadService(h.d.DB).RequestsForPeriod(lp.ID, filter)
+	if err != nil {
+		return []leaveRequestRow{}
+	}
+	out := make([]leaveRequestRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, leaveRequestRow{
+			ID: r.ID, EmployeeID: r.EmployeeID, EmployeeName: r.EmployeeName, NIP: r.NIP,
+			LeaveTypeID: r.LeaveTypeID, TypeName: r.TypeName, Status: r.Status,
+			StartDate: r.StartDate, EndDate: r.EndDate,
+			DaysRequested: r.DaysRequested, DaysCalendar: r.DaysCalendar,
+		})
+	}
+	return out
+}
 
-	var rows []leaveRequestRow
-	h.d.DB.Raw(query, args...).Scan(&rows)
-	return rows
+func parseInt(s string) int64 {
+	v, _ := strconv.ParseInt(s, 10, 64)
+	return v
 }
 
 func isLive(status string) bool { return status == "pending" || status == "approved" }
@@ -316,9 +299,11 @@ func (h *handler) leaveSaldo(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) buildLeaveSaldo(lp *leavePeriod, r *http.Request) ([]httpx.H, httpx.H) {
-	var employeeIDs []int64
-	h.d.DB.Raw(`SELECT DISTINCT employee_id FROM employee_leaves
-		WHERE deleted_at IS NULL AND leave_period_id = ?`, lp.ID).Scan(&employeeIDs)
+	leaveSvc := leavemodule.NewReadService(h.d.DB)
+	employeeIDs, err := leaveSvc.EmployeeLeaveHolders(lp.ID)
+	if err != nil {
+		employeeIDs = nil
+	}
 
 	empty := httpx.H{"employees": 0, "total_used": 0, "total_balance": 0, "zero_balance": 0}
 	if len(employeeIDs) == 0 {
@@ -344,69 +329,36 @@ func (h *handler) buildLeaveSaldo(lp *leavePeriod, r *http.Request) ([]httpx.H, 
 		}
 	}
 
-	type empRow struct {
-		ID   int64   `gorm:"column:id"`
-		Name string  `gorm:"column:name"`
-		NIP  *string `gorm:"column:nip"`
+	emps, err := employeesmodule.NewReadService(h.d.DB).EmployeesByIDs(employeeIDs)
+	if err != nil {
+		return []httpx.H{}, empty
 	}
-	var emps []empRow
-	h.d.DB.Raw(`SELECT id, name, nip FROM employees
-		WHERE id IN ? AND deleted_at IS NULL ORDER BY name ASC`, employeeIDs).Scan(&emps)
 
 	places := h.placementsOn(lp.EndDate)
 
-	type typeRow struct {
-		ID              int64   `gorm:"column:id"`
-		Code            string  `gorm:"column:code"`
-		Name            string  `gorm:"column:name"`
-		EntitlementDays float64 `gorm:"column:entitlement_days"`
-	}
-	typesQuery := `SELECT lt.id, lt.code, lt.name,
-			COALESCE((SELECT lp2.entitlement_days FROM leave_policies lp2
-				WHERE lp2.leave_type_id = lt.id AND lp2.deleted_at IS NULL AND lp2.is_active = 1
-				ORDER BY lp2.effective_date DESC, lp2.id DESC LIMIT 1),0) AS entitlement_days
-		FROM leave_types lt WHERE lt.deleted_at IS NULL`
-	typeArgs := []any{}
-	if id, _ := strconv.ParseInt(r.URL.Query().Get("leave_type_id"), 10, 64); id > 0 {
-		typesQuery += " AND lt.id = ?"
-		typeArgs = append(typeArgs, id)
-	}
-	typesQuery += " ORDER BY lt.sort_order ASC, lt.id ASC"
-	var types []typeRow
-	h.d.DB.Raw(typesQuery, typeArgs...).Scan(&types)
+	types, _ := leaveSvc.TypeEntitlements(parseInt(r.URL.Query().Get("leave_type_id")))
 
 	deptFilter, _ := strconv.ParseInt(r.URL.Query().Get("department_id"), 10, 64)
 
 	// Bulk aggregates: one query per metric instead of employee × type.
-	type balanceRow struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		LeaveType  int64   `gorm:"column:leave_type_id"`
-		Total      float64 `gorm:"column:total"`
-	}
 	balanceMap := map[int64]map[int64]float64{}
-	var balances []balanceRow
-	h.d.DB.Raw(`SELECT employee_id, leave_type_id, COALESCE(SUM(amount),0) AS total
-		FROM employee_leaves WHERE deleted_at IS NULL AND leave_period_id = ?
-		GROUP BY employee_id, leave_type_id`, lp.ID).Scan(&balances)
+	balances, _ := leaveSvc.LeaveBalances(lp.ID)
 	for _, b := range balances {
 		if balanceMap[b.EmployeeID] == nil {
 			balanceMap[b.EmployeeID] = map[int64]float64{}
 		}
-		balanceMap[b.EmployeeID][b.LeaveType] = b.Total
+		balanceMap[b.EmployeeID][b.LeaveTypeID] = b.Total
 	}
 
 	requestMap := map[string]map[int64]map[int64]float64{}
 	for _, status := range []string{"pending", "approved"} {
 		requestMap[status] = map[int64]map[int64]float64{}
-		var reqs []balanceRow
-		h.d.DB.Raw(`SELECT employee_id, leave_type_id, COALESCE(SUM(days_requested),0) AS total
-			FROM leave_requests WHERE deleted_at IS NULL AND leave_period_id = ? AND status = ?
-			GROUP BY employee_id, leave_type_id`, lp.ID, status).Scan(&reqs)
+		reqs, _ := leaveSvc.RequestSums(lp.ID, status)
 		for _, rr := range reqs {
 			if requestMap[status][rr.EmployeeID] == nil {
 				requestMap[status][rr.EmployeeID] = map[int64]float64{}
 			}
-			requestMap[status][rr.EmployeeID][rr.LeaveType] = rr.Total
+			requestMap[status][rr.EmployeeID][rr.LeaveTypeID] = rr.Total
 		}
 	}
 
@@ -446,7 +398,7 @@ func (h *handler) buildLeaveSaldo(lp *leavePeriod, r *http.Request) ([]httpx.H, 
 		if len(perType) == 0 {
 			continue
 		}
-		nip := deref(emp.NIP)
+		nip := emp.NIP
 		rows = append(rows, httpx.H{
 			"employee_id":     emp.ID,
 			"employee_name":   emp.Name,
@@ -524,25 +476,17 @@ func (h *handler) leaveTren(w http.ResponseWriter, r *http.Request) {
 	})
 
 	// holidays in the leave period
-	var holidayDates []string
-	h.d.DB.Raw(`SELECT DATE_FORMAT(date,'%Y-%m-%d') FROM sch_holidays
-		WHERE deleted_at IS NULL AND date >= ? AND date <= ? ORDER BY date ASC`,
-		lp.StartDate, lp.EndDate).Scan(&holidayDates)
+	holidays, _ := schedulemodule.NewReadService(h.d.DB).HolidaysBetween(lp.StartDate, lp.EndDate)
 	holidaySet := map[string]bool{}
-	for _, d := range holidayDates {
-		holidaySet[d] = true
+	holidayDates := make([]string, 0, len(holidays))
+	for _, h := range holidays {
+		holidaySet[h.Date] = true
+		holidayDates = append(holidayDates, h.Date)
 	}
 
 	dayDates := map[int64][]string{}
 	if len(requests) > 0 {
-		type dayRow struct {
-			RequestID int64  `gorm:"column:leave_request_id"`
-			Date      string `gorm:"column:date"`
-		}
-		var rows []dayRow
-		h.d.DB.Raw(`SELECT leave_request_id, DATE_FORMAT(date,'%Y-%m-%d') AS date
-			FROM leave_request_days WHERE leave_request_id IN ?`,
-			requestIDs(requests)).Scan(&rows)
+		rows, _ := leavemodule.NewReadService(h.d.DB).RequestDays(requestIDs(requests))
 		for _, r := range rows {
 			dayDates[r.RequestID] = append(dayDates[r.RequestID], r.Date)
 		}

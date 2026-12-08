@@ -6,6 +6,9 @@ import (
 	"strings"
 
 	"hris/internal/httpx"
+	attendancemodule "hris/internal/modules/attendance"
+	employeesmodule "hris/internal/modules/employees"
+	leavemodule "hris/internal/modules/leave"
 	payrollread "hris/internal/modules/payroll/readservice"
 )
 
@@ -64,33 +67,19 @@ func (s *service) loadOvertime(periodID int64, employeeIDs []int64, start, end s
 	if len(employeeIDs) == 0 {
 		return out
 	}
-	type row struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		Date       string  `gorm:"column:date"`
-		Lembur     float64 `gorm:"column:lembur"`
-		UMCode     *string `gorm:"column:um_code"`
-		Nominal    float64 `gorm:"column:nominal"`
-		Insentif   float64 `gorm:"column:insentif"`
-		Status     *string `gorm:"column:status"`
+	rows, err := attendancemodule.NewReadService(s.h.d.DB).OvertimeRange(periodID, employeeIDs, start, end)
+	if err != nil {
+		return out
 	}
-	var rows []row
-	s.h.d.DB.Raw(`SELECT employee_id,
-			DATE_FORMAT(date,'%Y-%m-%d') AS date,
-			lembur, um_code, nominal, insentif,
-			JSON_UNQUOTE(JSON_EXTRACT(komponen, '$.status')) AS status
-		FROM employee_overtime
-		WHERE deleted_at IS NULL AND pay_periode_id = ? AND employee_id IN ?
-		  AND date >= ? AND date <= ?
-		ORDER BY date ASC, id ASC`, periodID, employeeIDs, start, end).Scan(&rows)
 	for _, r := range rows {
 		out[r.EmployeeID] = append(out[r.EmployeeID], overtimeRecord{
 			EmployeeID: r.EmployeeID,
 			Date:       r.Date,
 			Lembur:     r.Lembur,
-			UMCode:     deref(r.UMCode),
+			UMCode:     r.UMCode,
 			Nominal:    r.Nominal,
 			Insentif:   r.Insentif,
-			Status:     deref(r.Status),
+			Status:     r.Status,
 		})
 	}
 	return out
@@ -121,44 +110,22 @@ func (s *service) loadSalaryFallback(employeeIDs []int64, monthEnd string) map[i
 	if len(employeeIDs) == 0 {
 		return out
 	}
-	type row struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		GajiPokok  float64 `gorm:"column:gaji_pokok"`
-		TJMK       float64 `gorm:"column:tunjangan_masa_kerja"`
-		Tunjangan  float64 `gorm:"column:tunjangan"`
+	rows, err := employeesmodule.NewReadService(s.h.d.DB).EffectiveSalaries(employeeIDs, monthEnd)
+	if err != nil {
+		return out
 	}
-	var rows []row
-	s.h.d.DB.Raw(`SELECT s.employee_id, s.gaji_pokok, s.tunjangan_masa_kerja, s.tunjangan
-		FROM employee_salaries s
-		WHERE s.deleted_at IS NULL AND s.employee_id IN ?
-		  AND s.effective_date = (
-			SELECT MAX(s2.effective_date) FROM employee_salaries s2
-			WHERE s2.employee_id = s.employee_id AND s2.deleted_at IS NULL
-			  AND s2.effective_date <= ?)`, employeeIDs, monthEnd).Scan(&rows)
-	for _, r := range rows {
-		out[r.EmployeeID] = salaryFallback{GajiPokok: r.GajiPokok, TJMK: r.TJMK, Tunjangan: r.Tunjangan}
+	for id, r := range rows {
+		out[id] = salaryFallback{GajiPokok: r.GajiPokok, TJMK: r.TJMK, Tunjangan: r.Tunjangan}
 	}
 	return out
 }
 
 // paidLeaveMap reports whether an approved leave day is paid.
 func (s *service) paidLeaveMap(p *period) map[int64]map[string]bool {
-	type row struct {
-		EmployeeID int64  `gorm:"column:employee_id"`
-		StartDate  string `gorm:"column:start_date"`
-		EndDate    string `gorm:"column:end_date"`
-		IsPaid     bool   `gorm:"column:is_paid"`
+	rows, err := leavemodule.NewReadService(s.h.d.DB).PaidLeaveDays(p.ID)
+	if err != nil {
+		return map[int64]map[string]bool{}
 	}
-	var rows []row
-	s.h.d.DB.Raw(`SELECT lr.employee_id,
-			DATE_FORMAT(lr.start_date,'%Y-%m-%d') AS start_date,
-			DATE_FORMAT(lr.end_date,'%Y-%m-%d') AS end_date,
-			COALESCE(lt.is_paid,0) AS is_paid
-		FROM leave_requests lr
-		JOIN leave_types lt ON lt.id = lr.leave_type_id
-		WHERE lr.deleted_at IS NULL AND lr.leave_period_id = ? AND lr.status = 'approved'`,
-		p.ID).Scan(&rows)
-
 	out := map[int64]map[string]bool{}
 	for _, r := range rows {
 		start, end := parseDate(r.StartDate), parseDate(r.EndDate)

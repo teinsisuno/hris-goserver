@@ -1,10 +1,13 @@
 <template>
   <div class="space-y-8">
+    <!-- Pita work base: buku yang sedang dipegang, hidup di URL (`?tab=CODE`). -->
+    <PageTabs :tabs="workBaseTabs" query="tab" variant="strip" />
+
     <!-- Header Section -->
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold text-(--text-main)">Laporan Kirim ALL</h1>
-        <p class="text-sm text-(--text-muted) mt-1">Gabungan daftar transfer bank All In dan Print</p>
+        <h1 class="text-2xl font-bold text-(--text-main)">Transfer Bank</h1>
+        <p class="text-sm text-(--text-muted) mt-1">Daftar transfer bank All In dan Print — aksi tulis payroll ada di halaman ini.</p>
       </div>
 
       <!-- Actions Toolbar -->
@@ -115,7 +118,8 @@
                     type="text"
                     v-model="item.bank_cabang"
                     @blur="saveCabang(item)"
-                    class="w-full px-2 py-1 text-sm border border-transparent hover:border-(--border-soft) focus:border-(--primary) rounded bg-transparent focus:bg-(--bg-card) outline-none transition-colors"
+                    :disabled="!canEditRecords"
+                    class="w-full px-2 py-1 text-sm border border-transparent hover:border-(--border-soft) focus:border-(--primary) rounded bg-transparent focus:bg-(--bg-card) outline-none transition-colors disabled:opacity-60"
                     placeholder="-"
                   />
                 </td>
@@ -128,30 +132,24 @@
                     type="text"
                     v-model="item.notes"
                     @blur="saveNotes(item)"
-                    class="w-full px-2 py-1 text-sm border border-transparent hover:border-(--border-soft) focus:border-(--primary) rounded bg-transparent focus:bg-(--bg-card) outline-none transition-colors"
+                    :disabled="!canEditRecords"
+                    class="w-full px-2 py-1 text-sm border border-transparent hover:border-(--border-soft) focus:border-(--primary) rounded bg-transparent focus:bg-(--bg-card) outline-none transition-colors disabled:opacity-60"
                     placeholder="-"
                   />
                 </td>
               </tr>
             </tbody>
-            <tfoot v-if="dataAllIn.length > 0">
-              <tr class="bg-(--bg-elevated) font-bold text-(--text-main) border-t-2 border-(--border-soft)">
-                <td colspan="4" class="px-4 py-3 text-right">TOTAL A</td>
-                <td class="px-4 py-3 text-right font-bold text-blue-600">{{ formatNumber(totalAllIn) }}</td>
-                <td colspan="2"></td>
-              </tr>
-            </tfoot>
           </table>
         </div>
       </BaseCard>
 
-      <!-- Section B: KARYAWAN BULANAN PRINT -->
+      <!-- Section B: KARYAWAN BULANAN (PRINT) -->
       <BaseCard padding="p-0" class="overflow-hidden border border-(--border-soft) bg-(--bg-card) rounded-md shadow-sm">
         <div class="px-4 py-3 border-b border-(--border-soft) flex items-center justify-between bg-(--bg-main)/30">
           <div>
             <h3 class="text-sm font-semibold text-(--text-main) uppercase">{{ printLabel }}</h3>
             <p class="text-xs text-(--text-muted) mt-0.5">
-              Total {{ dataPrint.length }} Data Transfer
+              Total {{ dataPrint.length }} Data Print
             </p>
           </div>
         </div>
@@ -184,7 +182,8 @@
                     type="text"
                     v-model="item.bank_cabang"
                     @blur="saveCabang(item)"
-                    class="w-full px-2 py-1 text-sm border border-transparent hover:border-(--border-soft) focus:border-(--primary) rounded bg-transparent focus:bg-(--bg-card) outline-none transition-colors"
+                    :disabled="!canEditRecords"
+                    class="w-full px-2 py-1 text-sm border border-transparent hover:border-(--border-soft) focus:border-(--primary) rounded bg-transparent focus:bg-(--bg-card) outline-none transition-colors disabled:opacity-60"
                     placeholder="-"
                   />
                 </td>
@@ -197,7 +196,8 @@
                     type="text"
                     v-model="item.notes"
                     @blur="saveNotes(item)"
-                    class="w-full px-2 py-1 text-sm border border-transparent hover:border-(--border-soft) focus:border-(--primary) rounded bg-transparent focus:bg-(--bg-card) outline-none transition-colors"
+                    :disabled="!canEditRecords"
+                    class="w-full px-2 py-1 text-sm border border-transparent hover:border-(--border-soft) focus:border-(--primary) rounded bg-transparent focus:bg-(--bg-card) outline-none transition-colors disabled:opacity-60"
                     placeholder="-"
                   />
                 </td>
@@ -252,7 +252,9 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import PageTabs from '../../../../Components/PageTabs.vue'
 import BaseButton from '../../../../Components/BaseButton.vue'
 import BaseCard from '../../../../Components/BaseCard.vue'
 import { useApi } from '../../../../composables/useApi'
@@ -265,18 +267,30 @@ const permission = usePermissionStore()
 const canEditRecords = computed(() => permission.canUpdate('payroll_records'))
 const canManagePeriods = computed(() => permission.canUpdate('payroll_periods'))
 const notification = useNotificationStore()
+const route = useRoute()
 
-// Buku kerja aktif dari halaman induk (pita tab work base).
-const props = defineProps({
-  workBaseId: { type: Number, default: null },
-})
-
+const workBases = ref([])
 const periods = ref([])
 const selectedPeriodId = ref('')
 const records = ref([])
 const activeSegment = ref(null)
 const payrollConfig = ref({ sections: { A: ['GRP-ALLIN', 'GRP-SPR'], B: ['GRP-GD', 'GRP-SS', 'GRP-PS1'] } })
 const tanggalPenggajian = ref('')
+
+const workBaseTabs = computed(() => workBases.value.map((item) => ({
+  key: item.code,
+  label: `${item.code} · ${item.name}`,
+  icon: 'bx bx-map-pin',
+})))
+
+const activeKey = computed(() => {
+  const raw = route.query.tab
+  const value = Array.isArray(raw) ? raw[0] : raw
+  if (value && workBaseTabs.value.some((tab) => tab.key === value)) return value
+  return workBaseTabs.value[0]?.key ?? null
+})
+
+const activeWorkBase = computed(() => workBases.value.find((item) => item.code === activeKey.value) ?? null)
 
 const selectedPeriod = computed(() => {
   return periods.value.find(p => p.id === selectedPeriodId.value)
@@ -331,12 +345,13 @@ function formatDate(dateStr) {
   return d.toLocaleDateString('id-ID', { year: 'numeric', month: 'long', day: 'numeric' })
 }
 
-async function fetchPeriods() {
+async function fetchOptions() {
   try {
     const res = await get('/api/v1/reports/options?scope=payroll')
+    workBases.value = res.work_bases || []
     periods.value = res.payroll_periods || []
   } catch (error) {
-    console.error('Error fetching periods', error)
+    console.error('Error fetching report options', error)
   }
 }
 
@@ -350,13 +365,13 @@ async function fetchPayrollConfig() {
 }
 
 async function fetchRecords() {
-  if (!selectedPeriodId.value || !props.workBaseId) {
+  if (!selectedPeriodId.value || !activeWorkBase.value) {
     records.value = []
     tanggalPenggajian.value = ''
     return
   }
   try {
-    let url = `/api/v1/laporan/payroll/kirim-all?work_base_id=${props.workBaseId}&period_id=${selectedPeriodId.value}`
+    let url = `/api/v1/laporan/payroll/kirim-all?work_base_id=${activeWorkBase.value.id}&period_id=${selectedPeriodId.value}`
     if (activeSegment.value) {
       url += `&segment=${activeSegment.value}`
     }
@@ -411,13 +426,13 @@ async function updateTanggalPenggajian(e) {
 }
 
 async function bulkFillCabang() {
-  if (!canEditRecords.value || !selectedPeriodId.value) return
+  if (!canEditRecords.value || !selectedPeriodId.value || !activeWorkBase.value) return
   if (!confirm('Isi semua cabang dengan SALATIGA?')) return
 
   try {
     const payload = {
       period_id: selectedPeriodId.value,
-      work_base_id: props.workBaseId,
+      work_base_id: activeWorkBase.value.id,
       bank_cabang: 'SALATIGA',
     }
     if (activeSegment.value) {
@@ -472,9 +487,13 @@ async function exportExcel() {
   }
 }
 
-onMounted(() => {
-  fetchPeriods()
+// Ganti buku kerja lewat pita tab: muat ulang daftar transfer buku tersebut.
+watch(activeKey, () => {
+  fetchRecords()
+})
+
+onMounted(async () => {
+  await fetchOptions()
   fetchPayrollConfig()
 })
 </script>
-

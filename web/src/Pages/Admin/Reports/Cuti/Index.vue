@@ -38,7 +38,7 @@
           @change="load"
         >
           <option value="">Semua buku kerja</option>
-          <option v-for="b in workBase.activeItems" :key="b.id" :value="b.id">{{ b.code }} · {{ b.name }}</option>
+          <option v-for="b in reportOptions.workBases.value" :key="b.id" :value="b.id">{{ b.code }} · {{ b.name }}</option>
         </select>
 
         <BaseButton variant="secondary" size="sm" @click="exportReport" :loading="exporting" title="Export Excel">
@@ -231,16 +231,16 @@ import DataTable from '../../../../Components/Table/DataTable.vue'
 import PageTabs from '../../../../Components/PageTabs.vue'
 import { useApi } from '../../../../composables/useApi'
 import { useNotification } from '../../../../composables/useNotification'
-import { useWorkBaseStore } from '../../../../Stores/workBase'
+import { useReportOptions } from '../../../../composables/useReportOptions'
 
 const route = useRoute()
 const api = useApi()
 const notify = useNotification()
-const workBase = useWorkBaseStore()
+const reportOptions = useReportOptions()
 
 // Pita work base: tab aktif menentukan buku kerja yang dibaca. Filter buku di
 // atas tetap ada supaya laporan lintas buku (group_by=work_base) masih mungkin.
-const workBaseTabs = computed(() => workBase.activeItems.map((item) => ({
+const workBaseTabs = computed(() => reportOptions.workBases.value.map((item) => ({
   key: item.code,
   label: `${item.code} · ${item.name}`,
   icon: 'bx bx-map-pin',
@@ -381,9 +381,9 @@ async function exportReport() {
 }
 
 onMounted(async () => {
-  await workBase.fetch()
+  await reportOptions.load()
   // Tab work base menentukan buku yang dibaca (filter buku tetap bisa dilepas).
-  const active = workBase.findByCode(activeKey.value)
+  const active = reportOptions.findByCode(activeKey.value)
   if (active) filters.work_base_id = active.id
 
   try {
@@ -399,7 +399,7 @@ onMounted(async () => {
 
 // Pindah pita buku = pindah filter buku, lalu muat ulang.
 watch(activeKey, (code) => {
-  const book = workBase.findByCode(code)
+  const book = reportOptions.findByCode(code)
   filters.work_base_id = book?.id ?? ''
   if (filters.leave_period_id) load()
 })

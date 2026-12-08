@@ -54,65 +54,6 @@ func (h *handler) sendHTML(w http.ResponseWriter, document string) {
 	_, _ = w.Write([]byte(document))
 }
 
-func legacyDailyHTML(result httpx.H, title string) string {
-	dates, _ := result["dates"].([]string)
-	data, _ := result["data"].([]httpx.H)
-
-	headers := []string{"No", "Nama", "Jabatan", "L/P", "Tj. MK", "Tunjangan", "Upah Lbr/Jam"}
-	for _, d := range dates {
-		t := parseDate(d)
-		headers = append(headers, dayNameID(t)+" "+t.Format("02/01"),
-			"Kode", "H/A", "Upah/Hari", "L/M", "Lbr", "Nominal")
-	}
-
-	rows := make([][]string, 0, len(data))
-	for i, emp := range data {
-		row := []string{
-			fmt.Sprint(i + 1), str(emp["name"]), str(emp["jabatan"]), str(emp["gender"]),
-			formatNumberCell(emp["tj_mk"]), formatNumberCell(emp["tunjangan"]), formatNumberCell(emp["upah_lembur_per_jam"]),
-		}
-		days, _ := emp["days"].(map[string]httpx.H)
-		for _, d := range dates {
-			day, ok := days[d]
-			if !ok {
-				row = append(row, "", "-", "-", "-", "-", "-", "-")
-				continue
-			}
-			row = append(row, str(day["kode"]), str(day["ha"]),
-				formatNumberCell(day["upah_per_hari"]), str(day["lm"]), str(day["lembur"]),
-				formatNumberCell(day["nominal"]))
-		}
-		rows = append(rows, row)
-	}
-	return printDocument(title, htmlTable(headers, rows))
-}
-
-func legacyResumeHTML(result httpx.H, title string) string {
-	dates, _ := result["dates"].([]string)
-	data, _ := result["data"].([]httpx.H)
-
-	headers := []string{"No", "Bagian", "L", "P"}
-	for _, d := range dates {
-		t := parseDate(d)
-		headers = append(headers, dayNameID(t)+" "+t.Format("02/01"), "Hari Kerja", "Overtime")
-	}
-	headers = append(headers, "Total Hari Kerja", "Total Overtime", "Total Terima")
-
-	rows := make([][]string, 0, len(data))
-	for i, item := range data {
-		row := []string{fmt.Sprint(i + 1), str(item["bagian"]), str(item["l"]), str(item["p"])}
-		days, _ := item["days"].(map[string]httpx.H)
-		for _, d := range dates {
-			day := days[d]
-			row = append(row, "", formatNumberCell(day["hari_kerja"]), formatNumberCell(day["overtime"]))
-		}
-		row = append(row, formatNumberCell(item["total_hari_kerja"]),
-			formatNumberCell(item["total_overtime"]), formatNumberCell(item["total_terima"]))
-		rows = append(rows, row)
-	}
-	return printDocument(title, htmlTable(headers, rows))
-}
-
 func str(v any) string {
 	if v == nil {
 		return ""
@@ -173,66 +114,6 @@ func formatThousands(v float64) string {
 }
 
 // ───────────────────────── handlers ─────────────────────────
-
-func (h *handler) printLegacyLemburHarian(w http.ResponseWriter, r *http.Request) {
-	in := h.parseLegacyInput(r, false)
-	result := h.buildLegacyLemburDaily(in, true)
-	h.sendHTML(w, legacyDailyHTML(result, "LAPORAN LEMBUR HARIAN — "+strings.ToUpper(legacyDateLabel(in.StartDate, in.EndDate))))
-}
-
-func (h *handler) printLegacyLemburBulanan(w http.ResponseWriter, r *http.Request) {
-	in := h.parseLegacyInput(r, true)
-	if in.Period != nil {
-		in.StartDate, in.EndDate = in.Period.StartDate, in.Period.EndDate
-		if in.EndDate > h.today() {
-			in.EndDate = h.today()
-		}
-	}
-	result := h.buildLegacyLemburDaily(in, false)
-	h.sendHTML(w, legacyDailyHTML(result, "LAPORAN LEMBUR BULANAN — "+strings.ToUpper(legacyDateLabel(in.StartDate, in.EndDate))))
-}
-
-func (h *handler) printLegacyLemburResume(w http.ResponseWriter, r *http.Request) {
-	in := h.parseLegacyInput(r, true)
-	if in.Period != nil {
-		in.StartDate, in.EndDate = in.Period.StartDate, in.Period.EndDate
-		if in.EndDate > h.today() {
-			in.EndDate = h.today()
-		}
-	}
-	result := h.buildLegacyResume(in)
-	h.sendHTML(w, legacyResumeHTML(result, "RESUME OVERTIME — "+strings.ToUpper(legacyDateLabel(in.StartDate, in.EndDate))))
-}
-
-func (h *handler) printLegacyUangMakanHarian(w http.ResponseWriter, r *http.Request) {
-	in := h.parseLegacyInput(r, false)
-	result := h.buildLegacyUangMakan(in, true)
-	h.sendHTML(w, legacyDailyHTML(result, "LAPORAN UANG MAKAN HARIAN — "+strings.ToUpper(legacyDateLabel(in.StartDate, in.EndDate))))
-}
-
-func (h *handler) printLegacyUangMakanBulanan(w http.ResponseWriter, r *http.Request) {
-	in := h.parseLegacyInput(r, true)
-	if in.Period != nil {
-		in.StartDate, in.EndDate = in.Period.StartDate, in.Period.EndDate
-		if in.EndDate > h.today() {
-			in.EndDate = h.today()
-		}
-	}
-	result := h.buildLegacyUangMakan(in, false)
-	h.sendHTML(w, legacyDailyHTML(result, "LAPORAN UANG MAKAN BULANAN — "+strings.ToUpper(legacyDateLabel(in.StartDate, in.EndDate))))
-}
-
-func (h *handler) printLegacyUangMakanResume(w http.ResponseWriter, r *http.Request) {
-	in := h.parseLegacyInput(r, true)
-	if in.Period != nil {
-		in.StartDate, in.EndDate = in.Period.StartDate, in.Period.EndDate
-		if in.EndDate > h.today() {
-			in.EndDate = h.today()
-		}
-	}
-	result := h.buildLegacyUangMakanResume(in)
-	h.sendHTML(w, legacyResumeHTML(result, "RESUME UANG MAKAN — "+strings.ToUpper(legacyDateLabel(in.StartDate, in.EndDate))))
-}
 
 func (h *handler) printUangMakanRekap(w http.ResponseWriter, r *http.Request) {
 	f, ok := h.parseFilters(w, r, "rekap uang makan")

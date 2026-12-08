@@ -139,6 +139,7 @@ const allMenus = [
       { title: 'Konfigurasi Payroll', icon: 'bx bx-cog', route: '/admin/payroll/configs', resource: 'payroll_configs', scope: 'view' },
       { title: 'Periode Penggajian', icon: 'bx bx-time', route: '/admin/payroll/periods/crud', resource: 'payroll_periods', scope: 'view' },
       { title: 'Gaji Karyawan', icon: 'bx bx-calculator', route: '/admin/payroll/gaji-karyawan', resource: 'payroll_records', scope: 'view' },
+      { title: 'Transfer Bank', icon: 'bx bx-send', route: '/admin/payroll/transfer-bank', resource: 'payroll_records', scope: 'view' },
       { title: 'Slip Gaji', icon: 'bx bx-file', route: '/admin/payroll/slip', resource: 'payroll_payslips', scope: 'view' },
       { title: 'Perhitungan THR', icon: 'bx bx-gift', route: '/admin/payroll/thr', resource: 'payroll_thr', scope: 'view' },
     ],
@@ -156,6 +157,7 @@ const allMenus = [
       { title: 'Rekap Kerja', icon: 'bx bx-briefcase', route: '/admin/reports/rekap-kerja', resource: 'reports', scope: 'view' },
       { title: 'Laporan Cuti', icon: 'bx bx-calendar-check', route: '/admin/reports/cuti', resource: 'reports', scope: 'view' },
       { title: 'Rekap PPH & Kompensasi', icon: 'bx bx-receipt', route: '/admin/reports/rekap-pph-kompensasi', resource: 'payroll_reports', scope: 'view' },
+      { title: 'Statistik', icon: 'bx bx-bar-chart-alt-2', route: '/admin/statistik', resource: 'reports', scope: 'view' },
     ],
   },
   {

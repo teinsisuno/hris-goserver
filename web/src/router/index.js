@@ -54,6 +54,7 @@ const PayrollThr = () => import('../Pages/Admin/Payroll/Thr.vue')
 const BpjsKeanggotaanIndex = () => import('../Pages/Admin/Payroll/Bpjs/Keanggotaan/Index.vue')
 const BpjsIuranIndex = () => import('../Pages/Admin/Payroll/Bpjs/Iuran/Index.vue')
 const BpjsKonfigurasiIndex = () => import('../Pages/Admin/Payroll/Bpjs/Konfigurasi/Index.vue')
+const TransferBankIndex = () => import('../Pages/Admin/Payroll/TransferBank/Index.vue')
 const WorkPatternsIndex = () => import('../Pages/Admin/Schedule/WorkPatterns/Index.vue')
 const WorkPatternAssignments = () => import('../Pages/Admin/Schedule/WorkPatterns/Assignments.vue')
 const WorkPatternGroups = () => import('../Pages/Admin/Schedule/WorkPatterns/Groups.vue')
@@ -67,8 +68,6 @@ const StatistikIndex = () => import('../Pages/Admin/Statistik/Index.vue')
 // Kasbon — satu halaman: daftar karyawan yang punya kasbon per periode.
 // Model pengajuan/persetujuan/pelunasan sudah dibuang (21 Nov 2026).
 const KasbonIndex = () => import('../Pages/Admin/Kasbon/Index.vue')
-const UangMakanReport = () => import('../Pages/Admin/Reports/UangMakan/Index.vue')
-const LaporanLemburIndex = () => import('../Pages/Admin/Reports/Lembur/Index.vue')
 const LaporanLemburUangMakan = () => import('../Pages/Admin/Reports/LemburUangMakan/Index.vue')
 const LaporanKehadiranIndex = () => import('../Pages/Admin/Reports/Kehadiran/Index.vue')
 const LaporanPayrollIndex = () => import('../Pages/Admin/Reports/Payroll/Index.vue')
@@ -211,6 +210,7 @@ const routes = [
       { path: 'kasbon', name: 'kasbon.index', component: KasbonIndex, meta: { title: 'Kasbon', resource: 'kasbon' } },
       { path: 'payroll/periods/crud', name: 'payroll.periods.crud', component: PayrollPeriodsCrud, meta: { title: 'Penggajian', resource: 'payroll_periods', scope: 'view' } },
       { path: 'payroll/gaji-karyawan', name: 'payroll.gaji-karyawan', component: PayrollGajiKaryawan, meta: { title: 'Gaji Karyawan', resource: 'payroll_records', scope: 'view' } },
+      { path: 'payroll/transfer-bank', name: 'payroll.transfer-bank', component: TransferBankIndex, meta: { title: 'Transfer Bank', resource: 'payroll_records', scope: 'view' } },
       { path: 'payroll/slip', name: 'payroll.slip', component: PayrollSlipIndex, meta: { title: 'Slip Gaji', resource: 'payroll_payslips', scope: 'view' } },
       { path: 'payroll/thr', name: 'payroll.thr', component: PayrollThr, meta: { title: 'THR', resource: 'payroll_thr', scope: 'view' } },
       { path: 'payroll/configs', name: 'payroll.configs', component: PayrollConfigsIndex, meta: { title: 'Konfigurasi Payroll', resource: 'payroll_configs', scope: 'view' } },
@@ -237,8 +237,6 @@ const routes = [
       // Group Pola Kerja — grup sistem modul Jadwal, dibuka dari halaman Pola Kerja.
       { path: 'schedule/group-pola-kerja', name: 'schedule.work-pattern-groups', component: WorkPatternGroups, meta: { title: 'Group Pola Kerja' } },
       { path: 'statistik', name: 'statistik', component: StatistikIndex, meta: { title: 'Statistik' } },
-      { path: 'reports/uang-makan', name: 'reports.uang-makan', component: UangMakanReport, meta: { title: 'Laporan Uang Makan' } },
-      { path: 'reports/lembur', name: 'reports.lembur', component: LaporanLemburIndex, meta: { title: 'Laporan Lembur' } },
       { path: 'reports/lembur-uang-makan', name: 'reports.lembur-uang-makan', component: LaporanLemburUangMakan, meta: { title: 'Laporan Lembur & Uang Makan' } },
       { path: 'reports/kehadiran', name: 'reports.kehadiran', component: LaporanKehadiranIndex, meta: { title: 'Laporan Kehadiran' } },
       { path: 'reports/payroll', name: 'reports.payroll', component: LaporanPayrollIndex, meta: { title: 'Laporan Payroll' } },
@@ -357,8 +355,6 @@ const ROUTE_PERMISSIONS = {
   'schedule.work-pattern-groups': { resource: 'rosters', scope: 'update' },
   'statistik': { resource: 'reports', scope: 'view' },
   'reports': { resource: 'reports', scope: 'view' },
-  'reports.uang-makan': { resource: 'reports', scope: 'view' },
-  'reports.lembur': { resource: 'reports', scope: 'view' },
   'reports.lembur-uang-makan': { resource: 'reports', scope: 'view' },
   'reports.kehadiran': { resource: 'reports', scope: 'view' },
   'reports.payroll': { resource: 'payroll_reports', scope: 'view' },

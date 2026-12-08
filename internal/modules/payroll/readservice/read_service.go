@@ -245,6 +245,154 @@ func (s *ReadService) Records(periodID, workBaseID int64, employeeIDs []int64) (
 	return out, nil
 }
 
+// ReportRecord is a flat pay_records row with employee ordering fields used by
+// the payroll reports. Split periods keep one row per employee/segment.
+type ReportRecord struct {
+	ID           int64   `gorm:"column:id"`
+	EmployeeID   int64   `gorm:"column:employee_id"`
+	Segment      string  `gorm:"column:segment"`
+	GajiPokok    float64 `gorm:"column:gaji_pokok"`
+	Premi        float64 `gorm:"column:premi"`
+	TJMasaKerja  float64 `gorm:"column:tj_masa_kerja"`
+	Tunjangan    float64 `gorm:"column:tunjangan"`
+	HariKerja    int     `gorm:"column:hari_kerja"`
+	Lm           float64 `gorm:"column:lm"`
+	LmCount      float64 `gorm:"column:lm_count"`
+	LemburCount  float64 `gorm:"column:lembur_count"`
+	Gaji         float64 `gorm:"column:gaji"`
+	UpahLembur   float64 `gorm:"column:upah_lembur"`
+	Revisi       float64 `gorm:"column:revisi"`
+	PremiHadir   float64 `gorm:"column:premi_hadir"`
+	GajiKotor    float64 `gorm:"column:gaji_kotor"`
+	BpjsTk       float64 `gorm:"column:bpjs_tk"`
+	BpjsKs       float64 `gorm:"column:bpjs_ks"`
+	BpjsPen      float64 `gorm:"column:bpjs_pen"`
+	Pph          float64 `gorm:"column:pph"`
+	Cashbon      float64 `gorm:"column:cashbon"`
+	Pblt         float64 `gorm:"column:pblt"`
+	GajiBersih   float64 `gorm:"column:gaji_bersih"`
+	Notes        string  `gorm:"column:notes"`
+	NoUrut       *int    `gorm:"column:no_urut"`
+	NIP          string  `gorm:"column:nip"`
+	EmployeeCode string  `gorm:"column:employee_code"`
+}
+
+// ReportRecords returns pay records for the given employees, optionally
+// filtered to one split segment, ordered like the payroll page.
+func (s *ReadService) ReportRecords(periodID int64, employeeIDs []int64, segment string) ([]ReportRecord, error) {
+	out := []ReportRecord{}
+	if periodID <= 0 || len(employeeIDs) == 0 {
+		return out, nil
+	}
+	q := s.db.Table("pay_records pr").
+		Select(`pr.id, pr.employee_id, COALESCE(pr.segment,'') AS segment,
+			pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
+			pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur, pr.revisi,
+			pr.premi_hadir, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen,
+			pr.pph, pr.cashbon, pr.pblt, pr.gaji_bersih, COALESCE(pr.notes,'') AS notes,
+			e.no_urut, COALESCE(e.nip,'') AS nip, e.employee_code`).
+		Joins("JOIN employees e ON e.id = pr.employee_id").
+		Where("pr.deleted_at IS NULL AND pr.pay_period_id = ? AND pr.employee_id IN ?", periodID, employeeIDs)
+	if segment != "" {
+		q = q.Where("pr.segment = ?", segment)
+	}
+	q = q.Order("(e.no_urut IS NULL) ASC, e.no_urut ASC, e.nip ASC, pr.id ASC")
+	if err := q.Scan(&out).Error; err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// PeriodTotals aggregates pay_records for one period (dashboard/statistik).
+type PeriodTotals struct {
+	Count   int
+	Kotor   float64
+	Bersih  float64
+	Lembur  float64
+	PPh     float64
+	Bpjs    float64
+	Cashbon float64
+}
+
+func (s *ReadService) TotalsByPeriods(periodIDs []int64) (map[int64]PeriodTotals, error) {
+	out := map[int64]PeriodTotals{}
+	if len(periodIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		PayPeriodID  int64   `gorm:"column:pay_period_id"`
+		Jml          int     `gorm:"column:jml"`
+		TotalKotor   float64 `gorm:"column:total_kotor"`
+		TotalBersih  float64 `gorm:"column:total_bersih"`
+		TotalLembur  float64 `gorm:"column:total_lembur"`
+		TotalPph     float64 `gorm:"column:total_pph"`
+		TotalBpjs    float64 `gorm:"column:total_bpjs"`
+		TotalCashbon float64 `gorm:"column:total_cashbon"`
+	}
+	err := s.db.Raw(`SELECT pay_period_id, COUNT(*) AS jml,
+			COALESCE(SUM(gaji_kotor),0) AS total_kotor,
+			COALESCE(SUM(gaji_bersih),0) AS total_bersih,
+			COALESCE(SUM(upah_lembur),0) AS total_lembur,
+			COALESCE(SUM(pph),0) AS total_pph,
+			COALESCE(SUM(bpjs_tk+bpjs_ks+bpjs_pen),0) AS total_bpjs,
+			COALESCE(SUM(cashbon),0) AS total_cashbon
+		FROM pay_records WHERE deleted_at IS NULL AND pay_period_id IN ?
+		GROUP BY pay_period_id`, periodIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.PayPeriodID] = PeriodTotals{
+			Count: r.Jml, Kotor: r.TotalKotor, Bersih: r.TotalBersih,
+			Lembur: r.TotalLembur, PPh: r.TotalPph, Bpjs: r.TotalBpjs, Cashbon: r.TotalCashbon,
+		}
+	}
+	return out, nil
+}
+
+type EmployeeTotal struct {
+	EmployeeID int64
+	Kotor      float64
+}
+
+// EmployeeTotals sums gaji_kotor per employee across the given periods.
+func (s *ReadService) EmployeeTotals(periodIDs []int64) ([]EmployeeTotal, error) {
+	out := []EmployeeTotal{}
+	if len(periodIDs) == 0 {
+		return out, nil
+	}
+	var rows []EmployeeTotal
+	err := s.db.Raw(`SELECT employee_id, COALESCE(SUM(gaji_kotor),0) AS kotor
+		FROM pay_records WHERE deleted_at IS NULL AND pay_period_id IN ?
+		GROUP BY employee_id`, periodIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+type RecordMonth struct {
+	Year  int
+	Month int
+	Count int
+}
+
+// RecordMonths lists year/month pairs that have pay records.
+func (s *ReadService) RecordMonths() ([]RecordMonth, error) {
+	var rows []RecordMonth
+	err := s.db.Raw(`SELECT pp.period_year AS year, pp.period_month AS month, COUNT(*) AS count
+		FROM pay_records pr
+		JOIN pay_periods pp ON pp.id = pr.pay_period_id
+		WHERE pr.deleted_at IS NULL AND pp.deleted_at IS NULL
+		  AND pp.period_year IS NOT NULL AND pp.period_month IS NOT NULL
+		GROUP BY pp.period_year, pp.period_month
+		ORDER BY pp.period_year DESC, pp.period_month DESC`).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
 func (s *ReadService) Summary(periodID, workBaseID int64) (Summary, error) {
 	var row struct {
 		Employees int     `gorm:"column:employees"`

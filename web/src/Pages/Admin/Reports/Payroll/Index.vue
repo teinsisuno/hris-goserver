@@ -21,18 +21,16 @@
 
     <TabPayroll v-if="activeTab === 'payroll'" :work-base-id="activeWorkBase?.id ?? null" />
     <TabResume v-else-if="activeTab === 'resume'" :work-base-id="activeWorkBase?.id ?? null" />
-    <TabKirimAll v-else-if="activeTab === 'kirim-all'" :work-base-id="activeWorkBase?.id ?? null" />
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { useWorkBaseStore } from '@/Stores/workBase'
+import { useReportOptions } from '@/composables/useReportOptions'
 import PageTabs from '@/Components/PageTabs.vue'
 import TabPayroll from './TabPayroll.vue'
 import TabResume from './TabResume.vue'
-import TabKirimAll from './TabKirimAll.vue'
 
 /**
  * **Laporan Payroll** — per buku.
@@ -40,12 +38,12 @@ import TabKirimAll from './TabKirimAll.vue'
  * Urutan baku S15: **work_base → Karyawan Periode → filter**. Setiap tab menerima
  * `workBaseId` dan mengirimkannya ke API; tanpa buku tab tidak memuat data.
  *
- * Tab **Kirim Audit** dan **Kirim Kemilau/Bank** tidak lagi ditampilkan: keduanya
- * membaca `supervisor_breakdowns` yang belum pernah terisi, sehingga selalu kosong.
- * Daftar transfer tetap tersedia di tab **Kirim ALL** (nominal `gaji_bersih`).
+ * Tab **Kirim ALL** dipindahkan ke menu Payroll → Transfer Bank karena memuat
+ * aksi tulis data payroll (tanggal transaksi, cabang, keterangan transfer).
+ * Halaman laporan ini tetap read-only.
  */
 const route = useRoute()
-const workBase = useWorkBaseStore()
+const reportOptions = useReportOptions()
 
 const ready = ref(false)
 const activeTab = ref('payroll')
@@ -53,13 +51,12 @@ const activeTab = ref('payroll')
 const viewTabs = [
   { key: 'payroll', label: 'Payroll', icon: 'bx bx-table' },
   { key: 'resume', label: 'Resume', icon: 'bx bx-list-ul' },
-  { key: 'kirim-all', label: 'Kirim ALL', icon: 'bx bx-send' },
 ]
 
 const workBaseTabs = computed(() => {
   if (!ready.value) return []
 
-  return workBase.activeItems.map((item) => ({
+  return reportOptions.workBases.value.map((item) => ({
     key: item.code,
     label: `${item.code} · ${item.name}`,
     icon: 'bx bx-map-pin',
@@ -75,10 +72,10 @@ const activeKey = computed(() => {
   return workBaseTabs.value[0]?.key ?? null
 })
 
-const activeWorkBase = computed(() => workBase.findByCode(activeKey.value))
+const activeWorkBase = computed(() => reportOptions.findByCode(activeKey.value))
 
 onMounted(async () => {
-  await workBase.fetch()
+  await reportOptions.load()
   ready.value = true
 })
 </script>

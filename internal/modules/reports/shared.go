@@ -8,9 +8,12 @@ import (
 	"strings"
 	"time"
 
+	"gorm.io/gorm"
+
 	"hris/internal/core"
 	"hris/internal/domain"
 	"hris/internal/httpx"
+	employeesmodule "hris/internal/modules/employees"
 	payrollread "hris/internal/modules/payroll/readservice"
 )
 
@@ -48,30 +51,33 @@ type workBase struct {
 }
 
 func (h *handler) loadPeriod(id int64) (*period, error) {
-	var p period
-	err := h.d.DB.Raw(`SELECT id, name,
-			DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
-			DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date,
-			COALESCE(period_year,0) AS period_year,
-			COALESCE(period_month,0) AS period_month,
-			COALESCE(is_split,0) AS is_split,
-			COALESCE(status,'') AS status,
-			DATE_FORMAT(tanggal_penggajian,'%Y-%m-%d') AS tanggal_penggajian
-		FROM pay_periods WHERE id = ? AND deleted_at IS NULL`, id).Take(&p).Error
+	row, err := payrollread.NewReadService(h.d.DB).Period(id)
 	if err != nil {
 		return nil, err
 	}
-	return &p, nil
+	if row == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+	p := &period{
+		ID: row.ID, Name: row.Name, StartDate: row.StartDate, EndDate: row.EndDate,
+		Year: row.Year, Month: row.Month, IsSplit: row.IsSplit, Status: row.Status,
+	}
+	if row.TanggalGaji != "" {
+		tanggal := row.TanggalGaji
+		p.TanggalPenggajian = &tanggal
+	}
+	return p, nil
 }
 
 func (h *handler) loadWorkBase(id int64) (*workBase, error) {
-	var w workBase
-	err := h.d.DB.Raw(`SELECT id, code, name FROM work_bases
-		WHERE id = ? AND deleted_at IS NULL`, id).Take(&w).Error
+	row, err := payrollread.NewReadService(h.d.DB).WorkBase(id)
 	if err != nil {
 		return nil, err
 	}
-	return &w, nil
+	if row == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return &workBase{ID: row.ID, Code: row.Code, Name: row.Name}, nil
 }
 
 type filters struct {
@@ -271,17 +277,12 @@ type groupMaster struct {
 }
 
 func (h *handler) groupMasters() map[string]groupMaster {
-	type row struct {
-		Code string `gorm:"column:code"`
-		Name string `gorm:"column:name"`
-		ID   int64  `gorm:"column:id"`
+	masters, err := employeesmodule.NewReadService(h.d.DB).GroupMasters(h.payrollGroupLabel())
+	if err != nil {
+		return map[string]groupMaster{}
 	}
-	var rows []row
-	h.d.DB.Raw(`SELECT id, code, name FROM employee_group_masters
-		WHERE group_label = ? AND is_active = 1 AND deleted_at IS NULL
-		ORDER BY id ASC`, h.payrollGroupLabel()).Scan(&rows)
 	out := map[string]groupMaster{}
-	for _, r := range rows {
+	for _, r := range masters {
 		if _, exists := out[r.Code]; exists {
 			continue // first row wins, matching a stable section order
 		}
@@ -427,124 +428,21 @@ func (h *handler) loadEmployeeDetails(ids []int64, whStart, whEnd string) []empl
 	if len(ids) == 0 {
 		return []employeeInfo{}
 	}
-
-	type empRow struct {
-		ID           int64   `gorm:"column:id"`
-		Name         string  `gorm:"column:name"`
-		NIP          *string `gorm:"column:nip"`
-		EmployeeCode string  `gorm:"column:employee_code"`
-		NIK          *string `gorm:"column:nik"`
-		NoUrut       *int    `gorm:"column:no_urut"`
+	details, err := employeesmodule.NewReadService(h.d.DB).Details(ids, whStart, whEnd, h.payrollGroupLabel())
+	if err != nil {
+		return []employeeInfo{}
 	}
-	var raw []empRow
-	h.d.DB.Raw(`SELECT id, name, nip, employee_code, nik, no_urut FROM employees
-		WHERE id IN ? AND deleted_at IS NULL ORDER BY name ASC`, ids).Scan(&raw)
-
-	byID := map[int64]*employeeInfo{}
-	out := make([]employeeInfo, 0, len(raw))
-	for _, e := range raw {
-		info := employeeInfo{ID: e.ID, Name: e.Name, EmployeeCode: e.EmployeeCode, NoUrut: e.NoUrut}
-		if e.NIP != nil {
-			info.NIP = *e.NIP
-		}
-		if e.NIK != nil {
-			info.NIK = *e.NIK
-		}
-		out = append(out, info)
+	out := make([]employeeInfo, 0, len(details))
+	for _, d := range details {
+		out = append(out, employeeInfo{
+			ID: d.ID, Name: d.Name, NIP: d.NIP, EmployeeCode: d.EmployeeCode, NIK: d.NIK,
+			Gender: d.Gender, PTKP: d.PTKP, BankAccount: d.BankAccount, BankName: d.BankName,
+			BankAccountName: d.BankAccountName, BankCabang: d.BankCabang, KPJtk: d.KPJtk, KPJks: d.KPJks,
+			GroupCode: d.GroupCode, GroupName: d.GroupName, Position: d.Position,
+			Department: d.Department, TenureStart: d.TenureStart, WHStart: d.WHStart,
+			EmploymentStatus: d.EmploymentStatus, NoUrut: d.NoUrut,
+		})
 	}
-	for i := range out {
-		byID[out[i].ID] = &out[i]
-	}
-
-	// profiles
-	type profRow struct {
-		EmployeeID      int64   `gorm:"column:employee_id"`
-		Gender          *string `gorm:"column:gender"`
-		PTKP            *string `gorm:"column:ptkp"`
-		BankName        *string `gorm:"column:bank_name"`
-		BankAccountNo   *string `gorm:"column:bank_account_number"`
-		BankAccountName *string `gorm:"column:bank_account_name"`
-		BankCabang      *string `gorm:"column:bank_cabang"`
-		KPJtk           *string `gorm:"column:bpjs_ketenagakerjaan"`
-		KPJks           *string `gorm:"column:bpjs_kesehatan"`
-	}
-	var profs []profRow
-	h.d.DB.Raw(`SELECT employee_id, gender, ptkp, bank_name, bank_account_number,
-			bank_account_name, bank_cabang, bpjs_ketenagakerjaan, bpjs_kesehatan
-		FROM employee_profiles WHERE employee_id IN ? AND deleted_at IS NULL`, ids).Scan(&profs)
-	for _, p := range profs {
-		info := byID[p.EmployeeID]
-		if info == nil {
-			continue
-		}
-		info.Gender = deref(p.Gender)
-		info.PTKP = deref(p.PTKP)
-		info.BankName = deref(p.BankName)
-		info.BankAccount = deref(p.BankAccountNo)
-		info.BankAccountName = deref(p.BankAccountName)
-		info.BankCabang = deref(p.BankCabang)
-		info.KPJtk = deref(p.KPJtk)
-		info.KPJks = deref(p.KPJks)
-	}
-
-	// Group Karyawan (active payroll label) — the latest membership row wins.
-	type groupRow struct {
-		EmployeeID int64  `gorm:"column:employee_id"`
-		MemberID   int64  `gorm:"column:member_id"`
-		Code       string `gorm:"column:code"`
-		Name       string `gorm:"column:name"`
-	}
-	var groups []groupRow
-	h.d.DB.Raw(`SELECT m.employee_id, m.id AS member_id, g.code, g.name
-		FROM employee_group_members m
-		JOIN employee_group_masters g ON g.id = m.employee_group_master_id
-		WHERE m.deleted_at IS NULL AND g.is_active = 1 AND g.deleted_at IS NULL
-		  AND g.group_label = ? AND m.employee_id IN ?
-		ORDER BY m.id ASC`, h.payrollGroupLabel(), ids).Scan(&groups)
-	for _, g := range groups {
-		if info := byID[g.EmployeeID]; info != nil {
-			info.GroupCode = g.Code
-			info.GroupName = g.Name
-		}
-	}
-
-	// Work history applicable to the period (department/position never come
-	// from employees columns — they do not exist there).
-	type whRow struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		Position   *string `gorm:"column:position"`
-		Department *string `gorm:"column:department"`
-		Tenure     *string `gorm:"column:tenure_start"`
-		Start      *string `gorm:"column:start_date"`
-		Employment *string `gorm:"column:employment_status"`
-	}
-	var whs []whRow
-	h.d.DB.Raw(`SELECT wh.employee_id,
-			p.name AS position, d.name AS department,
-			DATE_FORMAT(wh.tenure_start_date,'%Y-%m-%d') AS tenure_start,
-			DATE_FORMAT(wh.start_date,'%Y-%m-%d') AS start_date,
-			wh.employment_status
-		FROM employee_work_histories wh
-		LEFT JOIN positions p ON p.id = wh.position_id
-		LEFT JOIN departments d ON d.id = wh.department_id
-		WHERE wh.deleted_at IS NULL AND wh.employee_id IN ?
-		  AND wh.start_date <= ?
-		  AND (wh.end_date IS NULL OR wh.end_date >= ?)
-		ORDER BY wh.start_date DESC, wh.id DESC`, ids, whEnd, whStart).Scan(&whs)
-	seenWH := map[int64]bool{}
-	for _, wh := range whs {
-		info := byID[wh.EmployeeID]
-		if info == nil || seenWH[wh.EmployeeID] {
-			continue
-		}
-		seenWH[wh.EmployeeID] = true
-		info.Position = deref(wh.Position)
-		info.Department = deref(wh.Department)
-		info.TenureStart = deref(wh.Tenure)
-		info.WHStart = deref(wh.Start)
-		info.EmploymentStatus = deref(wh.Employment)
-	}
-
 	return out
 }
 

@@ -200,7 +200,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useApi } from '@/composables/useApi'
 import { useNotification } from '@/composables/useNotification'
-import { useWorkBaseStore } from '@/Stores/workBase'
+import { useReportOptions } from '@/composables/useReportOptions'
 import PageTabs from '@/Components/PageTabs.vue'
 import BaseCard from '@/Components/BaseCard.vue'
 import BaseButton from '@/Components/BaseButton.vue'
@@ -216,7 +216,7 @@ import SectionSettingsButton from '@/Components/ReportPage/SectionSettingsButton
 const route = useRoute()
 const api = useApi()
 const notification = useNotification()
-const workBase = useWorkBaseStore()
+const reportOptions = useReportOptions()
 
 const ready = ref(false)
 const loading = ref(false)
@@ -237,7 +237,7 @@ const totalKompensasi = computed(() => kompensasi.value.reduce((sum, row) => sum
 const workBaseTabs = computed(() => {
   if (!ready.value) return []
 
-  return workBase.activeItems.map((item) => ({
+  return reportOptions.workBases.value.map((item) => ({
     key: item.code,
     label: `${item.code} · ${item.name}`,
     icon: 'bx bx-map-pin',
@@ -253,7 +253,7 @@ const activeKey = computed(() => {
   return workBaseTabs.value[0]?.key ?? null
 })
 
-const activeWorkBase = computed(() => workBase.findByCode(activeKey.value))
+const activeWorkBase = computed(() => reportOptions.findByCode(activeKey.value))
 
 // ── Muat data ────────────────────────────────────────────────────────────
 function params() {
@@ -421,7 +421,7 @@ watch(selectedCodes, () => {
 }, { deep: true })
 
 onMounted(async () => {
-  await Promise.all([workBase.fetch(), loadPeriods()])
+  await Promise.all([reportOptions.load(), loadPeriods()])
   ready.value = true
   await loadData()
 })

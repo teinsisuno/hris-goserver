@@ -38,7 +38,22 @@ func TestReportRouteMatrix(t *testing.T) {
 			t.Errorf("route hilang: %s", route)
 		}
 	}
-	if len(routes) != 61 {
-		t.Errorf("route terdaftar = %d, want 61", len(routes))
+
+	notWant := []string{
+		"GET /api/v1/reports/lembur/harian",
+		"GET /api/v1/reports/lembur/bulanan",
+		"GET /api/v1/reports/lembur/resume",
+		"GET /api/v1/reports/uang-makan/harian",
+		"GET /api/v1/reports/uang-makan/bulanan",
+		"GET /api/v1/reports/uang-makan/resume",
+		"GET /api/v1/reports/rekap-kerja/export-combined",
+	}
+	for _, route := range notWant {
+		if routes[route] {
+			t.Errorf("route legacy masih terdaftar: %s", route)
+		}
+	}
+	if len(routes) != 42 {
+		t.Errorf("route terdaftar = %d, want 42", len(routes))
 	}
 }

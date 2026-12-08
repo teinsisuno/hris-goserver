@@ -2,11 +2,15 @@ package dashboard
 
 import (
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"hris/internal/httpx"
+	attendancemodule "hris/internal/modules/attendance"
+	employeesmodule "hris/internal/modules/employees"
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 // ───────────────────────── kehadiran ─────────────────────────
@@ -53,37 +57,44 @@ func (h *handler) kehadiranHarian(w http.ResponseWriter, r *http.Request) {
 		date = h.now().Format("2006-01-02")
 	}
 
-	summary := h.attendanceSummary("p.date = ?", date)
-	totals := h.attendanceTotals("p.date = ?", date)
-	cuti := h.attendanceCutiBreakdown("p.date = ?", date)
-
-	type topRow struct {
-		Name     string `gorm:"column:name"`
-		Status   string `gorm:"column:status"`
-		Overtime int    `gorm:"column:overtime"`
-		Late     int    `gorm:"column:late_minutes"`
+	summary, _ := attendancemodule.NewReadService(h.d.DB).SummaryRange(date, date)
+	totals, _ := attendancemodule.NewReadService(h.d.DB).TotalsRange(date, date)
+	cutiRecords, _ := attendancemodule.NewReadService(h.d.DB).StatusBreakdown(date, date)
+	cuti := make([]httpx.H, 0, len(cutiRecords))
+	for _, c := range cutiRecords {
+		cuti = append(cuti, httpx.H{"status": c.Status, "label": statusLabel(c.Status), "count": c.Count})
 	}
-	var tops []topRow
-	h.d.DB.Raw(`SELECT COALESCE(e.name,'-') AS name, p.status, p.overtime, p.late_minutes
-		FROM att_prepares p
-		LEFT JOIN employees e ON e.id = p.employee_id
-		WHERE p.deleted_at IS NULL AND p.date = ? AND p.overtime > 0
-		ORDER BY p.overtime DESC LIMIT 5`, date).Scan(&tops)
+
+	tops, _ := attendancemodule.NewReadService(h.d.DB).TopOvertime(date, 5)
+	topIDs := make([]int64, 0, len(tops))
+	for _, t := range tops {
+		topIDs = append(topIDs, t.EmployeeID)
+	}
+	names := map[int64]string{}
+	if refs, err := employeesmodule.NewReadService(h.d.DB).EmployeesByIDs(topIDs); err == nil {
+		for _, r := range refs {
+			names[r.ID] = r.Name
+		}
+	}
 	topOvertime := make([]httpx.H, 0, len(tops))
 	for _, t := range tops {
+		name := names[t.EmployeeID]
+		if name == "" {
+			name = "-"
+		}
 		topOvertime = append(topOvertime, httpx.H{
-			"employee": t.Name, "status": t.Status, "overtime": t.Overtime, "late": t.Late,
+			"employee": name, "status": t.Status, "overtime": t.Overtime, "late": t.Late,
 		})
 	}
 
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"range":          "harian",
 		"date":           date,
-		"summary":        summary,
-		"totals":         totals,
+		"summary":        toStatSummary(summary),
+		"totals":         toTotalsPayload(totals),
 		"cuti_breakdown": cuti,
 		"top_overtime":   topOvertime,
-		"chart":          attendanceChart(summary),
+		"chart":          attendanceChart(toStatSummary(summary)),
 	})
 }
 
@@ -104,26 +115,16 @@ func (h *handler) kehadiranBulanan(w http.ResponseWriter, r *http.Request) {
 	end := start.AddDate(0, 1, -1)
 	startStr, endStr := start.Format("2006-01-02"), end.Format("2006-01-02")
 
-	summary := h.attendanceSummary("p.date BETWEEN ? AND ?", startStr, endStr)
-	cuti := h.attendanceCutiBreakdown("p.date BETWEEN ? AND ?", startStr, endStr)
-
-	type dayRow struct {
-		Date   string `gorm:"column:date"`
-		Total  int    `gorm:"column:total"`
-		Hadir  int    `gorm:"column:hadir"`
-		Absent int    `gorm:"column:absent"`
-		Cuti   int    `gorm:"column:cuti"`
+	summary, _ := attendancemodule.NewReadService(h.d.DB).SummaryRange(startStr, endStr)
+	cutiRecords, _ := attendancemodule.NewReadService(h.d.DB).StatusBreakdown(startStr, endStr)
+	cuti := make([]httpx.H, 0, len(cutiRecords))
+	for _, c := range cutiRecords {
+		cuti = append(cuti, httpx.H{"status": c.Status, "label": statusLabel(c.Status), "count": c.Count})
 	}
-	var days []dayRow
-	h.d.DB.Raw(`SELECT DATE_FORMAT(p.date,'%Y-%m-%d') AS date, COUNT(*) AS total,
-			SUM(CASE WHEN p.status IN ('hadir','lembur') THEN 1 ELSE 0 END) AS hadir,
-			SUM(CASE WHEN p.status = 'absent' THEN 1 ELSE 0 END) AS absent,
-			SUM(CASE WHEN p.status NOT IN ('hadir','lembur','absent','libur','off') THEN 1 ELSE 0 END) AS cuti
-		FROM att_prepares p
-		WHERE p.deleted_at IS NULL AND p.date BETWEEN ? AND ?
-		GROUP BY p.date ORDER BY p.date ASC`, startStr, endStr).Scan(&days)
-	dayMap := map[string]dayRow{}
-	for _, d := range days {
+
+	dayRows, _ := attendancemodule.NewReadService(h.d.DB).DailyTrend(startStr, endStr)
+	dayMap := map[string]attendancemodule.DayTrend{}
+	for _, d := range dayRows {
 		dayMap[d.Date] = d
 	}
 
@@ -142,10 +143,10 @@ func (h *handler) kehadiranBulanan(w http.ResponseWriter, r *http.Request) {
 		"range":          "bulanan",
 		"month":          start.Format("2006-01"),
 		"month_label":    monthNameID(start.Month()) + " " + strconv.Itoa(year),
-		"summary":        summary,
+		"summary":        toStatSummary(summary),
 		"daily_trend":    daily,
 		"cuti_breakdown": cuti,
-		"chart":          attendanceChart(summary),
+		"chart":          attendanceChart(toStatSummary(summary)),
 	})
 }
 
@@ -165,26 +166,16 @@ func (h *handler) kehadiranSemester(w http.ResponseWriter, r *http.Request) {
 	end := anchor.AddDate(0, 1, -1)
 	startStr, endStr := start.Format("2006-01-02"), end.Format("2006-01-02")
 
-	summary := h.attendanceSummary("p.date BETWEEN ? AND ?", startStr, endStr)
-	cuti := h.attendanceCutiBreakdown("p.date BETWEEN ? AND ?", startStr, endStr)
-
-	type monthRow struct {
-		YM     string `gorm:"column:ym"`
-		Total  int    `gorm:"column:total"`
-		Hadir  int    `gorm:"column:hadir"`
-		Absent int    `gorm:"column:absent"`
-		Cuti   int    `gorm:"column:cuti"`
+	summary, _ := attendancemodule.NewReadService(h.d.DB).SummaryRange(startStr, endStr)
+	cutiRecords, _ := attendancemodule.NewReadService(h.d.DB).StatusBreakdown(startStr, endStr)
+	cuti := make([]httpx.H, 0, len(cutiRecords))
+	for _, c := range cutiRecords {
+		cuti = append(cuti, httpx.H{"status": c.Status, "label": statusLabel(c.Status), "count": c.Count})
 	}
-	var monthly []monthRow
-	h.d.DB.Raw(`SELECT DATE_FORMAT(p.date,'%Y-%m') AS ym, COUNT(*) AS total,
-			SUM(CASE WHEN p.status IN ('hadir','lembur') THEN 1 ELSE 0 END) AS hadir,
-			SUM(CASE WHEN p.status = 'absent' THEN 1 ELSE 0 END) AS absent,
-			SUM(CASE WHEN p.status NOT IN ('hadir','lembur','absent','libur','off') THEN 1 ELSE 0 END) AS cuti
-		FROM att_prepares p
-		WHERE p.deleted_at IS NULL AND p.date BETWEEN ? AND ?
-		GROUP BY ym ORDER BY ym ASC`, startStr, endStr).Scan(&monthly)
-	monthMap := map[string]monthRow{}
-	for _, m := range monthly {
+
+	monthRows, _ := attendancemodule.NewReadService(h.d.DB).MonthlyTrend(startStr, endStr)
+	monthMap := map[string]attendancemodule.MonthTrend{}
+	for _, m := range monthRows {
 		monthMap[m.YM] = m
 	}
 
@@ -204,70 +195,25 @@ func (h *handler) kehadiranSemester(w http.ResponseWriter, r *http.Request) {
 		"end":   endStr,
 		"label": monthShortID(int(start.Month())) + " " + strconv.Itoa(start.Year()) + " – " +
 			monthShortID(int(end.Month())) + " " + strconv.Itoa(end.Year()) + " (6 bln)",
-		"summary":        summary,
+		"summary":        toStatSummary(summary),
 		"monthly_trend":  trend,
 		"cuti_breakdown": cuti,
-		"chart":          attendanceChart(summary),
+		"chart":          attendanceChart(toStatSummary(summary)),
 	})
 }
 
-func (h *handler) attendanceSummary(condition string, args ...any) statSummary {
-	var row struct {
-		Total  int `gorm:"column:total"`
-		Hadir  int `gorm:"column:hadir"`
-		Absent int `gorm:"column:absent"`
-		Libur  int `gorm:"column:libur"`
-		Off    int `gorm:"column:off"`
-		Cuti   int `gorm:"column:cuti"`
-	}
-	h.d.DB.Raw(`SELECT COUNT(*) AS total,
-			SUM(CASE WHEN p.status IN ('hadir','lembur') THEN 1 ELSE 0 END) AS hadir,
-			SUM(CASE WHEN p.status = 'absent' THEN 1 ELSE 0 END) AS absent,
-			SUM(CASE WHEN p.status = 'libur' THEN 1 ELSE 0 END) AS libur,
-			SUM(CASE WHEN p.status = 'off' THEN 1 ELSE 0 END) AS off,
-			SUM(CASE WHEN p.status NOT IN ('hadir','lembur','absent','libur','off') THEN 1 ELSE 0 END) AS cuti
-		FROM att_prepares p WHERE p.deleted_at IS NULL AND `+condition, args...).Scan(&row)
-	return statSummary{Total: row.Total, Hadir: row.Hadir, Absent: row.Absent, Libur: row.Libur, Off: row.Off, Cuti: row.Cuti}
+func toStatSummary(s attendancemodule.Summary) statSummary {
+	return statSummary{Total: s.Total, Hadir: s.Hadir, Absent: s.Absent, Libur: s.Libur, Off: s.Off, Cuti: s.Cuti}
 }
 
-func (h *handler) attendanceTotals(condition string, args ...any) httpx.H {
-	var row struct {
-		Overtime      int64 `gorm:"column:overtime"`
-		OvertimeCount int64 `gorm:"column:overtime_count"`
-		LM            int64 `gorm:"column:lm"`
-		LMCount       int64 `gorm:"column:lm_count"`
-		Late          int64 `gorm:"column:late_minutes"`
-	}
-	h.d.DB.Raw(`SELECT COALESCE(SUM(p.overtime),0) AS overtime,
-			COALESCE(SUM(p.overtime_count),0) AS overtime_count,
-			COALESCE(SUM(p.lm),0) AS lm,
-			COALESCE(SUM(p.lm_count),0) AS lm_count,
-			COALESCE(SUM(p.late_minutes),0) AS late_minutes
-		FROM att_prepares p WHERE p.deleted_at IS NULL AND `+condition, args...).Scan(&row)
+func toTotalsPayload(t attendancemodule.Totals) httpx.H {
 	return httpx.H{
-		"overtime_minutes": row.Overtime,
-		"overtime_count":   row.OvertimeCount,
-		"lm_minutes":       row.LM,
-		"lm_count":         row.LMCount,
-		"late_minutes":     row.Late,
+		"overtime_minutes": t.Overtime,
+		"overtime_count":   t.OvertimeCount,
+		"lm_minutes":       t.LM,
+		"lm_count":         t.LMCount,
+		"late_minutes":     t.LateMinutes,
 	}
-}
-
-func (h *handler) attendanceCutiBreakdown(condition string, args ...any) []httpx.H {
-	type row struct {
-		Status string `gorm:"column:status"`
-		Jml    int    `gorm:"column:jml"`
-	}
-	var rows []row
-	h.d.DB.Raw(`SELECT p.status, COUNT(*) AS jml FROM att_prepares p
-		WHERE p.deleted_at IS NULL AND `+condition+`
-		  AND p.status NOT IN ('hadir','lembur','absent','libur','off')
-		GROUP BY p.status ORDER BY jml DESC LIMIT 10`, args...).Scan(&rows)
-	out := make([]httpx.H, 0, len(rows))
-	for _, r := range rows {
-		out = append(out, httpx.H{"status": r.Status, "label": statusLabel(r.Status), "count": r.Jml})
-	}
-	return out
 }
 
 func statusLabel(status string) string {
@@ -303,20 +249,18 @@ func (h *handler) statistikPayroll(w http.ResponseWriter, r *http.Request) {
 		rangeType = "bulanan"
 	}
 
-	type periodRow struct {
-		ID          int64  `gorm:"column:id"`
-		Name        string `gorm:"column:name"`
-		PeriodYear  *int   `gorm:"column:period_year"`
-		PeriodMonth *int   `gorm:"column:period_month"`
-		StartDate   string `gorm:"column:start_date"`
-		EndDate     string `gorm:"column:end_date"`
+	today := h.now().Format("2006-01-02")
+	allPeriods, _ := payrollread.NewReadService(h.d.DB).Periods()
+	periods := make([]payrollread.Period, 0, 12)
+	for _, p := range allPeriods {
+		if p.StartDate != "" && p.StartDate > today {
+			continue
+		}
+		periods = append(periods, p)
+		if len(periods) == 12 {
+			break
+		}
 	}
-	var periods []periodRow
-	h.d.DB.Raw(`SELECT id, name, period_year, period_month,
-			DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
-			DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date
-		FROM pay_periods WHERE deleted_at IS NULL AND start_date <= ?
-		ORDER BY start_date DESC, id DESC LIMIT 12`, h.now().Format("2006-01-02")).Scan(&periods)
 
 	if len(periods) == 0 {
 		httpx.JSON(w, http.StatusOK, httpx.H{
@@ -341,59 +285,36 @@ func (h *handler) statistikPayroll(w http.ResponseWriter, r *http.Request) {
 		ids = append(ids, p.ID)
 	}
 
-	type sumRow struct {
-		PayPeriodID  int64   `gorm:"column:pay_period_id"`
-		Jml          int     `gorm:"column:jml"`
-		TotalKotor   float64 `gorm:"column:total_kotor"`
-		TotalBersih  float64 `gorm:"column:total_bersih"`
-		TotalLembur  float64 `gorm:"column:total_lembur"`
-		TotalPph     float64 `gorm:"column:total_pph"`
-		TotalBpjs    float64 `gorm:"column:total_bpjs"`
-		TotalCashbon float64 `gorm:"column:total_cashbon"`
-	}
-	var sums []sumRow
-	h.d.DB.Raw(`SELECT pay_period_id, COUNT(*) AS jml,
-			COALESCE(SUM(gaji_kotor),0) AS total_kotor,
-			COALESCE(SUM(gaji_bersih),0) AS total_bersih,
-			COALESCE(SUM(upah_lembur),0) AS total_lembur,
-			COALESCE(SUM(pph),0) AS total_pph,
-			COALESCE(SUM(bpjs_tk+bpjs_ks+bpjs_pen),0) AS total_bpjs,
-			COALESCE(SUM(cashbon),0) AS total_cashbon
-		FROM pay_records WHERE deleted_at IS NULL AND pay_period_id IN ?
-		GROUP BY pay_period_id`, ids).Scan(&sums)
-	sumMap := map[int64]sumRow{}
-	for _, s := range sums {
-		sumMap[s.PayPeriodID] = s
-	}
+	sumMap, _ := payrollread.NewReadService(h.d.DB).TotalsByPeriods(ids)
 
 	chart := make([]httpx.H, 0, len(periods))
 	totalKotor, totalBersih, totalCount := 0.0, 0.0, 0
 	for _, p := range periods {
 		s := sumMap[p.ID]
 		label := p.Name
-		if p.PeriodYear != nil && p.PeriodMonth != nil {
-			label = monthShortID(*p.PeriodMonth) + " " + twoDigit((*p.PeriodYear)%100)
+		if p.Year != 0 && p.Month != 0 {
+			label = monthShortID(p.Month) + " " + twoDigit(p.Year%100)
 		} else if p.StartDate != "" {
 			if t, err := time.Parse("2006-01-02", p.StartDate); err == nil {
 				label = monthShortID(int(t.Month())) + " " + twoDigit(t.Year()%100)
 			}
 		}
-		totalKotor += s.TotalKotor
-		totalBersih += s.TotalBersih
-		totalCount += s.Jml
+		totalKotor += s.Kotor
+		totalBersih += s.Bersih
+		totalCount += s.Count
 		chart = append(chart, httpx.H{
 			"period_id":     p.ID,
 			"period_name":   p.Name,
 			"label":         label,
 			"start_date":    p.StartDate,
 			"end_date":      p.EndDate,
-			"count":         s.Jml,
-			"total_kotor":   s.TotalKotor,
-			"total_bersih":  s.TotalBersih,
-			"total_lembur":  s.TotalLembur,
-			"total_pph":     s.TotalPph,
-			"total_bpjs":    s.TotalBpjs,
-			"total_cashbon": s.TotalCashbon,
+			"count":         s.Count,
+			"total_kotor":   s.Kotor,
+			"total_bersih":  s.Bersih,
+			"total_lembur":  s.Lembur,
+			"total_pph":     s.PPh,
+			"total_bpjs":    s.Bpjs,
+			"total_cashbon": s.Cashbon,
 		})
 	}
 
@@ -405,9 +326,9 @@ func (h *handler) statistikPayroll(w http.ResponseWriter, r *http.Request) {
 
 	bpjsTotal, pphTotal, cashbonTotal := 0.0, 0.0, 0.0
 	for _, s := range sumMap {
-		bpjsTotal += s.TotalBpjs
-		pphTotal += s.TotalPph
-		cashbonTotal += s.TotalCashbon
+		bpjsTotal += s.Bpjs
+		pphTotal += s.PPh
+		cashbonTotal += s.Cashbon
 	}
 
 	httpx.JSON(w, http.StatusOK, httpx.H{
@@ -434,26 +355,14 @@ func (h *handler) statistikPayroll(w http.ResponseWriter, r *http.Request) {
 // ───────────────────────── komposisi ─────────────────────────
 
 func (h *handler) statistikKomposisi(w http.ResponseWriter, r *http.Request) {
-	type monthRow struct {
-		Year  int `gorm:"column:y"`
-		Month int `gorm:"column:m"`
-		Jml   int `gorm:"column:jml"`
-	}
-	var monthsRaw []monthRow
-	h.d.DB.Raw(`SELECT pp.period_year AS y, pp.period_month AS m, COUNT(*) AS jml
-		FROM pay_records pr
-		JOIN pay_periods pp ON pp.id = pr.pay_period_id
-		WHERE pr.deleted_at IS NULL AND pp.deleted_at IS NULL
-		  AND pp.period_year IS NOT NULL AND pp.period_month IS NOT NULL
-		GROUP BY pp.period_year, pp.period_month
-		ORDER BY pp.period_year DESC, pp.period_month DESC`).Scan(&monthsRaw)
+	monthsRaw, _ := payrollread.NewReadService(h.d.DB).RecordMonths()
 
 	months := make([]httpx.H, 0, len(monthsRaw))
 	for _, m := range monthsRaw {
 		months = append(months, httpx.H{
 			"ym":    strconv.Itoa(m.Year) + "-" + twoDigit(m.Month),
 			"label": monthNameID(time.Month(m.Month)) + " " + strconv.Itoa(m.Year),
-			"count": m.Jml,
+			"count": m.Count,
 		})
 	}
 
@@ -475,9 +384,14 @@ func (h *handler) statistikKomposisi(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	var periodIDs []int64
-	h.d.DB.Raw(`SELECT id FROM pay_periods WHERE deleted_at IS NULL
-		AND period_year = ? AND period_month = ?`, year, month).Scan(&periodIDs)
+	periodIDs := []int64{}
+	if allPeriods, err := payrollread.NewReadService(h.d.DB).Periods(); err == nil {
+		for _, p := range allPeriods {
+			if p.Year == year && p.Month == month {
+				periodIDs = append(periodIDs, p.ID)
+			}
+		}
+	}
 
 	monthLabel := monthNameID(time.Month(month)) + " " + strconv.Itoa(year)
 	if len(periodIDs) == 0 {
@@ -488,28 +402,44 @@ func (h *handler) statistikKomposisi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	type positionRow struct {
-		PositionID *int64  `gorm:"column:position_id"`
-		Position   string  `gorm:"column:position"`
-		Jml        int     `gorm:"column:jml"`
-		Gaji       float64 `gorm:"column:gaji"`
+	totals, _ := payrollread.NewReadService(h.d.DB).EmployeeTotals(periodIDs)
+	ids := make([]int64, 0, len(totals))
+	for _, t := range totals {
+		ids = append(ids, t.EmployeeID)
 	}
-	var rows []positionRow
-	h.d.DB.Raw(`SELECT p.id AS position_id, COALESCE(p.name,'Tanpa Jabatan') AS position,
-			COUNT(*) AS jml, COALESCE(SUM(pr.gaji_kotor),0) AS gaji
-		FROM pay_records pr
-		LEFT JOIN employee_work_histories wh ON wh.id = (
-			SELECT wh2.id FROM employee_work_histories wh2
-			WHERE wh2.employee_id = pr.employee_id AND wh2.deleted_at IS NULL
-			ORDER BY wh2.start_date DESC, wh2.id DESC LIMIT 1)
-		LEFT JOIN positions p ON p.id = wh.position_id
-		WHERE pr.deleted_at IS NULL AND pr.pay_period_id IN ?
-		GROUP BY p.id, position
-		ORDER BY gaji DESC`, periodIDs).Scan(&rows)
+	positions, _ := employeesmodule.NewReadService(h.d.DB).LatestPositions(ids)
 
-	data := make([]httpx.H, 0, len(rows))
+	type positionAgg struct {
+		PositionID *int64
+		Position   string
+		Jml        int
+		Gaji       float64
+	}
+	aggByPosition := map[string]*positionAgg{}
+	order := []string{}
+	for _, t := range totals {
+		ref := positions[t.EmployeeID]
+		key := ref.Position
+		if key == "" {
+			key = "Tanpa Jabatan"
+		}
+		agg := aggByPosition[key]
+		if agg == nil {
+			agg = &positionAgg{PositionID: ref.PositionID, Position: key}
+			aggByPosition[key] = agg
+			order = append(order, key)
+		}
+		agg.Jml++
+		agg.Gaji += t.Kotor
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		return aggByPosition[order[i]].Gaji > aggByPosition[order[j]].Gaji
+	})
+
+	data := make([]httpx.H, 0, len(order))
 	total := 0.0
-	for _, row := range rows {
+	for _, key := range order {
+		row := aggByPosition[key]
 		var positionID any
 		if row.PositionID != nil {
 			positionID = *row.PositionID

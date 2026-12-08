@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"hris/internal/httpx"
+	employeesmodule "hris/internal/modules/employees"
 	"hris/internal/modules/pph/readservice"
 )
 
@@ -198,19 +199,14 @@ func (h *handler) loadKompensasi(p *period, startDate string, groupOf map[int64]
 	}
 	windowEnd := time.Date(end.Year(), end.Month()+1, 0, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
 
-	type row struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		PaidAt     string  `gorm:"column:paid_at"`
-		Total      float64 `gorm:"column:total"`
+	ids := make([]int64, 0, len(employees))
+	for i := range employees {
+		ids = append(ids, employees[i].ID)
 	}
-	var rows []row
-	h.d.DB.Raw(`SELECT c.employee_id,
-			DATE_FORMAT(k.paid_at,'%Y-%m-%d') AS paid_at,
-			COALESCE(SUM(k.amount),0) AS total
-		FROM employee_compensations k
-		JOIN employee_contracts c ON c.id = k.employee_contract_id
-		WHERE k.paid_at >= ? AND k.paid_at <= ?
-		GROUP BY c.employee_id, DATE_FORMAT(k.paid_at,'%Y-%m-%d')`, startDate, windowEnd).Scan(&rows)
+	rows, err := employeesmodule.NewReadService(h.d.DB).Compensations(ids, startDate, windowEnd)
+	if err != nil {
+		return []httpx.H{}
+	}
 
 	infoByID := map[int64]*employeeInfo{}
 	for i := range employees {

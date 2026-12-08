@@ -290,3 +290,237 @@ func daysInclusive(start, end string) int {
 	}
 	return int(e.Sub(s).Hours()/24) + 1
 }
+
+type PendingRequest struct {
+	ID           int64
+	EmployeeName string
+	Department   string
+	LeaveType    string
+	StartDate    string
+	EndDate      string
+	Days         float64
+	Status       string
+	CreatedAt    string
+}
+
+// PendingRequests is the dashboard "leave menunggu" list.
+func (s *ReadService) PendingRequests(limit int) ([]PendingRequest, error) {
+	if limit <= 0 {
+		limit = 10
+	}
+	var rows []PendingRequest
+	err := s.db.Raw(`SELECT lr.id, COALESCE(e.name,'-') AS employee_name,
+			COALESCE(d.name,'-') AS department, COALESCE(lt.name,'-') AS leave_type,
+			DATE_FORMAT(lr.start_date,'%Y-%m-%d') AS start_date,
+			DATE_FORMAT(lr.end_date,'%Y-%m-%d') AS end_date,
+			lr.days_requested AS days, lr.status,
+			DATE_FORMAT(lr.created_at,'%Y-%m-%d %H:%i:%s') AS created_at
+		FROM leave_requests lr
+		JOIN employees e ON e.id = lr.employee_id
+		LEFT JOIN employee_work_histories wh ON wh.id = (
+			SELECT wh2.id FROM employee_work_histories wh2
+			WHERE wh2.employee_id = e.id AND wh2.deleted_at IS NULL
+			ORDER BY wh2.start_date DESC, wh2.id DESC LIMIT 1)
+		LEFT JOIN departments d ON d.id = wh.department_id
+		LEFT JOIN leave_types lt ON lt.id = lr.leave_type_id
+		WHERE lr.status = 'pending' AND lr.deleted_at IS NULL
+		ORDER BY lr.created_at DESC, lr.id DESC LIMIT ?`, limit).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// CountByTypeCodeThisMonth counts requests whose end_date falls in the month.
+func (s *ReadService) CountByTypeCodeThisMonth(code string, year, month int) (int, error) {
+	var n int
+	err := s.db.Raw(`SELECT COUNT(*) FROM leave_requests lr
+		JOIN leave_types lt ON lt.id = lr.leave_type_id
+		WHERE lt.code = ? AND lr.deleted_at IS NULL
+		  AND YEAR(lr.end_date) = ? AND MONTH(lr.end_date) = ?`, code, year, month).Scan(&n).Error
+	return n, err
+}
+
+// ───────────────────────── report reads ─────────────────────────
+
+type RequestFilter struct {
+	LeaveTypeID int64
+	Status      string
+	EmployeeIDs []int64
+}
+
+type RequestRow struct {
+	ID            int64
+	EmployeeID    int64
+	EmployeeName  string
+	NIP           string
+	LeaveTypeID   int64
+	TypeName      string
+	Status        string
+	StartDate     string
+	EndDate       string
+	DaysRequested float64
+	DaysCalendar  float64
+}
+
+// RequestsForPeriod returns leave requests for one period with employee and
+// type names, filtered by type/status/employees when given.
+func (s *ReadService) RequestsForPeriod(periodID int64, f RequestFilter) ([]RequestRow, error) {
+	q := `SELECT lr.id, lr.employee_id, COALESCE(e.name,'-') AS employee_name,
+			COALESCE(e.nip,'') AS nip, lr.leave_type_id, COALESCE(lt.name,'-') AS type_name,
+			lr.status,
+			DATE_FORMAT(lr.start_date,'%Y-%m-%d') AS start_date,
+			DATE_FORMAT(lr.end_date,'%Y-%m-%d') AS end_date,
+			lr.days_requested, lr.days_calendar
+		FROM leave_requests lr
+		JOIN employees e ON e.id = lr.employee_id
+		LEFT JOIN leave_types lt ON lt.id = lr.leave_type_id
+		WHERE lr.deleted_at IS NULL AND lr.leave_period_id = ?`
+	args := []any{periodID}
+	if f.LeaveTypeID > 0 {
+		q += " AND lr.leave_type_id = ?"
+		args = append(args, f.LeaveTypeID)
+	}
+	if f.Status != "" {
+		q += " AND lr.status = ?"
+		args = append(args, f.Status)
+	}
+	if len(f.EmployeeIDs) > 0 {
+		q += " AND lr.employee_id IN ?"
+		args = append(args, f.EmployeeIDs)
+	}
+	q += " ORDER BY lr.start_date ASC, lr.id ASC"
+
+	var rows []RequestRow
+	if err := s.db.Raw(q, args...).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	if rows == nil {
+		rows = []RequestRow{}
+	}
+	return rows, nil
+}
+
+type RequestDay struct {
+	RequestID int64
+	Date      string
+}
+
+func (s *ReadService) RequestDays(requestIDs []int64) ([]RequestDay, error) {
+	out := []RequestDay{}
+	if len(requestIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		RequestID int64  `gorm:"column:leave_request_id"`
+		Date      string `gorm:"column:date"`
+	}
+	err := s.db.Raw(`SELECT leave_request_id, DATE_FORMAT(date,'%Y-%m-%d') AS date
+		FROM leave_request_days WHERE leave_request_id IN ?`, requestIDs).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out = append(out, RequestDay{RequestID: r.RequestID, Date: r.Date})
+	}
+	return out, nil
+}
+
+type PaidLeaveDay struct {
+	EmployeeID int64
+	StartDate  string
+	EndDate    string
+	IsPaid     bool
+}
+
+// PaidLeaveDays returns approved leave ranges with their paid flag.
+func (s *ReadService) PaidLeaveDays(periodID int64) ([]PaidLeaveDay, error) {
+	var rows []struct {
+		EmployeeID int64  `gorm:"column:employee_id"`
+		StartDate  string `gorm:"column:start_date"`
+		EndDate    string `gorm:"column:end_date"`
+		IsPaid     bool   `gorm:"column:is_paid"`
+	}
+	err := s.db.Raw(`SELECT lr.employee_id,
+			DATE_FORMAT(lr.start_date,'%Y-%m-%d') AS start_date,
+			DATE_FORMAT(lr.end_date,'%Y-%m-%d') AS end_date,
+			COALESCE(lt.is_paid,0) AS is_paid
+		FROM leave_requests lr
+		JOIN leave_types lt ON lt.id = lr.leave_type_id
+		WHERE lr.deleted_at IS NULL AND lr.leave_period_id = ? AND lr.status = 'approved'`,
+		periodID).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	out := make([]PaidLeaveDay, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, PaidLeaveDay{EmployeeID: r.EmployeeID, StartDate: r.StartDate, EndDate: r.EndDate, IsPaid: r.IsPaid})
+	}
+	return out, nil
+}
+
+// EmployeeLeaveHolders returns employees that have a quota row in the period.
+func (s *ReadService) EmployeeLeaveHolders(periodID int64) ([]int64, error) {
+	var ids []int64
+	err := s.db.Raw(`SELECT DISTINCT employee_id FROM employee_leaves
+		WHERE deleted_at IS NULL AND leave_period_id = ?`, periodID).Scan(&ids).Error
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
+type LeaveBalance struct {
+	EmployeeID  int64
+	LeaveTypeID int64
+	Total       float64
+}
+
+func (s *ReadService) LeaveBalances(periodID int64) ([]LeaveBalance, error) {
+	var rows []LeaveBalance
+	err := s.db.Raw(`SELECT employee_id, leave_type_id, COALESCE(SUM(amount),0) AS total
+		FROM employee_leaves WHERE deleted_at IS NULL AND leave_period_id = ?
+		GROUP BY employee_id, leave_type_id`, periodID).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func (s *ReadService) RequestSums(periodID int64, status string) ([]LeaveBalance, error) {
+	var rows []LeaveBalance
+	err := s.db.Raw(`SELECT employee_id, leave_type_id, COALESCE(SUM(days_requested),0) AS total
+		FROM leave_requests WHERE deleted_at IS NULL AND leave_period_id = ? AND status = ?
+		GROUP BY employee_id, leave_type_id`, periodID, status).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+type TypeEntitlement struct {
+	ID              int64
+	Code            string
+	Name            string
+	EntitlementDays float64
+}
+
+// TypeEntitlements returns leave types with their latest active policy days.
+func (s *ReadService) TypeEntitlements(leaveTypeID int64) ([]TypeEntitlement, error) {
+	q := `SELECT lt.id, lt.code, lt.name,
+			COALESCE((SELECT lp2.entitlement_days FROM leave_policies lp2
+				WHERE lp2.leave_type_id = lt.id AND lp2.deleted_at IS NULL AND lp2.is_active = 1
+				ORDER BY lp2.effective_date DESC, lp2.id DESC LIMIT 1),0) AS entitlement_days
+		FROM leave_types lt WHERE lt.deleted_at IS NULL`
+	args := []any{}
+	if leaveTypeID > 0 {
+		q += " AND lt.id = ?"
+		args = append(args, leaveTypeID)
+	}
+	q += " ORDER BY lt.sort_order ASC, lt.id ASC"
+	var rows []TypeEntitlement
+	if err := s.db.Raw(q, args...).Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	return rows, nil
+}

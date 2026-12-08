@@ -993,16 +993,16 @@ Status per 8 Desember 2026 setelah eksekusi bertahap. Yang ditunda dicatat di §
 
 | # | Keputusan | Status |
 |---|-----------|--------|
-| D-1 | Hapus legacy lembur/uang makan | **ditunda**; halaman/route legacy masih ada, belum dihapus |
+| D-1 | Hapus legacy lembur/uang makan | **selesai**; route, handler, print, export, dan halaman legacy dihapus |
 | D-2 | Satu `report_export` V | **selesai** |
 | D-3 | Cuti memakai `reports`/`report_export` | **selesai** (migrasi grant) |
-| D-4 | Pindahkan aksi tulis data Payroll | **sebagian**; editor section tetap, transfer/bulk/tanggal penggajian belum dipindah |
+| D-4 | Pindahkan aksi tulis data Payroll | **selesai**; Transfer Bank dipindah ke menu Payroll, halaman Report read-only |
 | D-5 | Hapus `kirim-audit` + `supervisor_breakdowns` | **selesai** |
-| D-6 | Endpoint `reports/options` | **selesai**; dropdown periode memakai options, work base store belum |
-| D-7 | Statistik masuk menu Laporan | **ditunda**; route Statistik tetap ada, menu belum ditambah |
+| D-6 | Endpoint `reports/options` | **selesai**; dropdown periode dan work base halaman Report memakai options |
+| D-7 | Statistik masuk menu Laporan | **selesai** |
 | D-8 | `report_configs` instance-wide | **selesai** |
-| D-9 | Dashboard tetap paket terpisah | **selesai** (guard diperbarui; query langsung belum dimigrasi) |
-| D-10 | Hapus `rekap-kerja/export-combined` | **ditunda** |
+| D-9 | Dashboard tetap paket terpisah | **selesai** (guard dan query langsung dimigrasi ke read service) |
+| D-10 | Hapus `rekap-kerja/export-combined` | **selesai** |
 | D-11 | Hapus halaman mock/orphan | **selesai** untuk `Reports/Index`; `Reports/KaryawanTitipan` dipertahankan karena dipakai wrapper Employee |
 | D-12 | `RequireManagementReadOnly` | **selesai** |
 | D-13 | Section per laporan di halaman masing-masing | **selesai** |
@@ -1021,8 +1021,9 @@ Status per 8 Desember 2026 setelah eksekusi bertahap. Yang ditunda dicatat di §
 - `internal/auth/scope.go`: `view reports` → `reports` V; `export reports`/`print reports` → `report_export` V; `view payroll reports` → `payroll_reports` V; `manage report configs` → `report_configs` V+C+U.
 - Route Report/Dashboard memakai `RequireView` resource + `RequireManagementReadOnly`.
 - Route baru: `GET /api/v1/reports/options`, `GET/PUT /api/v1/reports/configs/{report_type}`.
-- Route `kirim-audit` dan `kirim-audit/export` dihapus; total route Report menjadi **61**.
-- Tes: `internal/auth/m12_scopes_test.go`, `internal/modules/reports/module_route_test.go`.
+- Route `kirim-audit` dan `kirim-audit/export` dihapus; total route Report menjadi **42** setelah legacy lembur/uang makan dan `rekap-kerja/export-combined` dihapus.
+- `GET /api/v1/laporan/payroll/kirim-all` dan export-nya menerima `payroll_reports` V **atau** `payroll_records` V agar halaman Payroll → Transfer Bank dapat memakainya.
+- Tes: `internal/auth/m12_scopes_test.go`, `internal/auth/m12_matrix_test.go`, `internal/modules/reports/module_route_test.go`.
 
 ### 16.2 Kepemilikan tabel
 
@@ -1034,8 +1035,8 @@ Status per 8 Desember 2026 setelah eksekusi bertahap. Yang ditunda dicatat di §
 
 - `org.ReadService.ActiveWorkBases()` dan `leave.ReadService.Periods()` ditambahkan.
 - `GET /api/v1/reports/options` mengembalikan work base, periode payroll, periode cuti, dan grup karyawan; guard `reports`/`payroll_reports` V.
-- Dropdown periode di halaman Report sudah memakai options (`response.payroll_periods`).
-- **Utang:** work base masih lewat `useWorkBaseStore` (`/api/organization/work-bases`) dan pembacaan tabel sumber lain masih langsung.
+- Dropdown periode **dan pita work base** di semua halaman Report memakai options melalui composable `useReportOptions`; halaman Report tidak lagi memakai `useWorkBaseStore`.
+- Read service baru/tambahan: `employees.ReadService` (Details, EffectiveSalaries, GroupMasters, PlacementsOn, Compensations, ContractsExpiring, Birthdays, LatestPositions, CountActive), `schedule.ReadService` (HolidaysBetween), `attendance.ReadService` (PreparesRange, OvertimeRange, OvertimeSums, SummaryRange, TotalsRange, StatusBreakdown, TopOvertime, DailyTrend, MonthlyTrend), `leave.ReadService` (RequestsForPeriod, RequestDays, PaidLeaveDays, LeaveBalances, RequestSums, TypeEntitlements, PendingRequests, CountByTypeCodeThisMonth), `payroll.ReadService` (ReportRecords, TotalsByPeriods, EmployeeTotals, RecordMonths), dan `misc.ReadAuditLogs`.
 
 ### 16.4 Migrasi Report
 
@@ -1043,12 +1044,12 @@ Status per 8 Desember 2026 setelah eksekusi bertahap. Yang ditunda dicatat di §
 - Section per laporan diterapkan ke Kehadiran, Rekap Kerja, Rekap Gaji, BPJS, Rekap PPh & Kompensasi, Lembur & Uang Makan, dan Rekap Uang Makan melalui `buildSectionPlans`.
 - Fallback tanpa config tetap satu section per grup (`A. NAMA GRUP`).
 - Grup belum ditempatkan tampil sebagai `BELUM DITEMPATKAN`.
-- **Utang:** sebagian query tabel sumber masih langsung (attendance, leave, employee, schedule, payroll); migrasi penuh ke read service belum selesai.
+- Semua pembacaan tabel sumber report sudah pindah ke read service; yang tersisa hanya query ke tabel milik Report sendiri (`report_configs`).
 
 ### 16.5 Dashboard dan Statistik
 
 - Guard Dashboard/Statistik diperbarui ke resource V/C/U/D + `RequireManagementReadOnly`.
-- **Utang:** query langsung di `dashboard/module.go` dan `dashboard/statistik.go` belum dimigrasikan ke read service.
+- Query langsung di `dashboard/module.go` dan `dashboard/statistik.go` sudah dimigrasikan sepenuhnya ke read service (`employees`, `attendance`, `leave`, `schedule`, `payroll`, `misc`, `konstanta`); tidak ada lagi `DB.Raw`/`DB.Table` di paket dashboard.
 
 ### 16.6 Frontend
 
@@ -1058,35 +1059,41 @@ Status per 8 Desember 2026 setelah eksekusi bertahap. Yang ditunda dicatat di §
 - Router dan sidebar memakai `resource`/`scope` baru.
 - `ReportSettingsModal` memakai `/api/v1/reports/configs/{type}`.
 - Halaman mock `Reports/Index.vue` dan redirect mati dihapus; `Reports/KaryawanTitipan` dipertahankan (dipakai wrapper Employee).
+- **Payroll → Transfer Bank** (`web/src/Pages/Admin/Payroll/TransferBank/Index.vue`) memuat daftar transfer All In/Print beserta aksi tulis (tanggal transaksi, cabang, keterangan, isi semua cabang). Tab **Kirim ALL** dihapus dari halaman Report Payroll sehingga Report read-only.
+- Tombol **Statistik** ditambahkan ke menu Laporan.
+- Pita work base semua halaman Report memakai `/api/v1/reports/options` (`useReportOptions`).
+- Route/halaman legacy `Reports/Lembur*` dan `Reports/UangMakan/*` dihapus.
 - Build frontend lulus.
 
 ### 16.7 Cleanup
 
 - Dihapus: route `kirim-audit`, `buildKirimAudit`, `decodeGroupCodes`, `writeTransferWorkbook`, route settings report-configs, file `settingsdata/reportconfigs.go`, halaman `Reports/Index.vue`, redirect `reports/pph` dan `reports/karyawan-titipan`.
-- Ditunda: route/halaman legacy lembur & uang makan, `rekap-kerja/export-combined`, `attendance_overtime_setting` default (masih ada di config lama, tidak dibaca).
+- Dihapus juga: route/handler/print/export legacy lembur & uang makan (`reports/legacy.go`, handler legacy di `handlers_uang_makan.go`, `prints.go`, `exports.go`), route `rekap-kerja/export-combined`, halaman `Reports/Lembur/*` dan `Reports/UangMakan/*`, serta tab `Kirim ALL` di halaman Report Payroll.
+- `attendance_overtime_setting` default masih ada di config lama dan tidak dibaca; tidak dihapus karena data konfigurasi milik Attendance.
 
 ### 16.8 Verifikasi yang dijalankan
 
 | Perintah | Hasil |
 |----------|-------|
 | `go build ./...` | lulus |
-| `go test ./internal/modules/reports ./internal/auth ./internal/platform/dbpolicy ./internal/modules/payroll ./internal/modules/settingsdata` | lulus |
+| `go vet` paket Report/Dashboard/read service/Auth | lulus |
+| `go test ./internal/modules/reports ./internal/modules/dashboard ./internal/modules/employees ./internal/modules/attendance ./internal/modules/leave ./internal/modules/schedule ./internal/modules/payroll/readservice ./internal/modules/misc ./internal/auth` | lulus |
 | `npm run build` | lulus |
 | `node scripts/smoke.mjs` | **19/19** |
-| `node scripts/sweep.mjs` | 0 × 5xx (152 × 200, 84 × 404, 112 × 405, 4 × 422) |
-| Integrasi `HRIS_REPORT_IT=1` label grup + config store | lulus |
-| Uji manual section: gabung grup A/B, section kosong, `employee_groups` tidak tertimpa | lulus |
+| `node scripts/sweep.mjs` | 0 × 5xx (352 endpoint: 144 × 200, 92 × 404, 112 × 405, 4 × 422) |
+| Integrasi `HRIS_REPORT_IT=1` (reports, employees, attendance, leave, schedule, payroll readservice, misc) | lulus |
+| `TestM12HTTPGuardMatrix` (V-only, payroll-only, config editor, management, no-V) | lulus |
+| `TestKirimAllReconcilesPayRecords` (total transfer = `payroll.ReadService.ReportRecords` untuk grup yang ikut payroll) | lulus |
+| Uji manual endpoint cuti (rekap/saldo/tren), dashboard, statistik harian/bulanan/semester/payroll/komposisi | 200 dan bentuk respons sesuai |
 | Uji RBAC HTTP: `hrbranch` GET laporan 200, PUT section 403; `hr_ast` PUT section 200 | lulus |
 
 ### 16.9 Sisa pekerjaan / utang
 
-1. Migrasi penuh query langsung `reports`/`dashboard` ke read service (Attendance, Schedule, Leave, Employee, Payroll).
-2. Pindahkan aksi tulis data Payroll dari halaman Report (transfer, bulk cabang, tanggal penggajian).
-3. Hapus route/halaman legacy lembur & uang makan dan `rekap-kerja/export-combined`.
-4. Tambah `Statistik` ke menu Laporan.
-5. Migrasikan `useWorkBaseStore` halaman Report ke `/reports/options`.
-6. Matriks RBAC HTTP per role (V-only, no-V, management) dan tes rekonsiliasi angka penuh.
-7. Migrasi penuh Dashboard/Statistik.
+Tidak ada paket kerja inti yang tersisa. Catatan minor:
+
+- `attendance_overtime_setting` default masih ada di config lama (tidak dibaca).
+- Tombol ekspor UI belum digate `report_export` di semua halaman (paritas lama).
+- `report_configs` tetap dibaca langsung oleh modul Report karena tabel itu milik Report sendiri.
 
 ### 16.10 Perbaikan dari review kode
 
@@ -1115,4 +1122,5 @@ Sisa minor yang tidak diubah: ekspor payroll masih memakai `payroll_reports` (pa
   - `report_configs` 3 baris scope 7 (V+C+U).
 - Server lokal dibangun ulang (`hris.exe`) dan dijalankan di `:8090`.
 - Smoke dan sweep dijalankan setelah restart; hasil di §16.8.
+- Sesi lanjutan 8 Des 2026: server dihentikan, `hris.exe` dibangun ulang dari sumber terbaru, dijalankan kembali di `:8090`, lalu smoke/sweep dan uji endpoint cuti/dashboard/statistik diulang terhadap database terbaru.
 - Rollback: revert commit kode; hapus baris `permission_scopes` resource baru bila perlu; `report_configs` tidak diubah selain baris uji yang sudah dibersihkan.

@@ -4,7 +4,9 @@ import (
 	"net/http"
 
 	"hris/internal/httpx"
+	attendancemodule "hris/internal/modules/attendance"
 	bpjsmodule "hris/internal/modules/bpjs"
+	employeesmodule "hris/internal/modules/employees"
 )
 
 type bpjsRow struct {
@@ -190,20 +192,12 @@ func (h *handler) loadOvertimeSums(periodID int64, employeeIDs []int64) map[int6
 	if len(employeeIDs) == 0 {
 		return out
 	}
-	type row struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		Nominal    float64 `gorm:"column:total_nominal"`
-		Insentif   float64 `gorm:"column:total_insentif"`
+	rows, err := attendancemodule.NewReadService(h.d.DB).OvertimeSums(periodID, employeeIDs)
+	if err != nil {
+		return out
 	}
-	var rows []row
-	h.d.DB.Raw(`SELECT employee_id,
-			COALESCE(SUM(nominal),0) AS total_nominal,
-			COALESCE(SUM(insentif),0) AS total_insentif
-		FROM employee_overtime
-		WHERE deleted_at IS NULL AND pay_periode_id = ? AND employee_id IN ?
-		GROUP BY employee_id`, periodID, employeeIDs).Scan(&rows)
-	for _, r := range rows {
-		out[r.EmployeeID] = overtimeSum{Nominal: r.Nominal, Insentif: r.Insentif}
+	for id, r := range rows {
+		out[id] = overtimeSum{Nominal: r.Nominal, Insentif: r.Insentif}
 	}
 	return out
 }
@@ -236,18 +230,13 @@ func (h *handler) rekapGajiGroups(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) activeGroupMasters() []groupMaster {
-	type row struct {
-		ID   int64  `gorm:"column:id"`
-		Code string `gorm:"column:code"`
-		Name string `gorm:"column:name"`
+	masters, err := employeesmodule.NewReadService(h.d.DB).GroupMasters(h.payrollGroupLabel())
+	if err != nil {
+		return []groupMaster{}
 	}
-	var rows []row
-	h.d.DB.Raw(`SELECT id, code, name FROM employee_group_masters
-		WHERE group_label = ? AND is_active = 1 AND deleted_at IS NULL ORDER BY id ASC`,
-		h.payrollGroupLabel()).Scan(&rows)
-	out := make([]groupMaster, 0, len(rows))
+	out := make([]groupMaster, 0, len(masters))
 	seen := map[string]bool{}
-	for _, r := range rows {
+	for _, r := range masters {
 		if seen[r.Code] {
 			continue
 		}

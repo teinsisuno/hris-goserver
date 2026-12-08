@@ -171,28 +171,28 @@ func (h *handler) loadPayrollRows(f *filters, segment string) []payRow {
 		return []payRow{}
 	}
 
-	query := `SELECT pr.id, pr.employee_id, COALESCE(pr.segment,'') AS segment,
-			pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
-			pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur, pr.revisi,
-			pr.premi_hadir, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen,
-			pr.pph, pr.cashbon, pr.pblt, pr.gaji_bersih, COALESCE(pr.notes,'') AS notes,
-			e.no_urut, COALESCE(e.nip,'') AS nip, e.employee_code
-		FROM pay_records pr
-		JOIN employees e ON e.id = pr.employee_id
-		WHERE pr.deleted_at IS NULL AND pr.pay_period_id = ? AND pr.employee_id IN ?`
-	args := []any{f.PeriodID, employeeIDs}
-	if f.Period.IsSplit {
-		if segment == "" {
-			segment = "A"
-		}
-		query += " AND pr.segment = ?"
-		args = append(args, segment)
+	if f.Period.IsSplit && segment == "" {
+		segment = "A"
 	}
-	query += " ORDER BY (e.no_urut IS NULL) ASC, e.no_urut ASC, e.nip ASC, pr.id ASC"
-
-	var rows []payRow
-	h.d.DB.Raw(query, args...).Scan(&rows)
-	return rows
+	rows, err := payrollread.NewReadService(h.d.DB).ReportRecords(f.PeriodID, employeeIDs, segment)
+	if err != nil {
+		return []payRow{}
+	}
+	out := make([]payRow, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, payRow{
+			ID: r.ID, EmployeeID: r.EmployeeID, Segment: r.Segment,
+			GajiPokok: r.GajiPokok, Premi: r.Premi, TJMK: r.TJMasaKerja,
+			Tunjangan: r.Tunjangan, HariKerja: r.HariKerja, LM: r.Lm,
+			LMCount: r.LmCount, LemburCount: r.LemburCount, Gaji: r.Gaji,
+			UpahLembur: r.UpahLembur, Revisi: r.Revisi, PremiHadir: r.PremiHadir,
+			GajiKotor: r.GajiKotor, BpjsTk: r.BpjsTk, BpjsKs: r.BpjsKs,
+			BpjsPen: r.BpjsPen, Pph: r.Pph, Cashbon: r.Cashbon, Pblt: r.Pblt,
+			GajiBersih: r.GajiBersih, Notes: r.Notes, NoUrut: r.NoUrut,
+			NIP: r.NIP, EmployeeCode: r.EmployeeCode,
+		})
+	}
+	return out
 }
 
 func (h *handler) payrollEmployeeMap(f *filters) map[int64]*employeeInfo {

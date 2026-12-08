@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"hris/internal/httpx"
+	attendancemodule "hris/internal/modules/attendance"
+	schedulemodule "hris/internal/modules/schedule"
 )
 
 func (h *handler) kehadiranReport(w http.ResponseWriter, r *http.Request) {
@@ -51,19 +53,7 @@ func (h *handler) buildKehadiran(f *filters) httpx.H {
 
 	prepares := map[int64]map[string]prepareRow{}
 	if len(ids) > 0 && len(dateStrings) > 0 {
-		type row struct {
-			EmployeeID int64  `gorm:"column:employee_id"`
-			Date       string `gorm:"column:date"`
-			Status     string `gorm:"column:status"`
-			LM         int    `gorm:"column:lm"`
-			Overtime   int    `gorm:"column:overtime"`
-		}
-		var rows []row
-		h.d.DB.Raw(`SELECT employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS date,
-				status, lm, overtime
-			FROM att_prepares
-			WHERE deleted_at IS NULL AND employee_id IN ? AND date >= ? AND date <= ?`,
-			ids, dateStrings[0], dateStrings[len(dateStrings)-1]).Scan(&rows)
+		rows, _ := attendancemodule.NewReadService(h.d.DB).PreparesRange(ids, dateStrings[0], dateStrings[len(dateStrings)-1])
 		for _, r := range rows {
 			if prepares[r.EmployeeID] == nil {
 				prepares[r.EmployeeID] = map[string]prepareRow{}
@@ -84,14 +74,7 @@ func (h *handler) buildKehadiran(f *filters) httpx.H {
 
 	holidays := map[string]holidayRow{}
 	if len(dateStrings) > 0 {
-		type row struct {
-			Date string `gorm:"column:date"`
-			Name string `gorm:"column:name"`
-		}
-		var rows []row
-		h.d.DB.Raw(`SELECT DATE_FORMAT(date,'%Y-%m-%d') AS date, name FROM sch_holidays
-			WHERE deleted_at IS NULL AND date >= ? AND date <= ?`,
-			dateStrings[0], dateStrings[len(dateStrings)-1]).Scan(&rows)
+		rows, _ := schedulemodule.NewReadService(h.d.DB).HolidaysBetween(dateStrings[0], dateStrings[len(dateStrings)-1])
 		for _, r := range rows {
 			holidays[r.Date] = holidayRow{Name: r.Name}
 		}

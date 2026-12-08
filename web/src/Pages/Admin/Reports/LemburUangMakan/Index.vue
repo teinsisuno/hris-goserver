@@ -126,7 +126,7 @@ import { useRoute } from 'vue-router'
 import { useApi } from '@/composables/useApi'
 import { usePermission } from '@/composables/usePermission'
 import { useNotification } from '@/composables/useNotification'
-import { useWorkBaseStore } from '@/Stores/workBase'
+import { useReportOptions } from '@/composables/useReportOptions'
 import PageTabs from '@/Components/PageTabs.vue'
 import BaseCard from '@/Components/BaseCard.vue'
 import BaseButton from '@/Components/BaseButton.vue'
@@ -151,7 +151,7 @@ const route = useRoute()
 const api = useApi()
 const { canUpdate } = usePermission()
 const notification = useNotification()
-const workBase = useWorkBaseStore()
+const reportOptions = useReportOptions()
 
 const ready = ref(false)
 const loading = ref(false)
@@ -186,7 +186,7 @@ const viewTabs = [
 const workBaseTabs = computed(() => {
   if (!ready.value) return []
 
-  return workBase.activeItems.map((item) => ({
+  return reportOptions.workBases.value.map((item) => ({
     key: item.code,
     label: `${item.code} · ${item.name}`,
     icon: 'bx bx-map-pin',
@@ -202,7 +202,7 @@ const activeKey = computed(() => {
   return workBaseTabs.value[0]?.key ?? null
 })
 
-const activeWorkBase = computed(() => workBase.findByCode(activeKey.value))
+const activeWorkBase = computed(() => reportOptions.findByCode(activeKey.value))
 
 const dates = computed(() => detail.value.dates || [])
 const hasData = computed(() => (detail.value.sections || []).some((section) => (section.data || []).length > 0))
@@ -425,7 +425,7 @@ watch(activeTab, () => {
 onMounted(async () => {
   // Pemuatan pertama eksplisit setelah store work base & periode siap,
   // supaya tidak ada permintaan ganda.
-  await Promise.all([workBase.fetch(), loadPeriods()])
+  await Promise.all([reportOptions.load(), loadPeriods()])
   ready.value = true
   await refreshAll()
 })
