@@ -57,5 +57,6 @@ func Mount(r chi.Router, d *core.Deps) {
 		)).Post("/api/v1/commissioning/sessions/{id}/sign", h.signSession)
 		r.With(auth.RequireUpdate("commissioning")).Post("/api/v1/commissioning/sessions/{id}/cancel", h.cancelSession)
 		r.With(auth.RequireRole("superadmin")).Post("/api/v1/commissioning/sessions/{id}/reopen", h.reopenSession)
+		r.With(view).Get("/api/v1/commissioning/sessions/{id}/export.xlsx", h.exportXLSX)
 	})
 }
