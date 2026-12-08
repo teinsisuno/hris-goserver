@@ -16,6 +16,7 @@ Diperbarui 23 Nov 2026, setelah integrasi final. ✅ selesai & teruji · 🟡 se
 | `modules/nonemployee` | modul mandiri: data non karyawan (freelance/intern/komisaris), penghasilan per masa + PPh 21 (bukan pegawai 50% × Pasal 17, TER bulanan/harian, bebas, DTP), rekap masa & laporan tahunan + ekspor; ditarik read-only oleh `modules/pph` | ✅ |
 | `modules/reports`, `modules/dashboard` | dashboard, statistik, semua laporan + ekspor | ✅ |
 | `modules/misc` | file manager, audit log, mobile, konstanta, titipan, instance, admins/roles/permissions | ✅ |
+| `modules/commissioning` | checklist serah terima, pemeriksaan Dev/HR, temuan, tanda tangan, export Excel/PDF | ✅ |
 | desktop sync | outbox, replika MySQL, 3 hari offline | ⬜ |
 | Supervisor B4 | import dua mode (.bin / Excel fingerprint) | ⬜ |
 

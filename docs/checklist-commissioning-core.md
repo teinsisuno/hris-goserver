@@ -5,6 +5,8 @@
 **Sifat:** checklist fungsional per **menu → halaman → proses**, untuk uji terima aplikasi sebelum digunakan pertama kali dan untuk mengisi data historis (backfill).
 **Peserta:** Dev (tim implementasi) dan HR (pemilik proses bisnis).
 
+> **Aplikasi:** checklist ini dapat dijalankan dari menu **Commissioning** di aplikasi. Panduan pemasangan, akses, tanda tangan, dan export ada di [`docs/commissioning-runbook.md`](commissioning-runbook.md).
+>
 > **Cara pakai:** Dev menguji di lingkungan uji dan mencentang kolom `dev`. HR mengulang proses yang sama dengan data salinan produksi dan mencentang kolom `HR`. Proses dianggap **diterima** hanya bila kedua kolom tercentang. Setiap kegagalan/ketidaksesuaian ditulis di kolom **Koreksi dan perbaikan** dengan nomor temuan, prioritas, PIC, dan target perbaikan.
 
 ---
