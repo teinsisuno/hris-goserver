@@ -794,10 +794,17 @@ func (h *handler) fetchManualSync(startDate, endDate string, employeeIDs []int64
 		}
 		windowLogs := logsWithinWindow(windowCandidates, dateStr, rangeWin)
 
-		var detectIn, detectOut *time.Time
-		if roster.ShiftID.Valid {
-			detectIn, detectOut = nearestWithinWindow(windowLogs, &roster, dateStr, rangeWin)
-		}
+		detected := detectManual(detectInput{
+			Date:       dateStr,
+			Pattern:    pattern,
+			RawLogs:    rawLogs,
+			WindowLogs: windowLogs,
+			Window:     rangeWin,
+			Shift:      &roster,
+			IsHoliday:  roster.IsHoliday,
+			IsSunday:   roster.IsSun,
+		})
+		detectIn, detectOut := detected.In, detected.Out
 		var autoDetect any
 		if len(windowLogs) > 0 {
 			autoDetect = map[string]any{

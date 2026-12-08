@@ -32,7 +32,7 @@ func manualSyncTestHandler(t *testing.T) (*gorm.DB, *handler) {
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
-	return gdb, &handler{deps: &core.Deps{DB: gdb, Cfg: cfg}}
+	return gdb, newHandler(&core.Deps{DB: gdb, Cfg: cfg})
 }
 
 func TestFetchManualSyncCollapsesDuplicateRosters(t *testing.T) {
