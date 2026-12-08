@@ -48,6 +48,16 @@ func TestFindingAuthorization(t *testing.T) {
 	}
 }
 
+func TestVerifiedFindingIsFinal(t *testing.T) {
+	verified := Finding{Status: "verified", CreatedBy: ptrInt64(7)}
+	if findingEditable("verified") {
+		t.Fatal("temuan verified tidak boleh diedit")
+	}
+	if canTransitionFinding(&auth.User{ID: 1, IsSuperadmin: true}, verified, "cancelled") {
+		t.Fatal("verified tidak boleh dibatalkan, termasuk superadmin")
+	}
+}
+
 func TestCancelFindingRequiresNote(t *testing.T) {
 	if err := validateCancelNote(""); err == nil {
 		t.Fatal("cancel tanpa catatan harus ditolak")

@@ -42,8 +42,15 @@ func canCreateFinding(user *auth.User) bool {
 		user.CanScope("commissioning", auth.ScopeUpdate)
 }
 
+func findingEditable(status string) bool {
+	return status != "verified"
+}
+
 func canTransitionFinding(user *auth.User, finding Finding, next string) bool {
 	if user == nil {
+		return false
+	}
+	if finding.Status == "verified" {
 		return false
 	}
 	if user.IsSuperadmin {
@@ -135,6 +142,10 @@ func (h *handler) updateFinding(w http.ResponseWriter, r *http.Request) {
 	current, err := h.loadFinding(sessionID, findingID)
 	if err != nil {
 		h.findingError(w, err)
+		return
+	}
+	if !findingEditable(current.Status) {
+		httpx.Validation(w, map[string][]string{"status": {"Temuan yang sudah verified bersifat final; buat temuan baru untuk koreksi."}})
 		return
 	}
 	var body updateFindingBody
@@ -290,8 +301,12 @@ func (h *handler) createFindingRecord(sessionID, itemID int64, priority, symptom
 }
 
 func (h *handler) updateFindingRecord(sessionID, findingID int64, updates map[string]any, userID int64) error {
-	if _, err := h.loadSession(sessionID); err != nil {
+	session, err := h.loadSession(sessionID)
+	if err != nil {
 		return err
+	}
+	if session.Status == StatusPartiallySigned || session.Status == StatusCompleted || session.Status == StatusCancelled {
+		return ErrLocked
 	}
 	result := h.deps.DB.Table("commissioning_findings").
 		Where("id = ? AND session_id = ?", findingID, sessionID).Updates(updates)

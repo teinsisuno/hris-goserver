@@ -27,4 +27,7 @@ func TestBuildSessionXLSXSheets(t *testing.T) {
 			t.Errorf("sheet %s tidak ada", sheet)
 		}
 	}
+	if value, _ := f.GetCellValue("Ringkasan", "B3"); value != "DRAFT" {
+		t.Fatalf("status dokumen = %q, want DRAFT", value)
+	}
 }

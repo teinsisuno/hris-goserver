@@ -42,6 +42,14 @@ func TestGateRequiresFindingForFail(t *testing.T) {
 	}
 }
 
+func TestGateBlocksFailWithActiveP2(t *testing.T) {
+	items := []SessionItem{{ID: 1, DevStatus: ItemFail, HRStatus: ItemPass}}
+	findings := []Finding{{SessionItemID: 1, Priority: "P2", Status: "open"}}
+	if got := EvaluateGate(items, findings); got.Ready {
+		t.Fatalf("fail dengan P2 aktif tetap tidak boleh siap: %+v", got)
+	}
+}
+
 func TestValidateItemStatusNARequiresNote(t *testing.T) {
 	if err := ValidateItemStatus(ItemNA, ""); err == nil {
 		t.Fatal("na tanpa catatan harus ditolak")

@@ -76,13 +76,14 @@ func (h *handler) listSessions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ids := make([]int64, 0, len(sessions))
+	for _, session := range sessions {
+		ids = append(ids, session.ID)
+	}
+	progressBySession := h.loadSessionProgress(ids)
 	items := make([]SessionListItem, 0, len(sessions))
 	for _, session := range sessions {
-		var sessionItems []SessionItem
-		_ = h.deps.DB.Table("commissioning_session_items").Where("session_id = ?", session.ID).Find(&sessionItems).Error
-		var findings []Finding
-		_ = h.deps.DB.Table("commissioning_findings").Where("session_id = ?", session.ID).Find(&findings).Error
-		items = append(items, SessionListItem{Session: session, Progress: EvaluateGate(sessionItems, findings)})
+		items = append(items, SessionListItem{Session: session, Progress: progressBySession[session.ID]})
 	}
 
 	lastPage := 0
@@ -108,6 +109,71 @@ func (h *handler) listSessions(w http.ResponseWriter, r *http.Request) {
 			"total":        total,
 		},
 	})
+}
+
+func (h *handler) loadSessionProgress(ids []int64) map[int64]Gate {
+	out := map[int64]Gate{}
+	if len(ids) == 0 {
+		return out
+	}
+	var rows []struct {
+		SessionID int64 `gorm:"column:session_id"`
+		Total     int   `gorm:"column:total"`
+		DevDone   int   `gorm:"column:dev_done"`
+		HRDone    int   `gorm:"column:hr_done"`
+		FailCount int   `gorm:"column:fail_count"`
+	}
+	_ = h.deps.DB.Raw(`SELECT session_id, COUNT(*) AS total,
+		SUM(dev_status IN ('pass','na')) AS dev_done,
+		SUM(hr_status IN ('pass','na')) AS hr_done,
+		SUM(dev_status = 'fail' OR hr_status = 'fail') AS fail_count
+		FROM commissioning_session_items
+		WHERE session_id IN ?
+		GROUP BY session_id`, ids).Scan(&rows).Error
+	failBySession := map[int64]int{}
+	for _, row := range rows {
+		failBySession[row.SessionID] = row.FailCount
+		out[row.SessionID] = Gate{
+			DevTotal: row.Total,
+			DevDone:  row.DevDone,
+			HRTotal:  row.Total,
+			HRDone:   row.HRDone,
+			Problems: []string{},
+		}
+	}
+
+	var findingRows []struct {
+		SessionID int64  `gorm:"column:session_id"`
+		Priority  string `gorm:"column:priority"`
+		Status    string `gorm:"column:status"`
+		Count     int    `gorm:"column:count"`
+	}
+	_ = h.deps.DB.Raw(`SELECT session_id, priority, status, COUNT(*) AS count
+		FROM commissioning_findings
+		WHERE session_id IN ?
+		GROUP BY session_id, priority, status`, ids).Scan(&findingRows).Error
+	for _, row := range findingRows {
+		if row.Status == "verified" || row.Status == "cancelled" {
+			continue
+		}
+		gate := out[row.SessionID]
+		gate.FindingsActive += row.Count
+		switch row.Priority {
+		case "P0":
+			gate.P0Active += row.Count
+		case "P1":
+			gate.P1Active += row.Count
+		case "P2":
+			gate.P2Active += row.Count
+		}
+		out[row.SessionID] = gate
+	}
+	for id, gate := range out {
+		gate.Ready = gate.DevDone == gate.DevTotal && gate.HRDone == gate.HRTotal &&
+			gate.P0Active == 0 && gate.P1Active == 0 && failBySession[id] == 0
+		out[id] = gate
+	}
+	return out
 }
 
 func (h *handler) createSession(w http.ResponseWriter, r *http.Request) {

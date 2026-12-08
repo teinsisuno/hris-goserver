@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 
 	"hris/internal/auth"
 	"hris/internal/httpx"
@@ -26,8 +28,9 @@ func (h *handler) signSession(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4<<20)
 	if err := r.ParseMultipartForm(4 << 20); err != nil {
-		httpx.Validation(w, map[string][]string{"image": {"Form tanda tangan tidak valid."}})
+		httpx.Validation(w, map[string][]string{"image": {"Form tanda tangan tidak valid atau terlalu besar."}})
 		return
 	}
 	party := strings.TrimSpace(r.FormValue("party"))
@@ -135,40 +138,64 @@ func (h *handler) signRecord(sessionID int64, party, signerName, method string, 
 	if err != nil {
 		return err
 	}
-	session, err := h.loadSession(sessionID)
-	if err != nil {
+	tx := h.deps.DB.Begin()
+	if tx.Error != nil {
+		return tx.Error
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+			panic(r)
+		}
+	}()
+
+	var session Session
+	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+		Table("commissioning_sessions").Where("id = ?", sessionID).Take(&session).Error; err != nil {
+		tx.Rollback()
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrNotFound
+		}
 		return err
 	}
 	if session.Status == StatusCompleted || session.Status == StatusCancelled {
+		tx.Rollback()
 		return ErrLocked
 	}
 	var existing int64
-	if err := h.deps.DB.Table("commissioning_signatures").
+	if err := tx.Table("commissioning_signatures").
 		Where("session_id = ? AND party = ? AND revoked_at IS NULL", sessionID, party).
 		Count(&existing).Error; err != nil {
+		tx.Rollback()
 		return err
 	}
 	if existing > 0 {
+		tx.Rollback()
 		return ErrConflict
 	}
 
 	var sections []SessionSection
 	var items []SessionItem
 	var findings []Finding
-	if err := h.deps.DB.Table("commissioning_session_sections").Where("session_id = ?", sessionID).Find(&sections).Error; err != nil {
+	if err := tx.Table("commissioning_session_sections").Where("session_id = ?", sessionID).Find(&sections).Error; err != nil {
+		tx.Rollback()
 		return err
 	}
-	if err := h.deps.DB.Table("commissioning_session_items").Where("session_id = ?", sessionID).Find(&items).Error; err != nil {
+	if err := tx.Table("commissioning_session_items").Where("session_id = ?", sessionID).Find(&items).Error; err != nil {
+		tx.Rollback()
 		return err
 	}
-	if err := h.deps.DB.Table("commissioning_findings").Where("session_id = ?", sessionID).Find(&findings).Error; err != nil {
+	if err := tx.Table("commissioning_findings").Where("session_id = ?", sessionID).Find(&findings).Error; err != nil {
+		tx.Rollback()
 		return err
 	}
 	if gate := EvaluateGate(items, findings); !gate.Ready {
+		tx.Rollback()
 		return ErrConflict
 	}
 	hash, err := SnapshotHash(session, sections, items, findings)
 	if err != nil {
+		tx.Rollback()
 		return err
 	}
 
@@ -189,13 +216,15 @@ func (h *handler) signRecord(sessionID int64, party, signerName, method string, 
 		IPAddress:    trimLen(ip, 45),
 		UserAgent:    trimLen(ua, 255),
 	}
-	if err := h.deps.DB.Table("commissioning_signatures").Create(&signature).Error; err != nil {
+	if err := tx.Table("commissioning_signatures").Create(&signature).Error; err != nil {
+		tx.Rollback()
 		return err
 	}
 
 	var active int64
-	if err := h.deps.DB.Table("commissioning_signatures").
+	if err := tx.Table("commissioning_signatures").
 		Where("session_id = ? AND revoked_at IS NULL", sessionID).Count(&active).Error; err != nil {
+		tx.Rollback()
 		return err
 	}
 	status := StatusPartiallySigned
@@ -204,8 +233,12 @@ func (h *handler) signRecord(sessionID int64, party, signerName, method string, 
 		status = StatusCompleted
 		completed = "NOW()"
 	}
-	return h.deps.DB.Exec("UPDATE commissioning_sessions SET status = ?, snapshot_hash = ?, completed_at = "+completed+", updated_at = NOW() WHERE id = ?",
-		status, hash, sessionID).Error
+	if err := tx.Exec("UPDATE commissioning_sessions SET status = ?, snapshot_hash = ?, completed_at = "+completed+", updated_at = NOW() WHERE id = ?",
+		status, hash, sessionID).Error; err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit().Error
 }
 
 func trimLen(value string, max int) string {

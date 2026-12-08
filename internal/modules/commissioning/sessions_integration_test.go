@@ -57,3 +57,39 @@ func TestCreateSessionSnapshotsTemplate(t *testing.T) {
 		t.Fatal("detail tidak mengelompokkan item ke halaman")
 	}
 }
+
+func TestLoadSessionProgressAggregates(t *testing.T) {
+	if os.Getenv("HRIS_COMMISSIONING_IT") != "1" {
+		t.Skip("set HRIS_COMMISSIONING_IT=1 to run against the development database")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &handler{deps: &core.Deps{DB: gdb, Cfg: cfg}}
+	readySession, readyItem := seedOneItemSession(t, gdb)
+	failSession, failItem := seedOneItemSession(t, gdb)
+	t.Cleanup(func() {
+		cleanupSession(t, gdb, readySession.ID)
+		cleanupSession(t, gdb, failSession.ID)
+	})
+	if err := gdb.Exec(`UPDATE commissioning_session_items
+		SET dev_status = 'pass', hr_status = 'pass' WHERE id IN (?, ?)`, readyItem.ID, failItem.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := gdb.Exec(`UPDATE commissioning_session_items SET dev_status = 'fail' WHERE id = ?`, failItem.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	progress := h.loadSessionProgress([]int64{readySession.ID, failSession.ID})
+	if !progress[readySession.ID].Ready {
+		t.Fatalf("sesi lulus harus ready: %+v", progress[readySession.ID])
+	}
+	if progress[failSession.ID].Ready {
+		t.Fatalf("sesi fail tidak boleh ready: %+v", progress[failSession.ID])
+	}
+	if len(progress[readySession.ID].Problems) != 0 {
+		t.Fatalf("list progress tidak boleh membawa problems: %+v", progress[readySession.ID].Problems)
+	}
+}

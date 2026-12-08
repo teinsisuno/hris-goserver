@@ -41,6 +41,7 @@ Buka **Settings → User Management → Role Permissions** (atau Hak Akses user)
 
 - User Dev sebaiknya juga diberi `commissioning` V agar dapat membuka daftar sesi.
 - User HR sebaiknya juga diberi `commissioning` V.
+- Party user **tidak perlu** `admin.dashboard`; aplikasi mengarahkan mereka ke `/admin/commissioning` dan hanya menampilkan menu yang diizinkan.
 - Superadmin selalu penuh dan boleh mengisi/menandatangani kedua pihak.
 - Management hanya view-only.
 

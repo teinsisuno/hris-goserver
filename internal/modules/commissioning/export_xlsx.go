@@ -60,7 +60,12 @@ func BuildSessionXLSX(detail SessionDetail) (*excelize.File, error) {
 	titleStyle, _ := f.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true, Size: 13}})
 	cellStyle, _ := f.NewStyle(&excelize.Style{Alignment: &excelize.Alignment{Vertical: "top", WrapText: true}, Border: xlsxBorders()})
 
+	documentStatus := "DRAFT"
+	if detail.Session.Status == StatusCompleted {
+		documentStatus = "FINAL"
+	}
 	summary := [][2]string{
+		{"Dokumen", documentStatus},
 		{"Judul", detail.Session.Title},
 		{"Template", fmt.Sprintf("%s v%d", detail.Session.TemplateCode, detail.Session.TemplateVersion)},
 		{"App version", detail.Session.AppVersion},

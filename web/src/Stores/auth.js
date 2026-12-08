@@ -81,7 +81,11 @@ export const useAuthStore = defineStore('auth', () => {
     })
   })
 
-  const canAccessAdmin = computed(() => isSuperadmin.value || canView('admin.dashboard'))
+  const canAccessCommissioning = computed(() => isSuperadmin.value
+    || canView('commissioning')
+    || canView('commissioning_dev')
+    || canView('commissioning_hr'))
+  const canAccessAdmin = computed(() => isSuperadmin.value || canView('admin.dashboard') || canAccessCommissioning.value)
   const canAccessSupervisor = computed(() => isSuperadmin.value || canView('supervisor.dashboard'))
 
   // Tombol pindah dashboard. Superadmin selalu bisa; user lain mengikuti
@@ -98,6 +102,9 @@ export const useAuthStore = defineStore('auth', () => {
   })
 
   const homePath = computed(() => {
+    if (canAccessCommissioning.value && !isSuperadmin.value && !canView('admin.dashboard')) {
+      return '/admin/commissioning'
+    }
     if (homeDashboard.value === 'admin') return '/admin'
     if (homeDashboard.value === 'supervisor') return '/supervisor'
     return '/login'

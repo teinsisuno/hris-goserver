@@ -47,7 +47,14 @@ onBeforeUnmount(() => {
 })
 
 function onFile(event) {
-  file.value = event.target.files?.[0] || null
+  const selected = event.target.files?.[0] || null
+  if (selected && selected.size > 2 * 1024 * 1024) {
+    notification.warning('Ukuran gambar tanda tangan maksimal 2 MB.')
+    event.target.value = ''
+    file.value = null
+    return
+  }
+  file.value = selected
 }
 
 function dataUrlToBlob(dataUrl) {

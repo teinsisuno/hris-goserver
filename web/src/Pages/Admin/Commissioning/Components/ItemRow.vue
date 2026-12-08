@@ -7,6 +7,7 @@ const props = defineProps({
   findings: { type: Array, default: () => [] },
   canDev: { type: Boolean, default: false },
   canHr: { type: Boolean, default: false },
+  canEditFindings: { type: Boolean, default: false },
   readonly: { type: Boolean, default: false },
 })
 const emit = defineEmits(['update-dev', 'update-hr', 'add-finding', 'edit-finding', 'note-dev', 'note-hr'])
@@ -101,7 +102,7 @@ function dt(value) {
         </div>
       </div>
 
-      <div class="lg:w-40 flex lg:flex-col gap-2 lg:items-end">
+      <div v-if="canEditFindings" class="lg:w-40 flex lg:flex-col gap-2 lg:items-end">
         <button class="text-xs text-(--primary) hover:underline disabled:opacity-40" :disabled="readonly" @click="emit('add-finding')">
           + Temuan
         </button>

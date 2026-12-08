@@ -145,6 +145,21 @@ func BuildSessionPDF(detail SessionDetail) ([]byte, error) {
 				pdf.CellFormat(18, 5, statusLabel(item.DevStatus), "1", 0, "C", false, 0, "")
 				pdf.CellFormat(18, 5, statusLabel(item.HRStatus), "1", 0, "C", false, 0, "")
 				pdf.CellFormat(18, 5, fmt.Sprint(findingCount(item.ID)), "1", 1, "C", false, 0, "")
+				if item.DevNote != "" || item.HRNote != "" {
+					if pdf.GetY() > 270 {
+						newChecklistPage()
+					}
+					pdf.SetFont("Helvetica", "I", 6)
+					note := ""
+					if item.DevNote != "" {
+						note += "Dev: " + truncatePDF(item.DevNote, 70) + "  "
+					}
+					if item.HRNote != "" {
+						note += "HR: " + truncatePDF(item.HRNote, 70)
+					}
+					pdf.CellFormat(160, 4, note, "1", 1, "L", false, 0, "")
+					pdf.SetFont("Helvetica", "", 7)
+				}
 			}
 		}
 	}

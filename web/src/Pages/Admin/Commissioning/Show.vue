@@ -39,8 +39,9 @@ const canHr = computed(() => permission.canUpdate('commissioning_hr'))
 const canManage = computed(() => permission.canUpdate('commissioning'))
 const devSignature = computed(() => (detail.value?.signatures || []).find((sig) => sig.party === 'dev'))
 const hrSignature = computed(() => (detail.value?.signatures || []).find((sig) => sig.party === 'hr'))
-const canSignDev = computed(() => progress.value.ready && !devSignature.value && !locked.value && canDev.value)
-const canSignHR = computed(() => progress.value.ready && !hrSignature.value && !locked.value && canHr.value)
+const signingClosed = computed(() => ['completed', 'cancelled'].includes(session.value.status))
+const canSignDev = computed(() => progress.value.ready && !devSignature.value && !signingClosed.value && canDev.value)
+const canSignHR = computed(() => progress.value.ready && !hrSignature.value && !signingClosed.value && canHr.value)
 
 const statusLabel = (value) => ({
   in_progress: 'Berjalan',
@@ -259,7 +260,7 @@ onMounted(load)
           Export PDF
         </BaseButton>
         <BaseButton v-if="canManage && !locked" variant="danger" size="sm" @click="cancelSession">Batalkan</BaseButton>
-        <BaseButton v-if="auth.isSuperadmin && locked" variant="warning" size="sm" @click="reopenSession">Reopen</BaseButton>
+        <BaseButton v-if="auth.isSuperadmin && ['partially_signed', 'completed'].includes(session.status)" variant="warning" size="sm" @click="reopenSession">Reopen</BaseButton>
       </div>
     </div>
 
@@ -351,6 +352,7 @@ onMounted(load)
               :findings="findingsFor(item)"
               :can-dev="canDev"
               :can-hr="canHr"
+              :can-edit-findings="canDev || canHr || canManage"
               :readonly="locked"
               @update-dev="updateItem(item, 'dev', $event)"
               @update-hr="updateItem(item, 'hr', $event)"

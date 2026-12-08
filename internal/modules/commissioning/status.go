@@ -73,15 +73,13 @@ func EvaluateGate(items []SessionItem, findings []Finding) Gate {
 	for _, item := range items {
 		if item.DevStatus == ItemPass || item.DevStatus == ItemNA {
 			gate.DevDone++
+		} else {
+			gate.Problems = append(gate.Problems, fmt.Sprintf("Item %d: pemeriksaan Dev belum lulus", item.ID))
 		}
 		if item.HRStatus == ItemPass || item.HRStatus == ItemNA {
 			gate.HRDone++
-		}
-		if item.DevStatus == ItemPending || item.DevStatus == "" {
-			gate.Problems = append(gate.Problems, fmt.Sprintf("Item %d: pemeriksaan Dev belum diisi", item.ID))
-		}
-		if item.HRStatus == ItemPending || item.HRStatus == "" {
-			gate.Problems = append(gate.Problems, fmt.Sprintf("Item %d: pemeriksaan HR belum diisi", item.ID))
+		} else {
+			gate.Problems = append(gate.Problems, fmt.Sprintf("Item %d: pemeriksaan HR belum lulus", item.ID))
 		}
 		if (item.DevStatus == ItemFail || item.HRStatus == ItemFail) && !activeByItem[item.ID] {
 			gate.Problems = append(gate.Problems, fmt.Sprintf("Item %d: status gagal wajib memiliki temuan aktif", item.ID))

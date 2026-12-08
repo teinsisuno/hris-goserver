@@ -16,7 +16,7 @@ func TestBuildSessionPDF(t *testing.T) {
 				No: "1.1", Title: "Login",
 				Items: []SessionItem{{
 					PageNo: "1.1", PageTitle: "Login", ProcessText: "Login",
-					DevStatus: ItemPass, HRStatus: ItemPending,
+					DevStatus: ItemPass, HRStatus: ItemPending, DevNote: "catatan dev",
 				}},
 			}},
 		}},
@@ -30,5 +30,8 @@ func TestBuildSessionPDF(t *testing.T) {
 	}
 	if !bytes.Contains(data, []byte("DRAFT")) {
 		t.Fatal("sesi belum selesai harus menampilkan DRAFT")
+	}
+	if !bytes.Contains(data, []byte("catatan dev")) {
+		t.Fatal("catatan item harus tampil di PDF")
 	}
 }
