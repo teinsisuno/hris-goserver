@@ -91,13 +91,6 @@
     "error": ""
   },
   {
-    "path": "/api/roles/:id/scopes",
-    "url": "http://127.0.0.1:8090/api/roles/7/scopes?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
-    "status": 200,
-    "keys": "data",
-    "error": ""
-  },
-  {
     "path": "/api/schedule/calendars",
     "url": "http://127.0.0.1:8090/api/schedule/calendars?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
@@ -889,27 +882,6 @@
     "error": ""
   },
   {
-    "path": "/api/v1/reports/lembur/bulanan",
-    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/bulanan?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
-    "status": 200,
-    "keys": "data,dates,month_label",
-    "error": ""
-  },
-  {
-    "path": "/api/v1/reports/lembur/harian",
-    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/harian?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
-    "status": 200,
-    "keys": "data,date_label,dates",
-    "error": ""
-  },
-  {
-    "path": "/api/v1/reports/lembur/resume",
-    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/resume?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
-    "status": 200,
-    "keys": "data,dates,period_label",
-    "error": ""
-  },
-  {
     "path": "/api/v1/reports/rekap-gaji",
     "url": "http://127.0.0.1:8090/api/v1/reports/rekap-gaji?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
@@ -931,20 +903,6 @@
     "error": ""
   },
   {
-    "path": "/api/v1/reports/uang-makan/bulanan",
-    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/bulanan?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
-    "status": 200,
-    "keys": "data,dates,month_label",
-    "error": ""
-  },
-  {
-    "path": "/api/v1/reports/uang-makan/harian",
-    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/harian?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
-    "status": 200,
-    "keys": "data,date_label,dates",
-    "error": ""
-  },
-  {
     "path": "/api/v1/reports/uang-makan/rekap",
     "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/rekap?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
@@ -956,13 +914,6 @@
     "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/rekap-resume?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
     "keys": "data,groups,month_label,sections,totals,work_base",
-    "error": ""
-  },
-  {
-    "path": "/api/v1/reports/uang-makan/resume",
-    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/resume?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
-    "status": 200,
-    "keys": "data,dates,period_label",
     "error": ""
   },
   {
@@ -1022,13 +973,6 @@
     "error": ""
   },
   {
-    "path": "/api/v1/settings/report-configs/:id",
-    "url": "http://127.0.0.1:8090/api/v1/settings/report-configs/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
-    "status": 200,
-    "keys": "config,employee_groups,report_type,updated_at,updated_by",
-    "error": ""
-  },
-  {
     "path": "/api/v1/settings/salary-grades",
     "url": "http://127.0.0.1:8090/api/v1/settings/salary-grades?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 200,
@@ -1062,6 +1006,13 @@
     "status": 200,
     "keys": "data,month,month_label,months,total",
     "error": ""
+  },
+  {
+    "path": "/api/roles/:id/scopes",
+    "url": "http://127.0.0.1:8090/api/roles/7/scopes?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 404,
+    "keys": "message",
+    "error": "Data tidak ditemukan."
   },
   {
     "path": "/api/v1/attendance/detect/compare",
@@ -1176,6 +1127,27 @@
     "error": "Data tidak ditemukan."
   },
   {
+    "path": "/api/v1/reports/lembur/bulanan",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/bulanan?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/reports/lembur/harian",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/harian?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/reports/lembur/resume",
+    "url": "http://127.0.0.1:8090/api/v1/reports/lembur/resume?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
     "path": "/api/v1/reports/rekap-pph-kompensasi/:id",
     "url": "http://127.0.0.1:8090/api/v1/reports/rekap-pph-kompensasi/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
@@ -1183,8 +1155,36 @@
     "error": "Not Found"
   },
   {
+    "path": "/api/v1/reports/uang-makan/bulanan",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/bulanan?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/reports/uang-makan/harian",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/harian?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/reports/uang-makan/resume",
+    "url": "http://127.0.0.1:8090/api/v1/reports/uang-makan/resume?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
     "path": "/api/v1/settings/page-settings",
     "url": "http://127.0.0.1:8090/api/v1/settings/page-settings?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
+    "status": 404,
+    "keys": "message",
+    "error": "Not Found"
+  },
+  {
+    "path": "/api/v1/settings/report-configs/:id",
+    "url": "http://127.0.0.1:8090/api/v1/settings/report-configs/1?work_base_id=1&period_id=11&pay_period_id=11&year=2026&month=11&start_date=2026-10-25&end_date=2026-11-24&employee_id=71&per_page=15&page=1",
     "status": 404,
     "keys": "message",
     "error": "Not Found"

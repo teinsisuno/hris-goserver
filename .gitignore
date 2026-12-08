@@ -15,6 +15,7 @@ go-routes.txt
 laravel-routes.json
 laravel-routes.err
 /storage/
+/data-sample/
 
 # Script khusus komputer ini - jangan ikut commit/push ke server
 /local/

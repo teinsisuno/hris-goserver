@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"sort"
 	"strings"
 
 	"hris/internal/auth"
@@ -754,6 +755,14 @@ func (h *handler) compExport(w http.ResponseWriter, r *http.Request) {
 		validationErr(w, "work_base_id", "The work base id field is required.")
 		return
 	}
+	var workBase struct {
+		Name string `gorm:"column:name"`
+	}
+	if err := h.db().Table("work_bases").Select("name").
+		Where("id = ? AND deleted_at IS NULL", wbID).Take(&workBase).Error; err != nil {
+		validationErr(w, "work_base_id", "The selected work base id is invalid.")
+		return
+	}
 	p, ok2 := h.compResolvePeriod(w, r)
 	if !ok2 {
 		return
@@ -774,21 +783,30 @@ func (h *handler) compExport(w http.ResponseWriter, r *http.Request) {
 		}
 		contracts = h.compContracts(wbID, p, ids)
 	}
+
+	// Berkas acuan mengurutkan baris dari akhir kontrak paling awal.
+	sort.SliceStable(contracts, func(i, j int) bool {
+		if contracts[i].EndDate.String != contracts[j].EndDate.String {
+			return contracts[i].EndDate.String < contracts[j].EndDate.String
+		}
+		if contracts[i].StartDate != contracts[j].StartDate {
+			return contracts[i].StartDate < contracts[j].StartDate
+		}
+		return contracts[i].ID < contracts[j].ID
+	})
+
 	comps := h.compensationsFor(contractIDsOf(contracts))
+	employees := h.compExportEmployees(contractEmployeeIDs(contracts))
 	histories := h.historiesFor(contractEmployeeIDs(contracts))
 
-	header := []string{"No", "Nama", "Kode", "Bagian", "No. Kontrak", "Mulai", "Akhir", "Durasi",
-		"Gaji Pokok", "Tj. Masa Kerja", "Nominal", "Potongan", "Dibayarkan", "Tanggal Bayar", "Kelompok"}
-	rows := [][]any{}
-	for i, c := range contracts {
+	rows := make([]compExportRow, 0, len(contracts))
+	for _, c := range contracts {
 		nominal := h.compNominal(c)
-		emp := h.employeeByID(c.EmployeeID)
-		hist := histories[c.EmployeeID].current()
-		comp, hasComp := comps[c.ID]
-		amount := nominal["total_rounded"]
+		amount := toFloat(nominal["total_rounded"])
 		potongan := 0.0
-		paidAt, group := "", ""
-		if hasComp {
+		paidAt := ""
+		group := "(Tanpa Group)"
+		if comp, ok := comps[c.ID]; ok {
 			if comp.Amount.Valid {
 				amount = comp.Amount.Float64
 			}
@@ -798,25 +816,59 @@ func (h *handler) compExport(w http.ResponseWriter, r *http.Request) {
 			if comp.PaidAt.Valid {
 				paidAt = comp.PaidAt.String
 			}
-			if comp.CompGroup.Valid {
+			if comp.CompGroup.Valid && strings.TrimSpace(comp.CompGroup.String) != "" {
 				group = comp.CompGroup.String
 			}
 		}
-		name, code, dept := "", "", ""
-		if emp != nil {
-			name, code = emp.Name, emp.EmployeeCode
+
+		position := ""
+		if hist := histories[c.EmployeeID].effective(p.StartDate); hist != nil {
+			position = hist.PositionName.String
+		} else if hist := histories[c.EmployeeID].current(); hist != nil {
+			position = hist.PositionName.String
 		}
-		if hist != nil {
-			dept = hist.DepartmentName.String
+
+		info := employees[c.EmployeeID]
+		name := info.Name
+		if name == "" {
+			if emp := h.employeeByID(c.EmployeeID); emp != nil {
+				name = emp.Name
+			}
 		}
-		rows = append(rows, []any{
-			i + 1, name, code, dept, c.ContractNumber, c.StartDate, c.EndDate.String,
-			toFloat(nominal["duration_months"]), nominal["gaji_pokok"], nominal["tj_masa_kerja"],
-			amount, potongan, toFloat(amount) - potongan, paidAt, group,
+		rows = append(rows, compExportRow{
+			Name:        name,
+			AccountName: info.AccountName.String,
+			Norek:       info.Norek.String,
+			BankName:    info.Bank.String,
+			Cabang:      info.Cabang.String,
+			StartDate:   compDMY(c.StartDate),
+			EndDate:     compDMY(c.EndDate.String),
+			GajiPokok:   toFloat(nominal["gaji_pokok"]),
+			Duration:    int(toFloat(nominal["duration_months"])),
+			TotalRaw:    math.Round(toFloat(nominal["total_raw"])*100) / 100,
+			Pembulatan:  toFloat(nominal["pembulatan"]),
+			Potongan:    potongan,
+			Terima:      amount - potongan,
+			PaidAt:      compDMY(paidAt),
+			Group:       group,
+			Gender:      info.Gender.String,
+			Position:    position,
 		})
 	}
+
+	var company struct {
+		Name string `gorm:"column:name"`
+	}
+	h.db().Table("companies").Select("name").Order("id").Take(&company)
+
 	filename := "kompensasi-" + p.code() + ".xlsx"
-	if err := writeXLSX(w, filename, "Kompensasi", header, rows); err != nil {
+	data := compWorkbookData{
+		WorkBaseName: workBase.Name,
+		CompanyName:  company.Name,
+		Period:       p,
+		Rows:         rows,
+	}
+	if err := writeCompensationWorkbook(w, filename, data); err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal membuat berkas.")
 	}
 }

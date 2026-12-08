@@ -617,39 +617,50 @@ func (h *handler) contractExport(w http.ResponseWriter, r *http.Request) {
 			WHERE c.employee_id = e.id AND c.is_latest = 1 AND c.deleted_at IS NULL
 			ORDER BY c.start_date DESC LIMIT 1) ASC, e.name`, args...).Scan(&employees)
 
-	cs := h.loadConstants("contract_type", "contract_status")
-	header := []string{"NIP", "Nama", "Work Base", "Bagian", "Jabatan", "No. Kontrak", "Tipe", "Mulai", "Akhir", "Durasi", "Status", "Sisa Hari"}
-	rows := [][]any{}
+	cs := h.loadConstants("contract_type")
+	rows := make([]contractExportRow, 0, len(employees))
 	for _, e := range employees {
 		hists := h.historiesFor([]int64{e.ID})[e.ID]
 		active := hists.current()
-		wbName, deptName, posName := "", "", ""
-		if active != nil {
-			wbName = active.WorkBaseName.String
-			deptName = active.DepartmentName.String
-			posName = active.PositionName.String
-		}
 		latest := h.latestContract(e.ID)
-		var contractNumber, tipe, start, end, status string
-		var duration any
+
+		// Import mencocokkan NIP lebih dulu, lalu employee_code. Pakai keduanya
+		// supaya berkas hasil ekspor tetap bisa diunggah ulang.
+		nip := strings.TrimSpace(e.Nip.String)
+		if nip == "" {
+			nip = e.EmployeeCode
+		}
+
+		tipe, start, end := "", "", ""
+		duration := 0
 		if latest != nil {
-			contractNumber = latest.ContractNumber
 			tipe = latest.ContractType.String
 			start = latest.StartDate
 			end = latest.EndDate.String
-			status = toStr(cs.label("contract_status", latest.Status.String))
 			if latest.DurationMonths.Valid {
-				duration = latest.DurationMonths.Int64
+				duration = int(latest.DurationMonths.Int64)
+			} else if end != "" {
+				duration = monthsDiff(start, end)
 			}
+		} else if active != nil {
+			tipe = active.ContractType.String
 		}
-		rows = append(rows, []any{
-			nullableNS(e.Nip), e.Name, wbName, deptName, posName,
-			contractNumber, toStr(cs.label("contract_type", tipe)), start, end, duration, status,
-			daysLeft(end),
+
+		contractType := strings.TrimSpace(toStr(cs.label("contract_type", tipe)))
+		if contractType == "" {
+			contractType = strings.ToUpper(tipe)
+		}
+		rows = append(rows, contractExportRow{
+			nip:    nip,
+			nama:   e.Name,
+			tipe:   contractType,
+			start:  compDMY(start),
+			end:    compDMY(end),
+			durasi: duration,
 		})
 	}
 	filename := "kontrak-kerja-" + time.Now().Format("20060102-150405") + ".xlsx"
-	if err := writeXLSX(w, filename, "Kontrak Kerja", header, rows); err != nil {
+	if err := writeContractWorkbook(w, filename, rows); err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal membuat berkas.")
 	}
 }
