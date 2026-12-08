@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '@/composables/useApi'
 import { useNotification } from '@/composables/useNotification'
@@ -12,6 +12,7 @@ import Badge from '@/Components/Badge.vue'
 import ItemRow from './Components/ItemRow.vue'
 import FindingModal from './Components/FindingModal.vue'
 import ProgressBar from './Components/ProgressBar.vue'
+import SignatureModal from './Components/SignatureModal.vue'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,6 +28,8 @@ const filters = ref({ q: '', status: '', backfill: false })
 const savingItems = ref({})
 const noteModal = ref({ show: false, item: null, party: 'dev', text: '' })
 const findingModal = ref({ show: false, item: null, finding: null })
+const signatureModal = ref({ show: false, party: 'dev' })
+const signatureUrls = ref({})
 
 const session = computed(() => detail.value?.session || {})
 const progress = computed(() => detail.value?.progress || { ready: false, dev_done: 0, dev_total: 0, hr_done: 0, hr_total: 0, p0_active: 0, p1_active: 0, p2_active: 0, problems: [] })
@@ -34,6 +37,10 @@ const locked = computed(() => ['partially_signed', 'completed', 'cancelled'].inc
 const canDev = computed(() => permission.canUpdate('commissioning_dev'))
 const canHr = computed(() => permission.canUpdate('commissioning_hr'))
 const canManage = computed(() => permission.canUpdate('commissioning'))
+const devSignature = computed(() => (detail.value?.signatures || []).find((sig) => sig.party === 'dev'))
+const hrSignature = computed(() => (detail.value?.signatures || []).find((sig) => sig.party === 'hr'))
+const canSignDev = computed(() => progress.value.ready && !devSignature.value && !locked.value && canDev.value)
+const canSignHR = computed(() => progress.value.ready && !hrSignature.value && !locked.value && canHr.value)
 
 const statusLabel = (value) => ({
   in_progress: 'Berjalan',
@@ -78,11 +85,39 @@ function findingsFor(item) {
   return (detail.value?.findings || []).filter((finding) => finding.session_item_id === item.id)
 }
 
+async function loadSignatureUrls() {
+  for (const url of Object.values(signatureUrls.value)) URL.revokeObjectURL(url)
+  signatureUrls.value = {}
+  const token = localStorage.getItem('token')
+  for (const signature of detail.value?.signatures || []) {
+    try {
+      const response = await fetch(`/api/v1/commissioning/sessions/${id.value}/signatures/${signature.party}/image`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      })
+      if (!response.ok) continue
+      const blob = await response.blob()
+      signatureUrls.value = { ...signatureUrls.value, [signature.party]: URL.createObjectURL(blob) }
+    } catch {
+      // Gambar tanda tangan opsional; detail tetap tampil tanpa pratinjau.
+    }
+  }
+}
+
+async function onSigned() {
+  signatureModal.value.show = false
+  await load()
+}
+
+onBeforeUnmount(() => {
+  for (const url of Object.values(signatureUrls.value)) URL.revokeObjectURL(url)
+})
+
 async function load() {
   loading.value = true
   try {
     const response = await api.get(`/api/v1/commissioning/sessions/${id.value}`)
     detail.value = response.data
+    await loadSignatureUrls()
   } catch (error) {
     notification.error(error.message || 'Gagal memuat sesi commissioning.')
   } finally {
@@ -252,6 +287,39 @@ onMounted(load)
         </div>
       </BaseCard>
 
+      <BaseCard class="space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-semibold text-(--text-main)">Tanda Tangan</h2>
+          <span class="text-xs text-(--text-muted)">Dev dan HR menandatangani setelah gate siap.</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="rounded-lg border border-(--border-soft) p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-sm text-(--text-main)">Dev</span>
+              <Badge :variant="devSignature ? 'success' : 'neutral'">{{ devSignature ? 'Sudah' : 'Belum' }}</Badge>
+            </div>
+            <template v-if="devSignature">
+              <p class="text-sm text-(--text-main)">{{ devSignature.signer_name }}</p>
+              <p class="text-xs text-(--text-muted)">{{ devSignature.method }} · {{ String(devSignature.signed_at).replace('T', ' ').slice(0, 16) }}</p>
+              <img v-if="signatureUrls.dev" :src="signatureUrls.dev" alt="Tanda tangan Dev" class="h-24 max-w-full rounded border border-(--border-soft) bg-white object-contain" />
+            </template>
+            <BaseButton v-if="canSignDev" variant="primary" size="sm" @click="signatureModal = { show: true, party: 'dev' }">Tanda Tangan Dev</BaseButton>
+          </div>
+          <div class="rounded-lg border border-(--border-soft) p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-semibold text-sm text-(--text-main)">HR</span>
+              <Badge :variant="hrSignature ? 'success' : 'neutral'">{{ hrSignature ? 'Sudah' : 'Belum' }}</Badge>
+            </div>
+            <template v-if="hrSignature">
+              <p class="text-sm text-(--text-main)">{{ hrSignature.signer_name }}</p>
+              <p class="text-xs text-(--text-muted)">{{ hrSignature.method }} · {{ String(hrSignature.signed_at).replace('T', ' ').slice(0, 16) }}</p>
+              <img v-if="signatureUrls.hr" :src="signatureUrls.hr" alt="Tanda tangan HR" class="h-24 max-w-full rounded border border-(--border-soft) bg-white object-contain" />
+            </template>
+            <BaseButton v-if="canSignHR" variant="primary" size="sm" @click="signatureModal = { show: true, party: 'hr' }">Tanda Tangan HR</BaseButton>
+          </div>
+        </div>
+      </BaseCard>
+
       <div class="flex flex-col sm:flex-row gap-2">
         <input v-model="filters.q" type="text" class="ui-input w-full sm:w-80" placeholder="Cari proses, halaman, atau bagian..." />
         <select v-model="filters.status" class="ui-select w-full sm:w-48">
@@ -321,6 +389,15 @@ onMounted(load)
       :can-manage="canManage"
       @close="findingModal.show = false"
       @saved="onFindingSaved"
+    />
+
+    <SignatureModal
+      :show="signatureModal.show"
+      :session-id="id"
+      :party="signatureModal.party"
+      :signer-name="auth.userName"
+      @close="signatureModal.show = false"
+      @signed="onSigned"
     />
   </div>
 </template>
