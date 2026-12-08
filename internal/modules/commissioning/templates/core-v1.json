@@ -1,0 +1,2794 @@
+{
+  "code": "core",
+  "version": 1,
+  "title": "Commissioning Core",
+  "source_doc": "docs/checklist-commissioning-core.md",
+  "sections": [
+    {
+      "no": 1,
+      "title": "Dashboard",
+      "sort_order": 1
+    },
+    {
+      "no": 2,
+      "title": "Data Master",
+      "sort_order": 2
+    },
+    {
+      "no": 3,
+      "title": "Perusahaan",
+      "sort_order": 3
+    },
+    {
+      "no": 4,
+      "title": "Data Karyawan",
+      "sort_order": 4
+    },
+    {
+      "no": 5,
+      "title": "Jadwal Kerja",
+      "sort_order": 5
+    },
+    {
+      "no": 6,
+      "title": "Kasbon",
+      "sort_order": 6
+    },
+    {
+      "no": 7,
+      "title": "Pengelolaan Cuti",
+      "sort_order": 7
+    },
+    {
+      "no": 8,
+      "title": "Kehadiran",
+      "sort_order": 8
+    },
+    {
+      "no": 9,
+      "title": "Pengelolaan BPJS",
+      "sort_order": 9
+    },
+    {
+      "no": 10,
+      "title": "PPh 21",
+      "sort_order": 10
+    },
+    {
+      "no": 11,
+      "title": "Non Karyawan",
+      "sort_order": 11
+    },
+    {
+      "no": 12,
+      "title": "Payroll",
+      "sort_order": 12
+    },
+    {
+      "no": 13,
+      "title": "Laporan",
+      "sort_order": 13
+    },
+    {
+      "no": 14,
+      "title": "Settings",
+      "sort_order": 14
+    },
+    {
+      "no": 15,
+      "title": "File Manager",
+      "sort_order": 15
+    },
+    {
+      "no": 16,
+      "title": "Lintas Menu",
+      "sort_order": 16
+    }
+  ],
+  "items": [
+    {
+      "section_no": 1,
+      "page_no": "1.1",
+      "page_title": "Login dan akses",
+      "process_text": "Login sebagai superadmin dan masuk ke Dashboard Admin",
+      "is_backfill": false,
+      "sort_order": 1
+    },
+    {
+      "section_no": 1,
+      "page_no": "1.1",
+      "page_title": "Login dan akses",
+      "process_text": "Login sebagai hrmanager dan melihat menu sesuai izin",
+      "is_backfill": false,
+      "sort_order": 2
+    },
+    {
+      "section_no": 1,
+      "page_no": "1.1",
+      "page_title": "Login dan akses",
+      "process_text": "Login sebagai management: dashboard tampil, tombol mutasi disabled",
+      "is_backfill": false,
+      "sort_order": 3
+    },
+    {
+      "section_no": 1,
+      "page_no": "1.1",
+      "page_title": "Login dan akses",
+      "process_text": "Login sebagai user V-only: hanya halaman yang diizinkan yang tampil",
+      "is_backfill": false,
+      "sort_order": 4
+    },
+    {
+      "section_no": 1,
+      "page_no": "1.1",
+      "page_title": "Login dan akses",
+      "process_text": "Login sebagai user tanpa akses modul: menu dan route ditolak dengan pesan jelas",
+      "is_backfill": false,
+      "sort_order": 5
+    },
+    {
+      "section_no": 1,
+      "page_no": "1.1",
+      "page_title": "Login dan akses",
+      "process_text": "Logout dan logout semua perangkat",
+      "is_backfill": false,
+      "sort_order": 6
+    },
+    {
+      "section_no": 1,
+      "page_no": "1.2",
+      "page_title": "Dashboard Admin",
+      "process_text": "Muat dashboard dan klik Refresh",
+      "is_backfill": false,
+      "sort_order": 7
+    },
+    {
+      "section_no": 1,
+      "page_no": "1.2",
+      "page_title": "Dashboard Admin",
+      "process_text": "Cek kartu statistik: jumlah karyawan, cuti/izin periode, total payroll, kontrak berakhir, grafik 6 periode",
+      "is_backfill": false,
+      "sort_order": 8
+    },
+    {
+      "section_no": 1,
+      "page_no": "1.2",
+      "page_title": "Dashboard Admin",
+      "process_text": "Buka tautan Statistik dari dashboard",
+      "is_backfill": false,
+      "sort_order": 9
+    },
+    {
+      "section_no": 1,
+      "page_no": "1.2",
+      "page_title": "Dashboard Admin",
+      "process_text": "setelah data historis diisi, angka dashboard berubah sesuai periode dan work base",
+      "is_backfill": true,
+      "sort_order": 10
+    },
+    {
+      "section_no": 1,
+      "page_no": "1.2",
+      "page_title": "Dashboard Admin",
+      "process_text": "Bandingkan angka dashboard dengan laporan/sumber data",
+      "is_backfill": false,
+      "sort_order": 11
+    },
+    {
+      "section_no": 1,
+      "page_no": "1.3",
+      "page_title": "Notifikasi",
+      "process_text": "Buka halaman notifikasi, tandai satu dibaca, tandai semua dibaca",
+      "is_backfill": false,
+      "sort_order": 12
+    },
+    {
+      "section_no": 1,
+      "page_no": "1.3",
+      "page_title": "Notifikasi",
+      "process_text": "Notifikasi kontrak berakhir/pengajuan cuti muncul untuk penerima yang benar",
+      "is_backfill": false,
+      "sort_order": 13
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.1",
+      "page_title": "Pengaturan Cuti",
+      "process_text": "Tambah, ubah, dan hapus tipe cuti (kategori cuti/izin/sakit/khusus, tipe saldo, dibayar, lampiran)",
+      "is_backfill": false,
+      "sort_order": 14
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.1",
+      "page_title": "Pengaturan Cuti",
+      "process_text": "Tambah, ubah, dan hapus kebijakan cuti (kuota, gender, masa kerja, carry forward, kedaluwarsa)",
+      "is_backfill": false,
+      "sort_order": 15
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.1",
+      "page_title": "Pengaturan Cuti",
+      "process_text": "Tambah, ubah, dan hapus periode cuti (tanggal mulai/selesai, status, carry forward)",
+      "is_backfill": false,
+      "sort_order": 16
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.1",
+      "page_title": "Pengaturan Cuti",
+      "process_text": "Atur format nomor dokumen, aturan lampiran, kalender, dan pengaturan modul cuti",
+      "is_backfill": false,
+      "sort_order": 17
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.1",
+      "page_title": "Pengaturan Cuti",
+      "process_text": "Validasi: kode tipe unik, tipe izin/sakit/khusus tersimpan benar, tipe non-kuota tidak memotong saldo",
+      "is_backfill": false,
+      "sort_order": 18
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.1",
+      "page_title": "Pengaturan Cuti",
+      "process_text": "buat periode cuti historis dan kebijakan yang berlaku pada periode tersebut",
+      "is_backfill": true,
+      "sort_order": 19
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.1",
+      "page_title": "Pengaturan Cuti",
+      "process_text": "siapkan saldo awal/opening balance karyawan untuk periode lampau",
+      "is_backfill": true,
+      "sort_order": 20
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.2",
+      "page_title": "Konstanta",
+      "process_text": "Tambah keluarga kode, tambah/ubah/hapus kode eksternal shift",
+      "is_backfill": false,
+      "sort_order": 21
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.2",
+      "page_title": "Konstanta",
+      "process_text": "Cari/filter dan Refresh daftar konstanta",
+      "is_backfill": false,
+      "sort_order": 22
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.2",
+      "page_title": "Konstanta",
+      "process_text": "impor kode eksternal dari mesin fingerprint/legacy",
+      "is_backfill": true,
+      "sort_order": 23
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.2",
+      "page_title": "Konstanta",
+      "process_text": "Validasi: kode yang dipakai mesin fingerprint tidak berubah makna",
+      "is_backfill": false,
+      "sort_order": 24
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.3",
+      "page_title": "Konstanta Sistem",
+      "process_text": "Lihat grup konstanta sistem dan tambah/ubah/hapus nilai",
+      "is_backfill": false,
+      "sort_order": 25
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.3",
+      "page_title": "Konstanta Sistem",
+      "process_text": "Refresh dan cari nilai",
+      "is_backfill": false,
+      "sort_order": 26
+    },
+    {
+      "section_no": 2,
+      "page_no": "2.3",
+      "page_title": "Konstanta Sistem",
+      "process_text": "samakan nilai sistem (agama, pendidikan, status, jenis kelamin, dan sejenisnya) dengan data lama",
+      "is_backfill": true,
+      "sort_order": 27
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.1",
+      "page_title": "Profil Perusahaan",
+      "process_text": "Ubah identitas perusahaan, alamat, kontak, NPWP, logo, dan tanda tangan",
+      "is_backfill": false,
+      "sort_order": 28
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.1",
+      "page_title": "Profil Perusahaan",
+      "process_text": "Simpan profil dan hapus tanda tangan",
+      "is_backfill": false,
+      "sort_order": 29
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.1",
+      "page_title": "Profil Perusahaan",
+      "process_text": "Pastikan nama/logo/tanda tangan muncul di slip, kontrak, dan laporan",
+      "is_backfill": false,
+      "sort_order": 30
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.1",
+      "page_title": "Profil Perusahaan",
+      "process_text": "samakan profil dengan dokumen resmi yang berlaku",
+      "is_backfill": true,
+      "sort_order": 31
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.2",
+      "page_title": "Work Base",
+      "process_text": "Tambah work base, tambah lokasi/titik, ubah, dan Refresh",
+      "is_backfill": false,
+      "sort_order": 32
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.2",
+      "page_title": "Work Base",
+      "process_text": "Aktifkan/nonaktifkan work base; pastikan kode BASE-xx benar",
+      "is_backfill": false,
+      "sort_order": 33
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.2",
+      "page_title": "Work Base",
+      "process_text": "buat seluruh work base dan titik lokasi yang sudah ada",
+      "is_backfill": true,
+      "sort_order": 34
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.2",
+      "page_title": "Work Base",
+      "process_text": "Validasi: work base muncul di filter karyawan, absensi, cuti, payroll, dan laporan",
+      "is_backfill": false,
+      "sort_order": 35
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.3",
+      "page_title": "Departemen",
+      "process_text": "Tambah, ubah, hapus, dan Refresh departemen",
+      "is_backfill": false,
+      "sort_order": 36
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.3",
+      "page_title": "Departemen",
+      "process_text": "Pastikan hierarki/path departemen benar",
+      "is_backfill": false,
+      "sort_order": 37
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.3",
+      "page_title": "Departemen",
+      "process_text": "impor struktur departemen lama",
+      "is_backfill": true,
+      "sort_order": 38
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.3",
+      "page_title": "Departemen",
+      "process_text": "Validasi: departemen dipakai di karyawan, laporan, dan grouping",
+      "is_backfill": false,
+      "sort_order": 39
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.4",
+      "page_title": "Jabatan",
+      "process_text": "Tambah, ubah, hapus, dan Refresh jabatan",
+      "is_backfill": false,
+      "sort_order": 40
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.4",
+      "page_title": "Jabatan",
+      "process_text": "impor seluruh jabatan lama",
+      "is_backfill": true,
+      "sort_order": 41
+    },
+    {
+      "section_no": 3,
+      "page_no": "3.4",
+      "page_title": "Jabatan",
+      "process_text": "Validasi: jabatan muncul di form karyawan dan laporan",
+      "is_backfill": false,
+      "sort_order": 42
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.1",
+      "page_title": "Daftar Karyawan",
+      "process_text": "Muat daftar per work base, filter status/departemen/jabatan, cari, dan reset filter",
+      "is_backfill": false,
+      "sort_order": 43
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.1",
+      "page_title": "Daftar Karyawan",
+      "process_text": "Tambah karyawan baru, simpan, dan simpan & tambah lagi",
+      "is_backfill": false,
+      "sort_order": 44
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.1",
+      "page_title": "Daftar Karyawan",
+      "process_text": "Edit karyawan dan buka detail karyawan",
+      "is_backfill": false,
+      "sort_order": 45
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.1",
+      "page_title": "Daftar Karyawan",
+      "process_text": "Export daftar karyawan",
+      "is_backfill": false,
+      "sort_order": 46
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.1",
+      "page_title": "Daftar Karyawan",
+      "process_text": "impor seluruh karyawan aktif dan nonaktif dengan NIP, tanggal masuk, data pribadi, rekening, BPJS, dan PTKP",
+      "is_backfill": true,
+      "sort_order": 47
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.1",
+      "page_title": "Daftar Karyawan",
+      "process_text": "Validasi: NIP duplikat, karyawan tanpa work base, tanggal masuk tidak valid, dan data wajib kosong ditolak dengan pesan jelas",
+      "is_backfill": false,
+      "sort_order": 48
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.2",
+      "page_title": "Detail Karyawan",
+      "process_text": "Buka tab profil, keluarga, dokumen, kontrak, gaji, dan riwayat kerja",
+      "is_backfill": false,
+      "sort_order": 49
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.2",
+      "page_title": "Detail Karyawan",
+      "process_text": "Tambah anggota keluarga dan unggah dokumen",
+      "is_backfill": false,
+      "sort_order": 50
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.2",
+      "page_title": "Detail Karyawan",
+      "process_text": "Tambah kontrak dan tambah data gaji dari detail karyawan",
+      "is_backfill": false,
+      "sort_order": 51
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.2",
+      "page_title": "Detail Karyawan",
+      "process_text": "Pindahkan karyawan antar work base/departemen/jabatan lewat papan penempatan",
+      "is_backfill": false,
+      "sort_order": 52
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.2",
+      "page_title": "Detail Karyawan",
+      "process_text": "Catat rekrutmen baru, koreksi periode, dan periode lampau",
+      "is_backfill": false,
+      "sort_order": 53
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.2",
+      "page_title": "Detail Karyawan",
+      "process_text": "Catat pengakhiran dan batalkan pengakhiran",
+      "is_backfill": false,
+      "sort_order": 54
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.2",
+      "page_title": "Detail Karyawan",
+      "process_text": "isi riwayat penempatan, kontrak, gaji, keluarga, dan dokumen historis",
+      "is_backfill": true,
+      "sort_order": 55
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.3",
+      "page_title": "Import Karyawan",
+      "process_text": "Unduh template, atur pengaturan kolom, unggah file, pratinjau, dan simpan",
+      "is_backfill": false,
+      "sort_order": 56
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.3",
+      "page_title": "Import Karyawan",
+      "process_text": "Uji isi otomatis dan hapus pilihan",
+      "is_backfill": false,
+      "sort_order": 57
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.3",
+      "page_title": "Import Karyawan",
+      "process_text": "Validasi: baris error ditampilkan per kolom; baris valid tetap bisa disimpan",
+      "is_backfill": false,
+      "sort_order": 58
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.3",
+      "page_title": "Import Karyawan",
+      "process_text": "impor massal karyawan historis dan ulangi impor untuk memastikan tidak menggandakan data",
+      "is_backfill": true,
+      "sort_order": 59
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.4",
+      "page_title": "Pengelolaan Karyawan",
+      "process_text": "Catat pergerakan/mutasi karyawan (work base, departemen, jabatan)",
+      "is_backfill": false,
+      "sort_order": 60
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.4",
+      "page_title": "Pengelolaan Karyawan",
+      "process_text": "Catat pengakhiran karyawan dan batalkan pengakhiran",
+      "is_backfill": false,
+      "sort_order": 61
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.4",
+      "page_title": "Pengelolaan Karyawan",
+      "process_text": "Lihat riwayat pergerakan dan pengakhiran",
+      "is_backfill": false,
+      "sort_order": 62
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.4",
+      "page_title": "Pengelolaan Karyawan",
+      "process_text": "catat mutasi dan pengakhiran historis",
+      "is_backfill": true,
+      "sort_order": 63
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.5",
+      "page_title": "Group Karyawan",
+      "process_text": "Tambah/ubah group, atur anggota, buka pengaturan grouping, dan terapkan",
+      "is_backfill": false,
+      "sort_order": 64
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.5",
+      "page_title": "Group Karyawan",
+      "process_text": "Kelola master group dan tab grouping",
+      "is_backfill": false,
+      "sort_order": 65
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.5",
+      "page_title": "Group Karyawan",
+      "process_text": "susun group sesuai data payroll lama dan pastikan label group aktif",
+      "is_backfill": true,
+      "sort_order": 66
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.5",
+      "page_title": "Group Karyawan",
+      "process_text": "Validasi: satu karyawan hanya berada di group yang benar; group kosong ditangani",
+      "is_backfill": false,
+      "sort_order": 67
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.6",
+      "page_title": "Kelompok Kerja",
+      "process_text": "Tambah/ubah bagian dan pekerjaan; pindahkan karyawan; simpan perubahan",
+      "is_backfill": false,
+      "sort_order": 68
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.6",
+      "page_title": "Kelompok Kerja",
+      "process_text": "Rename bagian/pekerjaan dan bersihkan pilihan",
+      "is_backfill": false,
+      "sort_order": 69
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.6",
+      "page_title": "Kelompok Kerja",
+      "process_text": "susun kelompok kerja historis",
+      "is_backfill": true,
+      "sort_order": 70
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.7",
+      "page_title": "Kontrak Kerja",
+      "process_text": "Lihat daftar kontrak, tambah kontrak, dan import kontrak",
+      "is_backfill": false,
+      "sort_order": 71
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.7",
+      "page_title": "Kontrak Kerja",
+      "process_text": "Export daftar kontrak dan buka detail kontrak",
+      "is_backfill": false,
+      "sort_order": 72
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.7",
+      "page_title": "Kontrak Kerja",
+      "process_text": "Uji perpanjangan kontrak dan kontrak yang berakhir",
+      "is_backfill": false,
+      "sort_order": 73
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.7",
+      "page_title": "Kontrak Kerja",
+      "process_text": "impor kontrak aktif dan historis, termasuk tanggal mulai/berakhir dan status",
+      "is_backfill": true,
+      "sort_order": 74
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.8",
+      "page_title": "Kompensasi",
+      "process_text": "Buat kelompok kompensasi, tambah anggota, dan simpan",
+      "is_backfill": false,
+      "sort_order": 75
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.8",
+      "page_title": "Kompensasi",
+      "process_text": "Cetak massal, cetak sekarang, dan export Excel",
+      "is_backfill": false,
+      "sort_order": 76
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.8",
+      "page_title": "Kompensasi",
+      "process_text": "Tandai kompensasi dibayar/belum dibayar",
+      "is_backfill": false,
+      "sort_order": 77
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.8",
+      "page_title": "Kompensasi",
+      "process_text": "impor kompensasi historis beserta status pembayaran",
+      "is_backfill": true,
+      "sort_order": 78
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.9",
+      "page_title": "Pengelolaan Gaji",
+      "process_text": "Pilih periode/work base, siapkan hak periode, dan jalankan",
+      "is_backfill": false,
+      "sort_order": 79
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.9",
+      "page_title": "Pengelolaan Gaji",
+      "process_text": "Salin periode sebelumnya dan update dari file",
+      "is_backfill": false,
+      "sort_order": 80
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.9",
+      "page_title": "Pengelolaan Gaji",
+      "process_text": "Buka komponen gaji dan export hak",
+      "is_backfill": false,
+      "sort_order": 81
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.9",
+      "page_title": "Pengelolaan Gaji",
+      "process_text": "isi hak gaji historis per periode",
+      "is_backfill": true,
+      "sort_order": 82
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.9",
+      "page_title": "Pengelolaan Gaji",
+      "process_text": "Validasi: komponen, nominal, dan karyawan periode sesuai sumber",
+      "is_backfill": false,
+      "sort_order": 83
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.10",
+      "page_title": "Gaji Karyawan (Data Karyawan)",
+      "process_text": "Muat daftar gaji per karyawan/periode, tambah gaji, dan buka detail",
+      "is_backfill": false,
+      "sort_order": 84
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.10",
+      "page_title": "Gaji Karyawan (Data Karyawan)",
+      "process_text": "Import gaji, pratinjau, dan simpan baris",
+      "is_backfill": false,
+      "sort_order": 85
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.10",
+      "page_title": "Gaji Karyawan (Data Karyawan)",
+      "process_text": "Export data gaji",
+      "is_backfill": false,
+      "sort_order": 86
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.10",
+      "page_title": "Gaji Karyawan (Data Karyawan)",
+      "process_text": "impor riwayat gaji dan komponen historis",
+      "is_backfill": true,
+      "sort_order": 87
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.11",
+      "page_title": "Karyawan Titipan",
+      "process_text": "Lihat daftar, tambah, ubah, dan hapus karyawan titipan",
+      "is_backfill": false,
+      "sort_order": 88
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.11",
+      "page_title": "Karyawan Titipan",
+      "process_text": "Regenerate data dan buka laporan karyawan titipan",
+      "is_backfill": false,
+      "sort_order": 89
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.11",
+      "page_title": "Karyawan Titipan",
+      "process_text": "impor data titipan historis",
+      "is_backfill": true,
+      "sort_order": 90
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.12",
+      "page_title": "Karyawan Extra",
+      "process_text": "Lihat daftar, tambah, ubah, dan hapus karyawan extra",
+      "is_backfill": false,
+      "sort_order": 91
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.12",
+      "page_title": "Karyawan Extra",
+      "process_text": "Pastikan karyawan extra tampil di payroll/laporan sesuai aturan",
+      "is_backfill": false,
+      "sort_order": 92
+    },
+    {
+      "section_no": 4,
+      "page_no": "4.12",
+      "page_title": "Karyawan Extra",
+      "process_text": "impor data extra historis",
+      "is_backfill": true,
+      "sort_order": 93
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.1",
+      "page_title": "Jadwal Umum (Roster)",
+      "process_text": "Pilih periode/work base dan muat roster",
+      "is_backfill": false,
+      "sort_order": 94
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.1",
+      "page_title": "Jadwal Umum (Roster)",
+      "process_text": "Kelola WP (pola kerja) karyawan dari roster",
+      "is_backfill": false,
+      "sort_order": 95
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.1",
+      "page_title": "Jadwal Umum (Roster)",
+      "process_text": "Import Excel roster dan unduh template CSV",
+      "is_backfill": false,
+      "sort_order": 96
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.1",
+      "page_title": "Jadwal Umum (Roster)",
+      "process_text": "Override shift per tanggal dan sinkronkan dengan cuti",
+      "is_backfill": false,
+      "sort_order": 97
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.1",
+      "page_title": "Jadwal Umum (Roster)",
+      "process_text": "Export roster",
+      "is_backfill": false,
+      "sort_order": 98
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.1",
+      "page_title": "Jadwal Umum (Roster)",
+      "process_text": "impor roster historis dan pastikan hari libur/cuti sudah benar",
+      "is_backfill": true,
+      "sort_order": 99
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.2",
+      "page_title": "Pola & Jadwal Kerja",
+      "process_text": "Tambah pola kerja dan buka detail siklus",
+      "is_backfill": false,
+      "sort_order": 100
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.2",
+      "page_title": "Pola & Jadwal Kerja",
+      "process_text": "Tambah siklus baru, generate hari siklus, pilih semua/clear, dan terapkan ke hari",
+      "is_backfill": false,
+      "sort_order": 101
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.2",
+      "page_title": "Pola & Jadwal Kerja",
+      "process_text": "Kelola Group Pola Kerja dan papan penugasan pola kerja",
+      "is_backfill": false,
+      "sort_order": 102
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.2",
+      "page_title": "Pola & Jadwal Kerja",
+      "process_text": "buat pola kerja lama beserta siklusnya",
+      "is_backfill": true,
+      "sort_order": 103
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.3",
+      "page_title": "Shift",
+      "process_text": "Tambah, ubah, hapus shift; atur jam masuk/pulang dan toleransi",
+      "is_backfill": false,
+      "sort_order": 104
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.3",
+      "page_title": "Shift",
+      "process_text": "impor shift lama",
+      "is_backfill": true,
+      "sort_order": 105
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.4",
+      "page_title": "Kalender",
+      "process_text": "Tambah kalender dan buka detail kalender",
+      "is_backfill": false,
+      "sort_order": 106
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.4",
+      "page_title": "Kalender",
+      "process_text": "Tambah, ubah, dan hapus hari libur",
+      "is_backfill": false,
+      "sort_order": 107
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.4",
+      "page_title": "Kalender",
+      "process_text": "impor hari libur historis",
+      "is_backfill": true,
+      "sort_order": 108
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.4",
+      "page_title": "Kalender",
+      "process_text": "Validasi: hari libur dipakai cuti, absensi, lembur, dan laporan",
+      "is_backfill": false,
+      "sort_order": 109
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.5",
+      "page_title": "Buat Jadwal (Generate)",
+      "process_text": "Pilih periode/work base/pola kerja dan generate roster",
+      "is_backfill": false,
+      "sort_order": 110
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.5",
+      "page_title": "Buat Jadwal (Generate)",
+      "process_text": "Preview hasil, terapkan, dan kembali ke roster",
+      "is_backfill": false,
+      "sort_order": 111
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.5",
+      "page_title": "Buat Jadwal (Generate)",
+      "process_text": "generate roster untuk periode lampau",
+      "is_backfill": true,
+      "sort_order": 112
+    },
+    {
+      "section_no": 5,
+      "page_no": "5.5",
+      "page_title": "Buat Jadwal (Generate)",
+      "process_text": "Validasi: generate ulang tidak menggandakan/menimpa data yang sudah dikoreksi",
+      "is_backfill": false,
+      "sort_order": 113
+    },
+    {
+      "section_no": 6,
+      "page_no": "6.1",
+      "page_title": "Kasbon per Periode",
+      "process_text": "Pilih periode/work base dan muat daftar kasbon",
+      "is_backfill": false,
+      "sort_order": 114
+    },
+    {
+      "section_no": 6,
+      "page_no": "6.1",
+      "page_title": "Kasbon per Periode",
+      "process_text": "Tambah kasbon, ubah, dan hapus",
+      "is_backfill": false,
+      "sort_order": 115
+    },
+    {
+      "section_no": 6,
+      "page_no": "6.1",
+      "page_title": "Kasbon per Periode",
+      "process_text": "Lihat potongan/angsuran dan simpan kasbon",
+      "is_backfill": false,
+      "sort_order": 116
+    },
+    {
+      "section_no": 6,
+      "page_no": "6.1",
+      "page_title": "Kasbon per Periode",
+      "process_text": "impor kasbon historis dan sisa angsuran",
+      "is_backfill": true,
+      "sort_order": 117
+    },
+    {
+      "section_no": 6,
+      "page_no": "6.1",
+      "page_title": "Kasbon per Periode",
+      "process_text": "Validasi: total kasbon dan potongan payroll periode berjalan cocok",
+      "is_backfill": false,
+      "sort_order": 118
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.1",
+      "page_title": "Generate Cuti Tahunan",
+      "process_text": "Pilih periode, kebijakan, dan work base; klik Lihat Cakupan",
+      "is_backfill": false,
+      "sort_order": 119
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.1",
+      "page_title": "Generate Cuti Tahunan",
+      "process_text": "Proses generate kuota cuti tahunan",
+      "is_backfill": false,
+      "sort_order": 120
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.1",
+      "page_title": "Generate Cuti Tahunan",
+      "process_text": "Generate cuti tahunan di awal periode cuti",
+      "is_backfill": false,
+      "sort_order": 121
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.1",
+      "page_title": "Generate Cuti Tahunan",
+      "process_text": "Generate cuti tahunan karyawan baru yang memasuki satu tahun",
+      "is_backfill": false,
+      "sort_order": 122
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.1",
+      "page_title": "Generate Cuti Tahunan",
+      "process_text": "Hanguskan bawaan yang kedaluwarsa",
+      "is_backfill": false,
+      "sort_order": 123
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.1",
+      "page_title": "Generate Cuti Tahunan",
+      "process_text": "Tambah periode cuti dari halaman generate",
+      "is_backfill": false,
+      "sort_order": 124
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.1",
+      "page_title": "Generate Cuti Tahunan",
+      "process_text": "generate kuota untuk periode lampau dan isi saldo awal",
+      "is_backfill": true,
+      "sort_order": 125
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.1",
+      "page_title": "Generate Cuti Tahunan",
+      "process_text": "Validasi: karyawan baru, karyawan keluar, pindah work base, dan carry forward dihitung benar",
+      "is_backfill": false,
+      "sort_order": 126
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.2",
+      "page_title": "Pengajuan Cuti",
+      "process_text": "Ajukan cuti baru (cuti/izin/sakit/khusus) dan simpan",
+      "is_backfill": false,
+      "sort_order": 127
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.2",
+      "page_title": "Pengajuan Cuti",
+      "process_text": "Import pengajuan cuti dan pratinjau",
+      "is_backfill": false,
+      "sort_order": 128
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.2",
+      "page_title": "Pengajuan Cuti",
+      "process_text": "Setujui, tolak, dan batalkan pengajuan",
+      "is_backfill": false,
+      "sort_order": 129
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.2",
+      "page_title": "Pengajuan Cuti",
+      "process_text": "Approve & Print dokumen cuti",
+      "is_backfill": false,
+      "sort_order": 130
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.2",
+      "page_title": "Pengajuan Cuti",
+      "process_text": "Buka lampiran/dokumen pengajuan",
+      "is_backfill": false,
+      "sort_order": 131
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.2",
+      "page_title": "Pengajuan Cuti",
+      "process_text": "Ubah tanggal masuk",
+      "is_backfill": false,
+      "sort_order": 132
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.2",
+      "page_title": "Pengajuan Cuti",
+      "process_text": "Export daftar pengajuan",
+      "is_backfill": false,
+      "sort_order": 133
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.2",
+      "page_title": "Pengajuan Cuti",
+      "process_text": "impor pengajuan historis beserta status approval dan pastikan saldo terpotong",
+      "is_backfill": true,
+      "sort_order": 134
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.2",
+      "page_title": "Pengajuan Cuti",
+      "process_text": "Validasi: overlap tanggal, saldo tidak cukup, periode tertutup, dan lampiran wajib",
+      "is_backfill": false,
+      "sort_order": 135
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.3",
+      "page_title": "Pembatalan Cuti",
+      "process_text": "Ajukan pembatalan cuti",
+      "is_backfill": false,
+      "sort_order": 136
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.3",
+      "page_title": "Pembatalan Cuti",
+      "process_text": "Setujui/tolak pembatalan dan pastikan saldo kembali",
+      "is_backfill": false,
+      "sort_order": 137
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.3",
+      "page_title": "Pembatalan Cuti",
+      "process_text": "catat pembatalan historis",
+      "is_backfill": true,
+      "sort_order": 138
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.4",
+      "page_title": "Saldo Cuti",
+      "process_text": "Lihat saldo per periode/work base dan cari karyawan",
+      "is_backfill": false,
+      "sort_order": 139
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.4",
+      "page_title": "Saldo Cuti",
+      "process_text": "Buka saldo per karyawan (employee-balance)",
+      "is_backfill": false,
+      "sort_order": 140
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.4",
+      "page_title": "Saldo Cuti",
+      "process_text": "Normalisasi period dan kalibrasi cuti",
+      "is_backfill": false,
+      "sort_order": 141
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.4",
+      "page_title": "Saldo Cuti",
+      "process_text": "Export saldo cuti",
+      "is_backfill": false,
+      "sort_order": 142
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.4",
+      "page_title": "Saldo Cuti",
+      "process_text": "isi saldo awal dan koreksi saldo historis",
+      "is_backfill": true,
+      "sort_order": 143
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.4",
+      "page_title": "Saldo Cuti",
+      "process_text": "Validasi: saldo akhir = kuota + carry forward − pemakaian ± koreksi",
+      "is_backfill": false,
+      "sort_order": 144
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.5",
+      "page_title": "Rekap Cuti",
+      "process_text": "Muat rekap per periode/work base",
+      "is_backfill": false,
+      "sort_order": 145
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.5",
+      "page_title": "Rekap Cuti",
+      "process_text": "Akhiri & tutup periode cuti",
+      "is_backfill": false,
+      "sort_order": 146
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.5",
+      "page_title": "Rekap Cuti",
+      "process_text": "Jalankan carry forward/expiry dan pastikan saldo periode berikutnya benar",
+      "is_backfill": false,
+      "sort_order": 147
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.5",
+      "page_title": "Rekap Cuti",
+      "process_text": "Export rekap cuti",
+      "is_backfill": false,
+      "sort_order": 148
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.5",
+      "page_title": "Rekap Cuti",
+      "process_text": "rekap periode lampau dan carry forward historis",
+      "is_backfill": true,
+      "sort_order": 149
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.6",
+      "page_title": "Kalender Cuti",
+      "process_text": "Buka kalender tim dan kalender perusahaan",
+      "is_backfill": false,
+      "sort_order": 150
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.6",
+      "page_title": "Kalender Cuti",
+      "process_text": "Filter tanggal/work base dan lihat detail pengajuan",
+      "is_backfill": false,
+      "sort_order": 151
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.6",
+      "page_title": "Kalender Cuti",
+      "process_text": "Cek penanda penumpukan cuti sesuai ambang",
+      "is_backfill": false,
+      "sort_order": 152
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.6",
+      "page_title": "Kalender Cuti",
+      "process_text": "tampilkan kalender cuti historis",
+      "is_backfill": true,
+      "sort_order": 153
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.7",
+      "page_title": "Riwayat Mutasi Cuti",
+      "process_text": "Lihat ledger mutasi cuti dan filter karyawan/periode",
+      "is_backfill": false,
+      "sort_order": 154
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.7",
+      "page_title": "Riwayat Mutasi Cuti",
+      "process_text": "Koreksi saldo dan simpan koreksi",
+      "is_backfill": false,
+      "sort_order": 155
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.7",
+      "page_title": "Riwayat Mutasi Cuti",
+      "process_text": "pastikan setiap perubahan saldo historis punya jurnal",
+      "is_backfill": true,
+      "sort_order": 156
+    },
+    {
+      "section_no": 7,
+      "page_no": "7.7",
+      "page_title": "Riwayat Mutasi Cuti",
+      "process_text": "Validasi: total ledger = saldo akhir",
+      "is_backfill": false,
+      "sort_order": 157
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.1",
+      "page_title": "Import Kehadiran",
+      "process_text": "Atur pengaturan kolom, unduh template, dan unggah file",
+      "is_backfill": false,
+      "sort_order": 158
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.1",
+      "page_title": "Import Kehadiran",
+      "process_text": "Import data, cek log, dan lihat status batch",
+      "is_backfill": false,
+      "sort_order": 159
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.1",
+      "page_title": "Import Kehadiran",
+      "process_text": "Hapus batch import",
+      "is_backfill": false,
+      "sort_order": 160
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.1",
+      "page_title": "Import Kehadiran",
+      "process_text": "impor log kehadiran historis dan pastikan tidak ada duplikat",
+      "is_backfill": true,
+      "sort_order": 161
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.2",
+      "page_title": "Manual Sync",
+      "process_text": "Atur pengaturan manual sync, fetch data, dan lengkapi",
+      "is_backfill": false,
+      "sort_order": 162
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.2",
+      "page_title": "Manual Sync",
+      "process_text": "Tampilkan data, push prepare, dan simpan halaman",
+      "is_backfill": false,
+      "sort_order": 163
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.2",
+      "page_title": "Manual Sync",
+      "process_text": "tarik dan lengkapi data historis dari sumber",
+      "is_backfill": true,
+      "sort_order": 164
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.3",
+      "page_title": "Sync Kehadiran",
+      "process_text": "Pilih periode/work base, jalankan Sync, dan Lengkapi JKT",
+      "is_backfill": false,
+      "sort_order": 165
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.3",
+      "page_title": "Sync Kehadiran",
+      "process_text": "Jalankan Audit Kehadiran untuk seluruh karyawan atau karyawan terpilih",
+      "is_backfill": false,
+      "sort_order": 166
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.3",
+      "page_title": "Sync Kehadiran",
+      "process_text": "Audit baris, ubah jam/status/catatan, dan simpan",
+      "is_backfill": false,
+      "sort_order": 167
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.3",
+      "page_title": "Sync Kehadiran",
+      "process_text": "Kunci baris/kehadiran yang sudah final",
+      "is_backfill": false,
+      "sort_order": 168
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.3",
+      "page_title": "Sync Kehadiran",
+      "process_text": "sync dan audit periode lampau, lalu kunci",
+      "is_backfill": true,
+      "sort_order": 169
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.3",
+      "page_title": "Sync Kehadiran",
+      "process_text": "Validasi: baris terkunci tidak berubah saat sync ulang",
+      "is_backfill": false,
+      "sort_order": 170
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.4",
+      "page_title": "Hitung Lembur dan UM",
+      "process_text": "Pilih periode/work base, buka Pengaturan, dan terapkan",
+      "is_backfill": false,
+      "sort_order": 171
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.4",
+      "page_title": "Hitung Lembur dan UM",
+      "process_text": "Hitung Lembur",
+      "is_backfill": false,
+      "sort_order": 172
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.4",
+      "page_title": "Hitung Lembur dan UM",
+      "process_text": "Hitung Uang Makan & Lembur",
+      "is_backfill": false,
+      "sort_order": 173
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.4",
+      "page_title": "Hitung Lembur dan UM",
+      "process_text": "Export Excel dan Export Roster",
+      "is_backfill": false,
+      "sort_order": 174
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.4",
+      "page_title": "Hitung Lembur dan UM",
+      "process_text": "hitung lembur/uang makan periode historis",
+      "is_backfill": true,
+      "sort_order": 175
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.4",
+      "page_title": "Hitung Lembur dan UM",
+      "process_text": "Validasi: hasil hitung sama dengan aturan lembur yang berlaku",
+      "is_backfill": false,
+      "sort_order": 176
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.5",
+      "page_title": "Resume Kehadiran",
+      "process_text": "Pilih periode/work base, filter, dan reset",
+      "is_backfill": false,
+      "sort_order": 177
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.5",
+      "page_title": "Resume Kehadiran",
+      "process_text": "Save Resume dan Export Excel",
+      "is_backfill": false,
+      "sort_order": 178
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.5",
+      "page_title": "Resume Kehadiran",
+      "process_text": "buat resume periode historis",
+      "is_backfill": true,
+      "sort_order": 179
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.5",
+      "page_title": "Resume Kehadiran",
+      "process_text": "Validasi: HK, deduct, cuti/izin/sakit, terlambat, lembur, dan uang makan cocok dengan detail",
+      "is_backfill": false,
+      "sort_order": 180
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.6",
+      "page_title": "Consecutive Day",
+      "process_text": "Tambah data consecutive day dan hapus",
+      "is_backfill": false,
+      "sort_order": 181
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.6",
+      "page_title": "Consecutive Day",
+      "process_text": "Import Excel dan Export Excel",
+      "is_backfill": false,
+      "sort_order": 182
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.6",
+      "page_title": "Consecutive Day",
+      "process_text": "impor consecutive day historis",
+      "is_backfill": true,
+      "sort_order": 183
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.7",
+      "page_title": "Raw Finger",
+      "process_text": "Pilih periode dan muat preview raw finger",
+      "is_backfill": false,
+      "sort_order": 184
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.7",
+      "page_title": "Raw Finger",
+      "process_text": "Cek kelengkapan dan kualitas raw log",
+      "is_backfill": false,
+      "sort_order": 185
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.7",
+      "page_title": "Raw Finger",
+      "process_text": "pastikan raw log historis tersedia sebelum audit",
+      "is_backfill": true,
+      "sort_order": 186
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.8",
+      "page_title": "Deteksi Kehadiran",
+      "process_text": "Jalankan Deteksi dan Deteksi 2 (Roster)",
+      "is_backfill": false,
+      "sort_order": 187
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.8",
+      "page_title": "Deteksi Kehadiran",
+      "process_text": "Lihat Pola, Roster, Hasil Deteksi, Selisih dengan HR, dan Selisih Varian",
+      "is_backfill": false,
+      "sort_order": 188
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.8",
+      "page_title": "Deteksi Kehadiran",
+      "process_text": "Buka sesi deteksi dan bandingkan hasil",
+      "is_backfill": false,
+      "sort_order": 189
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.8",
+      "page_title": "Deteksi Kehadiran",
+      "process_text": "jalankan deteksi untuk periode historis",
+      "is_backfill": true,
+      "sort_order": 190
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.9",
+      "page_title": "Konfigurasi Kehadiran",
+      "process_text": "Atur Aturan Lembur: tambah aturan, tambah jam, ubah, hapus",
+      "is_backfill": false,
+      "sort_order": 191
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.9",
+      "page_title": "Konfigurasi Kehadiran",
+      "process_text": "Atur Konfigurasi Kalkulasi: tambah, ubah, hapus",
+      "is_backfill": false,
+      "sort_order": 192
+    },
+    {
+      "section_no": 8,
+      "page_no": "8.9",
+      "page_title": "Konfigurasi Kehadiran",
+      "process_text": "buat konfigurasi yang berlaku pada periode historis",
+      "is_backfill": true,
+      "sort_order": 193
+    },
+    {
+      "section_no": 9,
+      "page_no": "9.1",
+      "page_title": "Keanggotaan",
+      "process_text": "Pilih periode/work base dan muat daftar peserta",
+      "is_backfill": false,
+      "sort_order": 194
+    },
+    {
+      "section_no": 9,
+      "page_no": "9.1",
+      "page_title": "Keanggotaan",
+      "process_text": "Atur peserta BPJS TK, BPJS KES, dan BPJS Pensiun per karyawan",
+      "is_backfill": false,
+      "sort_order": 195
+    },
+    {
+      "section_no": 9,
+      "page_no": "9.1",
+      "page_title": "Keanggotaan",
+      "process_text": "Simpan perubahan dan muat ulang",
+      "is_backfill": false,
+      "sort_order": 196
+    },
+    {
+      "section_no": 9,
+      "page_no": "9.1",
+      "page_title": "Keanggotaan",
+      "process_text": "isi keanggotaan historis (tanggal join/keluar, kelas, dependents)",
+      "is_backfill": true,
+      "sort_order": 197
+    },
+    {
+      "section_no": 9,
+      "page_no": "9.1",
+      "page_title": "Keanggotaan",
+      "process_text": "Validasi: karyawan tanpa baris BPJS diperlakukan sesuai aturan",
+      "is_backfill": false,
+      "sort_order": 198
+    },
+    {
+      "section_no": 9,
+      "page_no": "9.2",
+      "page_title": "Iuran BPJS",
+      "process_text": "Pilih periode/work base dan Generate Iuran",
+      "is_backfill": false,
+      "sort_order": 199
+    },
+    {
+      "section_no": 9,
+      "page_no": "9.2",
+      "page_title": "Iuran BPJS",
+      "process_text": "Lihat/edit iuran dan Export",
+      "is_backfill": false,
+      "sort_order": 200
+    },
+    {
+      "section_no": 9,
+      "page_no": "9.2",
+      "page_title": "Iuran BPJS",
+      "process_text": "generate iuran periode historis",
+      "is_backfill": true,
+      "sort_order": 201
+    },
+    {
+      "section_no": 9,
+      "page_no": "9.2",
+      "page_title": "Iuran BPJS",
+      "process_text": "Validasi: iuran karyawan = gaji dasar × tarif yang berlaku",
+      "is_backfill": false,
+      "sort_order": 202
+    },
+    {
+      "section_no": 9,
+      "page_no": "9.3",
+      "page_title": "Konfigurasi BPJS",
+      "process_text": "Tambah konfigurasi, edit, aktifkan/publish, pause, dan hapus",
+      "is_backfill": false,
+      "sort_order": 203
+    },
+    {
+      "section_no": 9,
+      "page_no": "9.3",
+      "page_title": "Konfigurasi BPJS",
+      "process_text": "Lihat versi/riwayat konfigurasi",
+      "is_backfill": false,
+      "sort_order": 204
+    },
+    {
+      "section_no": 9,
+      "page_no": "9.3",
+      "page_title": "Konfigurasi BPJS",
+      "process_text": "buat konfigurasi yang berlaku pada periode historis",
+      "is_backfill": true,
+      "sort_order": 205
+    },
+    {
+      "section_no": 10,
+      "page_no": "10.1",
+      "page_title": "Pajak Karyawan",
+      "process_text": "Pilih periode/work base dan muat roster PPh",
+      "is_backfill": false,
+      "sort_order": 206
+    },
+    {
+      "section_no": 10,
+      "page_no": "10.1",
+      "page_title": "Pajak Karyawan",
+      "process_text": "Hitung ulang PPh dan edit baris",
+      "is_backfill": false,
+      "sort_order": 207
+    },
+    {
+      "section_no": 10,
+      "page_no": "10.1",
+      "page_title": "Pajak Karyawan",
+      "process_text": "Hapus baris dan export",
+      "is_backfill": false,
+      "sort_order": 208
+    },
+    {
+      "section_no": 10,
+      "page_no": "10.1",
+      "page_title": "Pajak Karyawan",
+      "process_text": "hitung PPh periode historis",
+      "is_backfill": true,
+      "sort_order": 209
+    },
+    {
+      "section_no": 10,
+      "page_no": "10.1",
+      "page_title": "Pajak Karyawan",
+      "process_text": "Validasi: gross/net/gross-up, DTP, dan PTKP dihitung sesuai konfigurasi",
+      "is_backfill": false,
+      "sort_order": 210
+    },
+    {
+      "section_no": 10,
+      "page_no": "10.2",
+      "page_title": "Laporan Pajak Tahunan",
+      "process_text": "Pilih tahun/work base, muat laporan, dan reset",
+      "is_backfill": false,
+      "sort_order": 211
+    },
+    {
+      "section_no": 10,
+      "page_no": "10.2",
+      "page_title": "Laporan Pajak Tahunan",
+      "process_text": "Export laporan pajak tahunan",
+      "is_backfill": false,
+      "sort_order": 212
+    },
+    {
+      "section_no": 10,
+      "page_no": "10.2",
+      "page_title": "Laporan Pajak Tahunan",
+      "process_text": "tampilkan laporan tahun historis",
+      "is_backfill": true,
+      "sort_order": 213
+    },
+    {
+      "section_no": 10,
+      "page_no": "10.3",
+      "page_title": "Konfigurasi Pajak Karyawan",
+      "process_text": "Terbitkan versi baru konfigurasi",
+      "is_backfill": false,
+      "sort_order": 214
+    },
+    {
+      "section_no": 10,
+      "page_no": "10.3",
+      "page_title": "Konfigurasi Pajak Karyawan",
+      "process_text": "Atur PTKP, TER, dan tarif progresif",
+      "is_backfill": false,
+      "sort_order": 215
+    },
+    {
+      "section_no": 10,
+      "page_no": "10.3",
+      "page_title": "Konfigurasi Pajak Karyawan",
+      "process_text": "buat versi tarif yang berlaku pada tahun historis",
+      "is_backfill": true,
+      "sort_order": 216
+    },
+    {
+      "section_no": 11,
+      "page_no": "11.1",
+      "page_title": "Data Non Karyawan",
+      "process_text": "Muat daftar dan tambah non karyawan",
+      "is_backfill": false,
+      "sort_order": 217
+    },
+    {
+      "section_no": 11,
+      "page_no": "11.1",
+      "page_title": "Data Non Karyawan",
+      "process_text": "Isi data opsional: kontrak, bank, kontak",
+      "is_backfill": false,
+      "sort_order": 218
+    },
+    {
+      "section_no": 11,
+      "page_no": "11.1",
+      "page_title": "Data Non Karyawan",
+      "process_text": "Ubah dan hapus data non karyawan",
+      "is_backfill": false,
+      "sort_order": 219
+    },
+    {
+      "section_no": 11,
+      "page_no": "11.1",
+      "page_title": "Data Non Karyawan",
+      "process_text": "impor master non karyawan historis",
+      "is_backfill": true,
+      "sort_order": 220
+    },
+    {
+      "section_no": 11,
+      "page_no": "11.2",
+      "page_title": "PPh Non Karyawan",
+      "process_text": "Catat penghasilan per masa",
+      "is_backfill": false,
+      "sort_order": 221
+    },
+    {
+      "section_no": 11,
+      "page_no": "11.2",
+      "page_title": "PPh Non Karyawan",
+      "process_text": "Hitung pratinjau dan hitung ulang masa",
+      "is_backfill": false,
+      "sort_order": 222
+    },
+    {
+      "section_no": 11,
+      "page_no": "11.2",
+      "page_title": "PPh Non Karyawan",
+      "process_text": "Hapus baris dan ekspor",
+      "is_backfill": false,
+      "sort_order": 223
+    },
+    {
+      "section_no": 11,
+      "page_no": "11.2",
+      "page_title": "PPh Non Karyawan",
+      "process_text": "isi penghasilan dan PPh historis",
+      "is_backfill": true,
+      "sort_order": 224
+    },
+    {
+      "section_no": 11,
+      "page_no": "11.2",
+      "page_title": "PPh Non Karyawan",
+      "process_text": "Validasi: tarif 50% × Pasal 17, TER bulanan/harian, bebas, dan DTP sesuai aturan",
+      "is_backfill": false,
+      "sort_order": 225
+    },
+    {
+      "section_no": 11,
+      "page_no": "11.3",
+      "page_title": "Laporan PPh Non Karyawan",
+      "process_text": "Muat laporan per periode/tahun",
+      "is_backfill": false,
+      "sort_order": 226
+    },
+    {
+      "section_no": 11,
+      "page_no": "11.3",
+      "page_title": "Laporan PPh Non Karyawan",
+      "process_text": "Ekspor laporan",
+      "is_backfill": false,
+      "sort_order": 227
+    },
+    {
+      "section_no": 11,
+      "page_no": "11.3",
+      "page_title": "Laporan PPh Non Karyawan",
+      "process_text": "tampilkan laporan historis",
+      "is_backfill": true,
+      "sort_order": 228
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.1",
+      "page_title": "Konfigurasi Payroll",
+      "process_text": "Tab Komponen Gaji: tambah, ubah, hapus komponen",
+      "is_backfill": false,
+      "sort_order": 229
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.1",
+      "page_title": "Konfigurasi Payroll",
+      "process_text": "Tab Tunjangan Hari Raya: tambah aturan THR, ubah, hapus",
+      "is_backfill": false,
+      "sort_order": 230
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.1",
+      "page_title": "Konfigurasi Payroll",
+      "process_text": "Atur pengaturan payroll (cut-off, hari kerja, section) dan password kunci",
+      "is_backfill": false,
+      "sort_order": 231
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.1",
+      "page_title": "Konfigurasi Payroll",
+      "process_text": "buat komponen/THR/config yang berlaku pada periode historis",
+      "is_backfill": true,
+      "sort_order": 232
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.2",
+      "page_title": "Periode Penggajian",
+      "process_text": "Tambah periode, edit, dan hapus",
+      "is_backfill": false,
+      "sort_order": 233
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.2",
+      "page_title": "Periode Penggajian",
+      "process_text": "Unlock payroll dan atur status periode",
+      "is_backfill": false,
+      "sort_order": 234
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.2",
+      "page_title": "Periode Penggajian",
+      "process_text": "buat periode payroll historis",
+      "is_backfill": true,
+      "sort_order": 235
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.2",
+      "page_title": "Periode Penggajian",
+      "process_text": "Validasi: periode dengan payroll terkunci tidak bisa dihapus/diubah sembarangan",
+      "is_backfill": false,
+      "sort_order": 236
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.3",
+      "page_title": "Gaji Karyawan (Payroll)",
+      "process_text": "Pilih periode/work base dan muat data payroll",
+      "is_backfill": false,
+      "sort_order": 237
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.3",
+      "page_title": "Gaji Karyawan (Payroll)",
+      "process_text": "Simpan snapshot payroll",
+      "is_backfill": false,
+      "sort_order": 238
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.3",
+      "page_title": "Gaji Karyawan (Payroll)",
+      "process_text": "Finalisasi payroll",
+      "is_backfill": false,
+      "sort_order": 239
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.3",
+      "page_title": "Gaji Karyawan (Payroll)",
+      "process_text": "Lock dan Unlock payroll",
+      "is_backfill": false,
+      "sort_order": 240
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.3",
+      "page_title": "Gaji Karyawan (Payroll)",
+      "process_text": "Update Data (sync missing) dan Setting section",
+      "is_backfill": false,
+      "sort_order": 241
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.3",
+      "page_title": "Gaji Karyawan (Payroll)",
+      "process_text": "Export payroll",
+      "is_backfill": false,
+      "sort_order": 242
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.3",
+      "page_title": "Gaji Karyawan (Payroll)",
+      "process_text": "isi payroll historis, finalisasi, dan lock sesuai status lama",
+      "is_backfill": true,
+      "sort_order": 243
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.3",
+      "page_title": "Gaji Karyawan (Payroll)",
+      "process_text": "Validasi: PPh, BPJS, kasbon, cuti, lembur, dan THR masuk ke angka payroll",
+      "is_backfill": false,
+      "sort_order": 244
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.4",
+      "page_title": "Transfer Bank",
+      "process_text": "Pilih periode/work base dan muat daftar transfer",
+      "is_backfill": false,
+      "sort_order": 245
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.4",
+      "page_title": "Transfer Bank",
+      "process_text": "Isi semua cabang dan ubah tanggal/cabang/keterangan transfer",
+      "is_backfill": false,
+      "sort_order": 246
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.4",
+      "page_title": "Transfer Bank",
+      "process_text": "Export Excel",
+      "is_backfill": false,
+      "sort_order": 247
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.4",
+      "page_title": "Transfer Bank",
+      "process_text": "isi data transfer historis",
+      "is_backfill": true,
+      "sort_order": 248
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.5",
+      "page_title": "Slip Gaji",
+      "process_text": "Pilih periode dan muat slip",
+      "is_backfill": false,
+      "sort_order": 249
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.5",
+      "page_title": "Slip Gaji",
+      "process_text": "Cetak semua (per grup/lembar) dan cetak per karyawan",
+      "is_backfill": false,
+      "sort_order": 250
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.5",
+      "page_title": "Slip Gaji",
+      "process_text": "cetak slip periode historis",
+      "is_backfill": true,
+      "sort_order": 251
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.6",
+      "page_title": "Perhitungan THR",
+      "process_text": "Pilih tahun/work base dan Generate THR",
+      "is_backfill": false,
+      "sort_order": 252
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.6",
+      "page_title": "Perhitungan THR",
+      "process_text": "Filter, reset, dan ubah komponen THR",
+      "is_backfill": false,
+      "sort_order": 253
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.6",
+      "page_title": "Perhitungan THR",
+      "process_text": "Setujui, bayar, dan hapus THR draft",
+      "is_backfill": false,
+      "sort_order": 254
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.6",
+      "page_title": "Perhitungan THR",
+      "process_text": "Bulk Print dan Export",
+      "is_backfill": false,
+      "sort_order": 255
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.6",
+      "page_title": "Perhitungan THR",
+      "process_text": "hitung THR historis dan tandai status",
+      "is_backfill": true,
+      "sort_order": 256
+    },
+    {
+      "section_no": 12,
+      "page_no": "12.6",
+      "page_title": "Perhitungan THR",
+      "process_text": "Validasi: THR paid tidak ter-reset saat generate ulang",
+      "is_backfill": false,
+      "sort_order": 257
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.1",
+      "page_title": "Lembur & Uang Makan",
+      "process_text": "Pilih periode/work base dan muat tab Detail serta Resume",
+      "is_backfill": false,
+      "sort_order": 258
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.1",
+      "page_title": "Lembur & Uang Makan",
+      "process_text": "Atur Pengaturan Section dan terapkan",
+      "is_backfill": false,
+      "sort_order": 259
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.1",
+      "page_title": "Lembur & Uang Makan",
+      "process_text": "Export laporan",
+      "is_backfill": false,
+      "sort_order": 260
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.1",
+      "page_title": "Lembur & Uang Makan",
+      "process_text": "tampilkan periode historis dan cocokkan dengan data absensi/lembur",
+      "is_backfill": true,
+      "sort_order": 261
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.2",
+      "page_title": "Laporan Kehadiran",
+      "process_text": "Pilih periode/work base dan muat laporan",
+      "is_backfill": false,
+      "sort_order": 262
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.2",
+      "page_title": "Laporan Kehadiran",
+      "process_text": "Atur section, Print, dan Export",
+      "is_backfill": false,
+      "sort_order": 263
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.2",
+      "page_title": "Laporan Kehadiran",
+      "process_text": "tampilkan periode historis dan cocokkan dengan Resume Kehadiran",
+      "is_backfill": true,
+      "sort_order": 264
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.3",
+      "page_title": "Laporan Payroll",
+      "process_text": "Muat tab Payroll dan Resume",
+      "is_backfill": false,
+      "sort_order": 265
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.3",
+      "page_title": "Laporan Payroll",
+      "process_text": "Atur section, Export Excel",
+      "is_backfill": false,
+      "sort_order": 266
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.3",
+      "page_title": "Laporan Payroll",
+      "process_text": "tampilkan periode historis dan cocokkan dengan Gaji Karyawan",
+      "is_backfill": true,
+      "sort_order": 267
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.4",
+      "page_title": "Laporan BPJS",
+      "process_text": "Pilih periode/work base, Print, dan Export",
+      "is_backfill": false,
+      "sort_order": 268
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.4",
+      "page_title": "Laporan BPJS",
+      "process_text": "Atur section dan cocokkan dengan Iuran BPJS",
+      "is_backfill": false,
+      "sort_order": 269
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.4",
+      "page_title": "Laporan BPJS",
+      "process_text": "tampilkan periode historis",
+      "is_backfill": true,
+      "sort_order": 270
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.5",
+      "page_title": "Rekap Uang Makan",
+      "process_text": "Muat tab Rekap dan Resume; Print dan Export",
+      "is_backfill": false,
+      "sort_order": 271
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.5",
+      "page_title": "Rekap Uang Makan",
+      "process_text": "Atur section dan cocokkan dengan Hitung Lembur/UM",
+      "is_backfill": false,
+      "sort_order": 272
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.5",
+      "page_title": "Rekap Uang Makan",
+      "process_text": "tampilkan periode historis",
+      "is_backfill": true,
+      "sort_order": 273
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.6",
+      "page_title": "Rekap Gaji",
+      "process_text": "Pilih periode/work base; Print dan Export",
+      "is_backfill": false,
+      "sort_order": 274
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.6",
+      "page_title": "Rekap Gaji",
+      "process_text": "Atur section dan cocokkan total dengan payroll",
+      "is_backfill": false,
+      "sort_order": 275
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.6",
+      "page_title": "Rekap Gaji",
+      "process_text": "tampilkan periode historis",
+      "is_backfill": true,
+      "sort_order": 276
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.7",
+      "page_title": "Rekap Kerja",
+      "process_text": "Pilih periode/work base; Print dan Export",
+      "is_backfill": false,
+      "sort_order": 277
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.7",
+      "page_title": "Rekap Kerja",
+      "process_text": "Atur section dan cocokkan dengan kehadiran/schedule",
+      "is_backfill": false,
+      "sort_order": 278
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.7",
+      "page_title": "Rekap Kerja",
+      "process_text": "tampilkan periode historis",
+      "is_backfill": true,
+      "sort_order": 279
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.8",
+      "page_title": "Laporan Cuti",
+      "process_text": "Pilih periode/work base, atur group by, dan Export",
+      "is_backfill": false,
+      "sort_order": 280
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.8",
+      "page_title": "Laporan Cuti",
+      "process_text": "Cocokkan dengan Saldo Cuti/Rekap Cuti",
+      "is_backfill": false,
+      "sort_order": 281
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.8",
+      "page_title": "Laporan Cuti",
+      "process_text": "tampilkan periode historis",
+      "is_backfill": true,
+      "sort_order": 282
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.9",
+      "page_title": "Rekap PPH & Kompensasi",
+      "process_text": "Export PPh dan Export Kompensasi",
+      "is_backfill": false,
+      "sort_order": 283
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.9",
+      "page_title": "Rekap PPH & Kompensasi",
+      "process_text": "Atur section dan cocokkan dengan PPh Karyawan/Kompensasi",
+      "is_backfill": false,
+      "sort_order": 284
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.9",
+      "page_title": "Rekap PPH & Kompensasi",
+      "process_text": "tampilkan periode historis",
+      "is_backfill": true,
+      "sort_order": 285
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.10",
+      "page_title": "Statistik",
+      "process_text": "Refresh statistik dan pilih tampilan Bulanan/Semester",
+      "is_backfill": false,
+      "sort_order": 286
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.10",
+      "page_title": "Statistik",
+      "process_text": "Cocokkan angka statistik dengan laporan terkait",
+      "is_backfill": false,
+      "sort_order": 287
+    },
+    {
+      "section_no": 13,
+      "page_no": "13.10",
+      "page_title": "Statistik",
+      "process_text": "tampilkan statistik periode historis",
+      "is_backfill": true,
+      "sort_order": 288
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.1",
+      "page_title": "Pengaturan",
+      "process_text": "Tab Umum: ubah dan simpan pengaturan umum",
+      "is_backfill": false,
+      "sort_order": 289
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.1",
+      "page_title": "Pengaturan",
+      "process_text": "Tab Karyawan: atur default karyawan, group master, dan group settings",
+      "is_backfill": false,
+      "sort_order": 290
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.1",
+      "page_title": "Pengaturan",
+      "process_text": "Tab Pola Kerja: ubah dan simpan",
+      "is_backfill": false,
+      "sort_order": 291
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.1",
+      "page_title": "Pengaturan",
+      "process_text": "Tab Absensi & Lembur: atur dan buka menu terkait",
+      "is_backfill": false,
+      "sort_order": 292
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.1",
+      "page_title": "Pengaturan",
+      "process_text": "Tab Penggajian & Pajak: atur dan buka menu terkait",
+      "is_backfill": false,
+      "sort_order": 293
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.1",
+      "page_title": "Pengaturan",
+      "process_text": "Tab Cuti: atur dan simpan pengaturan cuti",
+      "is_backfill": false,
+      "sort_order": 294
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.1",
+      "page_title": "Pengaturan",
+      "process_text": "Tab Cek Jadwal: atur jadwal dan simpan",
+      "is_backfill": false,
+      "sort_order": 295
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.1",
+      "page_title": "Pengaturan",
+      "process_text": "sesuaikan seluruh pengaturan dengan kebijakan lama",
+      "is_backfill": true,
+      "sort_order": 296
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.2",
+      "page_title": "User Management",
+      "process_text": "Tab Users: tambah user, ubah, nonaktifkan, dan cari",
+      "is_backfill": false,
+      "sort_order": 297
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.2",
+      "page_title": "User Management",
+      "process_text": "Tab Roles: tambah role dan atur permission dasar",
+      "is_backfill": false,
+      "sort_order": 298
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.2",
+      "page_title": "User Management",
+      "process_text": "Tab Assign: ubah role user",
+      "is_backfill": false,
+      "sort_order": 299
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.2",
+      "page_title": "User Management",
+      "process_text": "Tab Permissions: lihat katalog permission",
+      "is_backfill": false,
+      "sort_order": 300
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.2",
+      "page_title": "User Management",
+      "process_text": "Tab Role Permissions: atur matriks V/C/U/D per role dan simpan",
+      "is_backfill": false,
+      "sort_order": 301
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.2",
+      "page_title": "User Management",
+      "process_text": "Uji login setiap role setelah matriks disimpan",
+      "is_backfill": false,
+      "sort_order": 302
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.2",
+      "page_title": "User Management",
+      "process_text": "Pastikan management hanya view-only dan superadmin penuh",
+      "is_backfill": false,
+      "sort_order": 303
+    },
+    {
+      "section_no": 14,
+      "page_no": "14.2",
+      "page_title": "User Management",
+      "process_text": "buat role/user sesuai struktur organisasi dan beri akses sesuai tugas",
+      "is_backfill": true,
+      "sort_order": 304
+    },
+    {
+      "section_no": 15,
+      "page_no": "15.1",
+      "page_title": "Pengelolaan Berkas",
+      "process_text": "Buka folder, buat folder baru, dan upload berkas",
+      "is_backfill": false,
+      "sort_order": 305
+    },
+    {
+      "section_no": 15,
+      "page_no": "15.1",
+      "page_title": "Pengelolaan Berkas",
+      "process_text": "Rename, pindahkan, dan hapus berkas/folder",
+      "is_backfill": false,
+      "sort_order": 306
+    },
+    {
+      "section_no": 15,
+      "page_no": "15.1",
+      "page_title": "Pengelolaan Berkas",
+      "process_text": "Download, preview, dan preview Excel",
+      "is_backfill": false,
+      "sort_order": 307
+    },
+    {
+      "section_no": 15,
+      "page_no": "15.1",
+      "page_title": "Pengelolaan Berkas",
+      "process_text": "unggah dokumen lama (kontrak, lampiran cuti, berkas pendukung) ke folder yang benar",
+      "is_backfill": true,
+      "sort_order": 308
+    },
+    {
+      "section_no": 15,
+      "page_no": "15.1",
+      "page_title": "Pengelolaan Berkas",
+      "process_text": "Validasi: user hanya bisa mengakses folder/berkas yang diizinkan",
+      "is_backfill": false,
+      "sort_order": 309
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.1",
+      "page_title": "Alur pemakaian pertama kali",
+      "process_text": "Setup perusahaan → work base → departemen → jabatan",
+      "is_backfill": false,
+      "sort_order": 310
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.1",
+      "page_title": "Alur pemakaian pertama kali",
+      "process_text": "Setup role/user/scope → login tiap role",
+      "is_backfill": false,
+      "sort_order": 311
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.1",
+      "page_title": "Alur pemakaian pertama kali",
+      "process_text": "Setup tipe/kebijakan/periode cuti, shift, pola kerja, kalender",
+      "is_backfill": false,
+      "sort_order": 312
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.1",
+      "page_title": "Alur pemakaian pertama kali",
+      "process_text": "Setup komponen payroll, THR, BPJS, PPh",
+      "is_backfill": false,
+      "sort_order": 313
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.1",
+      "page_title": "Alur pemakaian pertama kali",
+      "process_text": "Impor karyawan dan seluruh riwayat",
+      "is_backfill": false,
+      "sort_order": 314
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.1",
+      "page_title": "Alur pemakaian pertama kali",
+      "process_text": "Siapkan jadwal, kehadiran, cuti, kasbon untuk satu periode",
+      "is_backfill": false,
+      "sort_order": 315
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.1",
+      "page_title": "Alur pemakaian pertama kali",
+      "process_text": "Jalankan payroll → finalisasi → lock → slip → laporan",
+      "is_backfill": false,
+      "sort_order": 316
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.2",
+      "page_title": "Backfill data historis",
+      "process_text": "Impor master (perusahaan, work base, departemen, jabatan, konstanta)",
+      "is_backfill": false,
+      "sort_order": 317
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.2",
+      "page_title": "Backfill data historis",
+      "process_text": "Impor karyawan, keluarga, dokumen, kontrak, gaji, penempatan",
+      "is_backfill": false,
+      "sort_order": 318
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.2",
+      "page_title": "Backfill data historis",
+      "process_text": "Impor jadwal, roster, hari libur, kehadiran, lembur, cuti, kasbon",
+      "is_backfill": false,
+      "sort_order": 319
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.2",
+      "page_title": "Backfill data historis",
+      "process_text": "Impor BPJS, PPh, non-karyawan, payroll, THR historis",
+      "is_backfill": false,
+      "sort_order": 320
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.2",
+      "page_title": "Backfill data historis",
+      "process_text": "Rekonsiliasi hasil backfill dengan sumber lama",
+      "is_backfill": false,
+      "sort_order": 321
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.2",
+      "page_title": "Backfill data historis",
+      "process_text": "Pastikan periode historis yang sudah final berstatus locked",
+      "is_backfill": false,
+      "sort_order": 322
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.3",
+      "page_title": "Rekonsiliasi dan kontrol",
+      "process_text": "Total karyawan per work base/periode cocok",
+      "is_backfill": false,
+      "sort_order": 323
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.3",
+      "page_title": "Rekonsiliasi dan kontrol",
+      "process_text": "Total gaji kotor/bersih payroll cocok dengan slip/ekspor",
+      "is_backfill": false,
+      "sort_order": 324
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.3",
+      "page_title": "Rekonsiliasi dan kontrol",
+      "process_text": "Total BPJS, PPh, kasbon, lembur, dan THR cocok dengan modul sumber",
+      "is_backfill": false,
+      "sort_order": 325
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.3",
+      "page_title": "Rekonsiliasi dan kontrol",
+      "process_text": "Saldo cuti akhir cocok dengan ledger",
+      "is_backfill": false,
+      "sort_order": 326
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.3",
+      "page_title": "Rekonsiliasi dan kontrol",
+      "process_text": "Laporan dan dashboard menampilkan angka yang sama",
+      "is_backfill": false,
+      "sort_order": 327
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.3",
+      "page_title": "Rekonsiliasi dan kontrol",
+      "process_text": "Audit log mencatat aksi penting (create/update/delete/approve/lock)",
+      "is_backfill": false,
+      "sort_order": 328
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.4",
+      "page_title": "Kontrol akses dan keamanan",
+      "process_text": "User V-only: GET 200, semua mutasi 403",
+      "is_backfill": false,
+      "sort_order": 329
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.4",
+      "page_title": "Kontrol akses dan keamanan",
+      "process_text": "User tanpa V: semua endpoint modul 403",
+      "is_backfill": false,
+      "sort_order": 330
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.4",
+      "page_title": "Kontrol akses dan keamanan",
+      "process_text": "Management: GET 200, semua mutasi 403",
+      "is_backfill": false,
+      "sort_order": 331
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.4",
+      "page_title": "Kontrol akses dan keamanan",
+      "process_text": "User hanya melihat work base/menu yang diizinkan",
+      "is_backfill": false,
+      "sort_order": 332
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.4",
+      "page_title": "Kontrol akses dan keamanan",
+      "process_text": "Session/logout dan token tidak bocor",
+      "is_backfill": false,
+      "sort_order": 333
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.5",
+      "page_title": "Ketahanan operasional",
+      "process_text": "Uji dengan volume data produksi (212+ karyawan, 24.000+ baris absensi)",
+      "is_backfill": false,
+      "sort_order": 334
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.5",
+      "page_title": "Ketahanan operasional",
+      "process_text": "Halaman kosong, filter tanpa hasil, dan data tidak ditemukan menampilkan pesan jelas",
+      "is_backfill": false,
+      "sort_order": 335
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.5",
+      "page_title": "Ketahanan operasional",
+      "process_text": "Ekspor Excel/PDF terbuka dan isinya benar",
+      "is_backfill": false,
+      "sort_order": 336
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.5",
+      "page_title": "Ketahanan operasional",
+      "process_text": "Backup dan restore database uji berhasil",
+      "is_backfill": false,
+      "sort_order": 337
+    },
+    {
+      "section_no": 16,
+      "page_no": "16.5",
+      "page_title": "Ketahanan operasional",
+      "process_text": "Restart server dan login ulang tanpa kehilangan data",
+      "is_backfill": false,
+      "sort_order": 338
+    }
+  ]
+}
