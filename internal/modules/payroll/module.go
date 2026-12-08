@@ -47,8 +47,12 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.With(auth.RequireUpdate("payroll_records")).Put("/gaji-karyawan/{id}/transfer-info", h.gajiTransferInfo)
 			r.With(auth.RequireView("payroll_export")).Get("/gaji-karyawan/export", h.gajiExport)
 
-			// Konfigurasi section gaji
-			r.With(auth.RequireView("payroll_configs")).Get("/configs/{type}", h.configShow)
+			// Konfigurasi section gaji — payroll_records boleh membaca karena
+			// halaman Transfer Bank memakai section untuk memisahkan All In/Print.
+			r.With(auth.RequireAnyResourceScope(
+				auth.ResourceScope{Resource: "payroll_configs", Scope: auth.ScopeView},
+				auth.ResourceScope{Resource: "payroll_records", Scope: auth.ScopeView},
+			)).Get("/configs/{type}", h.configShow)
 			r.With(auth.RequireUpdate("payroll_configs")).Put("/configs/{type}", h.configUpdate)
 
 			// Komponen gaji

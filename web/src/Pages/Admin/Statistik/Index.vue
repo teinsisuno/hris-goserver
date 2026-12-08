@@ -194,7 +194,7 @@
     </BaseCard>
 
     <!-- Payroll -->
-    <BaseCard>
+    <BaseCard v-if="canViewPayroll">
       <template #title>
         <div class="flex items-center gap-2.5">
           <span class="w-8 h-8 rounded-lg bg-(--primary)/10 border border-(--primary)/15 flex items-center justify-center text-(--primary)"><IconDollarSign class="w-4 h-4" /></span>
@@ -348,8 +348,11 @@ import { useApi } from '../../../composables/useApi.js'
 import BaseCard from '../../../Components/BaseCard.vue'
 import BaseButton from '../../../Components/BaseButton.vue'
 import { IconChartBar, IconCalendarCheck, IconDollarSign, IconRefresh, IconChevronRight } from '../../../Components/Icons/index.js'
+import { usePermissionStore } from '../../../Stores/permission'
 
 const { get } = useApi()
+const permission = usePermissionStore()
+const canViewPayroll = computed(() => permission.canView('payroll_reports'))
 
 const ranges = [
   { label: 'Harian', value: 'harian' },
@@ -417,7 +420,13 @@ async function loadKomposisi() {
   } catch (e) { console.error(e) } finally { loadingKomposisi.value=false }
 }
 
-function loadAll(){ loadKehadiran(); loadPayroll(); loadKomposisi() }
+function loadAll(){
+  loadKehadiran()
+  if (canViewPayroll.value) {
+    loadPayroll()
+    loadKomposisi()
+  }
+}
 
 watch(range, loadKehadiran)
 watch(payrollRange, loadPayroll)

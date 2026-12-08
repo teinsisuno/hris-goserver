@@ -138,7 +138,7 @@ func (s *ReadService) Period(id int64) (*Period, error) {
 func (s *ReadService) Periods() ([]Period, error) {
 	rows := []Period{}
 	err := s.db.Table("pay_periods").Select(periodColumns).
-		Where("deleted_at IS NULL").Order("start_date DESC").Scan(&rows).Error
+		Where("deleted_at IS NULL").Order("start_date DESC, id DESC").Scan(&rows).Error
 	return rows, err
 }
 

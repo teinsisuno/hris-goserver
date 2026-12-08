@@ -134,7 +134,7 @@ func (s *ReadService) ActivePeriod() (*LeavePeriod, error) {
 	var period LeavePeriod
 	err := s.db.Table("leave_periods").
 		Where("status = ? AND deleted_at IS NULL", "active").
-		Order("start_date DESC").Limit(1).Take(&period).Error
+		Order("start_date DESC, id DESC").Limit(1).Take(&period).Error
 	if err != nil {
 		return nil, err
 	}

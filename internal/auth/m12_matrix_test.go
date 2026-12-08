@@ -63,3 +63,46 @@ func TestM12HTTPGuardMatrix(t *testing.T) {
 		})
 	}
 }
+
+// TestM12SharedEndpointMatrix covers /reports/options and the payroll config
+// read shared with Payroll → Transfer Bank.
+func TestM12SharedEndpointMatrix(t *testing.T) {
+	ok := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	optionsGuard := RequireAnyResourceScope(
+		ResourceScope{Resource: "reports", Scope: ScopeView},
+		ResourceScope{Resource: "payroll_reports", Scope: ScopeView},
+		ResourceScope{Resource: "payroll_records", Scope: ScopeView},
+	)
+	payrollConfigGuard := RequireAnyResourceScope(
+		ResourceScope{Resource: "payroll_configs", Scope: ScopeView},
+		ResourceScope{Resource: "payroll_records", Scope: ScopeView},
+	)
+
+	cases := []struct {
+		name  string
+		user  *User
+		guard func(http.Handler) http.Handler
+		want  int
+	}{
+		{"reports V / options", &User{Scopes: map[string]Scope{"reports": ScopeView}}, optionsGuard, http.StatusOK},
+		{"payroll_reports V / options", &User{Scopes: map[string]Scope{"payroll_reports": ScopeView}}, optionsGuard, http.StatusOK},
+		{"payroll_records V / options", &User{Scopes: map[string]Scope{"payroll_records": ScopeView}}, optionsGuard, http.StatusOK},
+		{"leave V only / options", &User{Scopes: map[string]Scope{"leave": ScopeView}}, optionsGuard, http.StatusForbidden},
+		{"payroll_configs V / payroll config", &User{Scopes: map[string]Scope{"payroll_configs": ScopeView}}, payrollConfigGuard, http.StatusOK},
+		{"payroll_records V / payroll config", &User{Scopes: map[string]Scope{"payroll_records": ScopeView}}, payrollConfigGuard, http.StatusOK},
+		{"reports V / payroll config", &User{Scopes: map[string]Scope{"reports": ScopeView}}, payrollConfigGuard, http.StatusForbidden},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/", nil)
+			req = req.WithContext(WithUser(req.Context(), c.user))
+			rec := httptest.NewRecorder()
+			c.guard(ok).ServeHTTP(rec, req)
+			if rec.Code != c.want {
+				t.Fatalf("status = %d, want %d", rec.Code, c.want)
+			}
+		})
+	}
+}

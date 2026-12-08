@@ -59,8 +59,12 @@ func TestReadServiceIntegration(t *testing.T) {
 	if err != nil {
 		t.Fatalf("summary range: %v", err)
 	}
-	if summary.Total < 0 {
-		t.Fatalf("summary = %+v", summary)
+	var totalRows int
+	if err := gdb.Raw(`SELECT COUNT(*) FROM att_prepares WHERE deleted_at IS NULL`).Scan(&totalRows).Error; err != nil {
+		t.Fatalf("count prepares: %v", err)
+	}
+	if summary.Total != totalRows {
+		t.Fatalf("summary total = %d, want %d", summary.Total, totalRows)
 	}
 	if _, err := svc.TotalsRange("2000-01-01", "2100-12-31"); err != nil {
 		t.Fatalf("totals range: %v", err)

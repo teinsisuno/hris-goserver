@@ -1044,7 +1044,7 @@ Status per 8 Desember 2026 setelah eksekusi bertahap. Yang ditunda dicatat di §
 - Section per laporan diterapkan ke Kehadiran, Rekap Kerja, Rekap Gaji, BPJS, Rekap PPh & Kompensasi, Lembur & Uang Makan, dan Rekap Uang Makan melalui `buildSectionPlans`.
 - Fallback tanpa config tetap satu section per grup (`A. NAMA GRUP`).
 - Grup belum ditempatkan tampil sebagai `BELUM DITEMPATKAN`.
-- Semua pembacaan tabel sumber report sudah pindah ke read service; yang tersisa hanya query ke tabel milik Report sendiri (`report_configs`).
+- Semua pembacaan tabel sumber report sudah pindah ke read service. Query langsung yang tersisa hanya `report_configs` (tabel milik Report) dan join `users` untuk nama pengubah config; helper domain bersama (`PeriodMembers`, `InWorkBasePeriod`) tetap dipakai sesuai kontrak M1–M11.
 
 ### 16.5 Dashboard dan Statistik
 
@@ -1094,6 +1094,7 @@ Tidak ada paket kerja inti yang tersisa. Catatan minor:
 - `attendance_overtime_setting` default masih ada di config lama (tidak dibaca).
 - Tombol ekspor UI belum digate `report_export` di semua halaman (paritas lama).
 - `report_configs` tetap dibaca langsung oleh modul Report karena tabel itu milik Report sendiri.
+- Komposisi gaji menghitung **karyawan unik** per jabatan (bukan baris `pay_records`), sehingga periode split tidak menggandakan headcount.
 
 ### 16.10 Perbaikan dari review kode
 

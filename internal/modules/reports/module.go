@@ -55,6 +55,7 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireAnyResourceScope(
 			auth.ResourceScope{Resource: "reports", Scope: auth.ScopeView},
 			auth.ResourceScope{Resource: "payroll_reports", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "payroll_records", Scope: auth.ScopeView},
 		)).Get("/options", h.reportOptions)
 		r.With(auth.RequireAnyResourceScope(
 			auth.ResourceScope{Resource: "reports", Scope: auth.ScopeView},

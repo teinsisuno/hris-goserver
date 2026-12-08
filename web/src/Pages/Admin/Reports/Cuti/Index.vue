@@ -386,14 +386,9 @@ onMounted(async () => {
   const active = reportOptions.findByCode(activeKey.value)
   if (active) filters.work_base_id = active.id
 
-  try {
-    const res = await api.get('/api/v1/leave/periods')
-    periods.value = res.data || []
-    const period = periods.value.find((p) => p.status === 'active') ?? periods.value[0]
-    if (period) filters.leave_period_id = period.id
-  } catch {
-    notify.error('Gagal memuat daftar periode.')
-  }
+  periods.value = reportOptions.leavePeriods.value
+  const period = periods.value.find((p) => p.status === 'active') ?? periods.value[0]
+  if (period) filters.leave_period_id = period.id
   load()
 })
 

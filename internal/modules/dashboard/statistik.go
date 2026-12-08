@@ -253,7 +253,7 @@ func (h *handler) statistikPayroll(w http.ResponseWriter, r *http.Request) {
 	allPeriods, _ := payrollread.NewReadService(h.d.DB).Periods()
 	periods := make([]payrollread.Period, 0, 12)
 	for _, p := range allPeriods {
-		if p.StartDate != "" && p.StartDate > today {
+		if p.StartDate == "" || p.StartDate > today {
 			continue
 		}
 		periods = append(periods, p)

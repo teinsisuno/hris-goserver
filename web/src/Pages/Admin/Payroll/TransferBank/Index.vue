@@ -274,7 +274,7 @@ const periods = ref([])
 const selectedPeriodId = ref('')
 const records = ref([])
 const activeSegment = ref(null)
-const payrollConfig = ref({ sections: { A: ['GRP-ALLIN', 'GRP-SPR'], B: ['GRP-GD', 'GRP-SS', 'GRP-PS1'] } })
+const payrollConfig = ref({ sections: { A: ['ALL IN', 'AUTO SPV'], B: ['JAKARTA', 'PRODUKSI', 'SECURITY', 'DRIVER'] } })
 const tanggalPenggajian = ref('')
 
 const workBaseTabs = computed(() => workBases.value.map((item) => ({
@@ -358,7 +358,7 @@ async function fetchOptions() {
 async function fetchPayrollConfig() {
   try {
     const res = await get('/api/v1/payroll/configs/gaji_karyawan')
-    payrollConfig.value = res.config || { sections: { A: ['GRP-ALLIN', 'GRP-SPR'], B: ['GRP-GD', 'GRP-SS', 'GRP-PS1'] } }
+    payrollConfig.value = res.config || { sections: { A: ['ALL IN', 'AUTO SPV'], B: ['JAKARTA', 'PRODUKSI', 'SECURITY', 'DRIVER'] } }
   } catch (error) {
     console.error('Error fetching payroll config', error)
   }
@@ -457,6 +457,7 @@ async function exportExcel() {
   }
 
   const params = new URLSearchParams({ period_id: selectedPeriodId.value })
+  if (activeWorkBase.value) params.append('work_base_id', activeWorkBase.value.id)
   if (activeSegment.value) params.append('segment', activeSegment.value)
 
   const periodName = selectedPeriod.value?.name || 'Periode'
@@ -464,9 +465,12 @@ async function exportExcel() {
   const fileName = `Kirim_ALL_${periodName}${segName}.xlsx`
 
   try {
+    const token = localStorage.getItem('token')
     const response = await fetch(`/api/v1/laporan/payroll/kirim-all/export?${params.toString()}`, {
-      credentials: 'include',
-      headers: { 'Accept': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+      headers: {
+        'Accept': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Authorization': `Bearer ${token}`,
+      },
     })
     if (!response.ok) {
       notification.error('Gagal mengunduh file Excel')

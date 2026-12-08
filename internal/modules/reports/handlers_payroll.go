@@ -174,7 +174,11 @@ func (h *handler) loadPayrollRows(f *filters, segment string) []payRow {
 	if f.Period.IsSplit && segment == "" {
 		segment = "A"
 	}
-	rows, err := payrollread.NewReadService(h.d.DB).ReportRecords(f.PeriodID, employeeIDs, segment)
+	reportSegment := ""
+	if f.Period.IsSplit {
+		reportSegment = segment
+	}
+	rows, err := payrollread.NewReadService(h.d.DB).ReportRecords(f.PeriodID, employeeIDs, reportSegment)
 	if err != nil {
 		return []payRow{}
 	}

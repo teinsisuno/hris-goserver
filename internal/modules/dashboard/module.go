@@ -197,7 +197,7 @@ func (h *handler) payrollChart(today string) []httpx.H {
 	}
 	periods := make([]payrollread.Period, 0, 6)
 	for _, p := range all {
-		if p.StartDate != "" && p.StartDate > today {
+		if p.StartDate == "" || p.StartDate > today {
 			continue
 		}
 		periods = append(periods, p)
@@ -299,12 +299,13 @@ func (h *handler) totalPayroll(today string) (int64, string) {
 		return 0, "on_record"
 	}
 
-	summary, _ := svc.Summary(current.ID, 0)
+	totals, _ := svc.TotalsByPeriods([]int64{current.ID})
+	saved := totals[current.ID].Kotor
 
 	// Mirrors the old controller: a running period is an on-the-fly estimate;
 	// only a period whose end_date has passed reads pay_records.
 	if current.EndDate < today {
-		return int64(math.Round(summary.Gross)), "on_record"
+		return int64(math.Round(saved)), "on_record"
 	}
 
 	return h.estimatePayroll(current.ID, current.StartDate, today), "on_the_fly"
