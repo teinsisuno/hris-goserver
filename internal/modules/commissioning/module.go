@@ -39,5 +39,15 @@ func Mount(r chi.Router, d *core.Deps) {
 			auth.ResourceScope{Resource: "commissioning_hr", Scope: auth.ScopeUpdate},
 			auth.ResourceScope{Resource: "commissioning", Scope: auth.ScopeUpdate},
 		)).Put("/api/v1/commissioning/sessions/{id}/items/{itemId}/hr", h.updateHRItem)
+		r.With(auth.RequireAnyResourceScope(
+			auth.ResourceScope{Resource: "commissioning_dev", Scope: auth.ScopeUpdate},
+			auth.ResourceScope{Resource: "commissioning_hr", Scope: auth.ScopeUpdate},
+			auth.ResourceScope{Resource: "commissioning", Scope: auth.ScopeUpdate},
+		)).Post("/api/v1/commissioning/sessions/{id}/items/{itemId}/findings", h.createFinding)
+		r.With(auth.RequireAnyResourceScope(
+			auth.ResourceScope{Resource: "commissioning_dev", Scope: auth.ScopeUpdate},
+			auth.ResourceScope{Resource: "commissioning_hr", Scope: auth.ScopeUpdate},
+			auth.ResourceScope{Resource: "commissioning", Scope: auth.ScopeUpdate},
+		)).Put("/api/v1/commissioning/sessions/{id}/findings/{findingId}", h.updateFinding)
 	})
 }
