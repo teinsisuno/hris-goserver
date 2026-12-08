@@ -142,9 +142,6 @@ func (h *handler) signRecord(sessionID int64, party, signerName, method string, 
 	if session.Status == StatusCompleted || session.Status == StatusCancelled {
 		return ErrLocked
 	}
-	if session.Status != StatusReadyToSign && session.Status != StatusPartiallySigned {
-		return ErrConflict
-	}
 	var existing int64
 	if err := h.deps.DB.Table("commissioning_signatures").
 		Where("session_id = ? AND party = ? AND revoked_at IS NULL", sessionID, party).
@@ -166,6 +163,9 @@ func (h *handler) signRecord(sessionID int64, party, signerName, method string, 
 	}
 	if err := h.deps.DB.Table("commissioning_findings").Where("session_id = ?", sessionID).Find(&findings).Error; err != nil {
 		return err
+	}
+	if gate := EvaluateGate(items, findings); !gate.Ready {
+		return ErrConflict
 	}
 	hash, err := SnapshotHash(session, sections, items, findings)
 	if err != nil {

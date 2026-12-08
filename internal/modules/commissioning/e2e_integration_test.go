@@ -90,4 +90,7 @@ func TestCommissioningEndToEnd(t *testing.T) {
 	if len(reopened.Signatures) != 0 {
 		t.Fatalf("signature aktif setelah reopen = %d", len(reopened.Signatures))
 	}
+	if err := h.signRecord(session.ID, "dev", "Dev E2E", "draw", testPNG(t), 7, "", ""); err != nil {
+		t.Fatalf("tanda tangan ulang setelah reopen: %v", err)
+	}
 }
