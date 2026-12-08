@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"hris/internal/auth"
@@ -69,6 +70,13 @@ func canTransitionFinding(user *auth.User, finding Finding, next string) bool {
 	default:
 		return false
 	}
+}
+
+func validateCancelNote(notes string) error {
+	if strings.TrimSpace(notes) == "" {
+		return fmt.Errorf("pembatalan temuan wajib memiliki catatan alasan")
+	}
+	return nil
 }
 
 func parseDate(value string) (*time.Time, error) {
@@ -137,6 +145,16 @@ func (h *handler) updateFinding(w http.ResponseWriter, r *http.Request) {
 	nextStatus := current.Status
 	if body.Status != "" {
 		nextStatus = body.Status
+	}
+	if nextStatus == "cancelled" {
+		notes := current.Notes
+		if body.Notes != nil {
+			notes = *body.Notes
+		}
+		if err := validateCancelNote(notes); err != nil {
+			httpx.Validation(w, map[string][]string{"notes": {err.Error()}})
+			return
+		}
 	}
 	if nextStatus != current.Status && !canTransitionFinding(auth.UserFrom(r.Context()), current, nextStatus) {
 		httpx.Err(w, http.StatusForbidden, "Anda tidak boleh melakukan perubahan status ini.")

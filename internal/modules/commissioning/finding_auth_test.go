@@ -48,4 +48,13 @@ func TestFindingAuthorization(t *testing.T) {
 	}
 }
 
+func TestCancelFindingRequiresNote(t *testing.T) {
+	if err := validateCancelNote(""); err == nil {
+		t.Fatal("cancel tanpa catatan harus ditolak")
+	}
+	if err := validateCancelNote("duplikat dengan temuan lain"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func ptrInt64(v int64) *int64 { return &v }
