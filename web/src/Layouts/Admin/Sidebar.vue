@@ -161,6 +161,12 @@ const allMenus = [
     ],
   },
   {
+    title: 'Commissioning',
+    icon: 'bx bx-check-shield',
+    route: '/admin/commissioning',
+    resources: ['commissioning', 'commissioning_dev', 'commissioning_hr'],
+  },
+  {
     title: 'Settings',
     icon: 'bx bx-cog',
     children: [
@@ -177,6 +183,9 @@ const allMenus = [
 ]
 
 function canOpen(item) {
+  if (item.resources) {
+    return item.resources.some((resource) => permission.canView(resource))
+  }
   if (item.resource) {
     const scope = item.scope || 'view'
     const allowed = {

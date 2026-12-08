@@ -65,6 +65,8 @@ const CalendarsShow = () => import('../Pages/Admin/Schedule/Calendars/Show.vue')
 const ScheduleRoster = () => import('../Pages/Admin/Schedule/Roster/Index.vue')
 const RosterGenerate = () => import('../Pages/Admin/Schedule/Roster/Generate.vue')
 const StatistikIndex = () => import('../Pages/Admin/Statistik/Index.vue')
+const CommissioningIndex = () => import('../Pages/Admin/Commissioning/Index.vue')
+const CommissioningShow = () => import('../Pages/Admin/Commissioning/Show.vue')
 // Kasbon — satu halaman: daftar karyawan yang punya kasbon per periode.
 // Model pengajuan/persetujuan/pelunasan sudah dibuang (21 Nov 2026).
 const KasbonIndex = () => import('../Pages/Admin/Kasbon/Index.vue')
@@ -246,6 +248,8 @@ const routes = [
       { path: 'reports/rekap-kerja', name: 'reports.rekap-kerja', component: RekapKerjaIndex, meta: { title: 'Rekap Kerja' } },
       { path: 'reports/rekap-pph-kompensasi', name: 'reports.rekap-pph-kompensasi', component: RekapPphKompensasiIndex, meta: { title: 'Rekap PPH & Kompensasi' } },
       { path: 'reports/cuti', name: 'reports.cuti', component: LaporanCutiIndex, meta: { title: 'Laporan Cuti' } },
+      { path: 'commissioning', name: 'commissioning.index', component: CommissioningIndex, meta: { title: 'Commissioning', resources: ['commissioning', 'commissioning_dev', 'commissioning_hr'] } },
+      { path: 'commissioning/:id', name: 'commissioning.show', component: CommissioningShow, meta: { title: 'Detail Commissioning', resources: ['commissioning', 'commissioning_dev', 'commissioning_hr'] } },
       { path: 'settings', name: 'settings', component: SettingsIndex, meta: { title: 'Pengaturan' } },
       { path: 'file-manager', name: 'file-manager', component: FileManagerIndex, meta: { title: 'File Manager' } },
       { path: 'notifications', name: 'notifications', component: NotificationsIndex, meta: { title: 'Notifikasi' } },
@@ -367,6 +371,8 @@ const ROUTE_PERMISSIONS = {
   'master.konstanta': { permission: 'view konstanta', resource: 'konstanta' },
   'master.konstanta-sistem': { permission: 'view konstanta', resource: 'konstanta' },
   'settings': { permission: 'manage page settings', resource: 'settings' },
+  'commissioning.index': { resources: ['commissioning', 'commissioning_dev', 'commissioning_hr'], scope: 'view' },
+  'commissioning.show': { resources: ['commissioning', 'commissioning_dev', 'commissioning_hr'], scope: 'view' },
   'file-manager': { permission: 'manage file manager' },
 
   'supervisor.dashboard': { permission: 'view supervisor dashboard', resource: 'supervisor.dashboard' },
@@ -467,6 +473,14 @@ router.beforeEach(async (to) => {
 
   if (to.meta.requiresSuperadmin && auth.isAuthenticated && !auth.can('manage admins')) {
     return auth.homePath
+  }
+
+  // Route yang boleh dibuka oleh salah satu resource (mis. Commissioning:
+  // admin, dev, atau HR). Dicek sebelum resource tunggal.
+  if (to.meta.resources && auth.isAuthenticated) {
+    if (!to.meta.resources.some((resource) => auth.canView(resource))) {
+      return auth.homePath
+    }
   }
 
   // Scope V/C/U/D per resource (M1+). Halaman tanpa `meta.resource` memakai
