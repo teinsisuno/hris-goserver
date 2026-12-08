@@ -29,5 +29,15 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireCreate("commissioning")).Post("/api/v1/commissioning/sessions", h.createSession)
 		r.With(view).Get("/api/v1/commissioning/sessions/{id}", h.showSession)
 		r.With(auth.RequireUpdate("commissioning")).Patch("/api/v1/commissioning/sessions/{id}", h.updateSession)
+		r.With(auth.RequireAnyResourceScope(
+			auth.ResourceScope{Resource: "commissioning_dev", Scope: auth.ScopeUpdate},
+			auth.ResourceScope{Resource: "commissioning_hr", Scope: auth.ScopeUpdate},
+			auth.ResourceScope{Resource: "commissioning", Scope: auth.ScopeUpdate},
+		)).Put("/api/v1/commissioning/sessions/{id}/items/{itemId}/dev", h.updateDevItem)
+		r.With(auth.RequireAnyResourceScope(
+			auth.ResourceScope{Resource: "commissioning_dev", Scope: auth.ScopeUpdate},
+			auth.ResourceScope{Resource: "commissioning_hr", Scope: auth.ScopeUpdate},
+			auth.ResourceScope{Resource: "commissioning", Scope: auth.ScopeUpdate},
+		)).Put("/api/v1/commissioning/sessions/{id}/items/{itemId}/hr", h.updateHRItem)
 	})
 }
