@@ -105,7 +105,7 @@ func (p *importParser) analyzeXLSX(path string) {
 	defer f.Close()
 
 	for _, sheet := range f.GetSheetList() {
-		rows, err := f.GetRows(sheet)
+		rows, err := xlsxRows(f, sheet)
 		if err != nil || len(rows) == 0 {
 			continue
 		}
@@ -118,6 +118,14 @@ func (p *importParser) analyzeXLSX(path string) {
 		return
 	}
 	p.headerErr = "Header tidak dikenali. Kolom pertama harus NIP, NAMA, DARI (TANGGAL AWAL), SAMPAI (TANGGAL AKHIR), STATUS, KETERANGAN."
+}
+
+// xlsxRows reads a sheet with raw cell values so a date cell arrives as its
+// Excel serial number instead of the text Excel displays. The displayed text
+// follows the cell's number format — a US mm-dd-yy cell renders "11-07-26",
+// which parseImportDate would read day-first as 11 July instead of 7 November.
+func xlsxRows(f *excelize.File, sheet string) ([][]string, error) {
+	return f.GetRows(sheet, excelize.Options{RawCellValue: true})
 }
 
 func (p *importParser) analyzeCSV(path string) {
