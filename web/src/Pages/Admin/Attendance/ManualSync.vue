@@ -280,13 +280,13 @@
                   </div>
 
                   <!-- Audit: semua scan mentah pada tanggal ini, sebelum jendela deteksi. -->
-                  <details v-if="row.raw_logs?.length" class="text-[11px] text-(--text-soft)">
-                    <summary class="cursor-pointer select-none">Raw scan ({{ row.raw_logs.length }})</summary>
+                  <div v-if="row.raw_logs?.length" class="text-[11px] text-(--text-soft)">
+                    <div class="select-none">Raw scan ({{ row.raw_logs.length }})</div>
                     <div class="flex flex-wrap gap-1 mt-1">
                       <span v-for="log in row.raw_logs" :key="'raw_' + row.id + '_' + log.raw_log_id"
-                        class="px-1 rounded bg-(--bg-elevated)">{{ log.scan_time }}</span>
+                        class="px-1 rounded bg-(--bg-elevated) text-teal-900 dark:text-teal-300">{{ log.scan_time }}</span>
                     </div>
-                  </details>
+                  </div>
                 </div>
               </td>
 
