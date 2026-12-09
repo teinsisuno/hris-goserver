@@ -73,6 +73,12 @@
           </template>
           Lengkapi
         </BaseButton>
+        <BaseButton variant="secondary" :disabled="!selectedPeriod || !activeWorkBaseId || !canSync" @click="openWorktimeModal">
+          <template #icon-left>
+            <i class="bx bx-time-five text-base"></i>
+          </template>
+          Hitung Waktu Kerja
+        </BaseButton>
         <div class="relative flex-1 max-w-xs" ref="dropdownRef">
           <div class="relative">
             <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-(--text-soft) pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -189,6 +195,11 @@
               <th>EXCP</th>
               <th style="min-width: 300px">Jam Scan</th>
               <th>Auto Detect</th>
+              <th>Hari Kerja</th>
+              <th>Waktu Kerja</th>
+              <th>Overtime</th>
+              <th>Status</th>
+              <th>Review</th>
               <th>Action</th>
             </tr>
           </thead>
@@ -304,6 +315,36 @@
                 </div>
               </td>
 
+              <!-- Hari kerja & hasil analisis -->
+              <td>
+                <select :value="getSel(row.id).hariKerja"
+                  class="ui-select w-20 text-xs py-1"
+                  :class="hariKerjaClass(getSel(row.id).hariKerja)"
+                  @change="getSel(row.id).hariKerja = $event.target.value">
+                  <option value="">—</option>
+                  <option value="-1">-1</option>
+                  <option value="0">0</option>
+                  <option value="0.5">0.5</option>
+                  <option value="1">1</option>
+                </select>
+              </td>
+              <td class="text-xs whitespace-nowrap">
+                {{ row.waktu_kerja == null ? '—' : row.waktu_kerja + ' mnt' }}
+              </td>
+              <td class="text-xs whitespace-nowrap">
+                {{ row.overtime == null ? '—' : row.overtime + ' mnt' }}
+              </td>
+              <td>
+                <span class="ui-badge" :class="statusBadgeClass(row.status)">
+                  {{ statusLabel(row.status) }}
+                </span>
+              </td>
+              <td>
+                <span class="ui-badge" :class="reviewBadgeClass(row.review_status)">
+                  {{ reviewLabel(row.review_status) }}
+                </span>
+              </td>
+
               <!-- Action -->
               <td>
                 <div class="flex flex-col gap-1">
@@ -316,10 +357,6 @@
                     </template>
                     Save
                   </BaseButton>
-                  <span class="ui-badge mt-1"
-                    :class="statusBadgeClass(row.status)">
-                    {{ statusLabel(row.status) }}
-                  </span>
                 </div>
               </td>
             </tr>
@@ -380,6 +417,18 @@
       @processed="onLengkapiProcessed"
     />
 
+    <!-- Modal pilih karyawan untuk Hitung Waktu Kerja -->
+    <WorktimeModal
+      :show="isWorktimeOpen"
+      :period-id="selectedPeriod"
+      :start-date="startDate"
+      :end-date="endDate"
+      :work-base-id="activeWorkBaseId"
+      :group-codes="lengkapiGroupCodes"
+      @close="isWorktimeOpen = false"
+      @processed="onWorktimeProcessed"
+    />
+
     <!-- Modal pilih karyawan/group untuk Push Prepare -->
     <PushPrepareModal
       :show="isPushModalOpen"
@@ -416,6 +465,7 @@ import Pagination from '../../../Components/Table/Pagination.vue'
 import ManualSyncSettingsOffcanvas from './Components/ManualSyncSettingsOffcanvas.vue'
 import FetchEmployeesModal from './Components/FetchEmployeesModal.vue'
 import LengkapiModal from './Components/LengkapiModal.vue'
+import WorktimeModal from './Components/WorktimeModal.vue'
 import PushPrepareModal from './Components/PushPrepareModal.vue'
 import { useWorkBaseStore } from '../../../Stores/workBase'
 import { useApi } from '../../../composables/useApi'
@@ -469,6 +519,7 @@ const syncData = ref([])
 const isSettingsOpen = ref(false)
 const isFetchModalOpen = ref(false)
 const isLengkapiOpen = ref(false)
+const isWorktimeOpen = ref(false)
 
 // ── Pagination State ──
 const currentPage = ref(1)
@@ -488,6 +539,7 @@ function getSel(rowId) {
       selectedOut: 'null',
       manualInTime: '',
       manualOutTime: '',
+      hariKerja: '',
       _saving: false,
       _initial: null,
     }
@@ -502,6 +554,7 @@ function snapSel(sel) {
     selectedOut: sel.selectedOut,
     manualInTime: sel.manualInTime,
     manualOutTime: sel.manualOutTime,
+    hariKerja: sel.hariKerja,
   }
 }
 
@@ -513,6 +566,7 @@ function isRowDirty(row) {
     || sel.selectedOut !== init.selectedOut
     || sel.manualInTime !== init.manualInTime
     || sel.manualOutTime !== init.manualOutTime
+    || sel.hariKerja !== init.hariKerja
 }
 
 // Ada perubahan jam scan yang belum disimpan di halaman ini.
@@ -597,6 +651,7 @@ function initRowSelection(row) {
     sel.selectedOut = 'null'
   }
   sel._saving = false
+  sel.hariKerja = row.hari_kerja == null ? '' : String(row.hari_kerja)
   sel._initial = snapSel(sel)
 }
 
@@ -848,6 +903,29 @@ async function onLengkapiProcessed(payload) {
   await showBanner({ success: true, message: payload.message })
 }
 
+async function openWorktimeModal() {
+  if (!selectedPeriod.value) return
+  if (!startDate.value || !endDate.value) {
+    await showBanner({ success: false, message: 'Pilih rentang tanggal terlebih dahulu.' })
+    return
+  }
+  if (!activeWorkBaseId.value) {
+    await showBanner({ success: false, message: 'Pilih work base terlebih dahulu.' })
+    return
+  }
+  if (!(await confirmDiscardUnsaved('Hitung Waktu Kerja'))) return
+  isWorktimeOpen.value = true
+}
+
+async function onWorktimeProcessed(payload) {
+  isWorktimeOpen.value = false
+  if (hasLoaded.value) {
+    const loaded = await loadDataInternal(currentPage.value)
+    if (!loaded) return
+  }
+  await showBanner({ success: true, message: payload.message })
+}
+
 async function displayData() {
   if (!(await confirmDiscardUnsaved('Menampilkan data ulang'))) return
   await loadDataInternal(currentPage.value)
@@ -857,6 +935,11 @@ function buildCheckId(selected, manualTime) {
   if (selected === 'manual') return manualTime ? `manual:${manualTime}` : null
   if (!selected || selected === 'null') return null
   return parseInt(selected)
+}
+
+// hari_kerja dikirim selalu: nilai kosong menjadi NULL, angka tetap angka.
+function buildHariKerja(sel) {
+  return sel.hariKerja === '' ? null : Number(sel.hariKerja)
 }
 
 async function saveRow(row, idx) {
@@ -871,16 +954,21 @@ async function saveRow(row, idx) {
         id: row.id,
         check_in_log_id: buildCheckId(sel.selectedIn, sel.manualInTime),
         check_out_log_id: buildCheckId(sel.selectedOut, sel.manualOutTime),
+        hari_kerja: buildHariKerja(sel),
       }],
     })
 
-    // Update status lokal
+    // Update tampilan lokal: jam berubah → analisis lama dikosongkan.
     if (res.success !== false) {
       const hasIn = sel.selectedIn !== 'null' && sel.selectedIn !== 'manual' ? true
         : (sel.selectedIn === 'manual' && sel.manualInTime) ? true : false
       const hasOut = sel.selectedOut !== 'null' && sel.selectedOut !== 'manual' ? true
         : (sel.selectedOut === 'manual' && sel.manualOutTime) ? true : false
-      row.status = (hasIn && hasOut) ? 'lengkap' : 'perhatian'
+      row.status = null
+      row.waktu_kerja = null
+      row.overtime = null
+      row.hari_kerja = buildHariKerja(sel)
+      row.review_status = (hasIn && hasOut) ? 'lengkap' : 'perhatian'
       sel._initial = snapSel(sel)
     }
 
@@ -906,6 +994,7 @@ async function saveAll() {
         id: row.id,
         check_in_log_id: buildCheckId(sel.selectedIn, sel.manualInTime),
         check_out_log_id: buildCheckId(sel.selectedOut, sel.manualOutTime),
+        hari_kerja: buildHariKerja(sel),
       }
     })
 
@@ -918,7 +1007,11 @@ async function saveAll() {
           : (sel.selectedIn === 'manual' && sel.manualInTime) ? true : false
         const hasOut = sel.selectedOut !== 'null' && sel.selectedOut !== 'manual' ? true
           : (sel.selectedOut === 'manual' && sel.manualOutTime) ? true : false
-        row.status = (hasIn && hasOut) ? 'lengkap' : 'perhatian'
+        row.status = null
+        row.waktu_kerja = null
+        row.overtime = null
+        row.hari_kerja = buildHariKerja(sel)
+        row.review_status = (hasIn && hasOut) ? 'lengkap' : 'perhatian'
         sel._initial = snapSel(sel)
       })
     }
@@ -965,26 +1058,62 @@ function excpBadgeClass(excp) {
 
 function rowStatusBg(row) {
   if (row.is_sunday || row.is_holiday) return 'bg-(--danger)/80'
-  if (row.status === 'lengkap') return 'bg-(--success)/10'
-  if (row.status === 'perhatian') return 'bg-(--warning)/10'
+  if (row.review_status === 'lengkap') return 'bg-(--success)/10'
+  if (row.review_status === 'perhatian' || row.review_status === 'over_hour' || row.review_status === 'under_hour') {
+    return 'bg-(--warning)/10'
+  }
+  return ''
+}
+
+function hariKerjaClass(value) {
+  if (String(value) === '-1') return 'text-(--danger) font-medium'
+  if (String(value) === '0.5') return 'text-(--warning) font-medium'
   return ''
 }
 
 function statusBadgeClass(status) {
   switch (status) {
-    case 'lengkap': return 'ui-badge-success'
-    case 'perhatian': return 'ui-badge-warning'
-    case 'draft': return 'ui-badge-neutral'
+    case 'hadir': return 'ui-badge-success'
+    case 'lembur': return 'ui-badge-info'
+    case 'off': return 'ui-badge-neutral'
+    case 'absent': return 'ui-badge-danger'
+    case 'izin':
+    case 'sakit':
+    case 'cuti': return 'ui-badge-info'
     default: return 'ui-badge-neutral'
   }
 }
 
 function statusLabel(status) {
   switch (status) {
+    case 'hadir': return 'Hadir'
+    case 'lembur': return 'Lembur'
+    case 'off': return 'Off'
+    case 'absent': return 'Absen'
+    case 'izin': return 'Izin'
+    case 'sakit': return 'Sakit'
+    case 'cuti': return 'Cuti'
+    default: return status || '—'
+  }
+}
+
+function reviewBadgeClass(review) {
+  switch (review) {
+    case 'lengkap': return 'ui-badge-success'
+    case 'perhatian': return 'ui-badge-warning'
+    case 'over_hour':
+    case 'under_hour': return 'ui-badge-info'
+    default: return 'ui-badge-neutral'
+  }
+}
+
+function reviewLabel(review) {
+  switch (review) {
     case 'lengkap': return 'Lengkap'
     case 'perhatian': return 'Perhatian'
-    case 'draft': return 'Draft'
-    default: return status || '-'
+    case 'over_hour': return 'Over hour'
+    case 'under_hour': return 'Under hour'
+    default: return review || '—'
   }
 }
 
