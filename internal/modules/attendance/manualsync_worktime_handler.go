@@ -128,6 +128,7 @@ func worktimeConfigFromPage(cfg map[string]any) worktimeConfig {
 type worktimeShiftInfo struct {
 	Start    sql.NullString
 	External sql.NullString
+	IsDayoff bool
 }
 
 type worktimePatternInfo struct {
@@ -181,11 +182,12 @@ func (h *handler) applyWorktime(start, end string, scope []int64, uid int64) map
 			ID       int64          `gorm:"column:id"`
 			Start    sql.NullString `gorm:"column:start_time"`
 			External sql.NullString `gorm:"column:external_code"`
+			IsDayoff bool           `gorm:"column:is_dayoff"`
 		}
 		h.deps.DB.Raw(`SELECT id, TIME_FORMAT(work_hour_start,'%H:%i:%s') AS start_time,
-			external_code FROM sch_shifts WHERE id IN ?`, uniqueInt64(shiftIDs)).Scan(&rows)
+			external_code, is_dayoff FROM sch_shifts WHERE id IN ?`, uniqueInt64(shiftIDs)).Scan(&rows)
 		for _, row := range rows {
-			shifts[row.ID] = worktimeShiftInfo{Start: row.Start, External: row.External}
+			shifts[row.ID] = worktimeShiftInfo{Start: row.Start, External: row.External, IsDayoff: row.IsDayoff}
 		}
 	}
 
@@ -225,6 +227,9 @@ func (h *handler) applyWorktime(start, end string, scope []int64, uid int64) map
 
 	holidays := h.holidaySet(start, end)
 	cfg := worktimeConfigFromPage(h.pageConfig("manual-sync"))
+	// shiftFamily reads the konstanta table on every call; cache it per
+	// external code so one Hitung request does not run one query per row.
+	familyCache := map[string]string{}
 
 	for _, rec := range records {
 		roster := rosterByKey[sprintf("%d|%s", rec.EmployeeID, rec.Date)]
@@ -274,12 +279,26 @@ func (h *handler) applyWorktime(start, end string, scope []int64, uid int64) map
 		patternType := ""
 		if roster != nil {
 			patternType = roster.pattern()
+		} else {
+			patternType = strings.ToUpper(strings.TrimSpace(rec.WorkPatternType.String))
 		}
-		isDayoff := roster != nil && (roster.IsDayoff || patternType == "OFF" || patternType == "LIBUR")
+		isDayoff := patternType == "OFF" || patternType == "LIBUR"
+		if roster != nil && roster.IsDayoff {
+			isDayoff = true
+		}
+		if rec.ShiftID.Valid && shifts[rec.ShiftID.Int64].IsDayoff {
+			isDayoff = true
+		}
 
 		leaveCode := ""
 		if rec.LeaveID.Valid {
 			leaveCode = leaveCodeByID[rec.LeaveID.Int64]
+		}
+
+		family, ok := familyCache[external]
+		if !ok {
+			family = h.shiftFamily(external)
+			familyCache[external] = family
 		}
 
 		res := computeWorktime(worktimeInput{
@@ -289,7 +308,7 @@ func (h *handler) applyWorktime(start, end string, scope []int64, uid int64) map
 			ScheduleIn:      scheduleIn,
 			WorkHourMinutes: workHour,
 			EmployeeType:    employeeType,
-			Family:          h.shiftFamily(external),
+			Family:          family,
 			LeaveCode:       leaveCode,
 			IsDayoff:        isDayoff,
 			IsSunday:        isSundayStr(rec.Date) || (roster != nil && roster.IsSun),

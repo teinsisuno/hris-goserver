@@ -356,6 +356,66 @@ func TestManualSyncSaveHariKerjaAndClearsAnalysis(t *testing.T) {
 	}
 }
 
+// Fetch must keep the analysis when the scans are not overwritten, and clear
+// it when Timpa replaces the row.
+func TestFetchManualSyncPreservesAnalysisUnlessOverwrite(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	nano := time.Now().UnixNano()
+	code := fmt.Sprintf("IT-MS-AN-%d", nano)
+	patCode := fmt.Sprintf("IT-MS-ANP-%d", nano)
+	shiftCode := fmt.Sprintf("IT-MS-ANS-%d", nano)
+	date := "2099-02-08"
+
+	empID := seedManualSyncEmployee(t, gdb, code)
+	patID := seedManualSyncPattern(t, gdb, patCode, "FIXED")
+	shiftID := seedManualSyncShift(t, gdb, shiftCode, false, "08:00:00", "17:00:00")
+	seedManualSyncRoster(t, gdb, empID, &shiftID, &patID, date, shiftCode, "FIXED", "P", "scheduled")
+
+	if err := gdb.Exec(`INSERT INTO att_raw_logs
+		(employee_code, scan_datetime, machine_name, created_at, updated_at)
+		VALUES (?, ?, 'IT', NOW(), NOW()), (?, ?, 'IT', NOW(), NOW())`,
+		code, date+" 07:50:00", code, date+" 17:05:00").Error; err != nil {
+		t.Fatalf("insert raw logs: %v", err)
+	}
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_raw_logs WHERE employee_code = ?`, code) })
+
+	recID := seedManualDetect(t, gdb, empID, date, &shiftID)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ?`, empID) })
+	gdb.Exec(`UPDATE att_manual_detect SET check_in = ?, check_out = ?, hari_kerja = 1,
+		waktu_kerja = 500, overtime = 20, status = 'hadir', review_status = 'lengkap' WHERE id = ?`,
+		date+" 07:50:00", date+" 17:05:00", recID)
+
+	var got struct {
+		Hari     sql.NullFloat64 `gorm:"column:hari_kerja"`
+		Waktu    sql.NullInt64   `gorm:"column:waktu_kerja"`
+		Overtime sql.NullInt64   `gorm:"column:overtime"`
+		Status   sql.NullString  `gorm:"column:status"`
+		Review   string          `gorm:"column:review_status"`
+	}
+	read := func() {
+		gdb.Raw(`SELECT hari_kerja, waktu_kerja, overtime, status, review_status
+			FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	}
+
+	// Without Timpa the analysis columns survive.
+	h.fetchManualSync(date, date, []int64{empID}, false, 0)
+	read()
+	if !got.Hari.Valid || got.Hari.Float64 != 1 || !got.Waktu.Valid || got.Waktu.Int64 != 500 ||
+		!got.Overtime.Valid || got.Overtime.Int64 != 20 || !got.Status.Valid || got.Status.String != "hadir" {
+		t.Fatalf("analysis after non-overwrite = %+v, want preserved 1/500/20/hadir", got)
+	}
+
+	// With Timpa the analysis is stale and must be cleared.
+	h.fetchManualSync(date, date, []int64{empID}, true, 0)
+	read()
+	if got.Hari.Valid || got.Waktu.Valid || got.Overtime.Valid || got.Status.Valid {
+		t.Fatalf("analysis after overwrite = %+v, want all NULL", got)
+	}
+	if got.Review != "lengkap" {
+		t.Fatalf("review after overwrite = %q, want lengkap", got.Review)
+	}
+}
+
 // ─── scratch helpers ────────────────────────────────────────────────
 
 func seedManualSyncEmployee(t *testing.T, gdb *gorm.DB, code string) int64 {

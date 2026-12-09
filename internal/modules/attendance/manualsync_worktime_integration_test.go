@@ -2,15 +2,19 @@ package attendance
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/logger"
 )
 
 type worktimeFixture struct {
@@ -290,5 +294,86 @@ func TestManualSyncWorktimeScopeValidation(t *testing.T) {
 	status, _, _, _, _ := worktimeRow(t, gdb, f.groupMember, f.date)
 	if !status.Valid || status.String != "hadir" {
 		t.Fatalf("group member status = %v, want hadir", status)
+	}
+}
+
+// konstantaQueryCounter counts how many SQL statements touch the konstanta
+// table. shiftFamily reads it per call, so a per-row call is visible here.
+type konstantaQueryCounter struct {
+	logger.Interface
+	mu    sync.Mutex
+	count int
+}
+
+func (c *konstantaQueryCounter) Trace(ctx context.Context, begin time.Time, fc func() (string, int64), err error) {
+	sql, rows := fc()
+	if strings.Contains(sql, "konstanta") {
+		c.mu.Lock()
+		c.count++
+		c.mu.Unlock()
+	}
+	c.Interface.Trace(ctx, begin, func() (string, int64) { return sql, rows }, err)
+}
+
+func TestManualSyncWorktimeCachesShiftFamilyQueries(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	f := seedWorktimeFixture(t, gdb)
+
+	counter := &konstantaQueryCounter{Interface: gdb.Logger}
+	h.deps.DB = gdb.Session(&gorm.Session{Logger: counter})
+
+	body := worktimeBody(f)
+	body["employee_ids"] = []int64{f.selected, f.other}
+	if code, res := postWorktime(t, h, body); code != http.StatusOK || res["success"] != true {
+		t.Fatalf("worktime -> %d %v", code, res)
+	}
+	if counter.count != 1 {
+		t.Fatalf("konstanta queries = %d, want 1 (cached per external code)", counter.count)
+	}
+}
+
+func TestManualSyncWorktimeDayoffWithoutRoster(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	f := seedWorktimeFixture(t, gdb)
+
+	// Roster gone, but the row still says OFF: it must be off/lengkap.
+	if err := gdb.Exec(`DELETE FROM sch_employee_shift_rosters WHERE employee_id = ? AND date = ?`,
+		f.other, f.date).Error; err != nil {
+		t.Fatalf("delete roster: %v", err)
+	}
+	gdb.Exec(`UPDATE att_manual_detect SET work_pattern_type = 'OFF', check_in = NULL, check_out = NULL
+		WHERE employee_id = ? AND date = ?`, f.other, f.date)
+	body := worktimeBody(f)
+	body["employee_ids"] = []int64{f.other}
+	if code, res := postWorktime(t, h, body); code != http.StatusOK || res["success"] != true {
+		t.Fatalf("off worktime -> %d %v", code, res)
+	}
+	status, review, hari, waktu, overtime := worktimeRow(t, gdb, f.other, f.date)
+	if !status.Valid || status.String != "off" || !review.Valid || review.String != "lengkap" {
+		t.Fatalf("off row status/review = %v/%v, want off/lengkap", status, review)
+	}
+	if !hari.Valid || hari.Float64 != 0 || !waktu.Valid || waktu.Int64 != 0 || !overtime.Valid || overtime.Int64 != 0 {
+		t.Fatalf("off row analysis = hari %v waktu %v overtime %v, want 0/0/0", hari, waktu, overtime)
+	}
+
+	// Roster gone, but the shift itself is a day-off: same outcome.
+	if err := gdb.Exec(`DELETE FROM sch_employee_shift_rosters WHERE employee_id = ? AND date = ?`,
+		f.groupMember, f.date).Error; err != nil {
+		t.Fatalf("delete roster: %v", err)
+	}
+	gdb.Exec(`UPDATE sch_shifts SET is_dayoff = 1 WHERE id = ?`, f.shiftID)
+	gdb.Exec(`UPDATE att_manual_detect SET work_pattern_type = 'FIXED', check_in = NULL, check_out = NULL
+		WHERE employee_id = ? AND date = ?`, f.groupMember, f.date)
+	body = worktimeBody(f)
+	body["employee_ids"] = []int64{f.groupMember}
+	if code, res := postWorktime(t, h, body); code != http.StatusOK || res["success"] != true {
+		t.Fatalf("shift dayoff worktime -> %d %v", code, res)
+	}
+	status, review, hari, _, _ = worktimeRow(t, gdb, f.groupMember, f.date)
+	if !status.Valid || status.String != "off" || !review.Valid || review.String != "lengkap" {
+		t.Fatalf("shift dayoff status/review = %v/%v, want off/lengkap", status, review)
+	}
+	if !hari.Valid || hari.Float64 != 0 {
+		t.Fatalf("shift dayoff hari_kerja = %v, want 0", hari)
 	}
 }
