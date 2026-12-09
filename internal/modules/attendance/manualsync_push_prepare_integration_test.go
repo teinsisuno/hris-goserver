@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -320,5 +321,77 @@ func TestManualSyncPushPrepareStatusAndOverwrite(t *testing.T) {
 	fallbackIn, fallbackStatus, _, _ := preparedRow(t, gdb, f.groupMember, f.date)
 	if fallbackStatus != "hadir" || !fallbackIn.Valid {
 		t.Errorf("unknown leave row: status=%q in=%v; want hadir and set", fallbackStatus, fallbackIn)
+	}
+}
+
+func preparedAnalysis(t *testing.T, gdb *gorm.DB, empID int64, date string) (status, review string, lm, lmCount, overtime, overtimeCount int) {
+	t.Helper()
+	_ = gdb.Raw(`SELECT status, review_status, lm, lm_count, overtime, overtime_count
+		FROM att_prepares WHERE employee_id = ? AND date = ? AND deleted_at IS NULL LIMIT 1`, empID, date).
+		Row().Scan(&status, &review, &lm, &lmCount, &overtime, &overtimeCount)
+	return
+}
+
+func TestManualSyncPushPrepareMapsAnalysis(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	f := seedPushPrepareFixture(t, gdb)
+
+	// Weekday row: analysis overtime goes to att_prepares.overtime.
+	gdb.Exec(`UPDATE att_manual_detect SET status = 'lembur', review_status = 'over_hour', overtime = 90
+		WHERE employee_id = ? AND date = ?`, f.selected, f.date)
+	body := pushBody(f)
+	body["employee_ids"] = []int64{f.selected}
+	if code, res := postPushPrepare(t, h, body); code != http.StatusOK || res["success"] != true {
+		t.Fatalf("weekday push -> %d %v", code, res)
+	}
+	status, review, lm, lmCount, overtime, overtimeCount := preparedAnalysis(t, gdb, f.selected, f.date)
+	if status != "lembur" || review != "over_hour" {
+		t.Errorf("weekday status/review = %q/%q, want lembur/over_hour", status, review)
+	}
+	if overtime != 90 || overtimeCount != 0 || lm != 0 || lmCount != 0 {
+		t.Errorf("weekday overtime=%d count=%d lm=%d lmCount=%d, want 90/0/0/0",
+			overtime, overtimeCount, lm, lmCount)
+	}
+
+	// Sunday row: analysis overtime goes to att_prepares.lm.
+	sunday := "2099-04-05"
+	if err := gdb.Exec(`INSERT INTO att_manual_detect
+		(uuid, employee_id, date, status, review_status, overtime, check_in, check_out, time_scan_result, created_at, updated_at)
+		VALUES (UUID(), ?, ?, 'lembur', 'lengkap', 120, '2099-04-05 08:00:00', '2099-04-05 17:00:00', '{}', NOW(), NOW())`,
+		f.other, sunday).Error; err != nil {
+		t.Fatalf("insert sunday row: %v", err)
+	}
+	body = pushBody(f)
+	body["employee_ids"] = []int64{f.other}
+	if code, res := postPushPrepare(t, h, body); code != http.StatusOK || res["success"] != true {
+		t.Fatalf("sunday push -> %d %v", code, res)
+	}
+	status, _, lm, lmCount, overtime, overtimeCount = preparedAnalysis(t, gdb, f.other, sunday)
+	if status != "lembur" {
+		t.Errorf("sunday status = %q, want lembur", status)
+	}
+	if lm != 120 || lmCount != 0 || overtime != 0 || overtimeCount != 0 {
+		t.Errorf("sunday lm=%d count=%d overtime=%d count=%d, want 120/0/0/0",
+			lm, lmCount, overtime, overtimeCount)
+	}
+}
+
+func TestManualSyncPushPrepareWarnsWhenNotComputed(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	f := seedPushPrepareFixture(t, gdb)
+
+	body := pushBody(f)
+	body["employee_ids"] = []int64{f.selected}
+	code, res := postPushPrepare(t, h, body)
+	if code != http.StatusOK || res["success"] != true {
+		t.Fatalf("push -> %d %v", code, res)
+	}
+	msg, _ := res["message"].(string)
+	if !strings.Contains(msg, "belum dihitung") {
+		t.Fatalf("message = %q, want warning 'belum dihitung'", msg)
+	}
+	_, status, _, _ := preparedRow(t, gdb, f.selected, f.date)
+	if status != "hadir" {
+		t.Fatalf("fallback status = %q, want hadir", status)
 	}
 }

@@ -1229,7 +1229,8 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 
-	pushed, skipped := 0, 0
+	holidays := h.holidaySet(startDate, endDate)
+	pushed, skipped, missingAnalysis := 0, 0, 0
 	errs := []map[string]any{}
 	for _, rec := range records {
 		var existing struct {
@@ -1262,9 +1263,18 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 		if review == "" {
 			review = "perhatian"
 		}
-		attStatus := "absent"
-		if rec.CheckIn.Valid || rec.CheckOut.Valid {
-			attStatus = "hadir"
+		computed := rec.Status.Valid && strings.TrimSpace(rec.Status.String) != ""
+		attStatus := ""
+		if computed {
+			attStatus = rec.Status.String
+		} else {
+			// The analysis has not run for this row: derive status the old way
+			// and warn the user that the result is provisional.
+			attStatus = "absent"
+			if rec.CheckIn.Valid || rec.CheckOut.Valid {
+				attStatus = "hadir"
+			}
+			missingAnalysis++
 		}
 
 		var ci, co any
@@ -1276,12 +1286,28 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 				co = rec.CheckOut.Time.Format("2006-01-02 15:04:05")
 			}
 		}
-		if leaveCode != "" {
-			attStatus = leaveCode
-			review = "lengkap"
-		} else if offDay {
-			attStatus = "off"
-			review = "lengkap"
+		if !computed {
+			if leaveCode != "" {
+				attStatus = leaveCode
+				review = "lengkap"
+			} else if offDay {
+				attStatus = "off"
+				review = "lengkap"
+			}
+		}
+
+		// Overtime goes to att_prepares.lm on Sunday/holiday and to
+		// att_prepares.overtime otherwise (including Saturday).
+		overtimeValue := 0
+		if rec.Overtime.Valid {
+			overtimeValue = int(rec.Overtime.Int64)
+		}
+		lmValue := 0
+		overtimeValueFinal := 0
+		if isSundayStr(rec.Date) || holidays[rec.Date] {
+			lmValue = overtimeValue
+		} else {
+			overtimeValueFinal = overtimeValue
 		}
 
 		var scheduleIn, scheduleOut any
@@ -1298,15 +1324,16 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 				"schedule_in": scheduleIn, "schedule_out": scheduleOut,
 				"status": attStatus, "review_status": review,
 				"periode_start": periodStart, "periode_end": periodEnd,
-				"lm": 0, "lm_count": 0, "overtime": 0, "overtime_count": 0,
+				"lm": lmValue, "lm_count": 0, "overtime": overtimeValueFinal, "overtime_count": 0,
 			})
 		} else {
 			h.deps.DB.Exec(`INSERT INTO att_prepares
 				(uuid, employee_id, date, periode_start, periode_end, check_in, check_out,
-				 schedule_in, schedule_out, status, review_status, created_at, updated_at)
-				VALUES (?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())`,
+				 schedule_in, schedule_out, status, review_status, lm, lm_count, overtime, overtime_count,
+				 created_at, updated_at)
+				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?,0,NOW(),NOW())`,
 				randomUUID(), rec.EmployeeID, rec.Date, periodStart, periodEnd, ci, co,
-				scheduleIn, scheduleOut, attStatus, review)
+				scheduleIn, scheduleOut, attStatus, review, lmValue, overtimeValueFinal)
 		}
 		pushed++
 	}
@@ -1314,6 +1341,9 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 	msg := sprintf("%d record dipush ke att_prepares.", pushed)
 	if skipped > 0 {
 		msg += sprintf(" %d dilewati (terkunci/cuti/off).", skipped)
+	}
+	if missingAnalysis > 0 {
+		msg += sprintf(" %d baris belum dihitung.", missingAnalysis)
 	}
 	if len(errs) > 0 {
 		msg += sprintf(" %d gagal.", len(errs))
