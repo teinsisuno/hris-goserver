@@ -158,6 +158,10 @@ hari kerja tanpa scan = `absent`/`perhatian`; hari off = `off`/`lengkap`.
 `work_hour` = `work_patterns.work_day_hours` (jam; dikonversi ke menit).
 `raw` = `waktu_kerja`.
 
+Untuk hari **Sabtu** dengan `work_patterns.sat_type = 'half'`, `work_hour`
+memakai `work_patterns.half_day_hours` (jam; sama dengan engine lembur).
+Sabtu `full`/`off` tetap memakai `work_day_hours`.
+
 - `worktime_half_day` aktif:
   - `raw < work_hour / 2` → **-1**
   - `work_hour / 2 ≤ raw < work_hour` → **0.5** (tepat setengah = 0.5)

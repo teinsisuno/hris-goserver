@@ -132,8 +132,10 @@ type worktimeShiftInfo struct {
 }
 
 type worktimePatternInfo struct {
-	Hours sql.NullInt64
-	Type  sql.NullString
+	Hours        sql.NullInt64
+	HalfDayHours sql.NullInt64
+	SatType      sql.NullString
+	Type         sql.NullString
 }
 
 // applyWorktime computes and stores the five analysis columns for every
@@ -194,14 +196,18 @@ func (h *handler) applyWorktime(start, end string, scope []int64, uid int64) map
 	patterns := map[int64]worktimePatternInfo{}
 	if len(patternIDs) > 0 {
 		var rows []struct {
-			ID    int64          `gorm:"column:id"`
-			Hours sql.NullInt64  `gorm:"column:work_day_hours"`
-			Type  sql.NullString `gorm:"column:employee_type"`
+			ID           int64          `gorm:"column:id"`
+			Hours        sql.NullInt64  `gorm:"column:work_day_hours"`
+			HalfDayHours sql.NullInt64  `gorm:"column:half_day_hours"`
+			SatType      sql.NullString `gorm:"column:sat_type"`
+			Type         sql.NullString `gorm:"column:employee_type"`
 		}
-		h.deps.DB.Raw(`SELECT id, work_day_hours, employee_type FROM sch_work_patterns
-			WHERE id IN ?`, uniqueInt64(patternIDs)).Scan(&rows)
+		h.deps.DB.Raw(`SELECT id, work_day_hours, half_day_hours, sat_type, employee_type
+			FROM sch_work_patterns WHERE id IN ?`, uniqueInt64(patternIDs)).Scan(&rows)
 		for _, row := range rows {
-			patterns[row.ID] = worktimePatternInfo{Hours: row.Hours, Type: row.Type}
+			patterns[row.ID] = worktimePatternInfo{
+				Hours: row.Hours, HalfDayHours: row.HalfDayHours, SatType: row.SatType, Type: row.Type,
+			}
 		}
 	}
 
@@ -274,6 +280,12 @@ func (h *handler) applyWorktime(start, end string, scope []int64, uid int64) map
 		workHour := defaultWorkHourMinutes
 		if pattern.Hours.Valid && pattern.Hours.Int64 > 0 {
 			workHour = int(pattern.Hours.Int64) * 60
+		}
+		// Saturday follows the pattern's sat_type: "half" uses half_day_hours,
+		// matching the overtime engine. A "full" Saturday keeps work_day_hours.
+		if isSaturdayStr(rec.Date) && strings.EqualFold(strings.TrimSpace(pattern.SatType.String), "half") &&
+			pattern.HalfDayHours.Valid && pattern.HalfDayHours.Int64 > 0 {
+			workHour = int(pattern.HalfDayHours.Int64) * 60
 		}
 
 		patternType := ""

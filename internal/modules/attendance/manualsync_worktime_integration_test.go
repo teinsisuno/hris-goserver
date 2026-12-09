@@ -377,3 +377,37 @@ func TestManualSyncWorktimeDayoffWithoutRoster(t *testing.T) {
 		t.Fatalf("shift dayoff hari_kerja = %v, want 0", hari)
 	}
 }
+
+func TestManualSyncWorktimeSaturdayHalfDay(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	f := seedWorktimeFixture(t, gdb)
+	saturday := "2099-04-11"
+
+	// Saturday is a half day for this pattern: 6 hours, not the 8-hour
+	// work_day_hours. The analysis must use half_day_hours.
+	gdb.Exec(`UPDATE sch_work_patterns SET sat_type = 'half', half_day_hours = 6 WHERE id = ?`, f.patternID)
+	seedManualSyncRoster(t, gdb, f.selected, &f.shiftID, &f.patternID, saturday, "ITWT-S-HALF", "FIXED", "P", "scheduled")
+	recID := seedManualDetect(t, gdb, f.selected, saturday, &f.shiftID)
+	gdb.Exec(`UPDATE att_manual_detect SET check_in = ?, check_out = ? WHERE id = ?`,
+		saturday+" 08:00:00", saturday+" 14:00:00", recID)
+
+	body := worktimeBody(f)
+	body["employee_ids"] = []int64{f.selected}
+	if code, res := postWorktime(t, h, body); code != http.StatusOK || res["success"] != true {
+		t.Fatalf("worktime -> %d %v", code, res)
+	}
+
+	status, review, hari, waktu, overtime := worktimeRow(t, gdb, f.selected, saturday)
+	if !status.Valid || status.String != "hadir" || !review.Valid || review.String != "lengkap" {
+		t.Fatalf("saturday status/review = %v/%v, want hadir/lengkap", status, review)
+	}
+	if !hari.Valid || hari.Float64 != 1 {
+		t.Fatalf("saturday hari_kerja = %v, want 1", hari)
+	}
+	if !waktu.Valid || waktu.Int64 != 360 {
+		t.Fatalf("saturday waktu_kerja = %v, want 360", waktu)
+	}
+	if !overtime.Valid || overtime.Int64 != 0 {
+		t.Fatalf("saturday overtime = %v, want 0", overtime)
+	}
+}
