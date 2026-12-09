@@ -31,52 +31,52 @@ func TestResolveFetchedTimes(t *testing.T) {
 	detOut := fetchTimePtr(t, "2099-03-01 17:10:00")
 
 	tests := []struct {
-		name      string
-		hasOld    bool
-		overwrite bool
-		oldStatus string
-		oldIn     sql.NullTime
-		oldOut    sql.NullTime
-		detIn     *time.Time
-		detOut    *time.Time
-		wantIn    *time.Time
-		wantOut   *time.Time
-		wantStat  string
+		name       string
+		hasOld     bool
+		overwrite  bool
+		oldStatus  string
+		oldIn      sql.NullTime
+		oldOut     sql.NullTime
+		detIn      *time.Time
+		detOut     *time.Time
+		wantIn     *time.Time
+		wantOut    *time.Time
+		wantReview string
 	}{
 		{
 			name: "new row with times", detIn: detIn, detOut: detOut,
-			wantIn: detIn, wantOut: detOut, wantStat: "draft",
+			wantIn: detIn, wantOut: detOut, wantReview: "lengkap",
 		},
 		{
-			name: "new row empty", wantStat: "perhatian",
+			name: "new row empty", wantReview: "perhatian",
 		},
 		{
 			name: "overwrite empties old times", hasOld: true, overwrite: true, oldStatus: "lengkap",
-			oldIn: oldIn, oldOut: oldOut, wantStat: "perhatian",
+			oldIn: oldIn, oldOut: oldOut, wantReview: "perhatian",
 		},
 		{
 			name: "overwrite replaces old times", hasOld: true, overwrite: true, oldStatus: "lengkap",
 			oldIn: oldIn, oldOut: oldOut, detIn: detIn, detOut: detOut,
-			wantIn: detIn, wantOut: detOut, wantStat: "draft",
+			wantIn: detIn, wantOut: detOut, wantReview: "lengkap",
 		},
 		{
 			name: "no overwrite keeps filled sides", hasOld: true, oldStatus: "lengkap",
 			oldIn: oldIn, oldOut: oldOut, detIn: detIn, detOut: detOut,
-			wantIn: &oldIn.Time, wantOut: &oldOut.Time, wantStat: "lengkap",
+			wantIn: &oldIn.Time, wantOut: &oldOut.Time, wantReview: "lengkap",
 		},
 		{
 			name: "no overwrite fills empty side", hasOld: true, oldStatus: "perhatian",
 			oldIn: oldIn, detIn: detIn, detOut: detOut,
-			wantIn: &oldIn.Time, wantOut: detOut, wantStat: "draft",
+			wantIn: &oldIn.Time, wantOut: detOut, wantReview: "lengkap",
 		},
 		{
 			name: "no overwrite leaves empty row unchanged", hasOld: true, oldStatus: "lengkap",
-			wantStat: "lengkap",
+			wantReview: "lengkap",
 		},
 		{
 			name: "no overwrite fills status-only row", hasOld: true, oldStatus: "lengkap",
 			detIn: detIn, detOut: detOut,
-			wantIn: detIn, wantOut: detOut, wantStat: "draft",
+			wantIn: detIn, wantOut: detOut, wantReview: "lengkap",
 		},
 	}
 
@@ -89,8 +89,8 @@ func TestResolveFetchedTimes(t *testing.T) {
 			if formatTimePtr(got.CheckOut) != formatTimePtr(tc.wantOut) {
 				t.Fatalf("check_out = %s, want %s", formatTimePtr(got.CheckOut), formatTimePtr(tc.wantOut))
 			}
-			if got.Status != tc.wantStat {
-				t.Fatalf("status = %q, want %q", got.Status, tc.wantStat)
+			if got.ReviewStatus != tc.wantReview {
+				t.Fatalf("review = %q, want %q", got.ReviewStatus, tc.wantReview)
 			}
 		})
 	}

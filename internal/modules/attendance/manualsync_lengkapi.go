@@ -12,11 +12,11 @@ import (
 )
 
 type manualLengkapiPlan struct {
-	CheckIn   *time.Time
-	CheckOut  *time.Time
-	Status    string
-	FilledIn  bool
-	FilledOut bool
+	CheckIn      *time.Time
+	CheckOut     *time.Time
+	ReviewStatus string
+	FilledIn     bool
+	FilledOut    bool
 }
 
 // manualRawScans reports whether a stored time_scan_result still carries any
@@ -39,16 +39,16 @@ func evaluateManualLengkapi(date, pattern, external string, checkIn, checkOut *t
 
 	switch {
 	case checkIn != nil && checkOut != nil:
-		plan.Status = "lengkap"
+		plan.ReviewStatus = "lengkap"
 	case checkIn == nil && checkOut == nil:
 		if rawScans {
 			return plan
 		}
 		if p != "SHIFT" && (ext == "M" || ext == "L") {
-			plan.Status = "lengkap"
+			plan.ReviewStatus = "lengkap"
 		}
 		if p == "SHIFT" && ext == "L" {
-			plan.Status = "lengkap"
+			plan.ReviewStatus = "lengkap"
 		}
 	case fillAbsen && roster != nil && checkIn != nil:
 		if end := roster.workEnd(); end != nil && *end != "00:00:00" {
@@ -61,7 +61,7 @@ func evaluateManualLengkapi(date, pattern, external string, checkIn, checkOut *t
 				if out.After(*checkIn) {
 					plan.CheckOut = out
 					plan.FilledOut = true
-					plan.Status = "lengkap"
+					plan.ReviewStatus = "lengkap"
 				}
 			}
 		}
@@ -71,7 +71,7 @@ func evaluateManualLengkapi(date, pattern, external string, checkIn, checkOut *t
 			if in != nil && in.Before(*checkOut) {
 				plan.CheckIn = in
 				plan.FilledIn = true
-				plan.Status = "lengkap"
+				plan.ReviewStatus = "lengkap"
 			}
 		}
 	}
@@ -105,7 +105,7 @@ func (h *handler) lengkapiManualSync(start, end string, employeeIDs []int64, fil
 		roster_id, work_pattern_id, work_pattern_type, shift_id, leave_id, check_in, check_out,
 		time_scan_result, status, created_by, updated_by
 		FROM att_manual_detect WHERE employee_id IN ? AND date >= ? AND date <= ?
-		  AND status <> 'lengkap' ORDER BY employee_id, date`, employeeIDs, start, end).Scan(&records)
+		  AND review_status <> 'lengkap' ORDER BY employee_id, date`, employeeIDs, start, end).Scan(&records)
 
 	shiftExternal := h.shiftExternalCodes(records)
 	for _, rec := range records {
@@ -133,8 +133,8 @@ func (h *handler) lengkapiManualSync(start, end string, employeeIDs []int64, fil
 		if !sameOptionalTime(plan.CheckOut, rec.CheckOut) {
 			sets["check_out"] = nullableTimeValue(plan.CheckOut)
 		}
-		if plan.Status != "" {
-			sets["status"] = plan.Status
+		if plan.ReviewStatus != "" {
+			sets["review_status"] = plan.ReviewStatus
 		}
 		if plan.FilledIn {
 			tsr["manual_in"] = plan.CheckIn.Format("15:04")
@@ -146,7 +146,7 @@ func (h *handler) lengkapiManualSync(start, end string, employeeIDs []int64, fil
 		if filled {
 			sets["time_scan_result"] = jsonObjectBytes(tsr)
 		}
-		if plan.Status == "" && !filled {
+		if plan.ReviewStatus == "" && !filled {
 			stats["dilewati"]++
 			continue
 		}
@@ -154,7 +154,7 @@ func (h *handler) lengkapiManualSync(start, end string, employeeIDs []int64, fil
 			stats["gagal"]++
 			continue
 		}
-		if plan.Status == "lengkap" {
+		if plan.ReviewStatus == "lengkap" {
 			stats["lengkap"]++
 		}
 		if filled {

@@ -7,21 +7,22 @@ import (
 
 type fetchedTimes struct {
 	CheckIn, CheckOut *time.Time
-	Status            string
+	ReviewStatus      string
 }
 
-// resolveFetchedTimes decides the stored times and status for a fetched row.
+// resolveFetchedTimes decides the stored times and review status for a fetched
+// row.
 //
 // Without overwrite, filled sides are kept and only empty sides are filled.
 // With overwrite, both sides are replaced by the new detection result —
 // including becoming empty when detection found nothing. A row with no
 // previous data behaves the same in both modes.
-func resolveFetchedTimes(hasOld, overwrite bool, oldStatus string, oldIn, oldOut sql.NullTime, detectIn, detectOut *time.Time) fetchedTimes {
+func resolveFetchedTimes(hasOld, overwrite bool, oldReviewStatus string, oldIn, oldOut sql.NullTime, detectIn, detectOut *time.Time) fetchedTimes {
 	if !hasOld || overwrite {
 		return fetchedTimes{
-			CheckIn:  detectIn,
-			CheckOut: detectOut,
-			Status:   fetchRowStatus(detectIn, detectOut),
+			CheckIn:      detectIn,
+			CheckOut:     detectOut,
+			ReviewStatus: fetchRowReviewStatus(detectIn, detectOut),
 		}
 	}
 
@@ -36,16 +37,16 @@ func resolveFetchedTimes(hasOld, overwrite bool, oldStatus string, oldIn, oldOut
 		out = &v
 	}
 
-	status := oldStatus
+	review := oldReviewStatus
 	if !sameOptionalTime(in, oldIn) || !sameOptionalTime(out, oldOut) {
-		status = fetchRowStatus(in, out)
+		review = fetchRowReviewStatus(in, out)
 	}
-	return fetchedTimes{CheckIn: in, CheckOut: out, Status: status}
+	return fetchedTimes{CheckIn: in, CheckOut: out, ReviewStatus: review}
 }
 
-func fetchRowStatus(in, out *time.Time) string {
+func fetchRowReviewStatus(in, out *time.Time) string {
 	if in != nil && out != nil {
-		return "draft"
+		return "lengkap"
 	}
 	return "perhatian"
 }

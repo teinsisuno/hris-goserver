@@ -80,7 +80,7 @@ func seedPushPrepareFixture(t *testing.T, gdb *gorm.DB) pushPrepareFixture {
 	date := "2099-04-10"
 	for _, id := range []int64{selected, other, outsider, groupMember, locked} {
 		gdb.Exec(`INSERT INTO att_manual_detect
-			(uuid, employee_id, date, status, check_in, check_out, time_scan_result, created_at, updated_at)
+			(uuid, employee_id, date, review_status, check_in, check_out, time_scan_result, created_at, updated_at)
 			VALUES (UUID(), ?, ?, 'lengkap', '2099-04-10 08:00:00', '2099-04-10 17:00:00', '{}', NOW(), NOW())`, id, date)
 	}
 	t.Cleanup(func() {

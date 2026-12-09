@@ -65,6 +65,13 @@ func nullableInt(v sql.NullInt64) any {
 	return nil
 }
 
+func nullableFloat(v sql.NullFloat64) any {
+	if v.Valid {
+		return v.Float64
+	}
+	return nil
+}
+
 func addDays(d string, n int) string {
 	t, ok := parseDate(d)
 	if !ok {

@@ -40,8 +40,8 @@ func TestEvaluateManualLengkapiStatus(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			got := evaluateManualLengkapi(date, tc.pattern, tc.external, tc.in, tc.out, tc.raw, day, tc.fill)
-			if got.Status != tc.want {
-				t.Fatalf("status = %q, want %q", got.Status, tc.want)
+			if got.ReviewStatus != tc.want {
+				t.Fatalf("status = %q, want %q", got.ReviewStatus, tc.want)
 			}
 		})
 	}
@@ -52,13 +52,13 @@ func TestEvaluateManualLengkapiFill(t *testing.T) {
 	day := &rosterRow{ShiftWorkStart: msNS("08:00:00"), ShiftWorkEnd: msNS("17:00:00")}
 
 	got := evaluateManualLengkapi(date, "FIXED", "P", msTime(t, date+" 07:55:00"), nil, false, day, true)
-	if !got.FilledOut || got.Status != "lengkap" || got.CheckOut == nil ||
+	if !got.FilledOut || got.ReviewStatus != "lengkap" || got.CheckOut == nil ||
 		got.CheckOut.Format("2006-01-02 15:04") != date+" 17:00" {
 		t.Fatalf("fill out = %+v, want check_out %s 17:00", got, date)
 	}
 
 	got = evaluateManualLengkapi(date, "FIXED", "P", nil, msTime(t, date+" 17:05:00"), false, day, true)
-	if !got.FilledIn || got.Status != "lengkap" || got.CheckIn == nil ||
+	if !got.FilledIn || got.ReviewStatus != "lengkap" || got.CheckIn == nil ||
 		got.CheckIn.Format("2006-01-02 15:04") != date+" 08:00" {
 		t.Fatalf("fill in = %+v, want check_in %s 08:00", got, date)
 	}
@@ -71,12 +71,12 @@ func TestEvaluateManualLengkapiFill(t *testing.T) {
 
 	zero := &rosterRow{ShiftWorkStart: msNS("08:00:00"), ShiftWorkEnd: msNS("00:00:00")}
 	got = evaluateManualLengkapi(date, "FIXED", "P", msTime(t, date+" 08:00:00"), nil, false, zero, true)
-	if got.FilledOut || got.Status != "" {
+	if got.FilledOut || got.ReviewStatus != "" {
 		t.Fatalf("00:00:00 fill = %+v, want no fill", got)
 	}
 
 	got = evaluateManualLengkapi(date, "FIXED", "P", msTime(t, date+" 20:00:00"), nil, false, day, true)
-	if got.FilledOut || got.Status != "" {
+	if got.FilledOut || got.ReviewStatus != "" {
 		t.Fatalf("incoherent fill = %+v, want no fill", got)
 	}
 }

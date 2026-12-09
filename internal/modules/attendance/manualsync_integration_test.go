@@ -121,7 +121,7 @@ func TestFetchManualSyncWithoutOverwriteFillsOnlyEmptySide(t *testing.T) {
 
 	recID := seedManualDetect(t, gdb, empID, date, &shiftID)
 	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ?`, empID) })
-	gdb.Exec(`UPDATE att_manual_detect SET check_in = ?, check_out = NULL, status = 'perhatian' WHERE id = ?`,
+	gdb.Exec(`UPDATE att_manual_detect SET check_in = ?, check_out = NULL, review_status = 'perhatian' WHERE id = ?`,
 		date+" 07:00:00", recID)
 
 	stats := h.fetchManualSync(date, date, []int64{empID}, false, 0)
@@ -130,19 +130,19 @@ func TestFetchManualSyncWithoutOverwriteFillsOnlyEmptySide(t *testing.T) {
 	}
 
 	var got struct {
-		CheckIn  sql.NullTime `gorm:"column:check_in"`
-		CheckOut sql.NullTime `gorm:"column:check_out"`
-		Status   string       `gorm:"column:status"`
+		CheckIn      sql.NullTime `gorm:"column:check_in"`
+		CheckOut     sql.NullTime `gorm:"column:check_out"`
+		ReviewStatus string       `gorm:"column:review_status"`
 	}
-	gdb.Raw(`SELECT check_in, check_out, status FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	gdb.Raw(`SELECT check_in, check_out, review_status FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
 	if !got.CheckIn.Valid || got.CheckIn.Time.Format("15:04") != "07:00" {
 		t.Fatalf("check_in = %v, want old 07:00 preserved", got.CheckIn)
 	}
 	if !got.CheckOut.Valid || got.CheckOut.Time.Format("15:04") != "17:05" {
 		t.Fatalf("check_out = %v, want filled 17:05", got.CheckOut)
 	}
-	if got.Status != "draft" {
-		t.Fatalf("status = %q, want draft", got.Status)
+	if got.ReviewStatus != "lengkap" {
+		t.Fatalf("review = %q, want lengkap", got.ReviewStatus)
 	}
 }
 
@@ -243,12 +243,12 @@ func TestManualSyncSaveManualAndLogID(t *testing.T) {
 		t.Fatalf("manual save: http=%d body=%s", code, body)
 	}
 	var got struct {
-		CheckIn  sql.NullTime `gorm:"column:check_in"`
-		CheckOut sql.NullTime `gorm:"column:check_out"`
-		Status   string       `gorm:"column:status"`
+		CheckIn      sql.NullTime `gorm:"column:check_in"`
+		CheckOut     sql.NullTime `gorm:"column:check_out"`
+		ReviewStatus string       `gorm:"column:review_status"`
 	}
-	gdb.Raw(`SELECT check_in, check_out, status FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
-	if !got.CheckIn.Valid || !got.CheckOut.Valid || got.Status != "lengkap" {
+	gdb.Raw(`SELECT check_in, check_out, review_status FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	if !got.CheckIn.Valid || !got.CheckOut.Valid || got.ReviewStatus != "lengkap" {
 		t.Fatalf("manual save row = %+v, want both times + lengkap", got)
 	}
 
@@ -274,7 +274,7 @@ func TestManualSyncSaveManualAndLogID(t *testing.T) {
 	if code != http.StatusOK || status != true {
 		t.Fatalf("log-id save: http=%d body=%s", code, body)
 	}
-	gdb.Raw(`SELECT check_in, check_out, status FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	gdb.Raw(`SELECT check_in, check_out, review_status FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
 	if !got.CheckIn.Valid || got.CheckIn.Time.Format("15:04") != "06:45" {
 		t.Fatalf("log-id check_in = %v, want 06:45", got.CheckIn)
 	}
@@ -311,6 +311,48 @@ func TestManualSyncSaveOvernightManualCheckOut(t *testing.T) {
 	gdb.Raw(`SELECT check_in, check_out FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
 	if !got.CheckOut.Valid || got.CheckOut.Time.Format("2006-01-02 15:04") != "2099-02-06 02:00" {
 		t.Fatalf("overnight check_out = %v, want 2099-02-06 02:00", got.CheckOut)
+	}
+}
+
+func TestManualSyncSaveHariKerjaAndClearsAnalysis(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	nano := time.Now().UnixNano()
+	empID := seedManualSyncEmployee(t, gdb, fmt.Sprintf("IT-MS-HK-%d", nano))
+	date := "2099-02-07"
+	recID := seedManualDetect(t, gdb, empID, date, nil)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ?`, empID) })
+	gdb.Exec(`UPDATE att_manual_detect SET hari_kerja = 1, waktu_kerja = 500, overtime = 20,
+		status = 'hadir', review_status = 'lengkap' WHERE id = ?`, recID)
+
+	code, ok, body := postManualSyncSave(t, h, map[string]any{
+		"mode": "single",
+		"items": []map[string]any{{
+			"id":               recID,
+			"check_in_log_id":  "manual:08:00",
+			"check_out_log_id": "manual:17:00",
+			"hari_kerja":       0.5,
+		}},
+	})
+	if code != http.StatusOK || !ok {
+		t.Fatalf("save: http=%d body=%s", code, body)
+	}
+	var got struct {
+		HariKerja    sql.NullFloat64 `gorm:"column:hari_kerja"`
+		WaktuKerja   sql.NullInt64   `gorm:"column:waktu_kerja"`
+		Overtime     sql.NullInt64   `gorm:"column:overtime"`
+		Status       sql.NullString  `gorm:"column:status"`
+		ReviewStatus string          `gorm:"column:review_status"`
+	}
+	gdb.Raw(`SELECT hari_kerja, waktu_kerja, overtime, status, review_status
+		FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	if !got.HariKerja.Valid || got.HariKerja.Float64 != 0.5 {
+		t.Fatalf("hari_kerja = %v, want 0.5", got.HariKerja)
+	}
+	if got.WaktuKerja.Valid || got.Overtime.Valid || got.Status.Valid {
+		t.Fatalf("analysis not cleared: waktu=%v overtime=%v status=%v", got.WaktuKerja, got.Overtime, got.Status)
+	}
+	if got.ReviewStatus != "lengkap" {
+		t.Fatalf("review_status = %q, want lengkap", got.ReviewStatus)
 	}
 }
 
@@ -410,7 +452,7 @@ func seedManualSyncRoster(t *testing.T, gdb *gorm.DB, empID int64, shiftID *int6
 func seedManualDetect(t *testing.T, gdb *gorm.DB, empID int64, date string, shiftID *int64) int64 {
 	t.Helper()
 	if err := gdb.Exec(`INSERT INTO att_manual_detect
-		(uuid, employee_id, date, shift_id, status, time_scan_result, created_at, updated_at)
+		(uuid, employee_id, date, shift_id, review_status, time_scan_result, created_at, updated_at)
 		VALUES (?, ?, ?, ?, 'perhatian', '{"all_logs":[],"auto_detect":null}', NOW(), NOW())`,
 		randomUUID(), empID, date, shiftID).Error; err != nil {
 		t.Fatalf("insert manual detect: %v", err)

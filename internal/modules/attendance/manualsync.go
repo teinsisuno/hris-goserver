@@ -12,28 +12,33 @@ import (
 )
 
 type manualDetectRow struct {
-	ID              int64          `gorm:"column:id"`
-	UUID            string         `gorm:"column:uuid"`
-	EmployeeID      int64          `gorm:"column:employee_id"`
-	Date            string         `gorm:"column:date"`
-	RosterID        sql.NullInt64  `gorm:"column:roster_id"`
-	WorkPatternID   sql.NullInt64  `gorm:"column:work_pattern_id"`
-	WorkPatternType sql.NullString `gorm:"column:work_pattern_type"`
-	ShiftID         sql.NullInt64  `gorm:"column:shift_id"`
-	LeaveID         sql.NullInt64  `gorm:"column:leave_id"`
-	CheckIn         sql.NullTime   `gorm:"column:check_in"`
-	CheckOut        sql.NullTime   `gorm:"column:check_out"`
-	TimeScanResult  []byte         `gorm:"column:time_scan_result"`
-	Status          string         `gorm:"column:status"`
-	CreatedBy       sql.NullInt64  `gorm:"column:created_by"`
-	UpdatedBy       sql.NullInt64  `gorm:"column:updated_by"`
+	ID              int64           `gorm:"column:id"`
+	UUID            string          `gorm:"column:uuid"`
+	EmployeeID      int64           `gorm:"column:employee_id"`
+	Date            string          `gorm:"column:date"`
+	RosterID        sql.NullInt64   `gorm:"column:roster_id"`
+	WorkPatternID   sql.NullInt64   `gorm:"column:work_pattern_id"`
+	WorkPatternType sql.NullString  `gorm:"column:work_pattern_type"`
+	ShiftID         sql.NullInt64   `gorm:"column:shift_id"`
+	LeaveID         sql.NullInt64   `gorm:"column:leave_id"`
+	CheckIn         sql.NullTime    `gorm:"column:check_in"`
+	CheckOut        sql.NullTime    `gorm:"column:check_out"`
+	TimeScanResult  []byte          `gorm:"column:time_scan_result"`
+	Status          sql.NullString  `gorm:"column:status"`
+	ReviewStatus    string          `gorm:"column:review_status"`
+	HariKerja       sql.NullFloat64 `gorm:"column:hari_kerja"`
+	WaktuKerja      sql.NullInt64   `gorm:"column:waktu_kerja"`
+	Overtime        sql.NullInt64   `gorm:"column:overtime"`
+	CreatedBy       sql.NullInt64   `gorm:"column:created_by"`
+	UpdatedBy       sql.NullInt64   `gorm:"column:updated_by"`
 }
 
 func (h *handler) loadManualDetect(id int64) (*manualDetectRow, error) {
 	var rows []manualDetectRow
 	err := h.deps.DB.Raw(`SELECT id, uuid, employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS date,
 		roster_id, work_pattern_id, work_pattern_type, shift_id, leave_id, check_in, check_out,
-		time_scan_result, status, created_by, updated_by
+		time_scan_result, status, review_status, hari_kerja, waktu_kerja, overtime,
+		created_by, updated_by
 		FROM att_manual_detect WHERE id = ?`, id).Scan(&rows).Error
 	if err != nil || len(rows) == 0 {
 		return nil, sql.ErrNoRows
@@ -45,7 +50,8 @@ func (h *handler) manualDetectsInRange(start, end string) []manualDetectRow {
 	var rows []manualDetectRow
 	h.deps.DB.Raw(`SELECT id, uuid, employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS date,
 		roster_id, work_pattern_id, work_pattern_type, shift_id, leave_id, check_in, check_out,
-		time_scan_result, status, created_by, updated_by
+		time_scan_result, status, review_status, hari_kerja, waktu_kerja, overtime,
+		created_by, updated_by
 		FROM att_manual_detect WHERE date >= ? AND date <= ? ORDER BY employee_id, date`, start, end).Scan(&rows)
 	return rows
 }
@@ -272,7 +278,8 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 		recordArgs := append([]any{}, employeeIDs, startDate, endDate)
 		h.deps.DB.Raw(`SELECT id, uuid, employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS date,
 			roster_id, work_pattern_id, work_pattern_type, shift_id, leave_id, check_in, check_out,
-			time_scan_result, status, created_by, updated_by
+			time_scan_result, status, review_status, hari_kerja, waktu_kerja, overtime,
+		created_by, updated_by
 			FROM att_manual_detect WHERE employee_id IN ? AND date >= ? AND date <= ?
 			ORDER BY employee_id, date`, recordArgs...).Scan(&records)
 	}
@@ -516,7 +523,11 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 			"check_out":        nullableDateTime(rec.CheckOut),
 			"check_in_log_id":  ciLogID,
 			"check_out_log_id": coLogID,
-			"status":           rec.Status,
+			"status":           nullableString(rec.Status),
+			"review_status":    rec.ReviewStatus,
+			"hari_kerja":       nullableFloat(rec.HariKerja),
+			"waktu_kerja":      nullableInt(rec.WaktuKerja),
+			"overtime":         nullableInt(rec.Overtime),
 			"is_manual_in":     manualIn,
 			"is_manual_out":    manualOut,
 			"excp":             nullableText(excp),
@@ -832,21 +843,31 @@ func (h *handler) fetchManualSync(startDate, endDate string, employeeIDs []int64
 			}
 		}
 
-		resolved := resolveFetchedTimes(hasOld, overwrite, old.Status, old.CheckIn, old.CheckOut, detectIn, detectOut)
+		resolved := resolveFetchedTimes(hasOld, overwrite, old.ReviewStatus, old.CheckIn, old.CheckOut, detectIn, detectOut)
 		checkIn, checkOut := resolved.CheckIn, resolved.CheckOut
-		status := resolved.Status
+		reviewStatus := resolved.ReviewStatus
 
 		if hasOld {
-			if err := h.updateManualDetect(old.ID, map[string]any{
+			sets := map[string]any{
 				"roster_id": roster.ID, "work_pattern_id": nullableID(roster.WorkPatternID.Int64),
 				"work_pattern_type": pattern, "shift_id": nullableID(roster.ShiftID.Int64),
 				"check_in": nullableTimeValue(checkIn), "check_out": nullableTimeValue(checkOut),
-				"time_scan_result": jsonObjectBytes(tsr), "status": status, "updated_by": nullableID(uid),
-			}); err != nil {
+				"time_scan_result": jsonObjectBytes(tsr), "review_status": reviewStatus,
+				"updated_by": nullableID(uid),
+			}
+			// With Timpa the analysis is stale by definition: clear it so the
+			// next Hitung Waktu Kerja recomputes from the new scan times.
+			if overwrite {
+				sets["status"] = nil
+				sets["hari_kerja"] = nil
+				sets["waktu_kerja"] = nil
+				sets["overtime"] = nil
+			}
+			if err := h.updateManualDetect(old.ID, sets); err != nil {
 				failed++
 				continue
 			}
-			old.Status = status
+			old.ReviewStatus = reviewStatus
 			old.CheckIn = nullTimeValue(checkIn)
 			old.CheckOut = nullTimeValue(checkOut)
 			old.TimeScanResult = []byte(jsonObjectBytes(tsr))
@@ -855,11 +876,11 @@ func (h *handler) fetchManualSync(startDate, endDate string, employeeIDs []int64
 		} else {
 			res := h.deps.DB.Exec(`INSERT INTO att_manual_detect
 				(uuid, employee_id, date, roster_id, work_pattern_id, work_pattern_type, shift_id,
-				 check_in, check_out, time_scan_result, status, created_by, created_at, updated_at)
+				 check_in, check_out, time_scan_result, review_status, created_by, created_at, updated_at)
 				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())`,
 				randomUUID(), emp.ID, dateStr, roster.ID, nullableID(roster.WorkPatternID.Int64),
 				pattern, nullableID(roster.ShiftID.Int64),
-				nullableTimeValue(checkIn), nullableTimeValue(checkOut), jsonObjectBytes(tsr), status,
+				nullableTimeValue(checkIn), nullableTimeValue(checkOut), jsonObjectBytes(tsr), reviewStatus,
 				nullableID(uid))
 			if res.Error != nil {
 				failed++
@@ -974,14 +995,26 @@ func (h *handler) manualSyncSave(w http.ResponseWriter, r *http.Request) {
 		} else {
 			delete(tsr, "manual_out")
 		}
-		status := "perhatian"
+		reviewStatus := "perhatian"
 		if checkIn != nil && checkOut != nil {
-			status = "lengkap"
+			reviewStatus = "lengkap"
 		}
-		if err := h.updateManualDetect(id, map[string]any{
+		sets := map[string]any{
 			"check_in": nullableTimeValue(checkIn), "check_out": nullableTimeValue(checkOut),
-			"time_scan_result": jsonObjectBytes(tsr), "status": status, "updated_by": nullableID(uid),
-		}); err != nil {
+			"time_scan_result": jsonObjectBytes(tsr), "review_status": reviewStatus,
+			// Editing the times makes the analysis stale. hari_kerja from the
+			// payload is kept; the rest is recomputed by Hitung Waktu Kerja.
+			"status": nil, "waktu_kerja": nil, "overtime": nil,
+			"updated_by": nullableID(uid),
+		}
+		if v, ok := item["hari_kerja"]; ok {
+			if v == nil || toString(v) == "" {
+				sets["hari_kerja"] = nil
+			} else {
+				sets["hari_kerja"] = toFloat(v)
+			}
+		}
+		if err := h.updateManualDetect(id, sets); err != nil {
 			errs = append(errs, map[string]any{"id": id, "error": "gagal menyimpan"})
 			continue
 		}
@@ -1141,7 +1174,8 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 	var records []manualDetectRow
 	h.deps.DB.Raw(`SELECT id, uuid, employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS date,
 		roster_id, work_pattern_id, work_pattern_type, shift_id, leave_id, check_in, check_out,
-		time_scan_result, status, created_by, updated_by FROM att_manual_detect d WHERE `+
+		time_scan_result, status, review_status, hari_kerja, waktu_kerja, overtime,
+		created_by, updated_by FROM att_manual_detect d WHERE `+
 		strings.Join(where, " AND ")+` ORDER BY d.date, d.employee_id`, args...).Scan(&records)
 	if len(records) == 0 {
 		httpx.JSON(w, http.StatusOK, httpx.H{
@@ -1224,11 +1258,8 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 			}
 		}
 
-		review := "cek"
-		switch rec.Status {
-		case "lengkap":
-			review = "lengkap"
-		case "perhatian":
+		review := rec.ReviewStatus
+		if review == "" {
 			review = "perhatian"
 		}
 		attStatus := "absent"

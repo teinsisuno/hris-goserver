@@ -33,7 +33,7 @@ func TestLengkapiManualSyncManualOutPreservedUnlessOverwrite(t *testing.T) {
 
 	recID := seedManualDetect(t, gdb, empID, date, &shiftID)
 	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ?`, empID) })
-	if err := gdb.Exec(`UPDATE att_manual_detect SET check_in = ?, status = 'draft' WHERE id = ?`,
+	if err := gdb.Exec(`UPDATE att_manual_detect SET check_in = ?, review_status = 'perhatian' WHERE id = ?`,
 		date+" 07:55:00", recID).Error; err != nil {
 		t.Fatalf("update detect: %v", err)
 	}
@@ -44,12 +44,12 @@ func TestLengkapiManualSyncManualOutPreservedUnlessOverwrite(t *testing.T) {
 	}
 
 	var got struct {
-		CheckOut sql.NullTime `gorm:"column:check_out"`
-		Status   string       `gorm:"column:status"`
-		TSR      string       `gorm:"column:time_scan_result"`
+		CheckOut     sql.NullTime `gorm:"column:check_out"`
+		ReviewStatus string       `gorm:"column:review_status"`
+		TSR          string       `gorm:"column:time_scan_result"`
 	}
-	gdb.Raw(`SELECT check_out, status, time_scan_result FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
-	if !got.CheckOut.Valid || got.CheckOut.Time.Format("15:04") != "17:00" || got.Status != "lengkap" {
+	gdb.Raw(`SELECT check_out, review_status, time_scan_result FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	if !got.CheckOut.Valid || got.CheckOut.Time.Format("15:04") != "17:00" || got.ReviewStatus != "lengkap" {
 		t.Fatalf("after lengkapi = %+v, want 17:00/lengkap", got)
 	}
 	if !containsManualMarker(got.TSR, "manual_out", "17:00") {
@@ -58,8 +58,8 @@ func TestLengkapiManualSyncManualOutPreservedUnlessOverwrite(t *testing.T) {
 
 	// Without overwrite, the filled manual check-out is kept.
 	h.fetchManualSync(date, date, []int64{empID}, false, 0)
-	gdb.Raw(`SELECT check_out, status, time_scan_result FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
-	if !got.CheckOut.Valid || got.CheckOut.Time.Format("15:04") != "17:00" || got.Status != "lengkap" {
+	gdb.Raw(`SELECT check_out, review_status, time_scan_result FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	if !got.CheckOut.Valid || got.CheckOut.Time.Format("15:04") != "17:00" || got.ReviewStatus != "lengkap" {
 		t.Fatalf("after non-overwrite = %+v, want manual 17:00/lengkap preserved", got)
 	}
 	if !containsManualMarker(got.TSR, "manual_out", "17:00") {
@@ -69,8 +69,8 @@ func TestLengkapiManualSyncManualOutPreservedUnlessOverwrite(t *testing.T) {
 	// With overwrite, the whole row is replaced by detection: no scan for
 	// check-out exists, so it becomes empty and the manual marker is dropped.
 	h.fetchManualSync(date, date, []int64{empID}, true, 0)
-	gdb.Raw(`SELECT check_out, status, time_scan_result FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
-	if got.CheckOut.Valid || got.Status != "perhatian" {
+	gdb.Raw(`SELECT check_out, review_status, time_scan_result FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	if got.CheckOut.Valid || got.ReviewStatus != "perhatian" {
 		t.Fatalf("after overwrite = %+v, want empty check_out/perhatian", got)
 	}
 	if containsManualMarker(got.TSR, "manual_out", "17:00") {
@@ -87,7 +87,7 @@ func TestLengkapiManualSyncSkipsLengkapRows(t *testing.T) {
 	empID := seedManualSyncEmployee(t, gdb, code)
 	recID := seedManualDetect(t, gdb, empID, date, nil)
 	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ?`, empID) })
-	gdb.Exec(`UPDATE att_manual_detect SET check_in = ?, check_out = ?, status = 'lengkap' WHERE id = ?`,
+	gdb.Exec(`UPDATE att_manual_detect SET check_in = ?, check_out = ?, review_status = 'lengkap' WHERE id = ?`,
 		date+" 08:00:00", date+" 17:00:00", recID)
 
 	stats := h.lengkapiManualSync(date, date, []int64{empID}, false, 0)
@@ -95,12 +95,12 @@ func TestLengkapiManualSyncSkipsLengkapRows(t *testing.T) {
 		t.Fatalf("stats = %+v, want no changes", stats)
 	}
 	var row struct {
-		Status   string       `gorm:"column:status"`
-		CheckOut sql.NullTime `gorm:"column:check_out"`
+		ReviewStatus string       `gorm:"column:review_status"`
+		CheckOut     sql.NullTime `gorm:"column:check_out"`
 	}
-	gdb.Raw(`SELECT status, check_out FROM att_manual_detect WHERE id = ?`, recID).Scan(&row)
-	if row.Status != "lengkap" || !row.CheckOut.Valid || row.CheckOut.Time.Format("15:04") != "17:00" {
-		t.Fatalf("row changed: status=%s out=%v", row.Status, row.CheckOut)
+	gdb.Raw(`SELECT review_status, check_out FROM att_manual_detect WHERE id = ?`, recID).Scan(&row)
+	if row.ReviewStatus != "lengkap" || !row.CheckOut.Valid || row.CheckOut.Time.Format("15:04") != "17:00" {
+		t.Fatalf("row changed: review=%s out=%v", row.ReviewStatus, row.CheckOut)
 	}
 }
 
@@ -128,18 +128,18 @@ func TestLengkapiManualSyncStatusOnlySurvivesNonOverwrite(t *testing.T) {
 
 	// Tanpa Timpa, penyelesaian status-only dipertahankan.
 	h.fetchManualSync(date, date, []int64{empID}, false, 0)
-	var status string
-	gdb.Raw(`SELECT status FROM att_manual_detect WHERE id = ?`, recID).Scan(&status)
-	if status != "lengkap" {
-		t.Fatalf("after non-overwrite status = %q, want lengkap", status)
+	var reviewStatus string
+	gdb.Raw(`SELECT review_status FROM att_manual_detect WHERE id = ?`, recID).Scan(&reviewStatus)
+	if reviewStatus != "lengkap" {
+		t.Fatalf("after non-overwrite review = %q, want lengkap", reviewStatus)
 	}
 
 	// Dengan Timpa, baris dihitung ulang dari deteksi: tidak ada scan dan
 	// tidak ada jam, sehingga kembali ke perhatian.
 	h.fetchManualSync(date, date, []int64{empID}, true, 0)
-	gdb.Raw(`SELECT status FROM att_manual_detect WHERE id = ?`, recID).Scan(&status)
-	if status != "perhatian" {
-		t.Fatalf("after overwrite status = %q, want perhatian", status)
+	gdb.Raw(`SELECT review_status FROM att_manual_detect WHERE id = ?`, recID).Scan(&reviewStatus)
+	if reviewStatus != "perhatian" {
+		t.Fatalf("after overwrite review = %q, want perhatian", reviewStatus)
 	}
 }
 
@@ -180,7 +180,7 @@ func TestManualSyncLengkapiRejectsNonMember(t *testing.T) {
 	body := map[string]any{
 		"period_id": periodID, "work_base_id": wbID,
 		"start_date": "2099-03-05", "end_date": "2099-03-05",
-		"employee_ids": []any{float64(memberID), float64(outsiderID)},
+		"employee_ids":   []any{float64(memberID), float64(outsiderID)},
 		"lengkapi_absen": false,
 	}
 	code, _ := postManualSyncLengkapi(t, h, body)
