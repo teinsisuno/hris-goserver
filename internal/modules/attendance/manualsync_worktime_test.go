@@ -1,0 +1,264 @@
+package attendance
+
+import (
+	"testing"
+	"time"
+)
+
+func wtTime(t *testing.T, s string) *time.Time {
+	t.Helper()
+	v, err := time.ParseInLocation("2006-01-02 15:04:05", s, time.Local)
+	if err != nil {
+		t.Fatalf("parse %s: %v", s, err)
+	}
+	return &v
+}
+
+func TestSelectWorktimeRule(t *testing.T) {
+	cfg := worktimeConfig{Templates: map[string]map[string]string{
+		"FIXED": {"P": "rule_1", "S": "rule_longshift", "M": "rule_x"},
+	}}
+	cases := []struct{ empType, family, want string }{
+		{"FIXED", "P", "rule_1"},         // sel terisi
+		{"FIXED", "S", "rule_longshift"}, // sel terisi
+		{"FIXED", "M", "rule_2"},         // nilai tak dikenal
+		{"FIXED", "L", "rule_2"},         // sel kosong
+		{"FIXED", "", "rule_2"},          // keluarga kosong
+		{"SHIFT", "P", "rule_2"},         // tipe tak ada
+		{"fixed", "p", "rule_1"},         // case-insensitive
+	}
+	for _, tc := range cases {
+		if got := selectWorktimeRule(cfg, tc.empType, tc.family); got != tc.want {
+			t.Fatalf("selectWorktimeRule(%q,%q) = %q, want %q", tc.empType, tc.family, got, tc.want)
+		}
+	}
+}
+
+func TestComputeWorktime(t *testing.T) {
+	const date = "2099-04-07" // Selasa (weekday)
+	day := func(extra func(*worktimeInput)) worktimeInput {
+		in := worktimeInput{
+			Date:            date,
+			CheckIn:         wtTime(t, date+" 08:00:00"),
+			CheckOut:        wtTime(t, date+" 17:00:00"),
+			ScheduleIn:      wtTime(t, date+" 08:00:00"),
+			WorkHourMinutes: 480,
+			EmployeeType:    "FIXED",
+		}
+		if extra != nil {
+			extra(&in)
+		}
+		return in
+	}
+
+	tests := []struct {
+		name         string
+		in           worktimeInput
+		cfg          worktimeConfig
+		wantStatus   string
+		wantHari     float64
+		wantReview   string
+		wantWaktu    int
+		wantOvertime int
+	}{
+		{
+			name: "leave ITM", in: worktimeInput{Date: date, LeaveCode: "itm"},
+			wantStatus: "izin", wantHari: -1, wantReview: "lengkap",
+		},
+		{
+			name: "leave IMT", in: worktimeInput{Date: date, LeaveCode: "IMT"},
+			wantStatus: "izin", wantHari: 0, wantReview: "lengkap",
+		},
+		{
+			name: "leave IPA", in: worktimeInput{Date: date, LeaveCode: "ipa"},
+			wantStatus: "izin", wantHari: 0, wantReview: "lengkap",
+		},
+		{
+			name: "leave SKT", in: worktimeInput{Date: date, LeaveCode: "skt"},
+			wantStatus: "sakit", wantHari: 1, wantReview: "lengkap",
+		},
+		{
+			name: "leave CT", in: worktimeInput{Date: date, LeaveCode: "ct"},
+			wantStatus: "cuti", wantHari: 1, wantReview: "lengkap",
+		},
+		{
+			name:       "non-SHIFT Minggu lengkap",
+			in:         day(func(i *worktimeInput) { i.IsSunday = true }),
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 60,
+		},
+		{
+			name:       "SHIFT Minggu non-holiday",
+			in:         day(func(i *worktimeInput) { i.EmployeeType = "SHIFT"; i.IsSunday = true }),
+			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 60,
+		},
+		{
+			name:       "SHIFT holiday",
+			in:         day(func(i *worktimeInput) { i.EmployeeType = "SHIFT"; i.IsHoliday = true }),
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 60,
+		},
+		{
+			name:       "hanya IN",
+			in:         day(func(i *worktimeInput) { i.CheckOut = nil }),
+			wantStatus: "off", wantHari: 0, wantReview: "perhatian",
+		},
+		{
+			name:       "kosong hari kerja",
+			in:         worktimeInput{Date: date},
+			wantStatus: "absent", wantHari: -1, wantReview: "perhatian",
+		},
+		{
+			name:       "kosong hari off",
+			in:         worktimeInput{Date: date, IsDayoff: true},
+			wantStatus: "off", wantHari: 0, wantReview: "lengkap",
+		},
+		{
+			name:       "non-SHIFT Minggu kosong",
+			in:         worktimeInput{Date: date, IsSunday: true},
+			wantStatus: "off", wantHari: 0, wantReview: "lengkap",
+		},
+		{
+			name:       "half day batas 240",
+			in:         day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 12:00:00") }),
+			cfg:        worktimeConfig{HalfDay: true},
+			wantStatus: "hadir", wantHari: 0.5, wantReview: "under_hour", wantWaktu: 240, wantOvertime: 0,
+		},
+		{
+			name:       "half day 239",
+			in:         day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 11:59:00") }),
+			cfg:        worktimeConfig{HalfDay: true},
+			wantStatus: "hadir", wantHari: -1, wantReview: "under_hour", wantWaktu: 239, wantOvertime: 0,
+		},
+		{
+			name:       "half day 480",
+			in:         day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 16:00:00") }),
+			cfg:        worktimeConfig{HalfDay: true},
+			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 480, wantOvertime: 0,
+		},
+		{
+			name:       "non half day 479",
+			in:         day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 15:59:00") }),
+			wantStatus: "hadir", wantHari: -1, wantReview: "under_hour", wantWaktu: 479, wantOvertime: 0,
+		},
+		{
+			name:       "over hour",
+			in:         day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 23:01:00") }),
+			wantStatus: "hadir", wantHari: 1, wantReview: "over_hour", wantWaktu: 901, wantOvertime: 421,
+		},
+		{
+			name:       "under hour",
+			in:         day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 15:50:00") }),
+			wantStatus: "hadir", wantHari: -1, wantReview: "under_hour", wantWaktu: 470, wantOvertime: 0,
+		},
+		{
+			name:       "toleransi under",
+			in:         day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 15:50:00") }),
+			cfg:        worktimeConfig{WorktimeTolerance: 15},
+			wantStatus: "hadir", wantHari: -1, wantReview: "lengkap", wantWaktu: 470, wantOvertime: 0,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := computeWorktime(tc.in, tc.cfg)
+			if got.Status != tc.wantStatus {
+				t.Fatalf("status = %q, want %q", got.Status, tc.wantStatus)
+			}
+			if got.HariKerja != tc.wantHari {
+				t.Fatalf("hari_kerja = %v, want %v", got.HariKerja, tc.wantHari)
+			}
+			if got.ReviewStatus != tc.wantReview {
+				t.Fatalf("review = %q, want %q", got.ReviewStatus, tc.wantReview)
+			}
+			if got.WaktuKerja != tc.wantWaktu {
+				t.Fatalf("waktu_kerja = %d, want %d", got.WaktuKerja, tc.wantWaktu)
+			}
+			if got.Overtime != tc.wantOvertime {
+				t.Fatalf("overtime = %d, want %d", got.Overtime, tc.wantOvertime)
+			}
+		})
+	}
+}
+
+func TestWorktimeRules(t *testing.T) {
+	const date = "2099-04-07"
+	schedule := wtTime(t, date+" 08:00:00")
+
+	t.Run("lateMinutes", func(t *testing.T) {
+		if got := lateMinutes(wtTime(t, date+" 08:10:00"), schedule, 0); got != 10 {
+			t.Fatalf("late = %d, want 10", got)
+		}
+		if got := lateMinutes(wtTime(t, date+" 07:55:00"), schedule, 0); got != 0 {
+			t.Fatalf("early late = %d, want 0", got)
+		}
+		if got := lateMinutes(wtTime(t, date+" 08:10:00"), nil, 0); got != 0 {
+			t.Fatalf("nil schedule late = %d, want 0", got)
+		}
+		if got := lateMinutes(wtTime(t, date+" 08:10:00"), schedule, 15); got != 25 {
+			// Formula §9.1: check_in − (schedule_in − tolerance).
+			t.Fatalf("tolerant late = %d, want 25", got)
+		}
+	})
+
+	t.Run("rawWorkMinutes", func(t *testing.T) {
+		in := wtTime(t, date+" 08:10:00")
+		out := wtTime(t, date+" 17:00:00")
+		if got := rawWorkMinutes("rule_1", in, out, schedule, 10); got != 530 {
+			t.Fatalf("rule_1 raw = %d, want 530", got)
+		}
+		if got := rawWorkMinutes("rule_2", in, out, schedule, 10); got != 530 {
+			t.Fatalf("rule_2 raw = %d, want 530", got)
+		}
+		eight := wtTime(t, date+" 08:00:00")
+		if got := rawWorkMinutes("rule_1", eight, out, nil, 0); got != 540 {
+			t.Fatalf("rule_1 no schedule raw = %d, want 540", got)
+		}
+		if got := rawWorkMinutes("rule_1", nil, out, schedule, 0); got != 0 {
+			t.Fatalf("missing in raw = %d, want 0", got)
+		}
+		if got := rawWorkMinutes("rule_2", out, in, schedule, 0); got != 0 {
+			t.Fatalf("out before in raw = %d, want 0", got)
+		}
+	})
+
+	t.Run("overtimeMinutes", func(t *testing.T) {
+		cases := []struct {
+			rule string
+			raw  int
+			work int
+			late int
+			day  worktimeDayKind
+			want int
+		}{
+			{"rule_1", 530, 480, 0, worktimeWeekday, 50},
+			{"rule_1", 530, 480, 0, worktimeSaturday, 50},
+			{"rule_1", 530, 480, 0, worktimeSunday, 50},
+			{"rule_1", 530, 480, 0, worktimeHoliday, 50},
+			{"rule_2", 530, 480, 0, worktimeWeekday, 50},
+			{"rule_longshift", 0, 480, 0, worktimeWeekday, 180},
+			{"rule_longshift", 0, 480, 0, worktimeSaturday, 300},
+			{"rule_longshift", 0, 480, 0, worktimeSunday, 480},
+			{"rule_longshift", 0, 480, 0, worktimeHoliday, 480},
+			{"rule_longshift", 0, 480, 20, worktimeWeekday, 160},
+			{"rule_longshift", 0, 480, 20, worktimeSaturday, 280},
+			{"rule_longshift", 0, 480, 20, worktimeSunday, 460},
+			{"rule_longshift_nolate", 0, 480, 20, worktimeWeekday, 180},
+			{"rule_longshift_nolate", 0, 480, 20, worktimeSaturday, 300},
+			{"rule_longshift_nolate", 0, 480, 20, worktimeSunday, 480},
+			{"rule_shift", 0, 480, 0, worktimeWeekday, 0},
+			{"rule_shift", 0, 480, 0, worktimeSaturday, 120},
+			{"rule_shift", 0, 480, 0, worktimeSunday, 0},
+			{"rule_shift", 0, 480, 0, worktimeHoliday, 480},
+			{"rule_shift", 0, 480, 20, worktimeHoliday, 460},
+			{"rule_shift_nolate", 0, 480, 20, worktimeWeekday, 0},
+			{"rule_shift_nolate", 0, 480, 20, worktimeSaturday, 120},
+			{"rule_shift_nolate", 0, 480, 20, worktimeSunday, 0},
+			{"rule_shift_nolate", 0, 480, 20, worktimeHoliday, 480},
+		}
+		for _, tc := range cases {
+			if got := overtimeMinutes(tc.rule, tc.raw, tc.work, tc.late, tc.day); got != tc.want {
+				t.Fatalf("%s raw=%d late=%d day=%d = %d, want %d",
+					tc.rule, tc.raw, tc.late, tc.day, got, tc.want)
+			}
+		}
+	})
+}
