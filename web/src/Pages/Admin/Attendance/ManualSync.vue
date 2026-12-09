@@ -187,12 +187,8 @@
         <table class="ui-table">
           <thead>
             <tr class="text-left sticky top-0 z-10 shadow-sm">
-              <th>NIP</th>
-              <th>Nama</th>
-              <th>Tanggal</th>
-              <th>WP</th>
-              <th>Shift</th>
-              <th>EXCP</th>
+              <th style="min-width: 220px">Info Karyawan</th>
+              <th style="min-width: 130px">Tanggal</th>
               <th style="min-width: 300px">Jam Scan</th>
               <th>Auto Detect</th>
               <th>Hari Kerja</th>
@@ -206,29 +202,26 @@
           <tbody>
             <tr v-for="(row, idx) in filteredData" :key="row.id"
               :class="rowStatusBg(row)">
-              <td class="font-mono text-xs">{{ row.employee.nip }}</td>
-              <td class="font-medium">{{ row.employee.name }}</td>
-              <td class="text-(--text-muted) text-xs whitespace-nowrap">{{ formatDate(row.date) }}</td>
-
-              <!-- WP -->
+              <!-- Info karyawan: nama, lalu NIP - tipe pola kerja -->
               <td>
-                <span class="ui-badge ui-badge-neutral">
-                  {{ row.wp?.employee_type || '-' }}
-                </span>
+                <div class="font-medium text-(--text-main)">{{ row.employee.name }}</div>
+                <div class="text-xs font-mono text-(--text-muted)">
+                  {{ row.employee.nip }} - {{ row.wp?.employee_type || '-' }}
+                </div>
               </td>
 
-              <!-- Shift -->
+              <!-- Tanggal, lalu shift & EXCP -->
               <td class="text-xs whitespace-nowrap">
-                {{ row.shift?.external_code || row.shift?.code || '-' }}
-              </td>
-
-              <!-- EXCP -->
-              <td class="text-center">
-                <span v-if="row.excp" class="ui-badge"
-                  :class="excpBadgeClass(row.excp)">
-                  {{ row.excp }}
-                </span>
-                <span v-else class="text-(--text-muted)">-</span>
+                <div class="text-(--text-muted)">{{ formatDate(row.date) }}</div>
+                <div class="mt-0.5 flex items-center gap-1.5">
+                  <span class="font-medium text-(--text-main)">
+                    [ {{ row.shift?.external_code || row.shift?.code || '-' }} ]
+                  </span>
+                  <template v-if="row.excp">
+                    <span class="text-(--text-soft)">-</span>
+                    <span class="ui-badge" :class="excpBadgeClass(row.excp)">{{ row.excp }}</span>
+                  </template>
+                </div>
               </td>
 
               <!-- Jam Scan: Radio IN + Radio OUT (horizontal) -->
