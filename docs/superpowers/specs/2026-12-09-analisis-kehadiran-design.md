@@ -99,7 +99,7 @@ Tambahan key:
 | Key | Tipe | Bawaan | Keterangan |
 |---|---|---|---|
 | `worktime_half_day` | bool | `false` | Aktifkan perhitungan setengah hari. |
-| `worktime_tolerance_minutes` | int | `0` | Toleransi `under_hour` dalam menit. |
+| `worktime_tolerance_minutes` | int | `0` | Toleransi penentuan `hari_kerja` dalam menit (bukan review). |
 | `late_tolerance_minutes` | int | `0` | Toleransi keterlambatan dalam menit. |
 | `worktime_templates` | object | `{}` | Matriks `employee_type → keluarga → nama rule`. |
 
@@ -162,13 +162,16 @@ Untuk hari **Sabtu** dengan `work_patterns.sat_type = 'half'`, `work_hour`
 memakai `work_patterns.half_day_hours` (jam; sama dengan engine lembur).
 Sabtu `full`/`off` tetap memakai `work_day_hours`.
 
+`effective` = `raw + worktime_tolerance_minutes`. Toleransi hanya dipakai di
+sini (penentuan `hari_kerja`), tidak di `review_status`.
+
 - `worktime_half_day` aktif:
-  - `raw < work_hour / 2` → **-1**
-  - `work_hour / 2 ≤ raw < work_hour` → **0.5** (tepat setengah = 0.5)
-  - `raw ≥ work_hour` → **1**
+  - `effective < work_hour / 2` → **-1**
+  - `work_hour / 2 ≤ effective < work_hour` → **0.5** (tepat setengah = 0.5)
+  - `effective ≥ work_hour` → **1**
 - `worktime_half_day` tidak aktif:
-  - `raw < work_hour` → **-1**
-  - `raw ≥ work_hour` → **1**
+  - `effective < work_hour` → **-1**
+  - `effective ≥ work_hour` → **1**
 
 ### 8.4 `review_status`
 
@@ -177,7 +180,7 @@ Prioritas:
 1. check_in/check_out tidak lengkap → `perhatian` (kecuali hari off tanpa jam
    → `lengkap`, dan leave → `lengkap`);
 2. `raw > 900` menit (15 jam) → `over_hour`;
-3. `raw < work_hour − worktime_tolerance_minutes` → `under_hour`;
+3. `raw < work_hour` → `under_hour` (tanpa toleransi);
 4. selain itu → `lengkap`.
 
 Aturan ini juga berlaku pada baris `lembur`.

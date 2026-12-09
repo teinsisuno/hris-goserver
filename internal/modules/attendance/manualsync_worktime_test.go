@@ -150,10 +150,26 @@ func TestComputeWorktime(t *testing.T) {
 			wantStatus: "hadir", wantHari: -1, wantReview: "under_hour", wantWaktu: 470, wantOvertime: 0,
 		},
 		{
-			name:       "toleransi under",
-			in:         day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 15:50:00") }),
-			cfg:        worktimeConfig{WorktimeTolerance: 15},
-			wantStatus: "hadir", wantHari: -1, wantReview: "lengkap", wantWaktu: 470, wantOvertime: 0,
+			name: "toleransi under",
+			in:   day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 15:50:00") }),
+			cfg:  worktimeConfig{WorktimeTolerance: 15},
+			// tolerance 15 lifts 470 to 485 for hari_kerja, but review still
+			// compares the real 470 against 480.
+			wantStatus: "hadir", wantHari: 1, wantReview: "under_hour", wantWaktu: 470, wantOvertime: 0,
+		},
+		{
+			name: "toleransi penuh",
+			in:   day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 15:10:00") }),
+			cfg:  worktimeConfig{WorktimeTolerance: 60, HalfDay: true},
+			// 430 + 60 = 490 >= 480: full day, while review stays under_hour.
+			wantStatus: "hadir", wantHari: 1, wantReview: "under_hour", wantWaktu: 430, wantOvertime: 0,
+		},
+		{
+			name: "toleransi setengah hari",
+			in:   day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 11:50:00") }),
+			cfg:  worktimeConfig{WorktimeTolerance: 20, HalfDay: true},
+			// 230 + 20 = 250 >= 240: half day instead of -1.
+			wantStatus: "hadir", wantHari: 0.5, wantReview: "under_hour", wantWaktu: 230, wantOvertime: 0,
 		},
 	}
 

@@ -169,30 +169,35 @@ func overtimeMinutes(rule string, raw, workHour, late int, day worktimeDayKind) 
 	return 0
 }
 
-func hariKerjaForHadir(raw, workHour int, halfDay bool) float64 {
+// hariKerjaForHadir applies worktime_tolerance_minutes to the day-fraction
+// thresholds: a shortfall within tolerance still counts as that fraction.
+func hariKerjaForHadir(raw, workHour int, halfDay bool, tolerance int) float64 {
 	if workHour <= 0 {
 		workHour = defaultWorkHourMinutes
 	}
+	effective := raw + tolerance
 	if halfDay {
-		if raw < workHour/2 {
+		if effective < workHour/2 {
 			return -1
 		}
-		if raw < workHour {
+		if effective < workHour {
 			return 0.5
 		}
 		return 1
 	}
-	if raw < workHour {
+	if effective < workHour {
 		return -1
 	}
 	return 1
 }
 
-func reviewStatusForComplete(raw, workHour, tolerance int) string {
+// reviewStatusForComplete compares the real work minutes; the tolerance is a
+// hari_kerja grace and does not hide an under_hour review.
+func reviewStatusForComplete(raw, workHour int) string {
 	if raw > 900 {
 		return "over_hour"
 	}
-	if raw < workHour-tolerance {
+	if raw < workHour {
 		return "under_hour"
 	}
 	return "lengkap"
@@ -243,11 +248,11 @@ func computeWorktime(in worktimeInput, cfg worktimeConfig) worktimeResult {
 		raw := rawWorkMinutes(rule, in.CheckIn, in.CheckOut, in.ScheduleIn, late)
 		res.WaktuKerja = raw
 		res.Overtime = overtimeMinutes(rule, raw, workHour, late, day)
-		res.ReviewStatus = reviewStatusForComplete(raw, workHour, cfg.WorktimeTolerance)
+		res.ReviewStatus = reviewStatusForComplete(raw, workHour)
 		if lembur {
 			res.Status, res.HariKerja = "lembur", 0
 		} else {
-			res.Status, res.HariKerja = "hadir", hariKerjaForHadir(raw, workHour, cfg.HalfDay)
+			res.Status, res.HariKerja = "hadir", hariKerjaForHadir(raw, workHour, cfg.HalfDay, cfg.WorktimeTolerance)
 		}
 	case hasIn || hasOut:
 		res.Status, res.HariKerja, res.ReviewStatus = "off", 0, "perhatian"

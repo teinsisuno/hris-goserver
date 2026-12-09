@@ -27,6 +27,15 @@ type worktimeFixture struct {
 
 func seedWorktimeFixture(t *testing.T, gdb *gorm.DB) worktimeFixture {
 	t.Helper()
+	// The development database holds real manual-sync settings (templates,
+	// tolerances). Back them up, run the test with defaults, then restore.
+	page := "manual-sync"
+	backup := backupAttendanceConfigs(t, gdb, page)
+	if err := gdb.Exec(`DELETE FROM attendance_configs WHERE page = ?`, page).Error; err != nil {
+		t.Fatalf("reset manual-sync config: %v", err)
+	}
+	t.Cleanup(func() { restoreAttendanceConfigs(t, gdb, []string{page}, backup) })
+
 	suffix := fmt.Sprintf("%06d", time.Now().UnixNano()%1000000)
 
 	wbCode := "ITWT" + suffix

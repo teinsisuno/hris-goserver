@@ -433,9 +433,10 @@ watch(
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="ui-field">
-              <label class="ui-label" for="ms-wt-tolerance">Toleransi kurang jam (menit)</label>
+              <label class="ui-label" for="ms-wt-tolerance">Toleransi hari kerja (menit)</label>
               <input id="ms-wt-tolerance" v-model.number="worktime.tolerance" type="number"
                 min="0" class="ui-input" :disabled="!canEdit" />
+              <p class="ui-help">Dipakai saat menentukan hari kerja; review tetap memakai jam sebenarnya.</p>
             </div>
             <div class="ui-field">
               <label class="ui-label" for="ms-wt-late">Toleransi keterlambatan (menit)</label>
