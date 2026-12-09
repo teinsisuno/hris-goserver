@@ -13,7 +13,7 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestLengkapiManualSyncFillsAndSurvivesOverwrite(t *testing.T) {
+func TestLengkapiManualSyncManualOutPreservedUnlessOverwrite(t *testing.T) {
 	gdb, h := manualSyncTestHandler(t)
 	nano := time.Now().UnixNano()
 	code := fmt.Sprintf("IT-MS-LK-%d", nano)
@@ -56,10 +56,25 @@ func TestLengkapiManualSyncFillsAndSurvivesOverwrite(t *testing.T) {
 		t.Fatalf("time_scan_result missing manual_out: %s", got.TSR)
 	}
 
-	h.fetchManualSync(date, date, []int64{empID}, true, 0)
-	gdb.Raw(`SELECT check_out, status FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	// Without overwrite, the filled manual check-out is kept.
+	h.fetchManualSync(date, date, []int64{empID}, false, 0)
+	gdb.Raw(`SELECT check_out, status, time_scan_result FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
 	if !got.CheckOut.Valid || got.CheckOut.Time.Format("15:04") != "17:00" || got.Status != "lengkap" {
-		t.Fatalf("after overwrite = %+v, want 17:00/lengkap preserved", got)
+		t.Fatalf("after non-overwrite = %+v, want manual 17:00/lengkap preserved", got)
+	}
+	if !containsManualMarker(got.TSR, "manual_out", "17:00") {
+		t.Fatalf("time_scan_result missing manual_out after non-overwrite: %s", got.TSR)
+	}
+
+	// With overwrite, the whole row is replaced by detection: no scan for
+	// check-out exists, so it becomes empty and the manual marker is dropped.
+	h.fetchManualSync(date, date, []int64{empID}, true, 0)
+	gdb.Raw(`SELECT check_out, status, time_scan_result FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	if got.CheckOut.Valid || got.Status != "perhatian" {
+		t.Fatalf("after overwrite = %+v, want empty check_out/perhatian", got)
+	}
+	if containsManualMarker(got.TSR, "manual_out", "17:00") {
+		t.Fatalf("time_scan_result still has manual_out after overwrite: %s", got.TSR)
 	}
 }
 
@@ -89,7 +104,7 @@ func TestLengkapiManualSyncSkipsLengkapRows(t *testing.T) {
 	}
 }
 
-func TestLengkapiManualSyncStatusOnlySurvivesOverwrite(t *testing.T) {
+func TestLengkapiManualSyncStatusOnlySurvivesNonOverwrite(t *testing.T) {
 	gdb, h := manualSyncTestHandler(t)
 	nano := time.Now().UnixNano()
 	code := fmt.Sprintf("IT-MS-LKSO-%d", nano)
@@ -111,12 +126,20 @@ func TestLengkapiManualSyncStatusOnlySurvivesOverwrite(t *testing.T) {
 		t.Fatalf("stats = %+v, want lengkap=1", stats)
 	}
 
-	// Fetch ulang "Timpa" tidak boleh mengembalikannya ke perhatian.
-	h.fetchManualSync(date, date, []int64{empID}, true, 0)
+	// Tanpa Timpa, penyelesaian status-only dipertahankan.
+	h.fetchManualSync(date, date, []int64{empID}, false, 0)
 	var status string
 	gdb.Raw(`SELECT status FROM att_manual_detect WHERE id = ?`, recID).Scan(&status)
 	if status != "lengkap" {
-		t.Fatalf("after overwrite status = %q, want lengkap", status)
+		t.Fatalf("after non-overwrite status = %q, want lengkap", status)
+	}
+
+	// Dengan Timpa, baris dihitung ulang dari deteksi: tidak ada scan dan
+	// tidak ada jam, sehingga kembali ke perhatian.
+	h.fetchManualSync(date, date, []int64{empID}, true, 0)
+	gdb.Raw(`SELECT status FROM att_manual_detect WHERE id = ?`, recID).Scan(&status)
+	if status != "perhatian" {
+		t.Fatalf("after overwrite status = %q, want perhatian", status)
 	}
 }
 

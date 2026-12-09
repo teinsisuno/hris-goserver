@@ -97,6 +97,55 @@ func TestFetchManualSyncCollapsesDuplicateRosters(t *testing.T) {
 	}
 }
 
+func TestFetchManualSyncWithoutOverwriteFillsOnlyEmptySide(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+
+	nano := time.Now().UnixNano()
+	code := fmt.Sprintf("IT-MS-FILL-%d", nano)
+	patCode := fmt.Sprintf("IT-MS-FILLP-%d", nano)
+	shiftCode := fmt.Sprintf("IT-MS-FILLS-%d", nano)
+	date := "2099-02-04"
+
+	empID := seedManualSyncEmployee(t, gdb, code)
+	patID := seedManualSyncPattern(t, gdb, patCode, "FIXED")
+	shiftID := seedManualSyncShift(t, gdb, shiftCode, false, "08:00:00", "17:00:00")
+	seedManualSyncRoster(t, gdb, empID, &shiftID, &patID, date, shiftCode, "FIXED", "P", "scheduled")
+
+	if err := gdb.Exec(`INSERT INTO att_raw_logs
+		(employee_code, scan_datetime, machine_name, created_at, updated_at)
+		VALUES (?, ?, 'IT', NOW(), NOW()), (?, ?, 'IT', NOW(), NOW())`,
+		code, date+" 07:50:00", code, date+" 17:05:00").Error; err != nil {
+		t.Fatalf("insert raw logs: %v", err)
+	}
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_raw_logs WHERE employee_code = ?`, code) })
+
+	recID := seedManualDetect(t, gdb, empID, date, &shiftID)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ?`, empID) })
+	gdb.Exec(`UPDATE att_manual_detect SET check_in = ?, check_out = NULL, status = 'perhatian' WHERE id = ?`,
+		date+" 07:00:00", recID)
+
+	stats := h.fetchManualSync(date, date, []int64{empID}, false, 0)
+	if stats["updated"] != 1 || stats["failed"] != 0 {
+		t.Fatalf("stats = %+v, want updated=1 failed=0", stats)
+	}
+
+	var got struct {
+		CheckIn  sql.NullTime `gorm:"column:check_in"`
+		CheckOut sql.NullTime `gorm:"column:check_out"`
+		Status   string       `gorm:"column:status"`
+	}
+	gdb.Raw(`SELECT check_in, check_out, status FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	if !got.CheckIn.Valid || got.CheckIn.Time.Format("15:04") != "07:00" {
+		t.Fatalf("check_in = %v, want old 07:00 preserved", got.CheckIn)
+	}
+	if !got.CheckOut.Valid || got.CheckOut.Time.Format("15:04") != "17:05" {
+		t.Fatalf("check_out = %v, want filled 17:05", got.CheckOut)
+	}
+	if got.Status != "draft" {
+		t.Fatalf("status = %q, want draft", got.Status)
+	}
+}
+
 func TestFetchManualSyncKeepsNextDayLogForOvernightShift(t *testing.T) {
 	gdb, h := manualSyncTestHandler(t)
 

@@ -774,10 +774,6 @@ func (h *handler) fetchManualSync(startDate, endDate string, employeeIDs []int64
 		dateStr := roster.Date
 		key := strconv.FormatInt(emp.ID, 10) + "|" + dateStr
 		old, hasOld := existing[key]
-		if hasOld && !overwrite && old.Status == "lengkap" {
-			skipped++
-			continue
-		}
 		// Scans exactly as recorded on the roster date, then the subset that
 		// falls inside the detection window from Settings → Deteksi.
 		rawLogs := rawLogsForDate(index, emp, dateStr)
@@ -823,62 +819,22 @@ func (h *handler) fetchManualSync(startDate, endDate string, employeeIDs []int64
 				"overnight": overnightWindow,
 			},
 		}
-		if hasOld {
+		// Manual markers belong to the old values. Without overwrite those
+		// values are kept, so the markers stay. With overwrite the whole row is
+		// replaced by the new detection, so the markers are dropped.
+		if hasOld && !overwrite {
 			oldTSR := jsonBytesToMap(old.TimeScanResult)
-			if v, ok := oldTSR["manual_in"]; ok {
+			if v, ok := oldTSR["manual_in"]; ok && old.CheckIn.Valid {
 				tsr["manual_in"] = v
 			}
-			if v, ok := oldTSR["manual_out"]; ok {
+			if v, ok := oldTSR["manual_out"]; ok && old.CheckOut.Valid {
 				tsr["manual_out"] = v
 			}
 		}
 
-		var checkIn, checkOut *time.Time
-		if !hasOld {
-			checkIn, checkOut = detectIn, detectOut
-		} else if overwrite {
-			if manualIn, _ := tsr["manual_in"].(string); manualIn != "" && old.CheckIn.Valid {
-				v := old.CheckIn.Time
-				checkIn = &v
-			} else {
-				checkIn = detectIn
-			}
-			if manualOut, _ := tsr["manual_out"].(string); manualOut != "" && old.CheckOut.Valid {
-				v := old.CheckOut.Time
-				checkOut = &v
-			} else {
-				checkOut = detectOut
-			}
-		} else {
-			if old.CheckIn.Valid {
-				v := old.CheckIn.Time
-				checkIn = &v
-			} else {
-				checkIn = detectIn
-			}
-			if old.CheckOut.Valid {
-				v := old.CheckOut.Time
-				checkOut = &v
-			} else {
-				checkOut = detectOut
-			}
-		}
-
-		status := "perhatian"
-		if checkIn != nil && checkOut != nil {
-			status = "draft"
-		}
-		if hasOld && old.Status == "lengkap" {
-			if status == "draft" && sameOptionalTime(checkIn, old.CheckIn) && sameOptionalTime(checkOut, old.CheckOut) {
-				status = "lengkap"
-			}
-			// Status-only completions (M/L days without scans) carry no times and
-			// no manual marker; a plain re-fetch must not undo them. Any raw scan
-			// on the date still lets detection recompute the row.
-			if status == "perhatian" && checkIn == nil && checkOut == nil && len(rawLogs) == 0 {
-				status = "lengkap"
-			}
-		}
+		resolved := resolveFetchedTimes(hasOld, overwrite, old.Status, old.CheckIn, old.CheckOut, detectIn, detectOut)
+		checkIn, checkOut := resolved.CheckIn, resolved.CheckOut
+		status := resolved.Status
 
 		if hasOld {
 			if err := h.updateManualDetect(old.ID, map[string]any{

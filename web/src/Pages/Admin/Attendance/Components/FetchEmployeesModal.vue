@@ -58,7 +58,8 @@
       </label>
 
       <p class="ui-help">
-        {{ selectedCount }} karyawan dipilih. Input manual (jam masuk/keluar) selalu dipertahankan.
+        {{ selectedCount }} karyawan dipilih. Tanpa centang Timpa, hanya sisi yang kosong diisi;
+        dengan Timpa, seluruh jam diisi ulang dari hasil deteksi.
       </p>
     </div>
 

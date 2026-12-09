@@ -164,7 +164,17 @@ Loop `fetchManualSync` tetap:
    - `time_scan_result.detection_window` = `{start,end,overnight}`;
    - `manual_in` / `manual_out` = penanda koreksi manual yang dipertahankan.
 
-Aturan simpan/timpa dan status (`draft`, `perhatian`, `lengkap`) tidak berubah.
+Aturan simpan/timpa:
+
+- **Tanpa Timpa**: nilai lama yang sudah terisi dipertahankan; hanya sisi yang
+  masih kosong diisi hasil deteksi. Baris berstatus `lengkap` tidak lagi
+  dilewati; status lama dipertahankan bila tidak ada sisi yang berubah.
+- **Dengan Timpa**: `check_in`/`check_out` langsung di-update dengan hasil
+  deteksi — termasuk menjadi `NULL` bila deteksi kosong — tanpa langkah
+  menghapus data lebih dulu. Penanda `manual_in`/`manual_out` lama tidak
+  dipertahankan karena seluruh data diganti. Status dihitung ulang seperti
+  baris baru: `draft` bila IN dan OUT ada, `perhatian` bila tidak.
+
 Baris lama tanpa `window_logs` tetap memakai `all_logs` di tampilan.
 
 ### 7.5 Tampilan
