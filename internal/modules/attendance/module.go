@@ -140,6 +140,7 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireCreate("attendances")).Post("/api/v1/attendance/manual-sync/save", h.manualSyncSave)
 		r.With(auth.RequireCreate("attendances")).Post("/api/v1/attendance/manual-sync/push-prepare", h.manualSyncPushPrepare)
 		r.With(auth.RequireCreate("attendances")).Post("/api/v1/attendance/manual-sync/lengkapi", h.manualSyncLengkapi)
+		r.With(auth.RequireCreate("attendances")).Post("/api/v1/attendance/manual-sync/worktime", h.manualSyncWorktime)
 	})
 
 	// Keep net/http imported for handler signatures in other files.
