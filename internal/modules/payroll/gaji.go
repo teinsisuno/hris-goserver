@@ -586,7 +586,13 @@ func (h *handler) gajiOnRecord(w http.ResponseWriter, p *PeriodData, segment *st
 		if p.IsSplit && segment != nil {
 			q = q.Where("pr.segment = ?", *segment)
 		}
-		q.Order("(e.no_urut IS NULL), e.no_urut ASC, e.nip ASC, pr.id ASC").Scan(&records)
+		// Jangan telan error query: dulu error kolom (skema tertinggal) membuat
+		// daftar karyawan tampak kosong dan hanya extra employee yang muncul.
+		if err := q.Order("(e.no_urut IS NULL), e.no_urut ASC, e.nip ASC, pr.id ASC").
+			Scan(&records).Error; err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data payroll: "+err.Error())
+			return
+		}
 	}
 
 	infos := loadEmployees(h.deps.DB, memberIDs)
@@ -1034,12 +1040,11 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 	}
 	seenEmployees := map[int64]bool{}
 	for _, rec := range records {
+		// Hanya status locked yang menutup finalisasi. Status generated boleh
+		// difinalisasi ulang supaya koreksi attendance/BPJS/PPh setelah
+		// finalisasi — tetapi sebelum lock — ikut masuk ke snapshot final.
 		if rec.Status == "locked" {
-			httpx.Err(w, http.StatusForbidden, "Payroll sudah dikunci.")
-			return
-		}
-		if rec.Status == "generated" {
-			httpx.Err(w, http.StatusForbidden, "Payroll sudah difinalisasi. Tidak dapat difinalisasi ulang.")
+			httpx.Err(w, http.StatusForbidden, "Payroll sudah dikunci. Buka kunci dulu sebelum finalisasi ulang.")
 			return
 		}
 		seenEmployees[rec.EmployeeID] = true

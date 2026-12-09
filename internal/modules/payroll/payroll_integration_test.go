@@ -120,6 +120,9 @@ func TestGajiFinalisasiUsesPPhRollback(t *testing.T) {
 		t.Fatalf("simpan status = %d body=%s", sr.Code, sr.Body.String())
 	}
 	ids := payrollMemberIDs(tx, 11, 1)
+	if err := tx.Exec("DELETE FROM employee_pph WHERE pay_period_id = 11").Error; err != nil {
+		t.Fatalf("delete pph: %v", err)
+	}
 	for _, id := range ids {
 		if err := tx.Exec(`INSERT INTO employee_pph
 			(uuid, employee_id, pay_period_id, pph_config_id, work_base_id, pph_amount, pph_deducted, is_dtp, created_at, updated_at)
@@ -145,6 +148,105 @@ func TestGajiFinalisasiUsesPPhRollback(t *testing.T) {
 	}
 	if pph != float64(n)*1000 {
 		t.Fatalf("pph sum=%v, want %v", pph, float64(n)*1000)
+	}
+}
+
+// Finalisasi ulang dari status generated harus tetap boleh selama payroll
+// belum locked: koreksi attendance/BPJS/PPh setelah finalisasi tetapi sebelum
+// lock harus bisa masuk ke snapshot final.
+func TestGajiFinalisasiUlangDariGeneratedRollback(t *testing.T) {
+	gdb := payrollTestDB(t)
+	tx := gdb.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin: %v", tx.Error)
+	}
+	defer tx.Rollback()
+	if err := tx.Exec("DELETE FROM pay_records WHERE pay_period_id = 11").Error; err != nil {
+		t.Fatalf("delete records: %v", err)
+	}
+	h := &handler{deps: &core.Deps{DB: tx}}
+	simpan := httptest.NewRequest(http.MethodPost, "/api/v1/payroll/gaji-karyawan/simpan",
+		strings.NewReader(`{"period_id":11,"work_base_id":1}`))
+	sr := httptest.NewRecorder()
+	h.gajiSimpan(sr, simpan)
+	if sr.Code != http.StatusOK {
+		t.Fatalf("simpan status = %d body=%s", sr.Code, sr.Body.String())
+	}
+	if err := tx.Exec("DELETE FROM employee_pph WHERE pay_period_id = 11").Error; err != nil {
+		t.Fatalf("delete pph: %v", err)
+	}
+	for _, id := range payrollMemberIDs(tx, 11, 1) {
+		if err := tx.Exec(`INSERT INTO employee_pph
+			(uuid, employee_id, pay_period_id, pph_config_id, work_base_id, pph_amount, pph_deducted, is_dtp, created_at, updated_at)
+			VALUES (?, ?, 11, 1, 1, 1000, 1000, 0, NOW(), NOW())`,
+			fmt.Sprintf("m11-refinal-%d", id), id).Error; err != nil {
+			t.Fatalf("insert pph %d: %v", id, err)
+		}
+	}
+	finalize := func() *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/payroll/gaji-karyawan/finalisasi",
+			strings.NewReader(`{"period_id":11,"work_base_id":1}`))
+		rec := httptest.NewRecorder()
+		h.gajiFinalisasi(rec, req)
+		return rec
+	}
+	if rec := finalize(); rec.Code != http.StatusOK {
+		t.Fatalf("finalisasi pertama = %d body=%s", rec.Code, rec.Body.String())
+	}
+	var sumGajiPokok, sumSetelahUlang float64
+	tx.Table("pay_records").Where("pay_period_id = ? AND deleted_at IS NULL", 11).
+		Select("COALESCE(SUM(gaji_pokok),0)").Scan(&sumGajiPokok)
+	if sumGajiPokok <= 0 {
+		t.Fatalf("gaji pokok nol setelah finalisasi pertama — salary record tidak terbaca")
+	}
+	if rec := finalize(); rec.Code != http.StatusOK {
+		t.Fatalf("finalisasi ulang = %d body=%s", rec.Code, rec.Body.String())
+	}
+	tx.Table("pay_records").Where("pay_period_id = ? AND deleted_at IS NULL", 11).
+		Select("COALESCE(SUM(gaji_pokok),0)").Scan(&sumSetelahUlang)
+	if sumSetelahUlang != sumGajiPokok {
+		t.Fatalf("gaji pokok berubah saat finalisasi ulang: %v -> %v", sumGajiPokok, sumSetelahUlang)
+	}
+	var locked, generated int64
+	tx.Table("pay_records").Where("pay_period_id = ? AND deleted_at IS NULL AND status = 'locked'", 11).Count(&locked)
+	tx.Table("pay_records").Where("pay_period_id = ? AND deleted_at IS NULL AND status = 'generated'", 11).Count(&generated)
+	if locked != 0 || generated == 0 {
+		t.Fatalf("status akhir locked=%d generated=%d", locked, generated)
+	}
+}
+
+// Payroll yang sudah locked tidak boleh difinalisasi (ulang) sampai di-unlock.
+func TestGajiFinalisasiDitolakSaatLockedRollback(t *testing.T) {
+	gdb := payrollTestDB(t)
+	tx := gdb.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin: %v", tx.Error)
+	}
+	defer tx.Rollback()
+	if err := tx.Exec("DELETE FROM pay_records WHERE pay_period_id = 11").Error; err != nil {
+		t.Fatalf("delete records: %v", err)
+	}
+	h := &handler{deps: &core.Deps{DB: tx}}
+	simpan := httptest.NewRequest(http.MethodPost, "/api/v1/payroll/gaji-karyawan/simpan",
+		strings.NewReader(`{"period_id":11,"work_base_id":1}`))
+	sr := httptest.NewRecorder()
+	h.gajiSimpan(sr, simpan)
+	if sr.Code != http.StatusOK {
+		t.Fatalf("simpan status = %d body=%s", sr.Code, sr.Body.String())
+	}
+	if err := tx.Exec(`UPDATE pay_records SET status = 'locked', locked_at = NOW()
+		WHERE pay_period_id = 11 AND deleted_at IS NULL`).Error; err != nil {
+		t.Fatalf("lock records: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/payroll/gaji-karyawan/finalisasi",
+		strings.NewReader(`{"period_id":11,"work_base_id":1}`))
+	rec := httptest.NewRecorder()
+	h.gajiFinalisasi(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("finalisasi saat locked = %d body=%s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "dikunci") {
+		t.Fatalf("pesan tidak menyebut kunci: %s", rec.Body.String())
 	}
 }
 

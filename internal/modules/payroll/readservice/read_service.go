@@ -756,7 +756,10 @@ func salaryRecords(db *gorm.DB, employeeIDs []int64, effectiveOn string) (map[in
 		return nil, err
 	}
 	for _, r := range rows {
-		if _, seen := out[r.EmployeeID]; seen {
+		// out sudah diisi map kosong untuk setiap karyawan di awal. Baris pertama
+		// (effective_date terbaru) harus MENIMPA map kosong itu; kalau tidak,
+		// semua nilai salary (gaji pokok/premi/tunjangan) selalu terbaca 0.
+		if m, seen := out[r.EmployeeID]; seen && len(m) > 0 {
 			continue
 		}
 		out[r.EmployeeID] = map[string]float64{

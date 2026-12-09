@@ -779,9 +779,11 @@ const isPeriodEnded = computed(() => {
 
 // SIMPAN visible: setelah pilih periode & belum ada pay_records / masih draft
 const showSimpanButton = computed(() => selectedPeriodId.value && (recordStatus.value === null || recordStatus.value === 'draft'))
-// FINALISASI visible: selalu muncul setelah periode berakhir, kecuali sudah locked
-// (bisa dipakai untuk re-finalisasi dari status generated)
-const showFinalisasiButton = computed(() => selectedPeriodId.value && isPeriodEnded.value && recordStatus.value !== 'locked')
+// FINALISASI visible: periode berakhir dan sudah ada snapshot draft/generated.
+// Status locked menutup finalisasi; generated boleh difinalisasi ulang supaya
+// koreksi attendance/BPJS/PPh sebelum lock ikut masuk ke snapshot final.
+const showFinalisasiButton = computed(() => selectedPeriodId.value && isPeriodEnded.value
+  && (recordStatus.value === 'draft' || recordStatus.value === 'generated'))
 // LOCK visible: sudah final (generated)
 const showLockButton = computed(() => recordStatus.value === 'generated')
 // UNLOCK visible: terkunci
@@ -1001,7 +1003,10 @@ async function handleSimpan() {
 
 async function handleFinalisasi() {
   if (!selectedPeriodId.value || !activeWorkBaseId.value) return
-  if (!confirm(`Finalisasi payroll buku ${activeWorkBaseLabel.value} · ${selectedPeriodDisplay.value}? Status record buku ini akan menjadi generated.`)) return
+  const konfirmasi = recordStatus.value === 'generated'
+    ? `Finalisasi ulang payroll buku ${activeWorkBaseLabel.value} · ${selectedPeriodDisplay.value}? Snapshot final akan dihitung ulang dari data terbaru dan menimpa hasil finalisasi sebelumnya.`
+    : `Finalisasi payroll buku ${activeWorkBaseLabel.value} · ${selectedPeriodDisplay.value}? Status record buku ini akan menjadi generated.`
+  if (!confirm(konfirmasi)) return
   processingFinalisasi.value = true
   try {
     const res = await post('/api/v1/payroll/gaji-karyawan/finalisasi', {
