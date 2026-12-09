@@ -64,6 +64,9 @@ const employeeTypes = ref([])
 const defaultWin = ref({ start: '05:00', end: '23:00' })
 const matrix = ref({})
 const perPage = ref(20)
+// Pengaturan analisis waktu kerja.
+const worktime = ref({ halfDay: false, tolerance: 0, lateTolerance: 0 })
+const worktimeMatrix = ref({})
 // Tab tampilan tabel: label sumber master group + daftar tab {id, name, codes[]}.
 const groupLabels = ref([])
 const groupMasters = ref([])
@@ -77,7 +80,18 @@ const newTabName = ref('')
 // menyimpan supaya tidak hilang (PUT menimpa seluruh config halaman).
 const passthrough = ref({})
 
-const MANAGED_KEYS = ['detection_default', 'detection_windows', 'max_employees_in_list', 'display_group_label', 'display_tabs']
+const MANAGED_KEYS = ['detection_default', 'detection_windows', 'max_employees_in_list', 'display_group_label', 'display_tabs', 'worktime_half_day', 'worktime_tolerance_minutes', 'late_tolerance_minutes', 'worktime_templates']
+
+// Aturan hitung yang boleh dipilih di matriks template waktu kerja.
+const WORKTIME_RULES = [
+  { value: '', label: 'Bawaan (rule_2)' },
+  { value: 'rule_1', label: 'rule_1' },
+  { value: 'rule_2', label: 'rule_2' },
+  { value: 'rule_longshift', label: 'rule_longshift' },
+  { value: 'rule_longshift_nolate', label: 'rule_longshift_nolate' },
+  { value: 'rule_shift', label: 'rule_shift' },
+  { value: 'rule_shift_nolate', label: 'rule_shift_nolate' },
+]
 
 function toHM(value) {
   return String(value || '').slice(0, 5)
@@ -101,6 +115,14 @@ function ensureTypeRow(type) {
   if (!matrix.value[type]) matrix.value[type] = {}
   for (const fam of FAMILIES) {
     if (!matrix.value[type][fam.key]) matrix.value[type][fam.key] = blankWindow(fam.key)
+  }
+  ensureWorktimeRow(type)
+}
+
+function ensureWorktimeRow(type) {
+  if (!worktimeMatrix.value[type]) worktimeMatrix.value[type] = {}
+  for (const fam of FAMILIES) {
+    if (worktimeMatrix.value[type][fam.key] == null) worktimeMatrix.value[type][fam.key] = ''
   }
 }
 
@@ -134,10 +156,26 @@ async function fetchConfig() {
       }
     }
 
+    worktime.value = {
+      halfDay: !!cfg.worktime_half_day,
+      tolerance: Number(cfg.worktime_tolerance_minutes) || 0,
+      lateTolerance: Number(cfg.late_tolerance_minutes) || 0,
+    }
+    worktimeMatrix.value = {}
+    for (const [type, fams] of Object.entries(cfg.worktime_templates || {})) {
+      worktimeMatrix.value[type] = {}
+      for (const fam of FAMILIES) {
+        worktimeMatrix.value[type][fam.key] = String(fams?.[fam.key] || '')
+      }
+    }
+
     const fromPatterns = Array.isArray(wpRes?.data)
       ? [...new Set(wpRes.data.map((w) => w.employee_type).filter(Boolean))].sort()
       : []
-    const fromConfig = Object.keys(cfg.detection_windows || {})
+    const fromConfig = [
+      ...Object.keys(cfg.detection_windows || {}),
+      ...Object.keys(cfg.worktime_templates || {}),
+    ]
     employeeTypes.value = [...new Set([...fromPatterns, ...fromConfig])].sort()
     for (const type of employeeTypes.value) ensureTypeRow(type)
 
@@ -207,6 +245,16 @@ async function saveConfig() {
       }
     }
 
+    const worktimeTemplates = {}
+    for (const [type, fams] of Object.entries(worktimeMatrix.value)) {
+      for (const fam of FAMILIES) {
+        const rule = String(fams?.[fam.key] || '').trim()
+        if (!rule) continue
+        worktimeTemplates[type] ??= {}
+        worktimeTemplates[type][fam.key] = rule
+      }
+    }
+
     const payload = {
       ...passthrough.value,
       max_employees_in_list: Math.min(100, Math.max(1, parseInt(perPage.value) || 20)),
@@ -218,6 +266,10 @@ async function saveConfig() {
         name: String(t.name || '').slice(0, 100),
         codes: [...new Set(t.codes || [])],
       })),
+      worktime_half_day: !!worktime.value.halfDay,
+      worktime_tolerance_minutes: Math.max(0, parseInt(worktime.value.tolerance) || 0),
+      late_tolerance_minutes: Math.max(0, parseInt(worktime.value.lateTolerance) || 0),
+      worktime_templates: worktimeTemplates,
     }
     const res = await put(`/api/v1/attendance/configs/${PAGE}`, { config: payload })
     saveMsg.value = { success: true, message: res.message || 'Pengaturan tersimpan.' }
@@ -361,6 +413,51 @@ watch(
           <input id="ms-max-list" v-model.number="perPage" type="number"
             min="1" max="100" class="ui-input w-32" :disabled="!canEdit" />
           <p class="ui-help">Diterapkan ke paginasi tabel setelah disimpan.</p>
+        </div>
+
+        <!-- Analisis waktu kerja -->
+        <div class="rounded-md border border-(--border-soft) p-3 space-y-3">
+          <div>
+            <p class="text-sm font-medium text-(--text-main)">Analisis Waktu Kerja</p>
+            <p class="text-xs text-(--text-muted)">
+              Dipakai tombol <span class="font-medium">Hitung Waktu Kerja</span>. Sel
+              template kosong memakai <span class="font-medium">rule_2</span>. Matriks
+              ini global untuk halaman Manual Sync, bukan per work base.
+            </p>
+          </div>
+
+          <label class="flex items-center gap-2 text-sm text-(--text-main)">
+            <input v-model="worktime.halfDay" type="checkbox" class="ui-checkbox" :disabled="!canEdit" />
+            Aktifkan perhitungan setengah hari
+          </label>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="ui-field">
+              <label class="ui-label" for="ms-wt-tolerance">Toleransi kurang jam (menit)</label>
+              <input id="ms-wt-tolerance" v-model.number="worktime.tolerance" type="number"
+                min="0" class="ui-input" :disabled="!canEdit" />
+            </div>
+            <div class="ui-field">
+              <label class="ui-label" for="ms-wt-late">Toleransi keterlambatan (menit)</label>
+              <input id="ms-wt-late" v-model.number="worktime.lateTolerance" type="number"
+                min="0" class="ui-input" :disabled="!canEdit" />
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center gap-2 text-[11px] font-medium text-(--text-muted)">
+              <span class="w-24 shrink-0">Tipe / Keluarga</span>
+              <span v-for="fam in FAMILIES" :key="'wt-head-' + fam.key" class="flex-1 text-center">{{ fam.key }}</span>
+            </div>
+            <div v-for="type in employeeTypes" :key="'wt-' + type" class="flex items-center gap-2">
+              <span class="w-24 shrink-0 text-xs font-medium text-(--text-main)">{{ type }}</span>
+              <select v-for="fam in FAMILIES" :key="'wt-' + type + '-' + fam.key"
+                v-model="worktimeMatrix[type][fam.key]" class="ui-select flex-1 text-xs py-1"
+                :aria-label="`${type} ${fam.key} template`" :disabled="!canEdit">
+                <option v-for="rule in WORKTIME_RULES" :key="rule.value" :value="rule.value">{{ rule.label }}</option>
+              </select>
+            </div>
+          </div>
         </div>
 
         <p v-if="!canEdit" class="text-xs text-(--text-muted) italic">

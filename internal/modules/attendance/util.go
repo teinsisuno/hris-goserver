@@ -367,14 +367,18 @@ func defaultsFor(page string) map[string]any {
 	switch page {
 	case "manual-sync":
 		return map[string]any{
-			"default_department":    "",
-			"auto_fill_absent":      false,
-			"show_log_table":        true,
-			"max_employees_in_list": 20,
-			"detection_default":     map[string]any{"start": "05:00:00", "end": "23:00:00"},
-			"detection_windows":     map[string]any{},
-			"display_group_label":   "MANAJEMEN GAJI",
-			"display_tabs":          []any{},
+			"default_department":         "",
+			"auto_fill_absent":           false,
+			"show_log_table":             true,
+			"max_employees_in_list":      20,
+			"detection_default":          map[string]any{"start": "05:00:00", "end": "23:00:00"},
+			"detection_windows":          map[string]any{},
+			"display_group_label":        "MANAJEMEN GAJI",
+			"display_tabs":               []any{},
+			"worktime_half_day":          false,
+			"worktime_tolerance_minutes": 0,
+			"late_tolerance_minutes":     0,
+			"worktime_templates":         map[string]any{},
 		}
 	case "sync-kehadiran":
 		return map[string]any{
