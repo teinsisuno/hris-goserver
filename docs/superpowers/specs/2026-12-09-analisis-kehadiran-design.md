@@ -190,10 +190,13 @@ Aturan ini juga berlaku pada baris `lembur`.
 ### 9.1 `late_minutes`
 
 ```
-late = max(0, check_in − (schedule_in − late_tolerance_minutes))
+late = max(0, check_in − (schedule_in + late_tolerance_minutes))
 ```
 
-Dalam menit. Jika `check_in` atau `schedule_in` tidak ada → `late = 0`.
+Toleransi adalah tenggang setelah `schedule_in`: datang lebih awal atau
+terlambat dalam batas toleransi menghasilkan `late = 0`, dan hanya kelebihan
+keterlambatan yang dihitung. Dalam menit. Jika `check_in` atau `schedule_in`
+tidak ada → `late = 0`.
 `schedule_in` = `sch_shifts.work_hour_start`.
 
 ### 9.2 `raw_work_hours` (`waktu_kerja`)

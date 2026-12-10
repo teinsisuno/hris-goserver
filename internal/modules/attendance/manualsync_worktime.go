@@ -88,7 +88,7 @@ func lateMinutes(checkIn, scheduleIn *time.Time, tolerance int) int {
 	if checkIn == nil || scheduleIn == nil {
 		return 0
 	}
-	threshold := scheduleIn.Add(-time.Duration(tolerance) * time.Minute)
+	threshold := scheduleIn.Add(time.Duration(tolerance) * time.Minute)
 	mins := int(checkIn.Sub(threshold).Minutes())
 	if mins < 0 {
 		return 0

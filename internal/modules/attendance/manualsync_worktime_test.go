@@ -171,6 +171,122 @@ func TestComputeWorktime(t *testing.T) {
 			// 230 + 20 = 250 >= 240: half day instead of -1.
 			wantStatus: "hadir", wantHari: 0.5, wantReview: "under_hour", wantWaktu: 230, wantOvertime: 0,
 		},
+		{
+			// NIP 3139, 2026-11-04: shift 08:00-17:00, pattern 9 jam (540),
+			// scan masuk 07:51 (lebih awal), pulang manual 17:00.
+			// Toleransi 10 menit tidak boleh membuat masuk lebih awal dihitung
+			// terlambat, sehingga waktu_kerja harus tetap 540 (lengkap).
+			name: "rule_1 masuk lebih awal dalam toleransi",
+			in: day(func(i *worktimeInput) {
+				i.CheckIn = wtTime(t, date+" 07:51:00")
+				i.WorkHourMinutes = 540
+				i.Family = "P"
+			}),
+			cfg: worktimeConfig{
+				LateTolerance: 10,
+				Templates:     map[string]map[string]string{"FIXED": {"P": "rule_1"}},
+			},
+			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 0,
+		},
+		{
+			// Late beyond tolerance: only the excess (15 - 10 = 5) is deducted.
+			name: "rule_1 terlambat melebihi toleransi",
+			in: day(func(i *worktimeInput) {
+				i.CheckIn = wtTime(t, date+" 08:15:00")
+				i.WorkHourMinutes = 540
+				i.Family = "P"
+			}),
+			cfg: worktimeConfig{
+				LateTolerance: 10,
+				Templates:     map[string]map[string]string{"FIXED": {"P": "rule_1"}},
+			},
+			wantStatus: "hadir", wantHari: -1, wantReview: "under_hour", wantWaktu: 535, wantOvertime: 0,
+		},
+		{
+			// Exactly at the tolerance boundary: no deduction.
+			name: "rule_1 tepat di batas toleransi",
+			in: day(func(i *worktimeInput) {
+				i.CheckIn = wtTime(t, date+" 08:10:00")
+				i.WorkHourMinutes = 540
+				i.Family = "P"
+			}),
+			cfg: worktimeConfig{
+				LateTolerance: 10,
+				Templates:     map[string]map[string]string{"FIXED": {"P": "rule_1"}},
+			},
+			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 0,
+		},
+		{
+			// rule_longshift: early arrival gives late 0, so overtime is not reduced.
+			name: "rule_longshift masuk lebih awal",
+			in: day(func(i *worktimeInput) {
+				i.CheckIn = wtTime(t, date+" 07:51:00")
+				i.EmployeeType = "LONGSHIFT"
+				i.Family = "S"
+			}),
+			cfg: worktimeConfig{
+				LateTolerance: 10,
+				Templates:     map[string]map[string]string{"LONGSHIFT": {"S": "rule_longshift"}},
+			},
+			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 180,
+		},
+		{
+			// rule_shift holiday: early arrival gives late 0, so overtime is not reduced.
+			name: "rule_shift libur masuk lebih awal",
+			in: day(func(i *worktimeInput) {
+				i.CheckIn = wtTime(t, date+" 07:51:00")
+				i.EmployeeType = "SHIFT"
+				i.Family = "S"
+				i.IsHoliday = true
+			}),
+			cfg: worktimeConfig{
+				LateTolerance: 10,
+				Templates:     map[string]map[string]string{"SHIFT": {"S": "rule_shift"}},
+			},
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 480,
+		},
+		{
+			// _nolate rules ignore late entirely; raw is check_out - check_in.
+			name: "rule_longshift_nolate tidak memakai late",
+			in: day(func(i *worktimeInput) {
+				i.CheckIn = wtTime(t, date+" 07:51:00")
+				i.EmployeeType = "LONGSHIFT"
+				i.Family = "S"
+			}),
+			cfg: worktimeConfig{
+				LateTolerance: 10,
+				Templates:     map[string]map[string]string{"LONGSHIFT": {"S": "rule_longshift_nolate"}},
+			},
+			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 549, wantOvertime: 180,
+		},
+		{
+			name: "rule_shift_nolate tidak memakai late",
+			in: day(func(i *worktimeInput) {
+				i.CheckIn = wtTime(t, date+" 07:51:00")
+				i.EmployeeType = "SHIFT"
+				i.Family = "S"
+				i.IsHoliday = true
+			}),
+			cfg: worktimeConfig{
+				LateTolerance: 10,
+				Templates:     map[string]map[string]string{"SHIFT": {"S": "rule_shift_nolate"}},
+			},
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 549, wantOvertime: 480,
+		},
+		{
+			// rule_2 ignores late and uses check_out - check_in.
+			name: "rule_2 tidak memakai late",
+			in: day(func(i *worktimeInput) {
+				i.CheckIn = wtTime(t, date+" 08:15:00")
+				i.WorkHourMinutes = 540
+				i.Family = "P"
+			}),
+			cfg: worktimeConfig{
+				LateTolerance: 10,
+				Templates:     map[string]map[string]string{"FIXED": {"P": "rule_2"}},
+			},
+			wantStatus: "hadir", wantHari: -1, wantReview: "under_hour", wantWaktu: 525, wantOvertime: 0,
+		},
 	}
 
 	for _, tc := range tests {
@@ -209,9 +325,25 @@ func TestWorktimeRules(t *testing.T) {
 		if got := lateMinutes(wtTime(t, date+" 08:10:00"), nil, 0); got != 0 {
 			t.Fatalf("nil schedule late = %d, want 0", got)
 		}
-		if got := lateMinutes(wtTime(t, date+" 08:10:00"), schedule, 15); got != 25 {
-			// Formula §9.1: check_in − (schedule_in − tolerance).
-			t.Fatalf("tolerant late = %d, want 25", got)
+		if got := lateMinutes(wtTime(t, date+" 08:10:00"), schedule, 15); got != 0 {
+			// Tolerance is a grace period after schedule_in.
+			t.Fatalf("tolerant late = %d, want 0", got)
+		}
+		if got := lateMinutes(wtTime(t, date+" 08:25:00"), schedule, 15); got != 10 {
+			// Only the excess beyond the grace period counts.
+			t.Fatalf("late beyond tolerance = %d, want 10", got)
+		}
+		if got := lateMinutes(wtTime(t, date+" 07:51:00"), schedule, 10); got != 0 {
+			// Early arrival is never late.
+			t.Fatalf("early within tolerance = %d, want 0", got)
+		}
+		if got := lateMinutes(wtTime(t, date+" 08:10:00"), schedule, 10); got != 0 {
+			// Exactly at the tolerance boundary still deducts nothing.
+			t.Fatalf("boundary late = %d, want 0", got)
+		}
+		if got := lateMinutes(wtTime(t, date+" 08:15:00"), schedule, 10); got != 5 {
+			// Beyond tolerance only the excess is deducted.
+			t.Fatalf("excess late = %d, want 5", got)
 		}
 	})
 
