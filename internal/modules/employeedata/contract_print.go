@@ -1,8 +1,11 @@
 package employeedata
 
 import (
+	"bytes"
 	"database/sql"
+	"encoding/json"
 	"html/template"
+	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -34,14 +37,18 @@ type contractPrintView struct {
 	BankName        string
 	Position        string
 
-	StartDate   string
-	EndDate     string
-	Duration    string
-	BasicSalary string
-	SignDate    string
+	StartDate          string
+	StartDateShort     string
+	EndDate            string
+	Duration           string
+	BasicSalary        string
+	BasicSalaryDecimal string
+	SignDate           string
 }
 
-var contractPrintTemplate = template.Must(template.New("contract").Parse(`<!DOCTYPE html>
+// contractPrintTemplateUngaran is the original Perjanjian Kerja document. Its
+// static wording (pasal-pasal, shift table) follows `docs/template kontrak.pdf`.
+var contractPrintTemplateUngaran = template.Must(template.New("contract-ungaran").Parse(`<!DOCTYPE html>
 <html lang="id">
 <head>
 <meta charset="utf-8">
@@ -222,6 +229,9 @@ table.jam th { font-weight: bold; }
   </td>
   <td>
     <div class="role">PIHAK KEDUA</div>
+    <!-- Baris kosong setinggi "a/n Perusahaan" supaya nama kedua pihak
+         duduk di baris yang sama. -->
+    <div>&nbsp;</div>
     <div class="space"></div>
     <div class="nm">{{.EmployeeName}}</div>
   </td>
@@ -229,6 +239,102 @@ table.jam th { font-weight: bold; }
 </table>
 </body></html>
 `))
+
+// ── template registry ──────────────────────────────────────────────────────
+
+// contractPrintPageKey is the page key of /admin/employees/contracts (route
+// name "employees.contracts" under the admin scope). Its `print_templates`
+// setting holds the checked template keys.
+const contractPrintPageKey = "admin.employees.contracts"
+
+// contractPrintDefaultTemplate is used when nothing (or nothing valid) is
+// checked, so printing never yields an empty document.
+const contractPrintDefaultTemplate = "ungaran"
+
+type contractPrintTemplate struct {
+	Key   string
+	Label string
+	// Doc is a complete HTML document. Templates must not share CSS class
+	// names, so several documents can be concatenated into one print job.
+	Doc *template.Template
+}
+
+// contractPrintTemplates is the ordered catalog rendered as checkboxes in the
+// page settings panel of /admin/employees/contracts.
+var contractPrintTemplates = []contractPrintTemplate{
+	{Key: "ungaran", Label: "Ungaran", Doc: contractPrintTemplateUngaran},
+	{Key: "majalengka", Label: "Majalengka", Doc: contractPrintTemplateMajalengka},
+}
+
+// contractPrintSelectedTemplates maps the saved setting onto the catalog: it
+// keeps catalog order and ignores unknown keys (a template can be renamed or
+// removed without breaking existing rows).
+func contractPrintSelectedTemplates(settings map[string]any) []contractPrintTemplate {
+	wanted := map[string]bool{}
+	for _, key := range contractPrintSettingKeys(settings["print_templates"]) {
+		wanted[key] = true
+	}
+
+	out := make([]contractPrintTemplate, 0, len(wanted))
+	for _, tpl := range contractPrintTemplates {
+		if wanted[tpl.Key] {
+			out = append(out, tpl)
+		}
+	}
+	if len(out) > 0 {
+		return out
+	}
+
+	for _, tpl := range contractPrintTemplates {
+		if tpl.Key == contractPrintDefaultTemplate {
+			return append(out, tpl)
+		}
+	}
+	return out
+}
+
+// contractPrintSettingKeys accepts both the JSON shape ([]any from
+// encoding/json) and a hand-written []string used in tests.
+func contractPrintSettingKeys(value any) []string {
+	var out []string
+	switch v := value.(type) {
+	case []any:
+		for _, item := range v {
+			if key, ok := item.(string); ok && strings.TrimSpace(key) != "" {
+				out = append(out, strings.TrimSpace(key))
+			}
+		}
+	case []string:
+		for _, key := range v {
+			if strings.TrimSpace(key) != "" {
+				out = append(out, strings.TrimSpace(key))
+			}
+		}
+	case string:
+		if strings.TrimSpace(v) != "" {
+			out = append(out, strings.TrimSpace(v))
+		}
+	}
+	return out
+}
+
+// contractPrintSettings reads the saved page settings of the contracts page.
+// A missing row means "nothing saved yet", which the caller resolves to the
+// default template.
+func (h *handler) contractPrintSettings() map[string]any {
+	settings := map[string]any{}
+	var raw sql.NullString
+	h.db().Raw(`SELECT settings FROM page_settings WHERE page_key = ? AND deleted_at IS NULL LIMIT 1`,
+		contractPrintPageKey).Scan(&raw)
+	if raw.Valid && strings.TrimSpace(raw.String) != "" {
+		if err := json.Unmarshal([]byte(raw.String), &settings); err != nil {
+			// Rusak/format lama: anggap belum ada pilihan, cetak memakai
+			// template default daripada gagal total.
+			settings = map[string]any{}
+		}
+	}
+	return settings
+}
 
 // contractPrint renders the Perjanjian Kerja preview opened by
 // /admin/employees/contracts. Company identity and logo come from `companies`,
@@ -366,34 +472,56 @@ func (h *handler) contractPrint(w http.ResponseWriter, r *http.Request) {
 		endDate = "...................."
 	}
 
+	gajiDecimal := "Rp .........................,00"
+	if gaji > 0 {
+		gajiDecimal = "Rp " + formatDecimalMoney(gaji)
+	}
+
 	view := contractPrintView{
-		ContractNumber:    c.ContractNumber,
-		CompanyName:       companyName,
-		CompanyAddress:    companyAddress,
-		CompanyPhone:      companyPhone,
-		LogoURL:           logoURL,
-		BranchName:        branchName,
-		BranchAddress:     branchAddress,
-		BranchAddressText: strings.Join(branchAddress, " "),
-		PicName:           picName,
-		PicPosition:       "Pimpinan Cabang",
-		PicTtdURL:         picTtdURL,
-		EmployeeName:      emp.Name,
-		BirthInfo:         birthInfo,
-		Nik:               nik,
-		EmployeeAddress:   employeeAddress,
-		BankName:          bankName,
-		Position:          position,
-		StartDate:         indoDate(c.StartDate),
-		EndDate:           endDate,
-		Duration:          duration,
-		BasicSalary:       gajiText,
-		SignDate:          indoDate(c.StartDate),
+		ContractNumber:     c.ContractNumber,
+		CompanyName:        companyName,
+		CompanyAddress:     companyAddress,
+		CompanyPhone:       companyPhone,
+		LogoURL:            logoURL,
+		BranchName:         branchName,
+		BranchAddress:      branchAddress,
+		BranchAddressText:  strings.Join(branchAddress, " "),
+		PicName:            picName,
+		PicPosition:        "Pimpinan Cabang",
+		PicTtdURL:          picTtdURL,
+		EmployeeName:       emp.Name,
+		BirthInfo:          birthInfo,
+		Nik:                nik,
+		EmployeeAddress:    employeeAddress,
+		BankName:           bankName,
+		Position:           position,
+		StartDate:          indoDate(c.StartDate),
+		StartDateShort:     indoDateShort(c.StartDate),
+		EndDate:            endDate,
+		Duration:           duration,
+		BasicSalary:        gajiText,
+		BasicSalaryDecimal: gajiDecimal,
+		SignDate:           indoDate(c.StartDate),
+	}
+
+	// Setiap template yang dicentang di pengaturan halaman dicetak berurutan;
+	// satu dokumen memakai satu halaman (page-break di antara dokumen).
+	documents := make([][]byte, 0, len(contractPrintTemplates))
+	for _, tpl := range contractPrintSelectedTemplates(h.contractPrintSettings()) {
+		var buf bytes.Buffer
+		if err := tpl.Doc.Execute(&buf, view); err != nil {
+			http.Error(w, "Gagal membuat dokumen.", http.StatusInternalServerError)
+			return
+		}
+		documents = append(documents, buf.Bytes())
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := contractPrintTemplate.Execute(w, view); err != nil {
-		http.Error(w, "Gagal membuat dokumen.", http.StatusInternalServerError)
+	for i, doc := range documents {
+		if i > 0 {
+			io.WriteString(w, `<div style="page-break-before:always;break-before:page"></div>`)
+		}
+		_, _ = w.Write(doc)
 	}
 }
 
@@ -464,6 +592,19 @@ func printPlaceName(name string) string {
 		}
 	}
 	return strings.Join(words, " ")
+}
+
+// indoDateShort writes a date as dd-Mmm-yy (e.g. 05-Dec-26). The Majalengka
+// agreement template uses this short form in Pasal 1, so the month names stay
+// in the English three-letter style of the source document.
+func indoDateShort(date string) string {
+	t, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(date), time.Local)
+	if err != nil {
+		return ""
+	}
+	months := []string{"", "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+		"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
+	return strconv.Itoa(t.Day()) + "-" + months[int(t.Month())] + "-" + strconv.Itoa(t.Year()%100)
 }
 
 func indoDate(date string) string {

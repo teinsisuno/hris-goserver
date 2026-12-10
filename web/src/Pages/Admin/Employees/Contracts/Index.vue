@@ -2,6 +2,7 @@
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../../../composables/useApi'
+import { usePageSetting } from '../../../../composables/usePageSetting'
 import { useNotificationStore } from '../../../../Stores/notification'
 import { usePermissionStore } from '../../../../Stores/permission'
 import { useWorkBaseStore } from '../../../../Stores/workBase'
@@ -52,6 +53,42 @@ const manageEmployee = ref(null)
 const manageOpen = ref(false)
 const expiredOpen = ref(false)
 const expiredList = ref([])
+
+/**
+ * Template print Perjanjian Kerja yang bisa dicentang di pengaturan halaman.
+ * Kuncinya harus sama dengan katalog di server (`contractPrintTemplates`),
+ * karena endpoint cetak hanya mengenal kunci — label di sini cuma untuk HR.
+ * Lebih dari satu template boleh dicentang: semuanya dicetak berurutan.
+ */
+const CONTRACT_PRINT_TEMPLATES = [
+  {
+    key: 'ungaran',
+    label: 'Ungaran',
+    description: 'Kop dan pasal versi Ungaran (gaji Rp. 2.940.088,-).',
+  },
+  {
+    key: 'majalengka',
+    label: 'Majalengka',
+    description: 'Kop dan pasal versi Majalengka (gaji dua desimal, tambahan Pasal 7).',
+  },
+]
+
+const pageSetting = usePageSetting({
+  // Kunci eksplisit: nilai yang sama dipakai server saat mencetak
+  // (`contractPrintPageKey` di modul employeedata). Kalau disimpulkan dari
+  // nama route, mengganti nama route akan membuat panel dan server membaca
+  // baris pengaturan yang berbeda.
+  pageKey: 'admin.employees.contracts',
+  defaults: { print_templates: ['ungaran'] },
+})
+
+// Array centang disalin setiap kali berubah: store hanya menyalin objek
+// default secara dangkal, jadi menulis langsung ke `settings.print_templates`
+// akan ikut mengubah nilai default dan membuat Reset tidak mengembalikan apa pun.
+const checkedPrintTemplates = computed({
+  get: () => pageSetting.settings.print_templates || [],
+  set: (value) => pageSetting.set('print_templates', [...value]),
+})
 
 // Daftar tab diserahkan apa adanya dari store — tanpa syarat "lebih dari satu",
 // supaya work base tunggal tetap punya konteks yang terbaca (sama seperti
@@ -248,6 +285,15 @@ onMounted(async () => {
       </div>
       <div class="ui-toolbar">
         <BaseButton
+          v-if="pageSetting.canRead"
+          variant="secondary"
+          title="Pengaturan halaman: template print kontrak"
+          @click="pageSetting.open()"
+        >
+          <template #icon-left><i class="bx bx-cog"></i></template>
+          Pengaturan
+        </BaseButton>
+        <BaseButton
           v-if="permission.canCreate('employee_contracts')"
           variant="secondary"
           @click="router.push('/admin/employees/contracts/import')"
@@ -420,5 +466,47 @@ onMounted(async () => {
         </div>
       </div>
     </BaseModal>
+
+    <!-- Panel pengaturan halaman ini (masuk ke offcanvas kanan): template
+         Perjanjian Kerja mana yang dipakai saat mencetak. Nilainya dibaca
+         server pada page_key admin.employees.contracts. -->
+    <Teleport to="#page-setting-panel">
+      <div class="space-y-4">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wide text-(--text-muted) mb-1">
+            Template Print Kontrak
+          </p>
+          <p class="text-xs text-(--text-muted) mb-2">
+            Centang template yang dipergunakan saat mencetak Perjanjian Kerja. Bila lebih dari
+            satu dicentang, semuanya dicetak berurutan — satu template satu halaman.
+          </p>
+
+          <div class="space-y-2">
+            <label
+              v-for="template in CONTRACT_PRINT_TEMPLATES"
+              :key="template.key"
+              class="flex items-start gap-2 px-3 py-2 rounded-md bg-(--bg-elevated) border border-(--border-soft)"
+              :class="pageSetting.canManage ? 'cursor-pointer' : 'cursor-not-allowed'"
+            >
+              <input
+                v-model="checkedPrintTemplates"
+                type="checkbox"
+                :value="template.key"
+                :disabled="!pageSetting.canManage"
+                class="mt-0.5 rounded border-(--border-strong) text-(--primary) focus:ring-(--primary)"
+              />
+              <span class="min-w-0">
+                <span class="block text-sm text-(--text-main)">{{ template.label }}</span>
+                <span class="block text-xs text-(--text-muted)">{{ template.description }}</span>
+              </span>
+            </label>
+          </div>
+
+          <p v-if="!pageSetting.settings.print_templates?.length" class="ui-help mt-2">
+            Tidak ada yang dicentang — cetak memakai template Ungaran.
+          </p>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>

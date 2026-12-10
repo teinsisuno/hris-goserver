@@ -166,7 +166,7 @@ const routes = [
       // `pageSettingButtonInPage`: pemicu panelnya ditaruh di toolbar halaman
       // (sebelah "Unduh Template"), bukan sebagai gerigi di topbar.
       { path: 'employees/import', name: 'employees.import', component: EmployeeImport, meta: { title: 'Import Karyawan', pageKey: 'admin.employees.import', pageSettingButtonInPage: true, resource: 'employees', scope: 'create' } },
-      { path: 'employees/contracts', name: 'employees.contracts', component: EmployeeContractsIndex, meta: { title: 'Kontrak Kerja', resource: 'employee_contracts' } },
+      { path: 'employees/contracts', name: 'employees.contracts', component: EmployeeContractsIndex, meta: { title: 'Kontrak Kerja', pageSettingButtonInPage: true, resource: 'employee_contracts' } },
       { path: 'employees/contracts/import', name: 'employees.contracts.import', component: EmployeeContractsImport, meta: { title: 'Import Kontrak', resource: 'employee_contracts', scope: 'create' } },
       { path: 'employees/karyawan-titipan', name: 'employees.karyawan-titipan', component: EmployeeTitipanIndex, meta: { title: 'Karyawan Titipan', resource: 'karyawan_titipan' } },
       { path: 'employees/karyawan-extra', name: 'employees.karyawan-extra', component: EmployeeExtraIndex, meta: { title: 'Karyawan Extra', resource: 'karyawan_extra' } },

@@ -678,6 +678,13 @@ func formatThousands(f float64) string {
 	return string(out)
 }
 
+// formatDecimalMoney renders an amount the way the Majalengka agreement writes
+// it: dot thousands and a comma before two decimals (2.595.368,00).
+func formatDecimalMoney(f float64) string {
+	cents := int64(f*100 + 0.5)
+	return formatThousands(float64(cents/100)) + "," + fmt.Sprintf("%02d", cents%100)
+}
+
 // salaryNominalAt resolves one component's value for a date (payroll resolver).
 func (h *handler) salaryNominalAt(empID int64, date, code string) float64 {
 	p := h.periodForDate(date)

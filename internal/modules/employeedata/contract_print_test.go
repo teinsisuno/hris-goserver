@@ -34,7 +34,7 @@ func TestContractPrintTemplateUsesCompanyAndBranchData(t *testing.T) {
 	}
 
 	var buf bytes.Buffer
-	if err := contractPrintTemplate.Execute(&buf, view); err != nil {
+	if err := contractPrintTemplateUngaran.Execute(&buf, view); err != nil {
 		t.Fatalf("render template: %v", err)
 	}
 	page := buf.String()
@@ -97,6 +97,105 @@ func TestIndoDate(t *testing.T) {
 	}
 	if got := indoDate(""); got != "" {
 		t.Errorf("indoDate(empty) = %q, want empty", got)
+	}
+}
+
+func TestIndoDateShort(t *testing.T) {
+	if got := indoDateShort("2026-12-05"); got != "5-Dec-26" {
+		t.Errorf("indoDateShort = %q, want %q", got, "5-Dec-26")
+	}
+	if got := indoDateShort(""); got != "" {
+		t.Errorf("indoDateShort(empty) = %q, want empty", got)
+	}
+}
+
+func TestFormatDecimalMoney(t *testing.T) {
+	cases := map[float64]string{
+		2595368:   "2.595.368,00",
+		2595368.5: "2.595.368,50",
+		1500:      "1.500,00",
+		0:         "0,00",
+	}
+	for in, want := range cases {
+		if got := formatDecimalMoney(in); got != want {
+			t.Errorf("formatDecimalMoney(%v) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// Setiap template harus bisa dirender dengan view yang sama — dua dokumen
+// digabung dalam satu pekerjaan cetak, jadi keduanya wajib mandiri.
+func TestContractPrintTemplatesRender(t *testing.T) {
+	view := contractPrintView{
+		ContractNumber:     "1202 / JK / KSM / XII / 2026",
+		CompanyName:        "PT CONTOH SEJAHTERA",
+		CompanyAddress:     []string{"Jl. Contoh No. 1"},
+		CompanyPhone:       "(022) 123456",
+		LogoURL:            "/storage/logos/logo.jpeg",
+		BranchName:         "Majalengka",
+		BranchAddress:      []string{"Jl. Cabang No. 2"},
+		BranchAddressText:  "Jl. Cabang No. 2",
+		PicName:            "Saryi Ani Rahayu",
+		PicPosition:        "Factory Manager",
+		PicTtdURL:          "/storage/ttd/ttd.jpeg",
+		EmployeeName:       "IAN SEPTIAN",
+		BirthInfo:          "MAJALENGKA, 21 September 2006",
+		Nik:                "3210192109060001",
+		EmployeeAddress:    "Blok Depok RT 002 RW 006",
+		BankName:           "UOB Bank",
+		Position:           "OPERATOR AUTOPRINT",
+		StartDate:          "5 Desember 2026",
+		StartDateShort:     "5-Dec-26",
+		EndDate:            "5 Februari 2027",
+		Duration:           "2",
+		BasicSalary:        "Rp. 2.595.368,-",
+		BasicSalaryDecimal: "Rp 2.595.368,00",
+		SignDate:           "5 Desember 2026",
+	}
+
+	if len(contractPrintTemplates) < 2 {
+		t.Fatalf("template catalog has %d entries, want at least 2", len(contractPrintTemplates))
+	}
+
+	for _, tpl := range contractPrintTemplates {
+		var buf bytes.Buffer
+		if err := tpl.Doc.Execute(&buf, view); err != nil {
+			t.Fatalf("render %s: %v", tpl.Key, err)
+		}
+		for _, want := range []string{"PERJANJIAN KERJA", "PT CONTOH SEJAHTERA", "IAN SEPTIAN"} {
+			if !strings.Contains(buf.String(), want) {
+				t.Errorf("%s is missing %q", tpl.Key, want)
+			}
+		}
+	}
+}
+
+func TestContractPrintSelectedTemplates(t *testing.T) {
+	keys := func(list []contractPrintTemplate) []string {
+		out := make([]string, 0, len(list))
+		for _, tpl := range list {
+			out = append(out, tpl.Key)
+		}
+		return out
+	}
+
+	cases := []struct {
+		name     string
+		settings map[string]any
+		want     string
+	}{
+		{"nothing saved", map[string]any{}, "ungaran"},
+		{"explicit ungaran", map[string]any{"print_templates": []any{"ungaran"}}, "ungaran"},
+		{"explicit majalengka", map[string]any{"print_templates": []any{"majalengka"}}, "majalengka"},
+		{"both kept in catalog order", map[string]any{"print_templates": []any{"majalengka", "ungaran"}}, "ungaran,majalengka"},
+		{"unknown key falls back", map[string]any{"print_templates": []any{"bandung"}}, "ungaran"},
+		{"unchecked falls back", map[string]any{"print_templates": []any{}}, "ungaran"},
+		{"typed strings", map[string]any{"print_templates": []string{"majalengka"}}, "majalengka"},
+	}
+	for _, c := range cases {
+		if got := strings.Join(keys(contractPrintSelectedTemplates(c.settings)), ","); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
 	}
 }
 
