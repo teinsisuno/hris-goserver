@@ -12,6 +12,7 @@ type worktimeConfig struct {
 	HalfDay           bool
 	WorktimeTolerance int
 	LateTolerance     int
+	RoundingTolerance int
 	Templates         map[string]map[string]string
 }
 
@@ -248,6 +249,9 @@ func computeWorktime(in worktimeInput, cfg worktimeConfig) worktimeResult {
 		raw := rawWorkMinutes(rule, in.CheckIn, in.CheckOut, in.ScheduleIn, late)
 		res.WaktuKerja = raw
 		res.Overtime = overtimeMinutes(rule, raw, workHour, late, day)
+		if cfg.RoundingTolerance > 0 {
+			res.Overtime = roundUpInterval(res.Overtime, 30, cfg.RoundingTolerance-1)
+		}
 		res.ReviewStatus = reviewStatusForComplete(raw, workHour)
 		if lembur {
 			res.Status, res.HariKerja = "lembur", 0

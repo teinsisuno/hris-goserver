@@ -99,6 +99,7 @@ func worktimeConfigFromPage(cfg map[string]any) worktimeConfig {
 		HalfDay:           toBool(cfg["worktime_half_day"]),
 		WorktimeTolerance: toInt(cfg["worktime_tolerance_minutes"]),
 		LateTolerance:     toInt(cfg["late_tolerance_minutes"]),
+		RoundingTolerance: toInt(cfg["rounding_tolerance_minutes"]),
 		Templates:         map[string]map[string]string{},
 	}
 	raw, ok := cfg["worktime_templates"].(map[string]any)

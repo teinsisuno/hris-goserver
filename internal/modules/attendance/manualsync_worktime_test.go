@@ -287,6 +287,46 @@ func TestComputeWorktime(t *testing.T) {
 			},
 			wantStatus: "hadir", wantHari: -1, wantReview: "under_hour", wantWaktu: 525, wantOvertime: 0,
 		},
+		{
+			// Overtime is rounded to 30-minute multiples with T=6:
+			// 57 sits within 3 minutes of 60, so it rounds up.
+			name: "pembulatan overtime 57 ke 60",
+			in:   day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 16:57:00") }),
+			cfg:  worktimeConfig{RoundingTolerance: 6},
+			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 537, wantOvertime: 60,
+		},
+		{
+			// 54 is exactly 6 minutes below 60; the tolerance is exclusive,
+			// so it rounds down to 30.
+			name: "pembulatan overtime 54 ke 30",
+			in:   day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 16:54:00") }),
+			cfg:  worktimeConfig{RoundingTolerance: 6},
+			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 534, wantOvertime: 30,
+		},
+		{
+			name: "pembulatan overtime 55 ke 60",
+			in:   day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 16:55:00") }),
+			cfg:  worktimeConfig{RoundingTolerance: 6},
+			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 535, wantOvertime: 60,
+		},
+		{
+			name: "pembulatan overtime 25 ke 30",
+			in:   day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 16:25:00") }),
+			cfg:  worktimeConfig{RoundingTolerance: 6},
+			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 505, wantOvertime: 30,
+		},
+		{
+			name: "pembulatan overtime 24 ke 0",
+			in:   day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 16:24:00") }),
+			cfg:  worktimeConfig{RoundingTolerance: 6},
+			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 504, wantOvertime: 0,
+		},
+		{
+			name: "toleransi pembulatan 0 tidak membulatkan",
+			in:   day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 16:57:00") }),
+			cfg:  worktimeConfig{},
+			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 537, wantOvertime: 57,
+		},
 	}
 
 	for _, tc := range tests {
@@ -308,6 +348,15 @@ func TestComputeWorktime(t *testing.T) {
 				t.Fatalf("overtime = %d, want %d", got.Overtime, tc.wantOvertime)
 			}
 		})
+	}
+}
+
+func TestWorktimeConfigRounding(t *testing.T) {
+	if got := worktimeConfigFromPage(map[string]any{"rounding_tolerance_minutes": 6}).RoundingTolerance; got != 6 {
+		t.Fatalf("rounding = %d, want 6", got)
+	}
+	if got := toInt(defaultsFor("manual-sync")["rounding_tolerance_minutes"]); got != 6 {
+		t.Fatalf("default rounding = %d, want 6", got)
 	}
 }
 

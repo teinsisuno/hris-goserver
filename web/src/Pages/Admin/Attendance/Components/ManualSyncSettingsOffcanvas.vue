@@ -65,7 +65,7 @@ const defaultWin = ref({ start: '05:00', end: '23:00' })
 const matrix = ref({})
 const perPage = ref(20)
 // Pengaturan analisis waktu kerja.
-const worktime = ref({ halfDay: false, tolerance: 0, lateTolerance: 0 })
+const worktime = ref({ halfDay: false, tolerance: 0, lateTolerance: 0, roundingTolerance: 6 })
 const worktimeMatrix = ref({})
 // Tab tampilan tabel: label sumber master group + daftar tab {id, name, codes[]}.
 const groupLabels = ref([])
@@ -80,7 +80,7 @@ const newTabName = ref('')
 // menyimpan supaya tidak hilang (PUT menimpa seluruh config halaman).
 const passthrough = ref({})
 
-const MANAGED_KEYS = ['detection_default', 'detection_windows', 'max_employees_in_list', 'display_group_label', 'display_tabs', 'worktime_half_day', 'worktime_tolerance_minutes', 'late_tolerance_minutes', 'worktime_templates']
+const MANAGED_KEYS = ['detection_default', 'detection_windows', 'max_employees_in_list', 'display_group_label', 'display_tabs', 'worktime_half_day', 'worktime_tolerance_minutes', 'late_tolerance_minutes', 'rounding_tolerance_minutes', 'worktime_templates']
 
 // Aturan hitung yang boleh dipilih di matriks template waktu kerja.
 const WORKTIME_RULES = [
@@ -160,6 +160,9 @@ async function fetchConfig() {
       halfDay: !!cfg.worktime_half_day,
       tolerance: Number(cfg.worktime_tolerance_minutes) || 0,
       lateTolerance: Number(cfg.late_tolerance_minutes) || 0,
+      roundingTolerance: cfg.rounding_tolerance_minutes == null
+        ? 6
+        : Number(cfg.rounding_tolerance_minutes) || 0,
     }
     worktimeMatrix.value = {}
     for (const [type, fams] of Object.entries(cfg.worktime_templates || {})) {
@@ -269,6 +272,7 @@ async function saveConfig() {
       worktime_half_day: !!worktime.value.halfDay,
       worktime_tolerance_minutes: Math.max(0, parseInt(worktime.value.tolerance) || 0),
       late_tolerance_minutes: Math.max(0, parseInt(worktime.value.lateTolerance) || 0),
+      rounding_tolerance_minutes: Math.max(0, parseInt(worktime.value.roundingTolerance) || 0),
       worktime_templates: worktimeTemplates,
     }
     const res = await put(`/api/v1/attendance/configs/${PAGE}`, { config: payload })
@@ -442,6 +446,12 @@ watch(
               <label class="ui-label" for="ms-wt-late">Toleransi keterlambatan (menit)</label>
               <input id="ms-wt-late" v-model.number="worktime.lateTolerance" type="number"
                 min="0" class="ui-input" :disabled="!canEdit" />
+            </div>
+            <div class="ui-field">
+              <label class="ui-label" for="ms-wt-rounding">Toleransi pembulatan overtime (menit)</label>
+              <input id="ms-wt-rounding" v-model.number="worktime.roundingTolerance" type="number"
+                min="0" max="29" class="ui-input" :disabled="!canEdit" />
+              <p class="ui-help">Overtime dibulatkan ke kelipatan 30 menit. Isi 0 untuk tanpa pembulatan.</p>
             </div>
           </div>
 

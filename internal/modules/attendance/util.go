@@ -378,6 +378,7 @@ func defaultsFor(page string) map[string]any {
 			"worktime_half_day":          false,
 			"worktime_tolerance_minutes": 0,
 			"late_tolerance_minutes":     0,
+			"rounding_tolerance_minutes": 6,
 			"worktime_templates":         map[string]any{},
 		}
 	case "sync-kehadiran":
