@@ -9,6 +9,13 @@ func TestOvertimeRoundingFromPageTolerance(t *testing.T) {
 		t.Fatalf("interval/threshold = %d/%d, want 30/5", interval, threshold)
 	}
 
+	// The page tolerance must beat both the engine setting and Calculator.
+	setting := map[string]any{"rounding_interval": 15, "rounding_threshold": 9}
+	calc := calculatorConfig{RoundingInterval: 60, RoundingThreshold: 10}
+	if i, th := overtimeRounding(general, setting, calc); i != 30 || th != 5 {
+		t.Fatalf("precedence interval/threshold = %d/%d, want 30/5", i, th)
+	}
+
 	cases := []struct{ minutes, want int }{
 		{0, 0}, {24, 0}, {25, 30}, {30, 30},
 		{54, 30}, {55, 60}, {84, 60}, {85, 90},

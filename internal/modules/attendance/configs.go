@@ -48,6 +48,49 @@ func (h *handler) configIndex(w http.ResponseWriter, _ *http.Request) {
 	httpx.JSON(w, http.StatusOK, httpx.H{"data": data})
 }
 
+var hitungLemburCapKeys = []string{"workday", "saturday", "sunday_holiday"}
+
+// validateHitungLemburGeneral rejects overtime caps that are not multiples of
+// the 30-minute rounding interval. Capping runs after rounding, so a cap of 8
+// would otherwise leave a final result that is not a rounded value. Zero or a
+// missing key means no cap and is always valid.
+func validateHitungLemburGeneral(cfg map[string]any) map[string][]string {
+	if cfg == nil {
+		return nil
+	}
+	raw, ok := cfg["max_overtime_minutes"]
+	if !ok || raw == nil {
+		return nil
+	}
+	caps, ok := raw.(map[string]any)
+	if !ok {
+		return map[string][]string{"config.max_overtime_minutes": {"Format maks lembur tidak valid."}}
+	}
+	errs := map[string][]string{}
+	for _, key := range hitungLemburCapKeys {
+		v, ok := caps[key]
+		if !ok || v == nil {
+			continue
+		}
+		n, okInt := asInt(v)
+		if !okInt {
+			errs["config.max_overtime_minutes."+key] = []string{"Maks lembur harus berupa bilangan bulat."}
+			continue
+		}
+		if n < 0 {
+			errs["config.max_overtime_minutes."+key] = []string{"Maks lembur tidak boleh negatif."}
+			continue
+		}
+		if n%30 != 0 {
+			errs["config.max_overtime_minutes."+key] = []string{"Maks lembur harus kelipatan 30 menit."}
+		}
+	}
+	if len(errs) == 0 {
+		return nil
+	}
+	return errs
+}
+
 func (h *handler) configShow(w http.ResponseWriter, r *http.Request) {
 	page := chi.URLParam(r, "page")
 	if !allowedConfigPages[page] {
@@ -70,6 +113,12 @@ func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 	if err := decodeJSON(r, &body); err != nil || body.Config == nil {
 		httpx.Validation(w, map[string][]string{"config": {"The config field is required."}})
 		return
+	}
+	if page == "hitung-lembur-general" {
+		if errs := validateHitungLemburGeneral(body.Config); len(errs) > 0 {
+			httpx.Validation(w, errs)
+			return
+		}
 	}
 	uid := currentUserID(r)
 	payload := jsonObjectBytes(body.Config)

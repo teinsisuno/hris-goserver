@@ -92,53 +92,53 @@ const incentiveCodes = computed({
         />
         <p class="ui-help">
           Hasil lembur dibulatkan ke kelipatan 30 menit. Sisa T menit sebelum
-          kelipatan berikutnya dibulatkan ke atas. Isi 0 untuk memakai threshold
-          Calculator.
+          kelipatan berikutnya dibulatkan ke atas. Isi 0 untuk memakai aturan
+          pembulatan halaman Engine, lalu Calculator Configs.
         </p>
       </div>
 
       <div class="grid grid-cols-3 gap-3">
         <div class="ui-field">
-          <label class="ui-label" for="hl-max-workday">Maks lembur — Workday</label>
+          <label class="ui-label" for="hl-max-workday">Maks lembur — Workday (menit)</label>
           <input
             id="hl-max-workday"
             v-model.number="draft.max_overtime_minutes.workday"
             type="number"
             min="0"
-            step="1"
+            step="30"
             inputmode="numeric"
             class="ui-input"
             :disabled="disabled"
           />
         </div>
         <div class="ui-field">
-          <label class="ui-label" for="hl-max-saturday">Maks lembur — Sabtu</label>
+          <label class="ui-label" for="hl-max-saturday">Maks lembur — Sabtu (menit)</label>
           <input
             id="hl-max-saturday"
             v-model.number="draft.max_overtime_minutes.saturday"
             type="number"
             min="0"
-            step="1"
+            step="30"
             inputmode="numeric"
             class="ui-input"
             :disabled="disabled"
           />
         </div>
         <div class="ui-field">
-          <label class="ui-label" for="hl-max-sunday">Maks lembur — Minggu/Libur</label>
+          <label class="ui-label" for="hl-max-sunday">Maks lembur — Minggu/Libur (menit)</label>
           <input
             id="hl-max-sunday"
             v-model.number="draft.max_overtime_minutes.sunday_holiday"
             type="number"
             min="0"
-            step="1"
+            step="30"
             inputmode="numeric"
             class="ui-input"
             :disabled="disabled"
           />
         </div>
       </div>
-      <p class="ui-help">0 = tanpa batas. Satuan menit.</p>
+      <p class="ui-help">0 atau kosong = tanpa batas. Satuan menit, wajib kelipatan 30.</p>
 
       <div class="space-y-1 border-t border-(--border-soft) pt-3">
         <label class="ui-label">Karyawan dikecualikan — Maks lembur Minggu/Libur</label>
