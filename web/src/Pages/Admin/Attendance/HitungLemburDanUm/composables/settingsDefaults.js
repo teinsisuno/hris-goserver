@@ -34,6 +34,7 @@ export const BUCKET_ROWS = ['KABAG', 'KASHIFT']
 export const SETTINGS_DEFAULTS = {
   'hitung-lembur-general': {
     late_tolerance_minutes: 0,
+    rounding_tolerance_minutes: 6,
     max_overtime_minutes: { workday: 0, saturday: 0, sunday_holiday: 0 },
     sunday_holiday_exempt_employee_ids: [],
     incentive_group_label: 'MANAJEMEN GAJI',
@@ -187,6 +188,7 @@ export function prepareForSave(page, draft, ctx = {}) {
     }
     return {
       late_tolerance_minutes: minutes(d.late_tolerance_minutes),
+      rounding_tolerance_minutes: minutes(d.rounding_tolerance_minutes),
       max_overtime_minutes: {
         workday: minutes(max.workday),
         saturday: minutes(max.saturday),

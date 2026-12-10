@@ -459,6 +459,18 @@ func roundingValue(setting map[string]any, cfg calculatorConfig, key string, def
 	return cfg.RoundingThreshold
 }
 
+// overtimeRounding resolves rounding for the Hitung Lembur job. A page
+// tolerance T wins over Calculator Configs: roundUpInterval rounds up when
+// the remainder is within threshold minutes of the next interval, so T maps
+// to threshold T-1. Zero tolerance keeps the legacy fallback.
+func overtimeRounding(general, setting map[string]any, cfg calculatorConfig) (interval, threshold int) {
+	if tol := toInt(general["rounding_tolerance_minutes"]); tol > 0 {
+		return 30, tol - 1
+	}
+	return roundingValue(setting, cfg, "rounding_interval", 30),
+		roundingValue(setting, cfg, "rounding_threshold", 5)
+}
+
 type calcResult struct {
 	LateMinutes, LM, LMCount, Overtime, OvertimeCount int
 }

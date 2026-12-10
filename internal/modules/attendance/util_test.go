@@ -4,7 +4,7 @@ import "testing"
 
 func TestDefaultsForHitungLemburPages(t *testing.T) {
 	cases := map[string][]string{
-		"hitung-lembur-general":      {"late_tolerance_minutes", "max_overtime_minutes", "incentive_group_label", "incentive_by_label"},
+		"hitung-lembur-general":      {"late_tolerance_minutes", "rounding_tolerance_minutes", "max_overtime_minutes", "incentive_group_label", "incentive_by_label"},
 		"hitung-lembur-group":        {"source_group_label", "by_label"},
 		"hitung-lembur-um-ov":        {"source_group_label", "by_label"},
 		"hitung-lembur-kalkulasi-ov": {"rules"},

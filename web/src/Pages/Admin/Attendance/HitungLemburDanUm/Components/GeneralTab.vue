@@ -77,6 +77,26 @@ const incentiveCodes = computed({
         <p class="ui-help">Isi 0 berarti memakai toleransi tiap shift. Nilai &gt; 0 menimpa toleransi semua shift.</p>
       </div>
 
+      <div class="ui-field">
+        <label class="ui-label" for="hl-general-rounding">Toleransi pembulatan (menit)</label>
+        <input
+          id="hl-general-rounding"
+          v-model.number="draft.rounding_tolerance_minutes"
+          type="number"
+          min="0"
+          max="29"
+          step="1"
+          inputmode="numeric"
+          class="ui-input"
+          :disabled="disabled"
+        />
+        <p class="ui-help">
+          Hasil lembur dibulatkan ke kelipatan 30 menit. Sisa T menit sebelum
+          kelipatan berikutnya dibulatkan ke atas. Isi 0 untuk memakai threshold
+          Calculator.
+        </p>
+      </div>
+
       <div class="grid grid-cols-3 gap-3">
         <div class="ui-field">
           <label class="ui-label" for="hl-max-workday">Maks lembur — Workday</label>

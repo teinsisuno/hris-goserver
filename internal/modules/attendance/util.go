@@ -422,6 +422,7 @@ func defaultsFor(page string) map[string]any {
 	case "hitung-lembur-general":
 		return map[string]any{
 			"late_tolerance_minutes":             0,
+			"rounding_tolerance_minutes":         6,
 			"max_overtime_minutes":               map[string]any{"workday": 0, "saturday": 0, "sunday_holiday": 0},
 			"sunday_holiday_exempt_employee_ids": []any{},
 			"incentive_group_label":              "MANAJEMEN GAJI",

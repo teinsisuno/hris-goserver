@@ -230,8 +230,7 @@ func (h *handler) runHitungLemburJob(jobID, startDate, endDate string, workBaseI
 
 		workDayMinutes, halfDayMinutes := hitungLemburMinutes(engine, wpID)
 		cfg := engine.config(wpID)
-		roundingInterval := roundingValue(engine.setting, cfg, "rounding_interval", 30)
-		roundingThreshold := roundingValue(engine.setting, cfg, "rounding_threshold", 5)
+		roundingInterval, roundingThreshold := overtimeRounding(general, engine.setting, cfg)
 		tolerance := generalTolerance
 		if tolerance <= 0 {
 			tolerance = roster.Tolerance
