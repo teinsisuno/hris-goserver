@@ -21,11 +21,13 @@
     >
       <div v-if="show" class="fixed inset-0 z-50 flex items-center justify-center pointer-events-none p-4">
         <div :class="panelClasses">
-          <div class="flex justify-between items-center px-4 py-3 border-b border-(--border-soft)">
-            <h3 class="text-base font-semibold text-(--text-main)">{{ title }}</h3>
+          <div class="flex justify-between items-center px-4 py-3 border-b border-(--border-soft) shrink-0">
+            <slot name="header">
+              <h3 class="text-base font-semibold text-(--text-main)">{{ title }}</h3>
+            </slot>
             <button
               v-if="closeable"
-              class="ui-row-action"
+              class="ui-row-action shrink-0"
               @click="close"
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -35,11 +37,11 @@
             </button>
           </div>
 
-          <div class="p-4">
+          <div :class="bodyClasses">
             <slot />
           </div>
 
-          <div v-if="$slots.footer" class="px-4 py-3 border-t border-(--border-soft) flex justify-end gap-2">
+          <div v-if="$slots.footer" :class="footerClasses">
             <slot name="footer" />
           </div>
         </div>
@@ -48,14 +50,27 @@
   </Teleport>
 </template>
 
+<script>
+// Stack modal yang sedang terbuka, agar scroll-lock dan Escape tetap benar
+// ketika dua modal tampil bersamaan (mis. daftar + form/konfirmasi).
+let modalStack = []
+let instanceSeq = 0
+</script>
+
 <script setup>
 import { computed, watch, onBeforeUnmount } from 'vue'
+
+const uid = ++instanceSeq
 
 const props = defineProps({
   show: { type: Boolean, default: false },
   title: { type: String, default: '' },
   size: { type: String, default: 'md' },
   closeable: { type: Boolean, default: true },
+  // Kelas tambahan untuk body; ganti padding bawaan bila perlu.
+  bodyClass: { type: String, default: '' },
+  // Kelas footer; bila diisi, menggantikan kelas bawaan sepenuhnya.
+  footerClass: { type: String, default: '' },
 })
 
 const emit = defineEmits(['close'])
@@ -68,7 +83,16 @@ const sizeClasses = {
 }
 
 const panelClasses = computed(() => {
-  return `bg-(--bg-card) rounded-md shadow-2xl w-full pointer-events-auto ${sizeClasses[props.size] || sizeClasses.md} max-h-[90vh] overflow-y-auto`
+  return `bg-(--bg-card) rounded-md shadow-2xl w-full pointer-events-auto ${sizeClasses[props.size] || sizeClasses.md} max-h-[90vh] flex flex-col`
+})
+
+// Header & footer tetap di tempat; hanya body yang bisa di-scroll.
+const bodyClasses = computed(() => {
+  return `flex-1 min-h-0 overflow-y-auto ${props.bodyClass || 'p-4'}`
+})
+
+const footerClasses = computed(() => {
+  return `shrink-0 ${props.footerClass || 'px-4 py-3 border-t border-(--border-soft) flex justify-end gap-2'}`
 })
 
 function close() {
@@ -82,23 +106,27 @@ function handleBackdropClick() {
 }
 
 function handleEscape(e) {
-  if (e.key === 'Escape' && props.show && props.closeable) {
+  // Hanya modal paling atas yang merespons Escape.
+  if (e.key === 'Escape' && props.show && props.closeable && modalStack[modalStack.length - 1] === uid) {
     close()
   }
 }
 
 watch(() => props.show, (val) => {
   if (val) {
-    document.body.style.overflow = 'hidden'
+    if (!modalStack.includes(uid)) modalStack.push(uid)
+    if (modalStack.length === 1) document.body.style.overflow = 'hidden'
     document.addEventListener('keydown', handleEscape)
   } else {
-    document.body.style.overflow = ''
+    modalStack = modalStack.filter((id) => id !== uid)
+    if (modalStack.length === 0) document.body.style.overflow = ''
     document.removeEventListener('keydown', handleEscape)
   }
-})
+}, { immediate: true })
 
 onBeforeUnmount(() => {
-  document.body.style.overflow = ''
+  modalStack = modalStack.filter((id) => id !== uid)
+  if (modalStack.length === 0) document.body.style.overflow = ''
   document.removeEventListener('keydown', handleEscape)
 })
 </script>

@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useNotificationStore } from '../../../../../Stores/notification'
+import BaseModal from '../../../../../Components/BaseModal.vue'
 
 const props = defineProps({
   show: Boolean,
@@ -150,121 +151,121 @@ const downloadTemplate = async () => {
 </script>
 
 <template>
-  <div v-if="show" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
-    <div class="bg-(--bg-card) w-full max-w-4xl rounded-md shadow-2xl border border-(--border-soft) overflow-hidden flex flex-col max-h-[90vh]">
+  <BaseModal
+    :show="show"
+    size="xl"
+    :closeable="!isUploading && !isProcessing"
+    body-class="p-6"
+    footer-class="p-6 border-t border-(--border-soft) flex justify-end gap-3 bg-(--bg-elevated)"
+    @close="closeModal"
+  >
+    <template #header>
+      <div>
+        <h2 class="text-xl font-bold text-(--text-main)">Import Karyawan Group</h2>
+        <p class="text-sm text-(--text-muted) mt-1">
+          {{ step === 1 ? 'Upload file Excel/CSV berisi NIP karyawan' : 'Preview Data Import' }}
+        </p>
+      </div>
+    </template>
 
-      <!-- Header -->
-      <div class="p-6 border-b border-(--border-soft) flex items-center justify-between shrink-0">
+    <!-- Step 1: Upload -->
+    <div v-if="step === 1" class="space-y-6">
+      <div class="bg-(--primary)/10 p-4 rounded-md border border-(--primary)/20 flex items-start gap-3">
+        <i class="bx bx-info-circle text-(--primary) text-xl mt-0.5"></i>
         <div>
-          <h2 class="text-xl font-bold text-(--text-main)">Import Karyawan Group</h2>
-          <p class="text-sm text-(--text-muted) mt-1">
-            {{ step === 1 ? 'Upload file Excel/CSV berisi NIP karyawan' : 'Preview Data Import' }}
-          </p>
-        </div>
-        <button @click="closeModal" class="p-2 hover:bg-(--bg-elevated) rounded-full text-(--text-soft) transition-colors">
-          <i class="bx bx-x text-2xl"></i>
-        </button>
-      </div>
-
-      <!-- Step 1: Upload -->
-      <div v-if="step === 1" class="p-6 space-y-6 flex-1 overflow-y-auto">
-        <div class="bg-(--primary)/10 p-4 rounded-md border border-(--primary)/20 flex items-start gap-3">
-          <i class="bx bx-info-circle text-(--primary) text-xl mt-0.5"></i>
-          <div>
-            <h4 class="text-sm font-bold text-(--primary) mb-1">Panduan Import</h4>
-            <ul class="text-sm text-(--text-main) list-disc list-inside space-y-1">
-              <li>Kolom A: <strong>NIP</strong> karyawan (wajib).</li>
-              <li>Kolom B: Nama karyawan (opsional, untuk referensi).</li>
-              <li>Karyawan dengan NIP valid akan dimasukkan ke group periode aktif.</li>
-            </ul>
-            <button @click="downloadTemplate" :disabled="isDownloading" class="mt-3 text-sm font-semibold text-(--primary) hover:underline flex items-center gap-1 disabled:opacity-50">
-              <i v-if="isDownloading" class="bx bx-loader-alt animate-spin"></i>
-              <i v-else class="bx bx-download"></i> Download Template Excel
-            </button>
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-sm font-medium text-(--text-main) mb-2">Pilih File</label>
-          <input
-            ref="fileInput"
-            type="file"
-            accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
-            @change="handleFileChange"
-            class="block w-full text-sm text-(--text-main) file:mr-4 file:py-2.5 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-(--primary) file:text-white hover:file:bg-(--primary)/90 cursor-pointer border border-(--border-soft) rounded-md p-1"
-          />
+          <h4 class="text-sm font-bold text-(--primary) mb-1">Panduan Import</h4>
+          <ul class="text-sm text-(--text-main) list-disc list-inside space-y-1">
+            <li>Kolom A: <strong>NIP</strong> karyawan (wajib).</li>
+            <li>Kolom B: Nama karyawan (opsional, untuk referensi).</li>
+            <li>Karyawan dengan NIP valid akan dimasukkan ke group periode aktif.</li>
+          </ul>
+          <button @click="downloadTemplate" :disabled="isDownloading" class="mt-3 text-sm font-semibold text-(--primary) hover:underline flex items-center gap-1 disabled:opacity-50">
+            <i v-if="isDownloading" class="bx bx-loader-alt animate-spin"></i>
+            <i v-else class="bx bx-download"></i> Download Template Excel
+          </button>
         </div>
       </div>
 
-      <!-- Step 2: Preview -->
-      <div v-if="step === 2" class="p-6 space-y-4 flex-1 overflow-y-auto min-h-0">
-        <div class="flex items-center gap-4 text-sm mb-2">
-          <span class="text-(--text-main) font-bold">Periode: {{ periodName }}</span>
-          <div class="flex items-center gap-1 text-(--success) font-medium">
-            <i class="bx bx-check-circle text-lg"></i>
-            {{ previewData.filter(d => d.is_valid).length }} Valid
-          </div>
-          <div class="flex items-center gap-1 text-(--danger) font-medium">
-            <i class="bx bx-x-circle text-lg"></i>
-            {{ previewData.filter(d => !d.is_valid).length }} Invalid
-          </div>
-        </div>
-
-        <div class="border border-(--border-soft) rounded-md overflow-hidden">
-          <table class="w-full text-left text-sm border-collapse">
-            <thead class="bg-(--bg-elevated) text-(--text-muted) text-xs uppercase font-medium">
-              <tr>
-                <th class="px-4 py-3 border-b border-(--border-soft)">Baris</th>
-                <th class="px-4 py-3 border-b border-(--border-soft)">NIP</th>
-                <th class="px-4 py-3 border-b border-(--border-soft)">Karyawan</th>
-                <th class="px-4 py-3 border-b border-(--border-soft)">Status</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-(--border-soft)">
-              <tr v-for="item in previewData" :key="item.row" :class="!item.is_valid ? 'bg-(--danger)/5' : ''">
-                <td class="px-4 py-3 text-center text-(--text-soft)">{{ item.row }}</td>
-                <td class="px-4 py-3 font-mono text-(--text-main)">{{ item.nip }}</td>
-                <td class="px-4 py-3 text-(--text-main)">{{ item.employee_name }}</td>
-                <td class="px-4 py-3">
-                  <span v-if="item.is_valid" class="px-2 py-1 text-xs rounded-full bg-(--success)/10 text-(--success) font-semibold">Valid</span>
-                  <span v-else class="px-2 py-1 text-xs rounded-full bg-(--danger)/10 text-(--danger) font-semibold" :title="item.error">{{ item.error }}</span>
-                </td>
-              </tr>
-              <tr v-if="previewData.length === 0">
-                <td colspan="4" class="px-4 py-8 text-center text-(--text-muted)">Tidak ada data</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <!-- Footer -->
-      <div class="p-6 border-t border-(--border-soft) flex justify-end gap-3 bg-(--bg-elevated) shrink-0">
-        <button @click="closeModal" class="px-5 py-2.5 text-sm font-bold text-(--text-soft) hover:text-(--text-main) transition-colors">
-          Batal
-        </button>
-
-        <button
-          v-if="step === 1"
-          @click="handleUpload"
-          :disabled="isUploading || !file"
-          class="bg-(--primary) text-white px-6 py-2.5 rounded-md text-sm font-bold shadow-md hover:bg-(--primary)/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-        >
-          <i v-if="isUploading" class="bx bx-loader-alt animate-spin text-lg"></i>
-          {{ isUploading ? 'Memproses...' : 'Preview Data' }}
-        </button>
-
-        <button
-          v-if="step === 2"
-          @click="handleProcess"
-          :disabled="isProcessing || previewData.filter(d => d.is_valid).length === 0"
-          class="bg-(--success) text-white px-6 py-2.5 rounded-md text-sm font-bold shadow-md shadow-(--success)/20 hover:bg-(--success)/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
-        >
-          <i v-if="isProcessing" class="bx bx-loader-alt animate-spin text-lg"></i>
-          <i v-else class="bx bx-save text-lg"></i>
-          {{ isProcessing ? 'Menyimpan...' : 'Simpan Valid Data' }}
-        </button>
+      <div>
+        <label class="block text-sm font-medium text-(--text-main) mb-2">Pilih File</label>
+        <input
+          ref="fileInput"
+          type="file"
+          accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
+          @change="handleFileChange"
+          class="block w-full text-sm text-(--text-main) file:mr-4 file:py-2.5 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-(--primary) file:text-white hover:file:bg-(--primary)/90 cursor-pointer border border-(--border-soft) rounded-md p-1"
+        />
       </div>
     </div>
-  </div>
+
+    <!-- Step 2: Preview -->
+    <div v-if="step === 2" class="space-y-4">
+      <div class="flex items-center gap-4 text-sm mb-2">
+        <span class="text-(--text-main) font-bold">Periode: {{ periodName }}</span>
+        <div class="flex items-center gap-1 text-(--success) font-medium">
+          <i class="bx bx-check-circle text-lg"></i>
+          {{ previewData.filter(d => d.is_valid).length }} Valid
+        </div>
+        <div class="flex items-center gap-1 text-(--danger) font-medium">
+          <i class="bx bx-x-circle text-lg"></i>
+          {{ previewData.filter(d => !d.is_valid).length }} Invalid
+        </div>
+      </div>
+
+      <div class="border border-(--border-soft) rounded-md overflow-hidden">
+        <table class="w-full text-left text-sm border-collapse">
+          <thead class="bg-(--bg-elevated) text-(--text-muted) text-xs uppercase font-medium">
+            <tr>
+              <th class="px-4 py-3 border-b border-(--border-soft)">Baris</th>
+              <th class="px-4 py-3 border-b border-(--border-soft)">NIP</th>
+              <th class="px-4 py-3 border-b border-(--border-soft)">Karyawan</th>
+              <th class="px-4 py-3 border-b border-(--border-soft)">Status</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-(--border-soft)">
+            <tr v-for="item in previewData" :key="item.row" :class="!item.is_valid ? 'bg-(--danger)/5' : ''">
+              <td class="px-4 py-3 text-center text-(--text-soft)">{{ item.row }}</td>
+              <td class="px-4 py-3 font-mono text-(--text-main)">{{ item.nip }}</td>
+              <td class="px-4 py-3 text-(--text-main)">{{ item.employee_name }}</td>
+              <td class="px-4 py-3">
+                <span v-if="item.is_valid" class="px-2 py-1 text-xs rounded-full bg-(--success)/10 text-(--success) font-semibold">Valid</span>
+                <span v-else class="px-2 py-1 text-xs rounded-full bg-(--danger)/10 text-(--danger) font-semibold" :title="item.error">{{ item.error }}</span>
+              </td>
+            </tr>
+            <tr v-if="previewData.length === 0">
+              <td colspan="4" class="px-4 py-8 text-center text-(--text-muted)">Tidak ada data</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <template #footer>
+      <button @click="closeModal" class="px-5 py-2.5 text-sm font-bold text-(--text-soft) hover:text-(--text-main) transition-colors">
+        Batal
+      </button>
+
+      <button
+        v-if="step === 1"
+        @click="handleUpload"
+        :disabled="isUploading || !file"
+        class="bg-(--primary) text-white px-6 py-2.5 rounded-md text-sm font-bold shadow-md hover:bg-(--primary)/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+      >
+        <i v-if="isUploading" class="bx bx-loader-alt animate-spin text-lg"></i>
+        {{ isUploading ? 'Memproses...' : 'Preview Data' }}
+      </button>
+
+      <button
+        v-if="step === 2"
+        @click="handleProcess"
+        :disabled="isProcessing || previewData.filter(d => d.is_valid).length === 0"
+        class="bg-(--success) text-white px-6 py-2.5 rounded-md text-sm font-bold shadow-md shadow-(--success)/20 hover:bg-(--success)/90 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+      >
+        <i v-if="isProcessing" class="bx bx-loader-alt animate-spin text-lg"></i>
+        <i v-else class="bx bx-save text-lg"></i>
+        {{ isProcessing ? 'Menyimpan...' : 'Simpan Valid Data' }}
+      </button>
+    </template>
+  </BaseModal>
 </template>

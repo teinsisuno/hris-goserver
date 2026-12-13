@@ -131,19 +131,13 @@
     </div>
 
     <!-- ======== Modal Daftar Karyawan ======== -->
-    <div
-      v-if="showEmployees"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      @click.self="showEmployees = false"
+    <BaseModal
+      :show="showEmployees"
+      title="Daftar Karyawan Titipan"
+      size="lg"
+      @close="showEmployees = false"
     >
-      <div class="bg-(--bg-card) rounded-xl shadow-xl w-full max-w-2xl mx-4 max-h-[80vh] flex flex-col">
-        <div class="flex items-center justify-between p-4 border-b border-(--border-soft)">
-          <h2 class="text-lg font-bold text-(--text-main)">Daftar Karyawan Titipan</h2>
-          <button @click="showEmployees = false" class="p-1 rounded-md hover:bg-(--bg-elevated) text-(--text-muted)">
-            <i class="bx bx-x text-xl"></i>
-          </button>
-        </div>
-        <div class="p-4 overflow-y-auto flex-1">
+      <div>
           <!-- Search -->
           <div class="flex gap-3 mb-4">
             <input v-model="empSearch" @input="debouncedEmpSearch" placeholder="Cari nama/kode..."
@@ -191,15 +185,17 @@
               <button :disabled="empPage >= empPagination.last_page" @click="empPage++; fetchEmployees()" class="px-2 py-1 border border-(--border-soft) rounded disabled:opacity-40">›</button>
             </div>
           </div>
-        </div>
       </div>
-    </div>
+    </BaseModal>
 
     <!-- Modal Form Karyawan -->
-    <div v-if="showForm" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="showForm = false">
-      <div class="bg-(--bg-card) rounded-xl shadow-xl w-full max-w-lg mx-4 p-6">
-        <h2 class="text-lg font-bold text-(--text-main) mb-4">{{ editId ? 'Edit' : 'Tambah' }} Karyawan</h2>
-        <form @submit.prevent="submitEmployee" class="space-y-3">
+    <BaseModal
+      :show="showForm"
+      :title="(editId ? 'Edit' : 'Tambah') + ' Karyawan'"
+      size="md"
+      @close="showForm = false"
+    >
+        <form id="karyawan-titipan-form" @submit.prevent="submitEmployee" class="space-y-3">
           <div>
             <label class="block text-xs font-semibold text-(--text-muted) mb-1 uppercase">Nama <span class="text-red-500">*</span></label>
             <input v-model="form.nama" required class="w-full px-3 py-2 bg-(--bg-elevated) border border-(--border-soft) rounded-md text-sm outline-none focus:ring-2 focus:ring-(--primary)" />
@@ -233,32 +229,32 @@
               <option value="nonaktif">Nonaktif</option>
             </select>
           </div>
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" @click="showForm = false" class="px-4 py-2 text-sm border border-(--border-soft) rounded-md hover:bg-(--bg-elevated)">Batal</button>
-            <button type="submit" :disabled="saving || (editId ? !canUpdate('karyawan_titipan') : !canCreate('karyawan_titipan'))" class="px-4 py-2 text-sm text-white bg-(--primary) rounded-md hover:opacity-90 disabled:opacity-50">{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
-          </div>
         </form>
-      </div>
-    </div>
+
+      <template #footer>
+        <button type="button" @click="showForm = false" class="px-4 py-2 text-sm border border-(--border-soft) rounded-md hover:bg-(--bg-elevated)">Batal</button>
+        <button type="submit" form="karyawan-titipan-form" :disabled="saving || (editId ? !canUpdate('karyawan_titipan') : !canCreate('karyawan_titipan'))" class="px-4 py-2 text-sm text-white bg-(--primary) rounded-md hover:opacity-90 disabled:opacity-50">{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
+      </template>
+    </BaseModal>
 
     <!-- Confirm Delete -->
-    <div v-if="showDel" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click.self="showDel = false">
-      <div class="bg-(--bg-card) rounded-xl shadow-xl w-full max-w-sm mx-4 p-6">
-        <p class="text-(--text-main) mb-4">Hapus <b>{{ delTarget?.nama }}</b>?</p>
-        <div class="flex justify-end gap-2">
-          <button @click="showDel = false" class="px-4 py-2 text-sm border border-(--border-soft) rounded-md">Batal</button>
-          <button :disabled="!canDelete('karyawan_titipan')" @click="doDelete" class="px-4 py-2 text-sm text-white bg-red-600 rounded-md hover:bg-red-700 disabled:opacity-40">Hapus</button>
-        </div>
-      </div>
-    </div>
+    <ConfirmDialog
+      :show="showDel"
+      title="Hapus Karyawan"
+      :message="`Hapus ${delTarget?.nama ?? ''}?`"
+      confirm-text="Hapus"
+      variant="danger"
+      @confirm="doDelete"
+      @cancel="showDel = false"
+    />
 
     <!-- Status Picker Popup -->
-    <div
-      v-if="showPicker"
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      @click.self="showPicker = false"
+    <BaseModal
+      :show="showPicker"
+      title="Ganti Status"
+      size="sm"
+      @close="showPicker = false"
     >
-      <div class="bg-(--bg-card) rounded-xl shadow-xl w-64 mx-4 p-4">
         <p class="text-xs text-(--text-muted) mb-2">Ganti status — {{ pickerEmployee }}</p>
         <p class="text-xs text-(--text-soft) mb-3">{{ pickerDate }}</p>
         <div class="grid grid-cols-3 gap-2">
@@ -272,9 +268,11 @@
             {{ s.label }}
           </button>
         </div>
-        <button @click="showPicker = false" class="mt-3 w-full py-1.5 text-xs text-(--text-muted) border border-(--border-soft) rounded-md hover:bg-(--bg-elevated)">Batal</button>
-      </div>
-    </div>
+
+      <template #footer>
+        <button @click="showPicker = false" class="px-4 py-2 text-sm text-(--text-muted) border border-(--border-soft) rounded-md hover:bg-(--bg-elevated)">Batal</button>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
@@ -282,6 +280,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { useApi } from '@/composables/useApi'
 import { usePermission } from '@/composables/usePermission'
+import BaseModal from '@/Components/BaseModal.vue'
+import ConfirmDialog from '@/Components/ConfirmDialog.vue'
 
 const { get, post, put, del } = useApi()
 const { canCreate, canUpdate, canDelete } = usePermission()

@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { useApi } from '../../../../composables/useApi';
+import BaseModal from '../../../../Components/BaseModal.vue';
 
 const route = useRoute();
 const { get } = useApi();
@@ -600,72 +601,73 @@ function isLmDayForRow(day) {
         </template>
 
         <!-- Modal: Pilih Karyawan untuk Export -->
-        <div v-if="showEmployeeModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <div class="absolute inset-0 bg-black/50" @click="closeExportModal"></div>
-            <div class="relative bg-(--bg-card) border border-(--border-soft) rounded-2xl shadow-xl w-full max-w-2xl flex flex-col max-h-[80vh]">
-                <!-- Header -->
-                <div class="flex items-center justify-between px-6 py-4 border-b border-(--border-soft) shrink-0">
+        <BaseModal
+            :show="showEmployeeModal"
+            size="lg"
+            :closeable="!isExportingSelected"
+            body-class="px-2 py-2"
+            footer-class="px-6 py-4 border-t border-(--border-soft) flex items-center justify-between"
+            @close="closeExportModal"
+        >
+            <!-- Header -->
+            <template #header>
+                <div class="flex-1">
                     <h3 class="text-lg font-bold text-(--text-main)">
                         <i class="bx bx-check-square mr-2 text-teal-600"></i>Pilih Karyawan
                     </h3>
-                    <button @click="closeExportModal" :disabled="isExportingSelected" class="text-(--text-muted) hover:text-(--text-main) transition disabled:opacity-50">
-                        <i class="bx bx-x text-2xl"></i>
+                    <div class="mt-3 flex flex-wrap items-center gap-3">
+                        <div class="relative flex-1 min-w-[200px]">
+                            <i class="bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-(--text-soft)"></i>
+                            <input v-model="modalSearch" type="text" placeholder="Cari karyawan..." class="pl-9 pr-3 py-2 w-full border border-(--border-soft) rounded-lg bg-(--bg-card) text-(--text-main) text-sm focus:ring-2 focus:ring-teal-500" />
+                        </div>
+                        <label class="flex items-center gap-2 text-sm text-(--text-muted) cursor-pointer select-none">
+                            <input type="checkbox" :checked="isAllSelected" @change="toggleAll" class="accent-teal-600 w-4 h-4" />
+                            Pilih Semua
+                        </label>
+                    </div>
+                </div>
+            </template>
+
+            <!-- List -->
+            <div v-if="isLoadingEmployees" class="flex justify-center py-12">
+                <i class="bx bx-loader-alt animate-spin text-3xl text-teal-600"></i>
+            </div>
+            <div v-else>
+                <p v-if="filteredEmployees.length === 0" class="text-center text-(--text-muted) py-10">
+                    <i class="bx bx-data text-4xl mb-3 block text-gray-300"></i>
+                    Tidak ada karyawan
+                </p>
+                <label v-for="emp in filteredEmployees" :key="emp.id"
+                    class="flex items-center gap-3 px-4 py-2.5 rounded-lg hover:bg-indigo-50/30 cursor-pointer transition">
+                    <input type="checkbox" :checked="selectedIds.includes(emp.id)" @change="toggleEmployee(emp.id)" class="accent-teal-600 w-4 h-4 shrink-0" />
+                    <div class="flex-1 min-w-0">
+                        <div class="font-medium text-sm text-(--text-main) truncate">{{ emp.employee_name }}</div>
+                        <div class="text-xs text-(--text-muted) font-mono">{{ emp.employee_code }}</div>
+                    </div>
+                    <div class="text-xs text-(--text-soft) text-right shrink-0">
+                        <div>{{ emp.department }}</div>
+                        <div>{{ emp.position }}</div>
+                    </div>
+                </label>
+            </div>
+
+            <!-- Footer -->
+            <template #footer>
+                <span class="text-sm text-(--text-muted)">{{ selectedCount }} karyawan terpilih</span>
+                <div class="flex gap-2">
+                    <button @click="closeExportModal" :disabled="isExportingSelected"
+                        class="px-4 py-2 border border-(--border-soft) rounded-lg text-(--text-muted) hover:bg-gray-50 transition text-sm disabled:opacity-50">
+                        Batal
+                    </button>
+                    <button @click="confirmExportSelected" :disabled="selectedCount === 0 || isExportingSelected"
+                        class="px-5 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition text-sm font-medium inline-flex items-center gap-2">
+                        <i v-if="isExportingSelected" class="bx bx-loader-alt animate-spin"></i>
+                        <i v-else class="bx bx-spreadsheet"></i>
+                        {{ isExportingSelected ? 'Exporting...' : `Export (${selectedCount})` }}
                     </button>
                 </div>
-
-                <!-- Search + Select All -->
-                <div class="px-6 py-3 border-b border-(--border-soft) flex flex-wrap items-center gap-3 shrink-0">
-                    <div class="relative flex-1 min-w-[200px]">
-                        <i class="bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-(--text-soft)"></i>
-                        <input v-model="modalSearch" type="text" placeholder="Cari karyawan..." class="pl-9 pr-3 py-2 w-full border border-(--border-soft) rounded-lg bg-(--bg-card) text-(--text-main) text-sm focus:ring-2 focus:ring-teal-500" />
-                    </div>
-                    <label class="flex items-center gap-2 text-sm text-(--text-muted) cursor-pointer select-none">
-                        <input type="checkbox" :checked="isAllSelected" @change="toggleAll" class="accent-teal-600 w-4 h-4" />
-                        Pilih Semua
-                    </label>
-                </div>
-
-                <!-- List -->
-                <div v-if="isLoadingEmployees" class="flex justify-center py-12">
-                    <i class="bx bx-loader-alt animate-spin text-3xl text-teal-600"></i>
-                </div>
-                <div v-else class="overflow-y-auto flex-1 px-2 py-2">
-                    <p v-if="filteredEmployees.length === 0" class="text-center text-(--text-muted) py-10">
-                        <i class="bx bx-data text-4xl mb-3 block text-gray-300"></i>
-                        Tidak ada karyawan
-                    </p>
-                    <label v-for="emp in filteredEmployees" :key="emp.id"
-                        class="flex items-center gap-3 px-4 py-2.5 rounded-lg hover:bg-indigo-50/30 cursor-pointer transition">
-                        <input type="checkbox" :checked="selectedIds.includes(emp.id)" @change="toggleEmployee(emp.id)" class="accent-teal-600 w-4 h-4 shrink-0" />
-                        <div class="flex-1 min-w-0">
-                            <div class="font-medium text-sm text-(--text-main) truncate">{{ emp.employee_name }}</div>
-                            <div class="text-xs text-(--text-muted) font-mono">{{ emp.employee_code }}</div>
-                        </div>
-                        <div class="text-xs text-(--text-soft) text-right shrink-0">
-                            <div>{{ emp.department }}</div>
-                            <div>{{ emp.position }}</div>
-                        </div>
-                    </label>
-                </div>
-
-                <!-- Footer -->
-                <div class="flex items-center justify-between px-6 py-4 border-t border-(--border-soft) shrink-0">
-                    <span class="text-sm text-(--text-muted)">{{ selectedCount }} karyawan terpilih</span>
-                    <div class="flex gap-2">
-                        <button @click="closeExportModal" :disabled="isExportingSelected"
-                            class="px-4 py-2 border border-(--border-soft) rounded-lg text-(--text-muted) hover:bg-gray-50 transition text-sm disabled:opacity-50">
-                            Batal
-                        </button>
-                        <button @click="confirmExportSelected" :disabled="selectedCount === 0 || isExportingSelected"
-                            class="px-5 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition text-sm font-medium inline-flex items-center gap-2">
-                            <i v-if="isExportingSelected" class="bx bx-loader-alt animate-spin"></i>
-                            <i v-else class="bx bx-spreadsheet"></i>
-                            {{ isExportingSelected ? 'Exporting...' : `Export (${selectedCount})` }}
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
+            </template>
+        </BaseModal>
     </div>
 </template>
 

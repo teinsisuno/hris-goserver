@@ -187,37 +187,15 @@
     </div>
 
     <!-- ====== IMPORT MODAL ====== -->
-    <Transition
-      enter-active-class="transition duration-300 ease-out"
-      enter-from-class="opacity-0"
-      enter-to-class="opacity-100"
-      leave-active-class="transition duration-200 ease-in"
-      leave-from-class="opacity-100"
-      leave-to-class="opacity-0"
+    <BaseModal
+      :show="showImportModal"
+      title="Import Roster Excel"
+      size="md"
+      :closeable="!importing"
+      body-class="p-6 space-y-4"
+      footer-class="px-6 py-4 border-t border-(--border-soft) flex justify-end gap-3"
+      @close="closeImportModal"
     >
-      <div
-        v-if="showImportModal"
-        class="fixed inset-0 z-40 bg-gray-900/60 backdrop-blur-sm flex items-center justify-center pointer-events-none p-4"
-        @click.self="closeImportModal"
-      >
-        <div class="bg-(--bg-card) rounded-xl shadow-2xl w-full max-w-lg pointer-events-auto max-h-[90vh] overflow-y-auto">
-          <!-- Header -->
-          <div class="flex justify-between items-center px-6 py-4 border-b border-(--border-soft)">
-            <h3 class="text-lg font-semibold text-(--text-main)">Import Roster Excel</h3>
-            <button
-              class="text-(--text-muted) hover:text-(--text-main) transition-colors"
-              @click="closeImportModal"
-              :disabled="importing"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
-            </button>
-          </div>
-
-          <!-- Body -->
-          <div class="p-6 space-y-4">
             <div>
               <h4 class="text-sm font-semibold text-(--text-main) mb-1">Format File</h4>
               <p class="text-xs text-(--text-muted)">
@@ -305,27 +283,23 @@
                 <p v-if="importResult.errors.length > 5" class="text-xs opacity-50">...dan {{ importResult.errors.length - 5 }} lainnya</p>
               </div>
             </div>
-          </div>
 
-          <!-- Footer -->
-          <div class="px-6 py-4 border-t border-(--border-soft) flex justify-end gap-3">
-            <button
-              class="px-4 py-2 text-sm font-medium rounded-md border border-(--border-soft) text-(--text-main) hover:bg-(--bg-elevated) transition-colors"
-              @click="closeImportModal"
-              :disabled="importing"
-            >Batal</button>
-            <button
-              class="px-4 py-2 text-sm font-medium rounded-md bg-(--primary) text-white hover:bg-(--primary-hover) transition-colors flex items-center gap-2"
-              :disabled="!importFile || !importMonth || !importYear || importing"
-              @click="handleImport"
-            >
-              <span v-if="importing" class="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-              {{ importing ? 'Mengimport...' : 'Upload & Import' }}
-            </button>
-          </div>
-        </div>
-      </div>
-    </Transition>
+      <template #footer>
+        <button
+          class="px-4 py-2 text-sm font-medium rounded-md border border-(--border-soft) text-(--text-main) hover:bg-(--bg-elevated) transition-colors"
+          @click="closeImportModal"
+          :disabled="importing"
+        >Batal</button>
+        <button
+          class="px-4 py-2 text-sm font-medium rounded-md bg-(--primary) text-white hover:bg-(--primary-hover) transition-colors flex items-center gap-2"
+          :disabled="!importFile || !importMonth || !importYear || importing"
+          @click="handleImport"
+        >
+          <span v-if="importing" class="inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+          {{ importing ? 'Mengimport...' : 'Upload & Import' }}
+        </button>
+      </template>
+    </BaseModal>
 
     <!-- Overlay Loading (full screen) -->
     <Transition
