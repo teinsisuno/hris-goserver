@@ -154,6 +154,34 @@ func BuildRecapReport(db *gorm.DB, period *LeavePeriod, filter RecapFilter) (*Re
 	if err := q.Select("employees.id, employees.nip, employees.name").Order("employees.name").Scan(&employees).Error; err != nil {
 		return nil, err
 	}
+
+	// The report is an annual-leave recap: only employees who are entitled to
+	// CT (active, in Karyawan Periode, tenure >= policy minimum) belong in it.
+	// Without this, the Excel export showed employees with no entitlement yet.
+	var ct LeaveType
+	_ = db.Table("leave_types").Where("code = 'CT' AND deleted_at IS NULL").Take(&ct).Error
+	if ct.ID != 0 {
+		var ctPolicy LeavePolicy
+		if err := db.Table("leave_policies").
+			Where("leave_type_id = ? AND deleted_at IS NULL", ct.ID).
+			Order("id").Take(&ctPolicy).Error; err == nil {
+			settings := NewLeaveSettings(db)
+			ledger := NewLedger(db)
+			rules := NewRuleService(db, settings, ledger)
+			acc := NewAccrualService(db, settings, ledger, rules)
+			eligible := map[int64]bool{}
+			for _, emp := range acc.eligibleEmployees(period, &ctPolicy, filter.WorkBaseID) {
+				eligible[emp.ID] = true
+			}
+			filtered := employees[:0]
+			for _, e := range employees {
+				if eligible[e.ID] {
+					filtered = append(filtered, e)
+				}
+			}
+			employees = filtered
+		}
+	}
 	if len(employees) == 0 {
 		report.Codes = recapCodes(db, filter.Category)
 		return report, nil
@@ -185,8 +213,6 @@ func BuildRecapReport(db *gorm.DB, period *LeavePeriod, filter RecapFilter) (*Re
 		}
 	}
 
-	var ct LeaveType
-	_ = db.Table("leave_types").Where("code = 'CT' AND deleted_at IS NULL").Take(&ct).Error
 	entitlements := map[int64]float64{}
 	balances := map[int64]float64{}
 	pending := map[int64]float64{}

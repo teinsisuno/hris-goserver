@@ -14,6 +14,7 @@ import StatusBadge from '../../../../Components/StatusBadge.vue'
 import Dropdown from '../../../../Components/Dropdown.vue'
 import DataTable from '../../../../Components/Table/DataTable.vue'
 import ModalPengakhiran from './Components/ModalPengakhiran.vue'
+import ModalRekrutUlang from './Components/ModalRekrutUlang.vue'
 
 /**
  * Halaman **Pengelolaan Karyawan** — pusat informasi karyawan satu buku.
@@ -88,7 +89,20 @@ const sort = ref({ key: '', direction: 'asc' })
 /** Modal pengakhiran: `{ show, employee, type }`. */
 const termination = ref({ show: false, employee: null, type: '' })
 
+/** Modal rekrut ulang: `{ show, employee }`. */
+const rehire = ref({ show: false, employee: null })
+
 const canTerminate = computed(() => permission.canCreate('employee_movements'))
+
+// Rehire menulis periode kerja sekaligus kontrak, jadi butuh kedua izin create.
+// Modal-nya membaca opsi dan periode terakhir lewat endpoint ber-scope
+// `employees` (prefill bagian/jabatan/status), jadi tombolnya ikut menuntut
+// izin view itu — tanpa izin tersebut modalnya hanya menghasilkan 403.
+const canRehire = computed(
+  () => permission.canView('employees')
+    && permission.canCreate('employee_movements')
+    && permission.canCreate('employee_contracts'),
+)
 
 const headers = [
   { key: 'employee_code', label: 'Kode' },
@@ -182,6 +196,20 @@ function closeTermination() {
 /** Pengakhiran menutup periode kerja: barisnya berubah status, jadi muat ulang. */
 async function onTerminationSuccess() {
   closeTermination()
+  await fetchRows(pagination.value?.current_page ?? 1, true)
+}
+
+function openRehire(row) {
+  rehire.value = { show: true, employee: row }
+}
+
+function closeRehire() {
+  rehire.value = { show: false, employee: null }
+}
+
+/** Rehire mengaktifkan kembali karyawan: muat ulang barisnya. */
+async function onRehireSuccess() {
+  closeRehire()
   await fetchRows(pagination.value?.current_page ?? 1, true)
 }
 
@@ -350,6 +378,15 @@ onMounted(async () => {
             </Dropdown>
 
             <button
+              v-if="canRehire && !item.is_active"
+              class="ui-row-action ui-row-action-primary"
+              title="Rekrut Ulang"
+              @click.stop="openRehire(item)"
+            >
+              <i class="bx bx-user-plus text-lg"></i>
+            </button>
+
+            <button
               class="ui-row-action ui-row-action-primary"
               title="Buka profil karyawan"
               @click="openEmployee(item)"
@@ -367,6 +404,13 @@ onMounted(async () => {
       :termination-type="termination.type"
       @close="closeTermination"
       @success="onTerminationSuccess"
+    />
+
+    <ModalRekrutUlang
+      :show="rehire.show"
+      :employee="rehire.employee"
+      @close="closeRehire"
+      @success="onRehireSuccess"
     />
   </div>
 </template>

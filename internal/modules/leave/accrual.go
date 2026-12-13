@@ -257,12 +257,23 @@ func (a *AccrualService) scopedEmployees(period *LeavePeriod, workBaseID *int64)
 	start := period.StartDate.Str()
 	end := period.EndDate.Str()
 
+	on := a.eligibilityDate(period).Format("2006-01-02")
 	q := a.db.Table("employees").
 		Select("id, employee_code, nip, name").
 		Where("employees.deleted_at IS NULL").
 		Where(`EXISTS (SELECT 1 FROM employee_period_members m JOIN pay_periods pp ON pp.id = m.pay_period_id
 			WHERE m.employee_id = employees.id AND pp.deleted_at IS NULL AND pp.start_date <= ? AND pp.end_date >= ?)`,
-			end, start)
+			end, start).
+		// Only currently active employees: the active work-history row must
+		// have a non-terminal status and must not have ended before the
+		// eligibility date.
+		Where(`EXISTS (SELECT 1 FROM employee_work_histories wh_active
+			WHERE wh_active.employee_id = employees.id AND wh_active.deleted_at IS NULL
+			  AND wh_active.periode_aktif = 1 AND wh_active.start_date <= ?
+			  AND wh_active.employment_status IN ('permanent','contract','utusan','magang','freelance')
+			  AND (wh_active.actual_end IS NULL OR wh_active.actual_end >= ?)
+			  AND (wh_active.end_date IS NULL OR wh_active.end_date >= ?))`,
+			on, on, on)
 	if workBaseID != nil {
 		q = q.Where(`EXISTS (SELECT 1 FROM employee_work_histories wh WHERE wh.employee_id = employees.id
 			AND wh.deleted_at IS NULL AND wh.work_base_id = ? AND wh.start_date <= ? AND (wh.end_date IS NULL OR wh.end_date >= ?))`,
@@ -370,10 +381,18 @@ func (a *AccrualService) scopeSummary(period *LeavePeriod, workBaseID *int64) ma
 	start := period.StartDate.Str()
 	end := period.EndDate.Str()
 
+	on := a.eligibilityDate(period).Format("2006-01-02")
 	q := a.db.Table("employees").Where("employees.deleted_at IS NULL").
 		Where(`EXISTS (SELECT 1 FROM employee_period_members m JOIN pay_periods pp ON pp.id = m.pay_period_id
 			WHERE m.employee_id = employees.id AND pp.deleted_at IS NULL AND pp.start_date <= ? AND pp.end_date >= ?)`,
-			end, start)
+			end, start).
+		Where(`EXISTS (SELECT 1 FROM employee_work_histories wh_active
+			WHERE wh_active.employee_id = employees.id AND wh_active.deleted_at IS NULL
+			  AND wh_active.periode_aktif = 1 AND wh_active.start_date <= ?
+			  AND wh_active.employment_status IN ('permanent','contract','utusan','magang','freelance')
+			  AND (wh_active.actual_end IS NULL OR wh_active.actual_end >= ?)
+			  AND (wh_active.end_date IS NULL OR wh_active.end_date >= ?))`,
+			on, on, on)
 	if workBaseID != nil {
 		q = q.Where(`EXISTS (SELECT 1 FROM employee_period_members m2 WHERE m2.employee_id = employees.id
 			AND m2.pay_period_id IN (SELECT pp2.id FROM pay_periods pp2 WHERE pp2.deleted_at IS NULL AND pp2.start_date <= ? AND pp2.end_date >= ?)
@@ -391,7 +410,7 @@ func (a *AccrualService) scopeSummary(period *LeavePeriod, workBaseID *int64) ma
 		"period_name":      period.Name,
 		"work_base_id":     wb,
 		"members_in_scope": count,
-		"note":             "Cakupan = work base + daftar Karyawan Periode, bukan seluruh tabel karyawan.",
+		"note":             "Cakupan = work base + Karyawan Periode yang masih aktif, bukan seluruh tabel karyawan.",
 	}
 }
 

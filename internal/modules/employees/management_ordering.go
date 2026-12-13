@@ -173,6 +173,12 @@ func (h *handler) latestContracts(ids []int64) map[int64]httpx.H {
 	return out
 }
 
+// latestTerminations returns the termination that is still in effect for each
+// employee: the latest row of an employee who is not active. A rehire flips
+// `employees.is_active` back to 1, so the old termination stops being returned
+// and the list stops showing a resigned status for an employee who works again.
+// Keying off the employee flag (not the newest work period) also keeps import
+// artifacts visible when a live termination points at an older period.
 func (h *handler) latestTerminations(ids []int64) map[int64]httpx.H {
 	out := map[int64]httpx.H{}
 	if len(ids) == 0 {
@@ -184,10 +190,13 @@ func (h *handler) latestTerminations(ids []int64) map[int64]httpx.H {
 		TerminationType string `gorm:"column:termination_type"`
 		EffectiveDate   string `gorm:"column:effective_date"`
 	}
-	h.deps.DB.Raw(`SELECT id, employee_id, termination_type,
-		DATE_FORMAT(effective_date,'%Y-%m-%d') AS effective_date
-		FROM employee_terminations WHERE employee_id IN (`+inPlaceholders(len(ids))+`)
-		  AND deleted_at IS NULL ORDER BY effective_date DESC, id DESC`, toAny(ids)...).Scan(&rows)
+	h.deps.DB.Raw(`SELECT t.id, t.employee_id, t.termination_type,
+		DATE_FORMAT(t.effective_date,'%Y-%m-%d') AS effective_date
+		FROM employee_terminations t
+		JOIN employees e ON e.id = t.employee_id AND e.deleted_at IS NULL AND e.is_active = 0
+		WHERE t.employee_id IN (`+inPlaceholders(len(ids))+`)
+		  AND t.deleted_at IS NULL
+		ORDER BY t.effective_date DESC, t.id DESC`, toAny(ids)...).Scan(&rows)
 
 	k := loadAllKonstanta(h.deps.DB)
 	seen := map[int64]bool{}

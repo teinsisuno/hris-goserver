@@ -29,6 +29,7 @@ import TabKeluarga from './Components/TabKeluarga.vue'
 import TabDokumen from './Components/TabDokumen.vue'
 import TabRiwayatKerja from './Components/TabRiwayatKerja.vue'
 import ModalPengakhiran from '../PengelolaanKaryawan/Components/ModalPengakhiran.vue'
+import ModalRekrutUlang from '../PengelolaanKaryawan/Components/ModalRekrutUlang.vue'
 
 /**
  * Halaman Detail Karyawan (dokumen 04 §4).
@@ -471,6 +472,23 @@ const canTerminate = computed(() => permission.canCreate('employee_movements'))
 // satu-satunya jalan memperbaiki periode yang tertinggal terbuka akibat impor.
 const canOpenTermination = computed(() => employee.value?.is_active || auth.isSuperadmin)
 
+/* ── Rekrut ulang ────────────────────────────────────────────────────── */
+// Rehire menulis periode kerja sekaligus kontrak, jadi butuh kedua izin create.
+const rehire = ref(false)
+const riwayatRef = ref(null)
+const canRehire = computed(
+  () => !employee.value?.is_active
+    && permission.canCreate('employee_movements')
+    && permission.canCreate('employee_contracts'),
+)
+
+async function onRehireSuccess() {
+  rehire.value = false
+  await fetchEmployee()
+  // Tab Riwayat Pekerjaan memuat datanya sendiri; kalau masih terpasang, segarkan.
+  riwayatRef.value?.refresh?.()
+}
+
 function openTermination(aksi) {
   termination.value = { show: true, type: aksi.type }
 }
@@ -562,6 +580,11 @@ watch(employeeId, () => {
               </button>
             </template>
           </Dropdown>
+
+          <BaseButton v-if="!editing && canRehire" variant="primary" @click="rehire = true">
+            <template #icon-left><i class="bx bx-user-plus text-base"></i></template>
+            Rekrut Ulang
+          </BaseButton>
         </div>
       </div>
 
@@ -696,6 +719,7 @@ watch(employeeId, () => {
 
       <TabRiwayatKerja
         v-if="activeKey === 'riwayat-kerja'"
+        ref="riwayatRef"
         :employee-id="employee.id"
         :employee="employee"
         @termination-cancelled="refreshEmployee"
@@ -718,6 +742,13 @@ watch(employeeId, () => {
       :termination-type="termination.type"
       @close="closeTermination"
       @success="onTerminationSuccess"
+    />
+
+    <ModalRekrutUlang
+      :show="rehire"
+      :employee="employee"
+      @close="rehire = false"
+      @success="onRehireSuccess"
     />
   </div>
 </template>

@@ -10,7 +10,27 @@ import (
 )
 
 func (h *handler) computeBalances(period *LeavePeriod, workBaseID *int64) []map[string]any {
-	q := h.db().Table("employees").Where("deleted_at IS NULL")
+	// Tenure/activity is measured today for an active period (or at period end
+	// for a closed one), matching the generate eligibility rule.
+	on := h.accrual().eligibilityDate(period)
+	onStr := on.Format("2006-01-02")
+	q := h.db().Table("employees").
+		Where("deleted_at IS NULL").
+		// Saldo adalah saldo periode: hanya karyawan yang masuk Karyawan
+		// Periode pada rentang periode cuti ini.
+		Where(`EXISTS (SELECT 1 FROM employee_period_members m
+			JOIN pay_periods pp ON pp.id = m.pay_period_id
+			WHERE m.employee_id = employees.id AND pp.deleted_at IS NULL
+			  AND pp.start_date <= ? AND pp.end_date >= ?)`,
+			period.EndDate.Str(), period.StartDate.Str()).
+		// Karyawan yang sudah resign/berakhir tidak lagi ditampilkan.
+		Where(`EXISTS (SELECT 1 FROM employee_work_histories wh_active
+			WHERE wh_active.employee_id = employees.id AND wh_active.deleted_at IS NULL
+			  AND wh_active.periode_aktif = 1 AND wh_active.start_date <= ?
+			  AND wh_active.employment_status IN ('permanent','contract','utusan','magang','freelance')
+			  AND (wh_active.actual_end IS NULL OR wh_active.actual_end >= ?)
+			  AND (wh_active.end_date IS NULL OR wh_active.end_date >= ?))`,
+			onStr, onStr, onStr)
 	if workBaseID != nil {
 		q = q.Where(`EXISTS (SELECT 1 FROM employee_work_histories wh WHERE wh.employee_id = employees.id
 			AND wh.deleted_at IS NULL AND wh.work_base_id = ? AND wh.start_date <= ? AND (wh.end_date IS NULL OR wh.end_date >= ?))`,
@@ -44,8 +64,9 @@ func (h *handler) computeBalances(period *LeavePeriod, workBaseID *int64) []map[
 		pending := sumRequestsByEmployee(h.db(), ids, typ.ID, period.ID, "pending")
 		used := sumRequestsByEmployee(h.db(), ids, typ.ID, period.ID, "approved")
 		entitlements := accruedEntitlements(h.db(), ids, typ.ID, period.ID)
+		policy := svc.policyFor(typ.ID)
 		policyEntitlement := 0.0
-		if policy := svc.policyFor(typ.ID); policy != nil {
+		if policy != nil {
 			policyEntitlement = policy.EntitlementDays
 		}
 
@@ -54,10 +75,11 @@ func (h *handler) computeBalances(period *LeavePeriod, workBaseID *int64) []map[
 			onHold := pending[emp.ID]
 			usedDays := used[emp.ID]
 			entitlement := entitlements[emp.ID]
-			notGenerated := entitlement == 0 && policyEntitlement > 0
-			if entitlement == 0 && balance == 0 && onHold == 0 && usedDays == 0 && policyEntitlement == 0 {
+			eligible := svc.rules.EligibleForType(&typ, policy, emp.ID, on)
+			if !shouldIncludeBalanceRow(eligible, entitlement, balance, onHold, usedDays, policyEntitlement) {
 				continue
 			}
+			notGenerated := eligible && entitlement == 0 && policyEntitlement > 0
 			deptName, posName := "-", "-"
 			var joinDate any
 			if p, ok := placements[emp.ID]; ok {
@@ -92,6 +114,15 @@ func (h *handler) computeBalances(period *LeavePeriod, workBaseID *int64) []map[
 		}
 	}
 	return rows
+}
+
+// shouldIncludeBalanceRow keeps ineligible employees out of the balance table,
+// while still showing eligible employees who have not been generated yet.
+func shouldIncludeBalanceRow(eligible bool, entitlement, balance, pending, used, policyEntitlement float64) bool {
+	if !eligible {
+		return false
+	}
+	return !(entitlement == 0 && balance == 0 && pending == 0 && used == 0 && policyEntitlement == 0)
 }
 
 func sumRequestsByEmployee(db *gorm.DB, employeeIDs []int64, typeID, periodID int64, status string) map[int64]float64 {

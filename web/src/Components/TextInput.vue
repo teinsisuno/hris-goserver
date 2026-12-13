@@ -13,6 +13,7 @@
         :placeholder="placeholder"
         :disabled="disabled"
         :required="required"
+        :min="min"
         :class="inputClasses"
         @input="$emit('update:modelValue', $event.target.value)"
       />
@@ -34,6 +35,7 @@ const props = defineProps({
   error: { type: String, default: '' },
   helper: { type: String, default: '' },
   required: { type: Boolean, default: false },
+  min: { type: [String, Number], default: undefined },
 })
 
 defineEmits(['update:modelValue'])

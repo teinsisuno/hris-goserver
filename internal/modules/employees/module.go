@@ -100,6 +100,10 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireCreate("employee_movements")).
 			Post("/api/v1/employees/{employee}/movements", h.movementStore)
 
+		// ── Rekrut ulang ────────────────────────────────────────────────
+		r.With(auth.RequireCreate("employee_movements")).
+			Post("/api/v1/employees/{employee}/rehire", h.rehireStore)
+
 		// Manual CRUD riwayat kerja adalah jalur perbaikan superadmin, bukan
 		// tombol pergerakan. Tombol pergerakan memakai POST /movements di atas.
 		r.With(auth.RequireRole("superadmin")).Group(func(r chi.Router) {

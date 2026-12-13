@@ -40,6 +40,38 @@ func (r *RuleService) GenderOf(employeeID int64) *string {
 	return nil
 }
 
+// requiredServiceMonths is the stricter of the type and policy requirements.
+func requiredServiceMonths(typ *LeaveType, policy *LeavePolicy) int {
+	required := 0
+	if typ != nil {
+		required = typ.MinServiceMonths
+	}
+	if policy != nil && policy.MinServiceMonths > required {
+		required = policy.MinServiceMonths
+	}
+	return required
+}
+
+// EligibleForType applies the type's active/gender/minimum-service rules for
+// one employee on a given date. The balance page uses it to avoid showing
+// employees who are not entitled to annual leave yet.
+func (r *RuleService) EligibleForType(typ *LeaveType, policy *LeavePolicy, employeeID int64, on time.Time) bool {
+	if typ == nil || !typ.IsActive {
+		return false
+	}
+	if typ.ApplicableGender != "all" {
+		gender := r.GenderOf(employeeID)
+		if gender != nil && typ.ApplicableGender != *gender {
+			return false
+		}
+	}
+	required := requiredServiceMonths(typ, policy)
+	if required <= 0 {
+		return true
+	}
+	return r.ServiceMonths(employeeID, &on) >= required
+}
+
 // ServiceMonths returns full months of tenure from the latest work history.
 func (r *RuleService) ServiceMonths(employeeID int64, on *time.Time) int {
 	var row struct {
@@ -127,10 +159,7 @@ func (r *RuleService) AssertAllowed(typ *LeaveType, employeeID int64, period *Le
 		}
 	}
 
-	requiredMonths := typ.MinServiceMonths
-	if policy != nil && policy.MinServiceMonths > requiredMonths {
-		requiredMonths = policy.MinServiceMonths
-	}
+	requiredMonths := requiredServiceMonths(typ, policy)
 	if requiredMonths > 0 {
 		served := r.ServiceMonths(employeeID, nil)
 		if served < requiredMonths {

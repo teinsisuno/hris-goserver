@@ -101,3 +101,42 @@ func TestBuildRecapReportIntegration(t *testing.T) {
 		t.Fatalf("csv tidak memuat header/nama: %.120s", csvBuf.String())
 	}
 }
+
+// HRIS_LEAVE_REPORT_IT=1 go test ./internal/modules/leave -run TestBuildRecapReportOnlyEligibleIntegration -v
+func TestBuildRecapReportOnlyEligibleIntegration(t *testing.T) {
+	if os.Getenv("HRIS_LEAVE_REPORT_IT") != "1" {
+		t.Skip("set HRIS_LEAVE_REPORT_IT=1 to run against the development database")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	period, err := NewReadService(gdb).ActivePeriod()
+	if err != nil || period == nil {
+		t.Skip("no active period")
+	}
+	report, err := BuildRecapReport(gdb, period, RecapFilter{PeriodID: period.ID})
+	if err != nil {
+		t.Fatalf("report: %v", err)
+	}
+	settings := NewLeaveSettings(gdb)
+	ledger := NewLedger(gdb)
+	rules := NewRuleService(gdb, settings, ledger)
+	acc := NewAccrualService(gdb, settings, ledger, rules)
+	var policy LeavePolicy
+	if err := gdb.Table("leave_policies").
+		Where("leave_type_id = (SELECT id FROM leave_types WHERE code = 'CT' AND deleted_at IS NULL) AND deleted_at IS NULL").
+		Order("id").Take(&policy).Error; err != nil {
+		t.Skip("no CT policy")
+	}
+	eligible := map[int64]bool{}
+	for _, emp := range acc.eligibleEmployees(period, &policy, nil) {
+		eligible[emp.ID] = true
+	}
+	for _, row := range report.Employees {
+		if !eligible[row.EmployeeID] {
+			t.Fatalf("laporan memuat karyawan yang belum berhak: employee=%d name=%s", row.EmployeeID, row.Name)
+		}
+	}
+}
