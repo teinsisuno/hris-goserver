@@ -1182,8 +1182,7 @@ async function approveAndPrint() {
 
   approvingPrinting.value = true
   try {
-    // 1. Simpan + setujui + potong saldo + tandai roster
-    const res = await api.post('/api/v1/leave/requests/approve-print', {
+    const payload = {
       employee_id: createForm.employee_id,
       leave_type_id: createForm.leave_type_id,
       leave_period_id: formPeriodId.value,
@@ -1193,12 +1192,28 @@ async function approveAndPrint() {
       note: createForm.tanggal_masuk ? { tanggal_masuk: createForm.tanggal_masuk } : null,
       has_attachment: pendingFiles.value.length > 0,
       work_base_id: activeWorkBaseId.value || undefined,
-    })
+    }
 
-    notify.success(res.message || 'Pengajuan disetujui & siap cetak.')
+    let requestId = null
+    let successMessage = 'Pengajuan disetujui & siap cetak.'
 
-    const requestId = res.data?.id
-    await uploadPendingFiles(requestId)
+    if (pendingFiles.value.length > 0) {
+      // Endpoint approve-print membuat pengajuan langsung "approved" sehingga
+      // lampiran belum mungkin ada saat aturan divalidasi. Bila ada lampiran,
+      // buat pengajuan pending dulu, unggah berkas, baru setujui — agar aturan
+      // wajib lampiran (SKT) benar-benar terpenuhi oleh dokumen yang tersimpan.
+      const created = await api.post('/api/v1/leave/requests', payload)
+      requestId = created.data?.id
+      await uploadPendingFiles(requestId)
+      await api.post(`/api/v1/leave/requests/${requestId}/approve`)
+    } else {
+      const res = await api.post('/api/v1/leave/requests/approve-print', payload)
+      successMessage = res.message || successMessage
+      requestId = res.data?.id
+      await uploadPendingFiles(requestId)
+    }
+
+    notify.success(successMessage)
     showCreateModal.value = false
     fetchRequests()
 
