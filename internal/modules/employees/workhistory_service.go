@@ -93,12 +93,16 @@ func valueOf(row workRow, field string) any {
 		return strOrNil(row.StartDate)
 	case "end_date":
 		return strOrNil(row.EndDate)
+	case "actual_end":
+		return strOrNil(row.ActualEnd)
 	case "tenure_start_date":
 		return strOrNil(row.TenureStartDate)
 	case "notes":
 		return strOrNil(row.Notes)
 	case "change_reason":
 		return strOrNil(row.ChangeReason)
+	case "periode_aktif":
+		return row.PeriodeAktif
 	}
 	return nil
 }

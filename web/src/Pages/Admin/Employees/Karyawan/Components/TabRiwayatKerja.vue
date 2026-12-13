@@ -11,6 +11,9 @@ import ConfirmDialog from '../../../../../Components/ConfirmDialog.vue'
 import DataTable from '../../../../../Components/Table/DataTable.vue'
 import Badge from '../../../../../Components/Badge.vue'
 import StatusBadge from '../../../../../Components/StatusBadge.vue'
+import SelectInput from '../../../../../Components/SelectInput.vue'
+import TextInput from '../../../../../Components/TextInput.vue'
+import { usePeriodInlineEdit } from './usePeriodInlineEdit'
 import ModalPergerakan from '../../PengelolaanKaryawan/Components/ModalPergerakan.vue'
 import ModalKoreksiPeriode from './ModalKoreksiPeriode.vue'
 import ModalRekrutmenBaru from './ModalRekrutmenBaru.vue'
@@ -55,7 +58,7 @@ const props = defineProps({
 
 const emit = defineEmits(['termination-cancelled'])
 
-const { get, patch, destroy } = useApi()
+const { get, destroy } = useApi()
 const { format: formatDate } = useDate()
 const permission = usePermissionStore()
 const notification = useNotificationStore()
@@ -66,7 +69,6 @@ const loading = ref(true)
 const modal = ref({ kind: null, action: null, period: null })
 const deleteTarget = ref(null)
 const deleting = ref(false)
-const togglingId = ref(null)
 
 // Pengakhiran yang masih berlaku — dibaca terpisah dari riwayat periode karena
 // izinnya berbeda (`view employee movements` vs `manage employee movements`).
@@ -79,47 +81,45 @@ const canMove = computed(() => permission.canCreate('employee_movements'))
 const canViewTerminations = computed(() => permission.canView('employee_movements'))
 // Membatalkan pengakhiran adalah Update, bukan Create.
 const canTerminate = computed(() => permission.canUpdate('employee_movements'))
-// CRUD manual (rekrutmen, periode lampau, koreksi, hapus, switch periode)
+// CRUD manual (rekrutmen, periode lampau, koreksi, hapus, edit inline)
 // adalah jalur perbaikan superadmin — tombol pergerakan tetap milik HR.
 const canManual = computed(() => auth.isSuperadmin)
 
-/** Hanya satu periode boleh aktif — server menolak menyalakan yang kedua. */
-const activeRow = computed(() => items.value.find((row) => row.periode_aktif) ?? null)
+const editor = usePeriodInlineEdit({ employeeId: props.employeeId, reload: fetchItems })
+const { editingId, form: editForm, errors: editErrors, saving: savingEdit } = editor
+const isEditing = (item) => editingId.value === item.id
+const startEdit = editor.start
+const cancelEdit = editor.cancel
+const saveEdit = editor.save
 
-function switchDisabled(item) {
-  if (!canManual.value || togglingId.value !== null) return true
-  // Periode yang sedang aktif boleh dimatikan; periode lain hanya bisa
-  // dinyalakan setelah tidak ada periode aktif lain.
-  return !item.periode_aktif && !!activeRow.value
+const editOptions = ref({ statuses: [], contractTypes: [], payrollCycles: [] })
+
+function uniqueOptions(options) {
+  const seen = new Set()
+  return options.filter((option) => {
+    if (seen.has(option.value)) return false
+    seen.add(option.value)
+    return true
+  })
 }
 
-function switchTitle(item) {
-  if (!canManual.value) return 'Hanya superadmin yang dapat mengubah periode aktif secara manual.'
-  if (togglingId.value !== null) return 'Menyimpan…'
-  if (item.periode_aktif) return 'Nonaktifkan periode ini.'
-  if (activeRow.value) {
-    const start = formatDate(activeRow.value.start_date)
-    return `Periode ${start} masih aktif. Nonaktifkan periode itu dulu untuk memilih periode ini.`
-  }
-  return 'Jadikan periode ini aktif.'
-}
-
-async function toggleActive(item, event) {
-  const desired = event.target.checked
-  togglingId.value = item.id
-
+async function loadEditOptions() {
   try {
-    const res = await patch(
-      `/api/v1/employees/${props.employeeId}/work-histories/${item.id}/periode-aktif`,
-      { periode_aktif: desired },
-    )
-    notification.success(res.message || 'Status periode aktif diperbarui.')
-    await fetchItems()
-  } catch (e) {
-    event.target.checked = !!item.periode_aktif
-    notification.error(e.message || 'Gagal mengubah periode aktif.')
-  } finally {
-    togglingId.value = null
+    const [employees, konstanta] = await Promise.all([
+      get('/api/v1/employees/options'),
+      get('/api/v1/konstanta/options'),
+    ])
+    const data = employees.data || {}
+    editOptions.value = {
+      statuses: uniqueOptions([
+        ...(data.employment_statuses || []),
+        ...(konstanta.data?.termination_type || []),
+      ]),
+      contractTypes: data.contract_types || [],
+      payrollCycles: data.payroll_cycles || [],
+    }
+  } catch {
+    editOptions.value = { statuses: [], contractTypes: [], payrollCycles: [] }
   }
 }
 
@@ -175,12 +175,14 @@ const headers = [
   { key: 'department', label: 'Bagian' },
   { key: 'employment_status_label', label: 'Status' },
   { key: 'contract_type_label', label: 'Tipe Kontrak' },
+  { key: 'payroll_cycle_label', label: 'Siklus Payroll' },
   { key: 'start_date', label: 'Mulai' },
   { key: 'end_date', label: 'Berakhir' },
+  { key: 'actual_end', label: 'Actual End' },
   { key: 'tenure_start_date', label: 'Acuan Masa Kerja' },
   { key: 'change_reason_label', label: 'Alasan' },
   { key: 'periode_aktif', label: 'Periode Aktif', sortable: false, width: '130px' },
-  { key: 'aksi', label: '', align: 'right', sortable: false, width: '90px' },
+  { key: 'aksi', label: '', align: 'right', sortable: false, width: '140px' },
 ]
 
 function pergerakanDisabled(aksi) {
@@ -274,7 +276,7 @@ async function confirmDelete() {
   }
 }
 
-onMounted(() => Promise.all([fetchItems(), fetchTerminations()]))
+onMounted(() => Promise.all([fetchItems(), fetchTerminations(), loadEditOptions()]))
 
 defineExpose({ refresh: fetchItems })
 </script>
@@ -370,6 +372,17 @@ defineExpose({ refresh: fetchItems })
       Anda tidak memiliki izin untuk menambah atau mengoreksi periode kerja.
     </p>
 
+    <p v-if="editingId" class="px-3 py-2 text-xs border-b border-(--border-soft) bg-(--warning)/10 text-(--text-main)">
+      <i class="bx bx-info-circle mr-1 text-(--warning)"></i>
+      Mode perbaikan superadmin: data absensi, payroll, dan kontrak yang sudah ada tidak dihitung ulang.
+      Status berakhir di sini hanya mengubah baris riwayat; pengakhiran kerja dan status aktif karyawan
+      tetap harus lewat alur Pengakhiran.
+    </p>
+
+    <p v-if="editingId && editErrors.period?.[0]" class="px-3 py-2 text-xs ui-error border-b border-(--border-soft)">
+      {{ editErrors.period[0] }}
+    </p>
+
     <DataTable
       :headers="headers"
       :items="items"
@@ -385,7 +398,16 @@ defineExpose({ refresh: fetchItems })
       <template #item.department="{ item }">{{ item.department || '-' }}</template>
 
       <template #item.employment_status_label="{ item }">
+        <SelectInput
+          v-if="isEditing(item)"
+          v-model="editForm.employment_status"
+          :options="editOptions.statuses"
+          :disabled="savingEdit"
+          :error="editErrors.employment_status?.[0]"
+          placeholder="Pilih status"
+        />
         <StatusBadge
+          v-else
           :label="item.employment_status_label"
           :warna="item.employment_status_warna"
           :kode="item.employment_status"
@@ -393,23 +415,77 @@ defineExpose({ refresh: fetchItems })
       </template>
 
       <template #item.contract_type_label="{ item }">
-        <Badge v-if="item.contract_type_label" :variant="item.contract_type_warna || 'neutral'">
+        <SelectInput
+          v-if="isEditing(item)"
+          v-model="editForm.contract_type"
+          :options="editOptions.contractTypes"
+          :disabled="savingEdit"
+          :error="editErrors.contract_type?.[0]"
+          placeholder="Pilih tipe kontrak"
+        />
+        <Badge v-else-if="item.contract_type_label" :variant="item.contract_type_warna || 'neutral'">
           {{ item.contract_type_label }}
         </Badge>
         <span v-else class="text-(--text-soft)">—</span>
       </template>
 
+      <template #item.payroll_cycle_label="{ item }">
+        <SelectInput
+          v-if="isEditing(item)"
+          v-model="editForm.payroll_cycle"
+          :options="editOptions.payrollCycles"
+          :disabled="savingEdit"
+          :error="editErrors.payroll_cycle?.[0]"
+          placeholder="Pilih siklus"
+        />
+        <span v-else>{{ item.payroll_cycle_label || item.payroll_cycle || '—' }}</span>
+      </template>
+
       <template #item.start_date="{ item }">
-        {{ formatDate(item.start_date) }}
+        <TextInput
+          v-if="isEditing(item)"
+          v-model="editForm.start_date"
+          type="date"
+          :disabled="savingEdit"
+          :error="editErrors.start_date?.[0]"
+          required
+        />
+        <span v-else>{{ formatDate(item.start_date) }}</span>
       </template>
 
       <template #item.end_date="{ item }">
-        <span v-if="item.end_date">{{ formatDate(item.end_date) }}</span>
+        <TextInput
+          v-if="isEditing(item)"
+          v-model="editForm.end_date"
+          type="date"
+          :disabled="savingEdit"
+          :error="editErrors.end_date?.[0]"
+        />
+        <span v-else-if="item.end_date">{{ formatDate(item.end_date) }}</span>
         <span v-else class="text-(--text-soft)">Berjalan</span>
       </template>
 
+      <template #item.actual_end="{ item }">
+        <TextInput
+          v-if="isEditing(item)"
+          v-model="editForm.actual_end"
+          type="date"
+          :disabled="savingEdit"
+          :error="editErrors.actual_end?.[0]"
+        />
+        <span v-else-if="item.actual_end">{{ formatDate(item.actual_end) }}</span>
+        <span v-else class="text-(--text-soft)">—</span>
+      </template>
+
       <template #item.tenure_start_date="{ item }">
-        {{ item.tenure_start_date ? formatDate(item.tenure_start_date) : '-' }}
+        <TextInput
+          v-if="isEditing(item)"
+          v-model="editForm.tenure_start_date"
+          type="date"
+          :disabled="savingEdit"
+          :error="editErrors.tenure_start_date?.[0]"
+        />
+        <span v-else>{{ item.tenure_start_date ? formatDate(item.tenure_start_date) : '-' }}</span>
       </template>
 
       <template #item.change_reason_label="{ item }">
@@ -417,48 +493,60 @@ defineExpose({ refresh: fetchItems })
       </template>
 
       <template #item.periode_aktif="{ item }">
-        <label
-          class="inline-flex items-center gap-2"
-          :class="switchDisabled(item) ? 'cursor-not-allowed' : 'cursor-pointer'"
-          :title="switchTitle(item)"
-        >
-          <span class="relative inline-flex items-center">
+        <div v-if="isEditing(item)">
+          <label class="inline-flex items-center gap-2">
             <input
+              v-model="editForm.periode_aktif"
               type="checkbox"
-              class="sr-only peer"
-              :checked="!!item.periode_aktif"
-              :disabled="switchDisabled(item)"
-              @change="toggleActive(item, $event)"
+              :disabled="savingEdit"
+              class="rounded border border-(--border-soft) text-(--primary) focus:ring-(--primary)"
             />
-            <span class="ui-switch peer-checked:bg-(--primary)"></span>
-            <span class="ui-switch-knob peer-checked:translate-x-4"></span>
-          </span>
-          <span
-            class="text-xs"
-            :class="item.periode_aktif ? 'font-medium text-(--text-main)' : 'text-(--text-muted)'"
-          >
-            {{ item.periode_aktif ? 'Aktif' : 'Nonaktif' }}
-          </span>
-        </label>
+            <span class="text-xs">{{ editForm.periode_aktif ? 'Aktif' : 'Nonaktif' }}</span>
+          </label>
+          <p v-if="editErrors.periode_aktif?.[0]" class="ui-error">{{ editErrors.periode_aktif[0] }}</p>
+        </div>
+        <span
+          v-else
+          class="text-xs"
+          :class="item.periode_aktif ? 'font-medium text-(--text-main)' : 'text-(--text-muted)'"
+        >
+          {{ item.periode_aktif ? 'Aktif' : 'Nonaktif' }}
+        </span>
       </template>
 
       <template #item.aksi="{ item }">
         <div v-if="canManual" class="flex items-center justify-end gap-1">
-          <button
-            class="ui-row-action ui-row-action-primary"
-            title="Koreksi periode"
-            @click.stop="openCorrection(item)"
-          >
-            <i class="bx bx-edit-alt text-lg"></i>
-          </button>
-
-          <button
-            class="ui-row-action ui-row-action-danger"
-            title="Hapus periode"
-            @click.stop="deleteTarget = item"
-          >
-            <i class="bx bx-trash text-lg"></i>
-          </button>
+          <template v-if="isEditing(item)">
+            <BaseButton variant="primary" size="sm" :loading="savingEdit" @click.stop="saveEdit(item)">
+              Simpan
+            </BaseButton>
+            <BaseButton variant="secondary" size="sm" :disabled="savingEdit" @click.stop="cancelEdit">
+              Batal
+            </BaseButton>
+          </template>
+          <template v-else>
+            <button
+              class="ui-row-action ui-row-action-primary"
+              title="Edit cepat"
+              @click.stop="startEdit(item)"
+            >
+              <i class="bx bx-edit-alt text-lg"></i>
+            </button>
+            <button
+              class="ui-row-action"
+              title="Koreksi lengkap (penempatan, alasan, catatan)"
+              @click.stop="openCorrection(item)"
+            >
+              <i class="bx bx-list-check text-lg"></i>
+            </button>
+            <button
+              class="ui-row-action ui-row-action-danger"
+              title="Hapus periode"
+              @click.stop="deleteTarget = item"
+            >
+              <i class="bx bx-trash text-lg"></i>
+            </button>
+          </template>
         </div>
       </template>
     </DataTable>

@@ -111,6 +111,7 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.Post("/api/v1/employees/{employee}/work-histories/historical", h.workHistoryHistoricalStore)
 			r.Patch("/api/v1/employees/{employee}/work-histories/{history}", h.workHistoryUpdate)
 			r.Put("/api/v1/employees/{employee}/work-histories/{history}", h.workHistoryUpdate)
+			r.Patch("/api/v1/employees/{employee}/work-histories/{history}/repair", h.workHistoryRepair)
 			r.Delete("/api/v1/employees/{employee}/work-histories/{history}", h.workHistoryDestroy)
 			r.Patch("/api/v1/employees/{employee}/work-histories/{history}/periode-aktif", h.workHistorySetActive)
 		})
