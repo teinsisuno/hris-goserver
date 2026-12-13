@@ -46,6 +46,7 @@ const allMenus = [
     icon: 'bx bx-group',
     children: [
       { title: 'Daftar Karyawan', icon: 'bx bx-user', route: '/admin/employees/daftar-karyawan', permission: 'view employees', resource: 'employees' },
+      { title: 'Uji Query Periode', icon: 'bx bx-test-tube', route: '/admin/employees/uji-periode', permission: 'view employees', resource: 'employees' },
       { title: 'Pengelolaan Karyawan', icon: 'bx bx-transfer-alt', route: '/admin/employees/pengelolaan-karyawan', permission: 'view employee movements', resource: 'employee_movements' },
       { title: 'Group Karyawan', icon: 'bx bx-layer', route: '/admin/employees/grouping', permission: 'manage employee grouping', resource: 'employee_grouping' },
       { title: 'Kelompok Kerja', icon: 'bx bx-sitemap', route: '/admin/employees/kelompok-kerja', permission: 'manage employee grouping', resource: 'employee_grouping' },

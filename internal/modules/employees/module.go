@@ -57,6 +57,8 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.Get("/api/v1/employees/stats", h.stats)
 			r.Get("/api/v1/employees/options", h.options)
 			r.Get("/api/v1/employees/placement", h.placementIndex)
+			r.Get("/api/v1/employees/period-check/options", h.periodCheckOptions)
+			r.Get("/api/v1/employees/period-check", h.periodCheck)
 
 			r.Get("/api/v1/employees/{employee}", h.show)
 			r.Get("/api/v1/employees/{employee}/work-histories", h.workHistoriesIndex)

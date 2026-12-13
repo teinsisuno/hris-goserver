@@ -24,6 +24,7 @@ const EmployeeShow = () => import('../Pages/Admin/Employees/Karyawan/Show.vue')
 const EmployeeCreate = () => import('../Pages/Admin/Employees/Karyawan/Create.vue')
 const EmployeeEdit = () => import('../Pages/Admin/Employees/Karyawan/Edit.vue')
 const SalariesIndex = () => import('../Pages/Admin/Employees/Salaries/Index.vue')
+const PeriodCheckIndex = () => import('../Pages/Admin/Employees/PeriodCheck/Index.vue')
 const SalaryComponentsIndex = () => import('../Pages/Admin/Employees/SalaryComponents/Index.vue')
 const AttendanceRecap = () => import('../Pages/Admin/Attendance/Recap/Index.vue')
 const LogImport = () => import('../Pages/Admin/Attendance/LogImport.vue')
@@ -174,6 +175,7 @@ const routes = [
       { path: 'employees/grouping', name: 'employees.grouping', component: EmployeeGroupingIndex, meta: { title: 'Grouping Karyawan', resource: 'employee_grouping' } },
       { path: 'employees/kelompok-kerja', name: 'employees.working-groups', component: WorkingGroupIndex, meta: { title: 'Kelompok Kerja', resource: 'employee_grouping' } },
       { path: 'employees/create', name: 'employees.create', component: EmployeeCreate, meta: { title: 'Tambah Karyawan', resource: 'employees', scope: 'create' } },
+      { path: 'employees/uji-periode', name: 'employees.period-check', component: PeriodCheckIndex, meta: { title: 'Uji Query Periode', resource: 'employees' } },
       { path: 'employees/:id', name: 'employees.show', component: EmployeeShow, meta: { title: 'Detail Karyawan', resource: 'employees' } },
       { path: 'employees/:id/edit', name: 'employees.edit', component: EmployeeEdit, meta: { title: 'Edit Karyawan', resource: 'employees', scope: 'update' } },
       { path: 'employees/salaries', name: 'employees.salaries', component: SalariesIndex, meta: { title: 'Pengelolaan Gaji', resource: 'employee_salaries' } },
