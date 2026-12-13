@@ -24,17 +24,6 @@
     <div class="flex items-center justify-end gap-2 mb-4">
       <BaseButton
         v-if="auth.can('manage leave settings')"
-        variant="outline"
-        size="sm"
-        @click="executeNormalizePeriod"
-        :disabled="normalizing"
-        title="Sesuaikan period_id leave_request dengan range tanggal periode terpilih"
-      >
-        <template #icon-left><i class="bx bx-sort text-base"></i></template>
-        Normalisasi Period
-      </BaseButton>
-      <BaseButton
-        v-if="auth.can('manage leave settings')"
         variant="warning"
         size="sm"
         @click="showCalibrateDialog = true"
@@ -109,7 +98,6 @@ const loadingPeriods = ref(false)
 const loading = ref(false)
 const showCalibrateDialog = ref(false)
 const calibrating = ref(false)
-const normalizing = ref(false)
 
 const headers = [
   { key: 'nip', label: 'NIP' },
@@ -172,26 +160,6 @@ function exportExcel() {
 }
 
 function exportPdf() { notify.info('Export PDF akan diimplementasikan.') }
-
-async function executeNormalizePeriod() {
-  if (!selectedPeriodId.value) {
-    notify.error('Pilih periode terlebih dahulu.')
-    return
-  }
-  if (!confirm('Normalisasi period_id semua leave_request yang masuk range periode ini?')) return
-  normalizing.value = true
-  try {
-    const res = await api.post('/api/v1/leave/normalize-period', {
-      leave_period_id: selectedPeriodId.value,
-    })
-    notify.success(res.message || 'Normalisasi periode berhasil.')
-    await fetchBalances()
-  } catch (err) {
-    notify.error(err.message || 'Gagal normalisasi periode.')
-  } finally {
-    normalizing.value = false
-  }
-}
 
 async function executeCalibrate() {
   calibrating.value = true

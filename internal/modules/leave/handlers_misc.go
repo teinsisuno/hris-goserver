@@ -57,6 +57,15 @@ func (h *handler) accrualPreview(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
+	typ, err := h.service().loadType(policy.LeaveTypeID)
+	if err != nil {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{"message": "Jenis cuti kebijakan tidak ditemukan."})
+		return
+	}
+	if err := validateGeneratePolicy(typ, policy); err != nil {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{"message": err.Error()})
+		return
+	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"data": h.accrual().Preview(period, policy, workBaseID)})
 }
 
@@ -96,6 +105,15 @@ func (h *handler) generateQuota(w http.ResponseWriter, r *http.Request) {
 	policy := h.findPolicy(*policyID)
 	if policy == nil {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
+		return
+	}
+	typ, err := h.service().loadType(policy.LeaveTypeID)
+	if err != nil {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{"message": "Jenis cuti kebijakan tidak ditemukan."})
+		return
+	}
+	if err := validateGeneratePolicy(typ, policy); err != nil {
+		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{"message": err.Error()})
 		return
 	}
 
@@ -178,26 +196,6 @@ func (h *handler) calibrate(w http.ResponseWriter, r *http.Request) {
 	}
 	message := fmt.Sprintf("Kalibrasi selesai: %d karyawan, %d pengajuan ditulis ulang pada periode '%s'.",
 		result["updated_employees"], result["updated_requests"], result["leave_period_name"])
-	httpx.JSON(w, http.StatusOK, httpx.H{"message": message, "data": result})
-}
-
-func (h *handler) normalizePeriod(w http.ResponseWriter, r *http.Request) {
-	body, ok := decodeBody(w, r)
-	if !ok {
-		return
-	}
-	periodID, okPeriod := bodyInt64(body, "leave_period_id")
-	if !okPeriod || !recordExists(h.db(), "leave_periods", *periodID) {
-		fieldError(w, "leave_period_id", "Periode cuti wajib dipilih dan harus valid.")
-		return
-	}
-	result, err := h.service().NormalizePeriods(*periodID)
-	if err != nil {
-		httpx.Err(w, http.StatusInternalServerError, "Gagal normalisasi periode: "+err.Error())
-		return
-	}
-	message := fmt.Sprintf("Normalisasi selesai: %d pengajuan dipindahkan ke periode '%s'.",
-		result["updated_requests"], result["leave_period_name"])
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": message, "data": result})
 }
 
@@ -372,13 +370,14 @@ func (h *handler) calendar(w http.ResponseWriter, r *http.Request) {
 		ID       int64   `gorm:"column:id"`
 		Name     string  `gorm:"column:name"`
 		Code     string  `gorm:"column:code"`
+		Category string  `gorm:"column:category"`
 		ColorHex *string `gorm:"column:color_hex"`
 	}
 	if len(typeIDs) > 0 {
-		h.db().Table("leave_types").Select("id, name, code, color_hex").Where("id IN ?", typeIDs).Scan(&typeRows)
+		h.db().Table("leave_types").Select("id, name, code, category, color_hex").Where("id IN ?", typeIDs).Scan(&typeRows)
 	}
 	for _, t := range typeRows {
-		typeInfo[t.ID] = []any{t.Name, t.Code, t.ColorHex}
+		typeInfo[t.ID] = []any{t.Name, t.Code, t.Category, t.ColorHex}
 	}
 
 	byDate := map[string][]map[string]any{}
@@ -400,12 +399,12 @@ func (h *handler) calendar(w http.ResponseWriter, r *http.Request) {
 			}
 			emp := empNames[req.EmployeeID]
 			typ := typeInfo[req.LeaveTypeID]
-			var empName, nip, typeName, typeCode, color any
+			var empName, nip, typeName, typeCode, category, color any
 			if len(emp) == 2 {
 				empName, nip = emp[0], emp[1]
 			}
-			if len(typ) == 3 {
-				typeName, typeCode, color = typ[0], typ[1], typ[2]
+			if len(typ) == 4 {
+				typeName, typeCode, category, color = typ[0], typ[1], typ[2], typ[3]
 			}
 			date := d.Date.Str()
 			byDate[date] = append(byDate[date], map[string]any{
@@ -415,6 +414,7 @@ func (h *handler) calendar(w http.ResponseWriter, r *http.Request) {
 				"nip":              nip,
 				"leave_type_code":  typeCode,
 				"leave_type_name":  typeName,
+				"category":         category,
 				"color":            color,
 				"status":           req.Status,
 				"is_working_day":   d.IsWorkingDay,

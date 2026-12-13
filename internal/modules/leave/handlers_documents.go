@@ -62,6 +62,19 @@ func (h *handler) storeDocument(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
+	var typeCode string
+	if err := h.db().Table("leave_requests lr").
+		Select("lt.code").
+		Joins("JOIN leave_types lt ON lt.id = lr.leave_type_id").
+		Where("lr.id = ? AND lr.deleted_at IS NULL", id).
+		Scan(&typeCode).Error; err != nil || typeCode == "" {
+		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
+		return
+	}
+	if !isAttachmentType(typeCode) {
+		fieldError(w, "file", "Lampiran hanya tersedia untuk Cuti Sakit (SKT).")
+		return
+	}
 	settings := h.settings()
 	maxKb := settings.Int("attachment_max_size_kb")
 	if maxKb <= 0 {
@@ -80,10 +93,8 @@ func (h *handler) storeDocument(w http.ResponseWriter, r *http.Request) {
 	}
 	defer file.Close()
 
-	allowed := settings.String("attachment_allowed_mimes")
-	if allowed == "" {
-		allowed = "pdf,jpg,jpeg,png"
-	}
+	// Spec §3: lampiran SKT hanya gambar jpg/png.
+	allowed := "jpg,jpeg,png"
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(header.Filename), "."))
 	if ext == "" || !mimeAllowed(allowed, ext) {
 		fieldError(w, "file", "Jenis berkas harus salah satu dari: "+allowed+".")

@@ -278,11 +278,19 @@ func (h *handler) recapRows(periodID int64, periodStart, periodEnd string, workB
 			}
 			switch day.Category {
 			case "leave":
-				cuti += portion
+				// SKT is category leave after consolidation; keep sickness separate
+				// by code so the attendance recap does not merge it into cuti.
+				if strings.EqualFold(day.Code, "skt") {
+					sakit += portion
+				} else {
+					cuti += portion
+				}
 			case "permit":
 				izin += portion
-			case "sick":
+			case "sick": // legacy rows before category consolidation
 				sakit += portion
+			case "special": // legacy rows before category consolidation
+				cuti += portion
 			}
 		}
 

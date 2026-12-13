@@ -30,18 +30,38 @@
     <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
       <div class="flex flex-wrap gap-2 flex-1">
         <button
-          v-for="opt in statusFilterOptions"
-          :key="opt.value"
-          @click="setStatusFilter(opt.value)"
-          class="px-3 py-1.5 text-xs font-medium rounded-full transition-all border h-8 focus:outline-none"
-          :class="[
-            filters.status === opt.value
-              ? 'bg-(--primary) text-white border-transparent'
-              : 'bg-(--bg-card) text-(--text-muted) border-(--border-soft) hover:text-(--text-main)'
-          ]"
+          @click="setViewMode('cancellable')"
+          class="px-3 py-1.5 text-xs font-medium rounded-md transition-all border h-8 focus:outline-none"
+          :class="viewMode === 'cancellable'
+            ? 'bg-(--primary) text-white border-transparent'
+            : 'bg-(--bg-card) text-(--text-muted) border-(--border-soft) hover:text-(--text-main)'"
         >
-          {{ opt.label }}
+          <i class="bx bx-x-circle mr-1"></i>Bisa Dibatalkan
         </button>
+        <button
+          @click="setViewMode('history')"
+          class="px-3 py-1.5 text-xs font-medium rounded-md transition-all border h-8 focus:outline-none"
+          :class="viewMode === 'history'
+            ? 'bg-(--primary) text-white border-transparent'
+            : 'bg-(--bg-card) text-(--text-muted) border-(--border-soft) hover:text-(--text-main)'"
+        >
+          <i class="bx bx-history mr-1"></i>Riwayat Pembatalan
+        </button>
+        <template v-if="viewMode === 'cancellable'">
+          <button
+            v-for="opt in statusFilterOptions"
+            :key="opt.value"
+            @click="setStatusFilter(opt.value)"
+            class="px-3 py-1.5 text-xs font-medium rounded-full transition-all border h-8 focus:outline-none"
+            :class="[
+              filters.status === opt.value
+                ? 'bg-(--primary) text-white border-transparent'
+                : 'bg-(--bg-card) text-(--text-muted) border-(--border-soft) hover:text-(--text-main)'
+            ]"
+          >
+            {{ opt.label }}
+          </button>
+        </template>
         <div class="ml-auto w-full md:w-64 relative">
           <input
             type="text"
@@ -62,6 +82,7 @@
           <template #icon-left><i class="bx bxs-file-pdf text-base"></i></template>
         </BaseButton>
         <BaseButton
+          v-if="viewMode === 'cancellable'"
           variant="danger"
           size="sm"
           @click="!canCancel ? null : toggleCancelMode()"
@@ -92,7 +113,7 @@
         :selected="selectedIds"
         :loading="loadingRequests"
         @update:selected="selectedIds = $event"
-        emptyText="Tidak ada pengajuan yang bisa dibatalkan."
+        :emptyText="viewMode === 'history' ? 'Belum ada riwayat pembatalan.' : 'Tidak ada pengajuan yang bisa dibatalkan.'"
       >
         <template #item.employee_name="{ item }">
           <span class="font-medium text-(--text-main)">{{ item.employee?.name || '-' }}</span>
@@ -114,6 +135,12 @@
         </template>
         <template #item.status="{ value }">
           <Badge :variant="statusBadgeVariant(value)">{{ statusLabel(value) }}</Badge>
+        </template>
+        <template #item.cancel_reason="{ item }">
+          <span class="text-xs text-(--text-main)">{{ item.note?.cancel_reason || '-' }}</span>
+        </template>
+        <template #item.cancelled_at="{ value }">
+          <span class="text-xs text-(--text-muted)">{{ value ? formatDate(value) : '-' }}</span>
         </template>
         <template #item.actions="{ item }">
           <div class="flex items-center gap-1">
@@ -142,25 +169,37 @@
       </div>
     </BaseCard>
 
-    <!-- Confirm Single Cancel -->
-    <ConfirmDialog
-      :show="confirmCancel.show"
-      title="Batalkan Pengajuan Cuti"
-      :message="`Batalkan pengajuan cuti untuk ${confirmCancel.employeeName} (${confirmCancel.days} hari)? Kuota akan dikembalikan.`"
-      variant="danger"
-      @confirm="executeSingleCancel"
-      @cancel="confirmCancel.show = false"
-    />
-    
-    <!-- Confirm Bulk Cancel -->
-    <ConfirmDialog
-      :show="confirmBulkCancel.show"
-      title="Batalkan Pengajuan Cuti"
-      :message="confirmBulkCancel.message"
-      variant="danger"
-      @confirm="confirmBulkCancelAction"
-      @cancel="confirmBulkCancel.show = false"
-    />
+    <!-- Modal alasan pembatalan (single & bulk) -->
+    <BaseModal
+      :show="showCancelModal"
+      :title="cancelTarget.isBulk ? `Batalkan ${cancelTarget.count} Pengajuan` : 'Batalkan Pengajuan Cuti'"
+      size="md"
+      @close="showCancelModal = false"
+    >
+      <div class="space-y-3">
+        <p v-if="!cancelTarget.isBulk" class="text-sm text-(--text-muted)">
+          Pengajuan untuk <strong class="text-(--text-main)">{{ cancelTarget.employeeName }}</strong>.
+          Kuota akan dikembalikan otomatis.
+        </p>
+        <p v-else class="text-sm text-(--text-muted)">
+          {{ cancelTarget.count }} pengajuan terpilih. Kuota akan dikembalikan otomatis.
+        </p>
+        <label class="block text-sm font-medium text-(--text-main)">
+          Alasan pembatalan <span class="text-(--danger)">*</span>
+        </label>
+        <textarea
+          v-model="cancelReason"
+          rows="3"
+          class="w-full px-3 py-2 rounded-md border border-(--border-soft) bg-(--bg-card) text-(--text-main) text-sm focus:outline-none focus:ring-2 focus:ring-(--primary)"
+          placeholder="Tulis alasan pembatalan..."
+        ></textarea>
+        <p v-if="cancelError" class="text-xs text-(--danger)">{{ cancelError }}</p>
+      </div>
+      <template #footer>
+        <BaseButton variant="ghost" @click="showCancelModal = false">Batal</BaseButton>
+        <BaseButton variant="danger" :loading="bulkProcessing" @click="submitCancel">Batalkan</BaseButton>
+      </template>
+    </BaseModal>
   </div>
 </template>
 
@@ -170,7 +209,7 @@ import { useRoute } from 'vue-router'
 import BaseCard from '../../../Components/BaseCard.vue'
 import BaseButton from '../../../Components/BaseButton.vue'
 import Badge from '../../../Components/Badge.vue'
-import ConfirmDialog from '../../../Components/ConfirmDialog.vue'
+import BaseModal from '../../../Components/BaseModal.vue'
 import DataTable from '../../../Components/Table/DataTable.vue'
 import Pagination from '../../../Components/Table/Pagination.vue'
 import { useApi } from '../../../composables/useApi'
@@ -219,25 +258,33 @@ const bulkProcessing = ref(false)
 const filters = reactive({ status: '', search: '' })
 const pagination = reactive({ currentPage: 1, totalPages: 1, total: 0, perPage: 15 })
 
+const viewMode = ref('cancellable') // 'cancellable' | 'history'
 const cancelMode = ref(false)
 const selectedIds = ref([])
 
-const confirmCancel = reactive({ show: false, id: null, employeeName: '', days: 0 })
-const confirmBulkCancel = reactive({ show: false, message: '' })
+const showCancelModal = ref(false)
+const cancelReason = ref('')
+const cancelError = ref('')
+const cancelTarget = reactive({ isBulk: false, id: null, count: 0, employeeName: '' })
 
 let searchTimeout = null
 
 // --- Computed ---
-const headers = [
-  { key: 'employee_name', label: 'Karyawan' },
-  { key: 'nip', label: 'NIP' },
-  { key: 'department', label: 'Departemen' },
-  { key: 'leave_type', label: 'Tipe' },
-  { key: 'date_range', label: 'Tanggal Cuti' },
-  { key: 'days_requested', label: 'Total Durasi' },
-  { key: 'status', label: 'Status' },
-  { key: 'actions', label: 'Aksi', sortable: false },
-]
+const headers = computed(() => {
+  const base = [
+    { key: 'employee_name', label: 'Karyawan' },
+    { key: 'nip', label: 'NIP' },
+    { key: 'department', label: 'Departemen' },
+    { key: 'leave_type', label: 'Tipe' },
+    { key: 'date_range', label: 'Tanggal Cuti' },
+    { key: 'days_requested', label: 'Total Durasi' },
+    { key: 'status', label: 'Status' },
+  ]
+  if (viewMode.value === 'history') {
+    return [...base, { key: 'cancel_reason', label: 'Alasan Pembatalan' }, { key: 'cancelled_at', label: 'Dibatalkan' }]
+  }
+  return [...base, { key: 'actions', label: 'Aksi', sortable: false }]
+})
 
 const statusFilterOptions = [
   { value: '', label: 'Semua (Pending & Disetujui)' },
@@ -268,9 +315,9 @@ async function fetchRequests() {
     const searchParam = filters.search ? `&search=${encodeURIComponent(filters.search)}` : ''
     // Tab work base menyaring lewat penempatan karyawan pada rentang periode (server).
     const workBaseParam = activeWorkBaseId.value ? `&work_base_id=${activeWorkBaseId.value}` : ''
-    // Filter cancellable statuses on the server so pagination and totals stay
-    // correct (C-01). Default: pending + approved.
-    const statusParam = filters.status || 'pending,approved'
+    // Filter status on the server so pagination and totals stay correct (C-01).
+    // Tab riwayat hanya memuat yang sudah cancelled.
+    const statusParam = viewMode.value === 'history' ? 'cancelled' : (filters.status || 'pending,approved')
     let url = `/api/v1/leave/requests?leave_period_id=${selectedPeriodId.value}${searchParam}${workBaseParam}&status=${encodeURIComponent(statusParam)}&page=${pagination.currentPage}`
     const res = await api.get(url)
     const dataEnv = res.paginated || res
@@ -288,7 +335,17 @@ async function fetchRequests() {
 }
 
 // --- Filters ---
+function setViewMode(mode) {
+  if (viewMode.value === mode) return
+  viewMode.value = mode
+  filters.status = ''
+  cancelBulkMode()
+  pagination.currentPage = 1
+  fetchRequests()
+}
+
 function setStatusFilter(status) {
+  if (viewMode.value === 'history') return
   filters.status = status
   pagination.currentPage = 1
   fetchRequests()
@@ -315,43 +372,52 @@ function cancelBulkMode() {
   selectedIds.value = []
 }
 
-async function executeBulkCancel() {
+function executeBulkCancel() {
   if (!selectedIds.value.length) return
-  confirmBulkCancel.message = `Batalkan ${selectedIds.value.length} pengajuan cuti? Kuota akan dikembalikan otomatis.`
-  confirmBulkCancel.show = true
-}
-
-async function confirmBulkCancelAction() {
-  confirmBulkCancel.show = false
-  bulkProcessing.value = true
-  try {
-    const res = await api.post('/api/v1/leave/requests/bulk-cancel', { ids: selectedIds.value.map((item) => item.id) })
-    notify.success(res.message || 'Pembatalan berhasil.')
-    cancelBulkMode()
-    fetchRequests()
-  } catch (err) {
-    notify.error(err.message || 'Gagal membatalkan pengajuan.')
-  } finally {
-    bulkProcessing.value = false
-  }
+  cancelTarget.isBulk = true
+  cancelTarget.count = selectedIds.value.length
+  cancelTarget.id = null
+  cancelTarget.employeeName = ''
+  cancelReason.value = ''
+  cancelError.value = ''
+  showCancelModal.value = true
 }
 
 // --- Single cancel ---
 function singleCancel(item) {
-  confirmCancel.id = item.id
-  confirmCancel.employeeName = item.employee?.name || '-'
-  confirmCancel.days = item.days_requested
-  confirmCancel.show = true
+  cancelTarget.isBulk = false
+  cancelTarget.id = item.id
+  cancelTarget.count = 0
+  cancelTarget.employeeName = item.employee?.name || '-'
+  cancelReason.value = ''
+  cancelError.value = ''
+  showCancelModal.value = true
 }
 
-async function executeSingleCancel() {
-  confirmCancel.show = false
+async function submitCancel() {
+  cancelError.value = ''
+  if (cancelReason.value.trim().length < 3) {
+    cancelError.value = 'Alasan pembatalan wajib diisi (minimal 3 karakter).'
+    return
+  }
+  bulkProcessing.value = true
   try {
-    await api.post(`/api/v1/leave/requests/${confirmCancel.id}/cancel`, {})
-    notify.success('Pengajuan cuti berhasil dibatalkan dan kuota dikembalikan.')
+    const res = cancelTarget.isBulk
+      ? await api.post('/api/v1/leave/requests/bulk-cancel', {
+          ids: selectedIds.value.map((item) => item.id),
+          reason: cancelReason.value.trim(),
+        })
+      : await api.post(`/api/v1/leave/requests/${cancelTarget.id}/cancel`, {
+          reason: cancelReason.value.trim(),
+        })
+    notify.success(res.message || 'Pembatalan berhasil.')
+    showCancelModal.value = false
+    cancelBulkMode()
     fetchRequests()
   } catch (err) {
-    notify.error(err.message || 'Gagal membatalkan pengajuan.')
+    cancelError.value = err.message || 'Gagal membatalkan pengajuan.'
+  } finally {
+    bulkProcessing.value = false
   }
 }
 
@@ -359,7 +425,7 @@ async function executeSingleCancel() {
 function exportExcel() {
   const params = new URLSearchParams()
   if (selectedPeriodId.value) params.append('leave_period_id', selectedPeriodId.value)
-  params.append('status', filters.status || 'pending,approved')
+  params.append('status', viewMode.value === 'history' ? 'cancelled' : (filters.status || 'pending,approved'))
   // Ekspor mengikuti buku yang sedang dipegang.
   if (activeWorkBaseId.value) params.append('work_base_id', activeWorkBaseId.value)
   downloadExport(`/api/v1/leave/export/requests?${params.toString()}`, 'Pembatalan_Cuti.xlsx', 'Excel')
@@ -368,7 +434,7 @@ function exportExcel() {
 function exportPdf() {
   const params = new URLSearchParams()
   if (selectedPeriodId.value) params.append('leave_period_id', selectedPeriodId.value)
-  params.append('status', filters.status || 'pending,approved')
+  params.append('status', viewMode.value === 'history' ? 'cancelled' : (filters.status || 'pending,approved'))
   if (activeWorkBaseId.value) params.append('work_base_id', activeWorkBaseId.value)
   downloadExport(`/api/v1/leave/export/requests-pdf?${params.toString()}`, 'Pembatalan_Cuti.pdf', 'PDF')
 }

@@ -11,11 +11,24 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <BaseButton variant="ghost" size="sm" @click="shiftMonth(-1)">
+        <div class="flex rounded-md border border-(--border-soft) overflow-hidden">
+          <button
+            @click="setView('month')"
+            class="px-3 py-1.5 text-xs font-medium transition-colors"
+            :class="viewMode === 'month' ? 'bg-(--primary) text-white' : 'bg-(--bg-card) text-(--text-muted) hover:text-(--text-main)'"
+          >Bulanan</button>
+          <button
+            @click="setView('week')"
+            class="px-3 py-1.5 text-xs font-medium transition-colors"
+            :class="viewMode === 'week' ? 'bg-(--primary) text-white' : 'bg-(--bg-card) text-(--text-muted) hover:text-(--text-main)'"
+          >Mingguan</button>
+        </div>
+
+        <BaseButton variant="ghost" size="sm" @click="shiftPeriod(-1)">
           <template #icon-left><i class="bx bx-chevron-left text-lg"></i></template>
         </BaseButton>
-        <span class="text-sm font-semibold text-(--text-main) w-40 text-center">{{ monthLabel }}</span>
-        <BaseButton variant="ghost" size="sm" @click="shiftMonth(1)">
+        <span class="text-sm font-semibold text-(--text-main) w-48 text-center">{{ periodLabel }}</span>
+        <BaseButton variant="ghost" size="sm" @click="shiftPeriod(1)">
           <template #icon-left><i class="bx bx-chevron-right text-lg"></i></template>
         </BaseButton>
 
@@ -55,6 +68,13 @@
       <strong>{{ calendar.density_threshold ?? 3 }}</strong> — bisa diubah di Pengaturan › Cuti.
     </p>
 
+    <div class="flex flex-wrap items-center gap-4 text-xs text-(--text-muted)">
+      <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-(--primary)"></span>Disetujui</span>
+      <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-full border-2 border-(--warning)"></span>Pending</span>
+      <span class="inline-flex items-center gap-1"><i class="bx bx-calendar text-(--primary)"></i>Cuti</span>
+      <span class="inline-flex items-center gap-1"><i class="bx bx-time-five text-(--warning)"></i>Izin</span>
+    </div>
+
     <BaseCard>
       <div v-if="loading" class="py-16 text-center text-(--text-muted)">
         <i class="bx bx-loader-alt bx-spin text-2xl"></i>
@@ -73,17 +93,19 @@
 
         <!-- Kisi -->
         <div class="grid grid-cols-7 gap-1">
-          <div
-            v-for="blank in leadingBlanks"
-            :key="'b' + blank"
-            class="min-h-[92px] rounded-md bg-(--bg-elevated)/30"
-          ></div>
+          <template v-if="viewMode === 'month'">
+            <div
+              v-for="blank in leadingBlanks"
+              :key="'b' + blank"
+              class="min-h-[92px] rounded-md bg-(--bg-elevated)/30"
+            ></div>
+          </template>
 
           <div
             v-for="day in calendar.days"
             :key="day.date"
-            class="min-h-[92px] rounded-md border p-1.5 flex flex-col gap-1 transition-all"
-            :class="cellClass(day)"
+            class="rounded-md border p-1.5 flex flex-col gap-1 transition-all"
+            :class="[cellClass(day), viewMode === 'week' ? 'min-h-[220px]' : 'min-h-[92px]']"
           >
             <div class="flex items-center justify-between">
               <span class="text-xs font-bold" :class="day.is_holiday || day.is_weekend ? 'text-(--danger)' : 'text-(--text-main)'">
@@ -105,8 +127,18 @@
                 class="text-[10px] leading-tight truncate text-(--text-main)"
                 :title="`${person.employee_name} — ${person.leave_type_name}`"
               >
-                <span class="inline-block w-1.5 h-1.5 rounded-full mr-1" :style="{ backgroundColor: person.color || 'var(--primary)' }"></span>
-                {{ person.employee_name }}
+                <span
+                  class="inline-block w-1.5 h-1.5 rounded-full mr-1"
+                  :class="person.status === 'pending' ? 'border-2 bg-transparent' : ''"
+                  :style="person.status === 'pending'
+                    ? { borderColor: person.color || 'var(--warning)' }
+                    : { backgroundColor: person.color || 'var(--primary)' }"
+                ></span>
+                <i
+                  class="bx mr-0.5"
+                  :class="person.category === 'permit' ? 'bx-time-five text-(--warning)' : 'bx-calendar text-(--primary)'"
+                ></i>
+                <span :class="person.status === 'pending' ? 'italic text-(--text-muted)' : ''">{{ person.employee_name }}</span>
               </div>
               <p v-if="day.people.length > 3" class="text-[10px] text-(--text-muted) italic">
                 +{{ day.people.length - 3 }} lagi
@@ -136,6 +168,7 @@ const workBase = useWorkBaseStore()
 
 const ready = ref(false)
 const cursor = ref(new Date())
+const viewMode = ref('month') // 'month' | 'week'
 const mode = ref('team')
 const loading = ref(false)
 const calendar = ref({ days: [], density_threshold: 3 })
@@ -158,6 +191,14 @@ const activeWorkBaseId = computed(() => workBase.findByCode(activeKey.value)?.id
 const monthLabel = computed(() =>
   cursor.value.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })
 )
+
+const weekBoundsValue = computed(() => weekBoundsFor(cursor.value))
+const periodLabel = computed(() => {
+  if (viewMode.value === 'month') return monthLabel.value
+  const { start, end } = weekBoundsValue.value
+  const fmt = (s) => new Date(s).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+  return `${fmt(start)} — ${fmt(end)}`
+})
 
 const stats = computed(() => {
   const days = calendar.value.days || []
@@ -192,30 +233,53 @@ function cellClass(day) {
   return 'bg-(--bg-card) border-(--border-soft)'
 }
 
-function shiftMonth(delta) {
+function isoDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function weekBoundsFor(base) {
+  const d = new Date(base)
+  const dow = d.getDay() // 0 = Minggu
+  const mondayOffset = (dow + 6) % 7
+  const monday = new Date(d)
+  monday.setDate(d.getDate() - mondayOffset)
+  const sunday = new Date(monday)
+  sunday.setDate(monday.getDate() + 6)
+  return { start: isoDate(monday), end: isoDate(sunday) }
+}
+
+function shiftPeriod(delta) {
   const next = new Date(cursor.value)
-  // Normalize to day 1 first; otherwise 31 Jan + 1 month becomes 3 March.
-  next.setDate(1)
-  next.setMonth(next.getMonth() + delta)
+  if (viewMode.value === 'month') {
+    // Normalize to day 1 first; otherwise 31 Jan + 1 month becomes 3 March.
+    next.setDate(1)
+    next.setMonth(next.getMonth() + delta)
+  } else {
+    next.setDate(next.getDate() + delta * 7)
+  }
   cursor.value = next
   load()
 }
 
-function monthBounds() {
+function setView(value) {
+  if (viewMode.value === value) return
+  viewMode.value = value
+  load()
+}
+
+function rangeBounds() {
+  if (viewMode.value === 'week') return weekBoundsFor(cursor.value)
   const year = cursor.value.getFullYear()
   const month = cursor.value.getMonth()
   const first = new Date(year, month, 1)
   const last = new Date(year, month + 1, 0)
-
-  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-
-  return { start: iso(first), end: iso(last) }
+  return { start: isoDate(first), end: isoDate(last) }
 }
 
 async function load() {
   loading.value = true
   try {
-    const { start, end } = monthBounds()
+    const { start, end } = rangeBounds()
     const params = new URLSearchParams({ start, end, mode: mode.value })
     if (mode.value === 'team' && activeWorkBaseId.value) params.append('work_base_id', activeWorkBaseId.value)
 

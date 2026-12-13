@@ -39,10 +39,18 @@ func (h *handler) updateModuleSettings(w http.ResponseWriter, r *http.Request) {
 // ── Jenis cuti ───────────────────────────────────────────────────────────
 
 func (h *handler) getTypes(w http.ResponseWriter, r *http.Request) {
+	category := strings.TrimSpace(httpx.Query(r, "category"))
+	if category != "" && !IsConformanceCategory(category) {
+		fieldError(w, "category", "Kategori harus \"leave\" atau \"permit\".")
+		return
+	}
 	var types []LeaveType
 	q := h.db().Table("leave_types").Where("deleted_at IS NULL")
 	if httpx.Query(r, "include_inactive") != "1" {
 		q = q.Where("is_active = 1")
+	}
+	if category != "" {
+		q = q.Where("category = ?", category)
 	}
 	q.Order("sort_order, name").Scan(&types)
 	if types == nil {
@@ -152,8 +160,8 @@ func (h *handler) validateType(body map[string]any, ignoreID int64) (map[string]
 	}
 
 	category, _ := bodyString(body, "category")
-	if !inSet(category, "leave", "permit", "sick", "special") {
-		errs["category"] = []string{"Kategori jenis cuti tidak valid."}
+	if !IsConformanceCategory(category) {
+		errs["category"] = []string{"Kategori jenis cuti harus \"leave\" atau \"permit\"."}
 	} else {
 		values["category"] = category
 	}

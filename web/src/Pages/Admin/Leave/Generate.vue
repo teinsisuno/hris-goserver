@@ -386,7 +386,9 @@ const confirmDelete = reactive({ show: false, id: null, name: '' })
 const confirmClose = reactive({ show: false, id: null, name: '', carryForward: false })
 
 const periodOptions = computed(() => periods.value.map((p) => ({ value: p.id, label: `${p.name} (${p.status})` })))
-const policyOptions = computed(() => policies.value.map((p) => ({ value: p.id, label: `${p.name} — ${p.leave_type?.name ?? ''}` })))
+const policyOptions = computed(() => policies.value
+  .filter((p) => p.leave_type?.code === 'CT')
+  .map((p) => ({ value: p.id, label: `${p.name} — ${p.leave_type?.name ?? ''}` })))
 const workBaseOptions = computed(() => [
   { value: '', label: 'Semua work base' },
   ...workBase.activeItems.map((b) => ({ value: b.id, label: `${b.code} · ${b.name}` })),
@@ -449,7 +451,11 @@ async function fetchPeriods() {
 async function fetchPolicies() {
   try {
     const res = await api.get('/api/v1/leave/policies')
-    policies.value = res.data || []
+    // Spec §2: generate hanya untuk Cuti Tahunan (CT).
+    policies.value = (res.data || []).filter((p) => p.leave_type?.code === 'CT')
+    if (!selectedPolicyId.value && policies.value.length > 0) {
+      selectedPolicyId.value = policies.value[0].id
+    }
   } catch (err) {
     notify.error('Gagal memuat kebijakan cuti.')
   }

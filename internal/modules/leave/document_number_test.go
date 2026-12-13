@@ -9,12 +9,13 @@ func TestDocumentPrefix(t *testing.T) {
 		want string
 	}{
 		{"cuti tahunan", &LeaveType{Code: "CT", Category: "leave"}, "SPC"},
-		{"cuti khusus", &LeaveType{Code: "CTN", Category: "special"}, "SPC"},
+		{"cuti khusus", &LeaveType{Code: "CTN", Category: "leave"}, "SPC"},
 		{"cuti bersama", &LeaveType{Code: "CB", Category: "leave"}, "SPC"},
 		{"izin tidak masuk", &LeaveType{Code: "ITM", Category: "permit"}, "SPI"},
 		{"izin masuk terlambat", &LeaveType{Code: "IMT", Category: "permit"}, "SPI"},
 		{"izin pulang awal", &LeaveType{Code: "IPA", Category: "permit"}, "SPI"},
-		{"sakit", &LeaveType{Code: "SKT", Category: "sick"}, "SPIS"},
+		{"sakit", &LeaveType{Code: "SKT", Category: "leave"}, "SPIS"},
+		{"sakit legacy", &LeaveType{Code: "SKT", Category: "sick"}, "SPIS"},
 	}
 
 	for _, c := range cases {

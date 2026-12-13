@@ -5,6 +5,21 @@
          padding halaman (uistyle.md §4.10). -->
     <PageTabs :tabs="tabs" :query="'tab'" variant="strip" />
 
+    <!-- Tab kategori: Cuti & Sakit (leave) / Izin (permit), sesuai modul_cuti.md §3. -->
+    <div class="flex items-center gap-2">
+      <button
+        v-for="ct in categoryTabs"
+        :key="ct.key"
+        @click="setCategoryTab(ct.key)"
+        class="px-4 py-2 text-sm font-medium rounded-md border transition-all"
+        :class="categoryTab === ct.key
+          ? 'bg-(--primary) text-white border-transparent'
+          : 'bg-(--bg-card) text-(--text-muted) border-(--border-soft) hover:text-(--text-main)'"
+      >
+        <i class="bx mr-1.5" :class="ct.icon"></i>{{ ct.label }}
+      </button>
+    </div>
+
     <div class="flex items-center justify-between mb-6">
       <div>
         <h1 class="text-2xl font-bold text-(--text-main)">Pengajuan Cuti</h1>
@@ -160,7 +175,7 @@
           @click="openCreateModal()"
         >
           <template #icon-left><i class="bx bx-plus text-base"></i></template>
-          Ajukan Cuti
+          {{ categoryTab === 'leave' ? 'Ajukan Cuti' : 'Ajukan Izin' }}
         </BaseButton>
       </div>
     </div>
@@ -259,7 +274,9 @@
       <template #title>
         <div class="text-center w-full">
           <p class="text-xs font-bold tracking-wider text-(--text-main) uppercase">PT KEMILAU UNGARAN SUKSES</p>
-          <p class="text-sm font-bold text-(--text-main) mt-0.5">FORMULIR PERMOHONAN CUTI</p>
+          <p class="text-sm font-bold text-(--text-main) mt-0.5">
+            {{ categoryTab === 'leave' ? 'FORMULIR PERMOHONAN CUTI' : 'FORMULIR PERMOHONAN IZIN' }}
+          </p>
         </div>
       </template>
 
@@ -307,7 +324,8 @@
         <!-- Jenis Cuti — grid cards grouped by category -->
         <div>
           <label class="block text-sm font-medium text-(--text-main) mb-2">
-            Mengajukan Permohonan Cuti <span class="text-(--danger)">*</span>
+            {{ categoryTab === 'leave' ? 'Mengajukan Permohonan Cuti' : 'Mengajukan Permohonan Izin' }}
+            <span class="text-(--danger)">*</span>
           </label>
           <div v-if="errors.leave_type_id" class="text-xs text-(--danger) mb-2">{{ errors.leave_type_id }}</div>
           <div class="space-y-3">
@@ -318,7 +336,7 @@
                   v-for="lt in group.types"
                   :key="lt.id"
                   type="button"
-                  @click="createForm.leave_type_id = lt.id; errors.leave_type_id = ''"
+                  @click="selectLeaveType(lt)"
                   class="flex items-center gap-2 px-2.5 py-1.5 rounded-md border text-xs text-left transition-all"
                   :class="[
                     createForm.leave_type_id === lt.id
@@ -389,23 +407,21 @@
           :error="errors.reason"
         />
 
-        <!-- Lampiran pendukung -->
-        <div>
+        <!-- Lampiran pendukung: hanya Cuti Sakit (SKT), jpg/png, boleh menyusul. -->
+        <div v-if="selectedType?.code === 'SKT'">
           <label class="block text-sm font-medium text-(--text-main) mb-1.5">
-            Dokumen Pendukung
-            <span v-if="selectedTypeRequiresAttachment" class="text-(--danger)">*</span>
+            Dokumen Pendukung <span class="text-(--text-muted)">(opsional)</span>
           </label>
 
-          <p v-if="selectedTypeRequiresAttachment" class="text-xs text-(--warning) mb-2">
-            <i class="bx bx-error-circle"></i>
-            Jenis cuti ini wajib melampirkan
-            <strong>{{ selectedType?.attachment_hint || 'dokumen pendukung' }}</strong>.
+          <p class="text-xs text-(--text-muted) mb-2">
+            <i class="bx bx-info-circle"></i>
+            Unggah surat izin sakit <strong>surat izin.jpg</strong> atau
+            <strong>surat izin.png</strong>. Boleh menyusul.
           </p>
 
           <input
             type="file"
-            multiple
-            accept=".pdf,.jpg,.jpeg,.png"
+            accept=".jpg,.jpeg,.png"
             @change="onFilesPicked"
             class="block w-full text-xs text-(--text-muted) file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-medium file:bg-(--primary)/10 file:text-(--primary) hover:file:bg-(--primary)/20 cursor-pointer"
           />
@@ -731,6 +747,11 @@ const submitting = ref(false)
 const approvingPrinting = ref(false)
 const bulkProcessing = ref(false)
 
+const categoryTabs = [
+  { key: 'leave', label: 'Cuti & Sakit', icon: 'bx bx-calendar-check' },
+  { key: 'permit', label: 'Izin', icon: 'bx bx-time-five' },
+]
+const categoryTab = ref('leave')
 const filters = reactive({ status: '', search: '' })
 const stats = reactive({ total: 0, pending: 0, approved: 0, rejected: 0, cancelled: 0 })
 const pagination = reactive({ currentPage: 1, totalPages: 1, total: 0, perPage: 15 })
@@ -801,18 +822,30 @@ const selectedType = computed(() => {
   return leaveTypes.value.find(t => t.id === createForm.leave_type_id) || null
 })
 
-const selectedTypeRequiresAttachment = computed(() => !!selectedType.value?.requires_attachment)
+const employeeGender = computed(() => {
+  const raw = selectedEmployee.value?.gender
+  if (raw === 'P') return 'female'
+  if (raw === 'L') return 'male'
+  return ''
+})
+
+function typeMatchesGender(lt) {
+  if (!employeeGender.value) return true
+  return !lt.applicable_gender || lt.applicable_gender === 'all' || lt.applicable_gender === employeeGender.value
+}
 
 const leaveTypeGroups = computed(() => {
   const groups = [
-    { label: 'Cuti', cat: 'leave', types: [] },
-    { label: 'Khusus', cat: 'special', types: [] },
+    { label: 'Cuti & Sakit', cat: 'leave', types: [] },
     { label: 'Izin', cat: 'permit', types: [] },
-    { label: 'Sakit', cat: 'sick', types: [] },
   ]
   for (const lt of leaveTypes.value) {
-    const group = groups.find(g => g.cat === lt.category) || groups[1]
-    group.types.push(lt)
+    // Legacy rows (sick/special) tetap tampil di tab Cuti sampai migrasi data.
+    const cat = (lt.category === 'sick' || lt.category === 'special') ? 'leave' : lt.category
+    if (cat !== categoryTab.value) continue
+    if (!typeMatchesGender(lt)) continue
+    const group = groups.find(g => g.cat === cat)
+    if (group) group.types.push(lt)
   }
   return groups.filter(g => g.types.length > 0)
 })
@@ -898,6 +931,7 @@ async function fetchEmployees() {
       label: `${e.name} (${e.nip})`,
       name: e.name,
       nip: e.nip,
+      gender: e.gender || '',
       join_date: e.join_date,
       department_name: e.department_name || e.department?.name || '',
       position_name: e.position_name || e.position?.name || '',
@@ -916,7 +950,7 @@ async function fetchRequests() {
     const searchParam = filters.search ? `&search=${encodeURIComponent(filters.search)}` : ''
     // Tab work base menyaring lewat penempatan karyawan pada rentang periode (server).
     const workBaseParam = activeWorkBaseId.value ? `&work_base_id=${activeWorkBaseId.value}` : ''
-    const url = `/api/v1/leave/requests?leave_period_id=${selectedPeriodId.value}&status=${filters.status}${searchParam}${workBaseParam}&page=${pagination.currentPage}`
+    const url = `/api/v1/leave/requests?leave_period_id=${selectedPeriodId.value}&category=${categoryTab.value}&status=${filters.status}${searchParam}${workBaseParam}&page=${pagination.currentPage}`
     const res = await api.get(url)
     const dataEnv = res.paginated || res
     requests.value = dataEnv.data || []
@@ -933,6 +967,14 @@ async function fetchRequests() {
 }
 
 // --- Filters ---
+function setCategoryTab(tab) {
+  if (categoryTab.value === tab) return
+  categoryTab.value = tab
+  filters.status = ''
+  pagination.currentPage = 1
+  fetchRequests()
+}
+
 function setStatusFilter(status) {
   filters.status = status
   pagination.currentPage = 1
@@ -962,7 +1004,19 @@ function onEmployeeSelected(empId) {
   if (emp?.join_date) {
     createForm.tanggal_masuk = emp.join_date.substring(0, 10) // YYYY-MM-DD
   }
+  // Jenis yang tidak sesuai gender karyawan (mis. CTH/CTM untuk laki-laki) dibuang.
+  const selected = leaveTypes.value.find(t => t.id === createForm.leave_type_id)
+  if (selected && !typeMatchesGender(selected)) {
+    createForm.leave_type_id = ''
+    pendingFiles.value = []
+  }
   fetchSisaCuti()
+}
+
+function selectLeaveType(lt) {
+  createForm.leave_type_id = lt.id
+  errors.value.leave_type_id = ''
+  if (lt.code !== 'SKT') pendingFiles.value = []
 }
 
 function onPeriodChange() {
@@ -1035,6 +1089,7 @@ async function submitRequest() {
       reason: createForm.reason,
       note: createForm.tanggal_masuk ? { tanggal_masuk: createForm.tanggal_masuk } : null,
       has_attachment: pendingFiles.value.length > 0,
+      work_base_id: activeWorkBaseId.value || undefined,
     })
 
     // Berkas dilampirkan setelah pengajuan punya id.
@@ -1099,8 +1154,9 @@ async function uploadPendingFiles(leaveRequestId) {
 }
 
 function onFilesPicked(event) {
+  // Lampiran SKT hanya satu berkas gambar.
   const picked = Array.from(event.target.files || [])
-  pendingFiles.value = [...pendingFiles.value, ...picked]
+  pendingFiles.value = picked.slice(0, 1)
   event.target.value = ''
 }
 
@@ -1136,6 +1192,7 @@ async function approveAndPrint() {
       reason: createForm.reason,
       note: createForm.tanggal_masuk ? { tanggal_masuk: createForm.tanggal_masuk } : null,
       has_attachment: pendingFiles.value.length > 0,
+      work_base_id: activeWorkBaseId.value || undefined,
     })
 
     notify.success(res.message || 'Pengajuan disetujui & siap cetak.')

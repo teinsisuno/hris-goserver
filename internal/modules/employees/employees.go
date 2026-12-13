@@ -398,10 +398,11 @@ func listResource(row employeeRow, history workRow, profile map[string]any,
 		workBase = workBaseObject(history.WorkBaseID, bases)
 	}
 
-	var email, phone any
+	var email, phone, gender any
 	if profile != nil {
 		email = profileValue(profile, "email")
 		phone = profileValue(profile, "phone")
+		gender = profileValue(profile, "gender")
 	}
 
 	statusCode := ""
@@ -420,6 +421,7 @@ func listResource(row employeeRow, history workRow, profile map[string]any,
 		"is_active":               row.IsActive,
 		"email":                   email,
 		"phone":                   phone,
+		"gender":                  gender,
 		"employment_status":       status,
 		"employment_status_label": k.employment.labelFor(statusCode),
 		"employment_status_warna": k.employment.warnaFor(statusCode),

@@ -289,11 +289,26 @@ async function executeBulkCancel() {
   confirmBulkCancel.show = true
 }
 
+function askCancelReason() {
+  const reason = window.prompt('Alasan pembatalan (minimal 3 karakter):', '')
+  if (reason === null) return null
+  if (reason.trim().length < 3) {
+    notify.error('Alasan pembatalan minimal 3 karakter.')
+    return null
+  }
+  return reason.trim()
+}
+
 async function confirmBulkCancelAction() {
   confirmBulkCancel.show = false
+  const reason = askCancelReason()
+  if (!reason) return
   bulkProcessing.value = true
   try {
-    const res = await api.post('/api/v1/leave/requests/bulk-cancel', { ids: selectedIds.value.map((item) => item.id) })
+    const res = await api.post('/api/v1/leave/requests/bulk-cancel', {
+      ids: selectedIds.value.map((item) => item.id),
+      reason,
+    })
     notify.success(res.message || 'Pembatalan berhasil.')
     cancelBulkMode()
     fetchRequests()
@@ -314,8 +329,10 @@ function singleCancel(item) {
 
 async function executeSingleCancel() {
   confirmCancel.show = false
+  const reason = askCancelReason()
+  if (!reason) return
   try {
-    await api.post(`/api/v1/leave/requests/${confirmCancel.id}/cancel`, {})
+    await api.post(`/api/v1/leave/requests/${confirmCancel.id}/cancel`, { reason })
     notify.success('Pengajuan cuti berhasil dibatalkan dan kuota dikembalikan.')
     fetchRequests()
   } catch (err) {
