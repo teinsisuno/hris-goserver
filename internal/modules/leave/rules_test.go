@@ -37,6 +37,31 @@ func TestAssertAllowedRequiresAttachment(t *testing.T) {
 	}
 }
 
+// Setting global "Lampiran wajib secara bawaan" hanya boleh berlaku untuk
+// Cuti Sakit (SKT). Jenis cuti lain tidak boleh ikut diwajibkan lampiran.
+func TestGlobalAttachmentSettingOnlyAppliesToSickType(t *testing.T) {
+	period := &LeavePeriod{StartDate: mustDate(t, "2099-01-01"), EndDate: mustDate(t, "2099-12-31")}
+	svc := &RuleService{settings: &LeaveSettings{values: map[string]any{"attachment_required_by_default": true}}}
+
+	ct := &LeaveType{Code: "CT", Name: "Cuti Tahunan", BalanceType: "none", IsActive: true, ApplicableGender: "all", Policy: &LeavePolicy{}}
+	for _, violation := range svc.AssertAllowed(ct, 1, period, "2099-01-01", "2099-01-01", 1, false, nil, true, true) {
+		if violation.Rule == "attachment" {
+			t.Fatalf("CT tidak boleh diwajibkan lampiran: %#v", violation)
+		}
+	}
+
+	skt := &LeaveType{Code: "SKT", Name: "Cuti Sakit", BalanceType: "increment", IsActive: true, ApplicableGender: "all", Policy: &LeavePolicy{}}
+	found := false
+	for _, violation := range svc.AssertAllowed(skt, 1, period, "2099-01-01", "2099-01-01", 1, false, nil, true, true) {
+		if violation.Rule == "attachment" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("SKT harus tetap diwajibkan lampiran saat setting global menyala")
+	}
+}
+
 func TestPeriodCoversRangeRejectsPartialOverlap(t *testing.T) {
 	period := &LeavePeriod{
 		StartDate: mustDate(t, "2026-01-01"),
