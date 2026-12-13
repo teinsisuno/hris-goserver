@@ -46,11 +46,11 @@ Request (hanya field yang berubah yang perlu dikirim):
 
 Response: `{ "data": <historyResource>, "message": "..." }`.
 
-Validasi referensi konstanta memakai `loadKonstanta`: `employment_status` (semua nilai, bukan hanya aktif), `contract_type`, `payroll_cycle`. Nilai kosong mengosongkan kolom nullable, kecuali `start_date` yang wajib.
+Validasi referensi konstanta memakai `loadKonstanta`: `employment_status` (semua nilai dari grup `employment_status` **atau** `termination_type`, karena alur pengakhiran menulis kode jenis pengakhiran ke kolom ini), `contract_type`, `payroll_cycle`. Nilai kosong mengosongkan kolom nullable, kecuali `start_date` yang wajib.
 
 ## Perubahan Server
 
-- `internal/modules/employees/workhistory_handlers.go`: tambahkan `actual_end` ke `historyResource` (kolomnya sudah ada di `workColumns`).
+- `internal/modules/employees/workhistory_handlers.go`: tambahkan `actual_end`, `payroll_cycle_label`, dan label/warna status yang jatuh ke grup `termination_type` (untuk periode yang sudah diakhiri) ke `historyResource`. Kolomnya sudah ada di `workColumns`.
 - `internal/modules/employees/workhistory_repair.go` (baru): parser payload khusus 8 field, fungsi transaksi `repairPeriod`, handler `workHistoryRepair`, penulisan audit.
 - `internal/modules/employees/module.go`: daftarkan route baru di dalam group `auth.RequireRole("superadmin")`.
 - Tidak mengubah `correctPeriod`, `setActivePeriod`, atau endpoint lain.
