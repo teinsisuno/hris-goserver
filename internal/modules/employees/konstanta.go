@@ -104,6 +104,32 @@ func (s konstantaSet) has(kode string) bool {
 	return ok
 }
 
+// statusLabelFor falls back to the termination_type group: the termination
+// flow writes the termination code into employment_status, so a resigned
+// period must still display its human label.
+func (k allKonstanta) statusLabelFor(code string) any {
+	if code == "" {
+		return nil
+	}
+	if label, ok := k.employment.label[code]; ok {
+		return label
+	}
+	if label, ok := k.termination.label[code]; ok {
+		return label
+	}
+	return code
+}
+
+func (k allKonstanta) statusWarnaFor(code string) any {
+	if warna, ok := k.employment.warna[code]; ok {
+		return warna
+	}
+	if warna, ok := k.termination.warna[code]; ok {
+		return warna
+	}
+	return nil
+}
+
 // allKonstanta loads the groups used by most endpoints in one place.
 type allKonstanta struct {
 	employment     konstantaSet
