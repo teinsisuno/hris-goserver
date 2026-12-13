@@ -375,6 +375,12 @@ defineExpose({ refresh: fetchItems })
     <p v-if="editingId" class="px-3 py-2 text-xs border-b border-(--border-soft) bg-(--warning)/10 text-(--text-main)">
       <i class="bx bx-info-circle mr-1 text-(--warning)"></i>
       Mode perbaikan superadmin: data absensi, payroll, dan kontrak yang sudah ada tidak dihitung ulang.
+      Status berakhir di sini hanya mengubah baris riwayat; pengakhiran kerja dan status aktif karyawan
+      tetap harus lewat alur Pengakhiran.
+    </p>
+
+    <p v-if="editingId && editErrors.period?.[0]" class="px-3 py-2 text-xs ui-error border-b border-(--border-soft)">
+      {{ editErrors.period[0] }}
     </p>
 
     <DataTable
@@ -487,15 +493,18 @@ defineExpose({ refresh: fetchItems })
       </template>
 
       <template #item.periode_aktif="{ item }">
-        <label v-if="isEditing(item)" class="inline-flex items-center gap-2">
-          <input
-            v-model="editForm.periode_aktif"
-            type="checkbox"
-            :disabled="savingEdit"
-            class="rounded border border-(--border-soft) text-(--primary) focus:ring-(--primary)"
-          />
-          <span class="text-xs">{{ editForm.periode_aktif ? 'Aktif' : 'Nonaktif' }}</span>
-        </label>
+        <div v-if="isEditing(item)">
+          <label class="inline-flex items-center gap-2">
+            <input
+              v-model="editForm.periode_aktif"
+              type="checkbox"
+              :disabled="savingEdit"
+              class="rounded border border-(--border-soft) text-(--primary) focus:ring-(--primary)"
+            />
+            <span class="text-xs">{{ editForm.periode_aktif ? 'Aktif' : 'Nonaktif' }}</span>
+          </label>
+          <p v-if="editErrors.periode_aktif?.[0]" class="ui-error">{{ editErrors.periode_aktif[0] }}</p>
+        </div>
         <span
           v-else
           class="text-xs"

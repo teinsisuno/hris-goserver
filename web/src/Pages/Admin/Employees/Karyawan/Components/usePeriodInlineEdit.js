@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { useApi } from '../../../../../composables/useApi'
 import { useNotificationStore } from '../../../../../Stores/notification'
+import { inlineEditErrorMessage } from './inlineEditError'
 
 const FIELDS = [
   'employment_status', 'contract_type', 'payroll_cycle',
@@ -75,10 +76,8 @@ export function usePeriodInlineEdit({ employeeId, reload }) {
     } catch (e) {
       if (e.response?.status === 422) {
         errors.value = e.response.data?.errors || {}
-        notification.error('Periksa kembali isian yang ditandai.')
-      } else {
-        notification.error(e.message || 'Gagal memperbarui periode kerja.')
       }
+      notification.error(inlineEditErrorMessage(e))
     } finally {
       saving.value = false
     }

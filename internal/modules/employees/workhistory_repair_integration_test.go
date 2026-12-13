@@ -247,3 +247,26 @@ func TestRepairPeriodIgnoresUnsupportedFields(t *testing.T) {
 		t.Errorf("notes = %q, want kosong", updated.Notes)
 	}
 }
+
+func TestRepairPeriodAllowsStatusFixOnAlreadyOpenInactivePeriod(t *testing.T) {
+	h, gdb, fx := newRepairFixture(t)
+	id, err := h.recordInitial(fx.id, map[string]any{
+		"start_date": "2026-06-01", "employment_status": "contract", "contract_type": "pkwt",
+	}, 1)
+	if err != nil {
+		t.Fatalf("initial period: %v", err)
+	}
+
+	// Broken import state: the employee is inactive while the period is open.
+	if err := gdb.Exec(`UPDATE employees SET is_active = 0 WHERE id = ?`, fx.id).Error; err != nil {
+		t.Fatalf("deactivate employee: %v", err)
+	}
+
+	updated, err := h.repairPeriod(fx.id, id, map[string]any{"employment_status": "contract"}, 1)
+	if err != nil {
+		t.Fatalf("status-only repair on already-open inactive period: %v", err)
+	}
+	if updated.EmploymentStatus != "contract" {
+		t.Fatalf("employment_status = %q, want contract", updated.EmploymentStatus)
+	}
+}

@@ -147,7 +147,10 @@ func (h *handler) repairPeriod(employeeID, periodID int64, data map[string]any, 
 		if actual != "" && actual > end {
 			return reject("actual_end", "Tanggal aktual berakhir tidak boleh setelah tanggal berakhir periode.")
 		}
-		if end == "" && !employee.IsActive {
+		// Hanya transisi tertutup -> terbuka yang dilarang untuk karyawan
+		// nonaktif. Periode yang sudah terbuka sejak awal adalah data rusak
+		// yang justru sedang diperbaiki lewat endpoint ini.
+		if end == "" && period.EndDate != "" && !employee.IsActive {
 			return reject("end_date", "Karyawan sudah nonaktif; periode terakhirnya tidak boleh dibuka kembali menjadi periode berjalan.")
 		}
 		// Hanya perubahan tanggal yang perlu memeriksa overlap. Data lama bisa
