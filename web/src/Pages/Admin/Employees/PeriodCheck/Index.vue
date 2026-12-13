@@ -184,8 +184,8 @@ const hasSelection = computed(() => Boolean(workBaseId.value && periodId.value))
       <div v-if="!hasSelection" class="text-sm text-(--text-muted)">
         Pilih work base dan periode untuk melihat hasil.
       </div>
-      <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div>
+      <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2">
           <h3 class="text-base font-semibold mb-2">
             Hasil Query Aktif <span class="text-sm font-normal text-(--text-muted)">— riwayat kerja</span>
           </h3>
