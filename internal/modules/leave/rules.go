@@ -205,7 +205,11 @@ func (r *RuleService) AssertAllowed(typ *LeaveType, employeeID int64, period *Le
 		}
 	}
 
-	needsAttachment := enforceAttachment && (typ.RequiresAttachment || r.settings.Bool("attachment_required_by_default"))
+	// Setting global "Lampiran wajib secara bawaan" hanya berlaku untuk Cuti
+	// Sakit (SKT). Jenis cuti lain hanya diwajibkan lampiran bila tipenya
+	// sendiri menyalakan RequiresAttachment.
+	needsAttachment := enforceAttachment && (typ.RequiresAttachment ||
+		(typ.isSickType() && r.settings.Bool("attachment_required_by_default")))
 	if needsAttachment && !hasAttachment {
 		hint := "dokumen pendukung"
 		if typ.AttachmentHint != nil && *typ.AttachmentHint != "" {

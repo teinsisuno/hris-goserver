@@ -28,7 +28,7 @@ var settingDefs = []settingMeta{
 	{"allow_negative_balance", "bool", false, "Izinkan saldo minus", "Bila mati, pengajuan yang melebihi saldo ditolak. Kebijakan per jenis cuti bisa menimpanya."},
 	{"auto_carry_forward_on_close", "bool", true, "Jalankan carry forward saat periode ditutup", "Bila mati, sisa tidak dipindahkan otomatis — HR harus menjalankannya sendiri."},
 	{"expire_carry_forward", "bool", false, "Hanguskan bawaan yang kedaluwarsa", "Menghanguskan sisa bawaan yang melewati batas bulan pada kebijakan."},
-	{"attachment_required_by_default", "bool", false, "Lampiran wajib secara bawaan", "Dipakai jenis cuti yang belum diatur."},
+	{"attachment_required_by_default", "bool", false, "Lampiran wajib untuk Cuti Sakit", "Berlaku hanya untuk Cuti Sakit (SKT). Jenis cuti lain tidak memakai setting ini."},
 	{"attachment_max_size_kb", "int", 5120, "Ukuran maksimal lampiran (KB)", ""},
 	{"attachment_allowed_mimes", "string", "pdf,jpg,jpeg,png", "Jenis berkas lampiran", ""},
 	{"document_number_format", "string", "{n} / {prefix} / KUS / {roman} / {year}", "Format nomor dokumen", "Penanda: {n} urutan, {roman} bulan romawi, {year} tahun, {month} bulan angka, {code} kode jenis cuti, {prefix} SPC (cuti) / SPI (izin) / SPIS (sakit)."},
