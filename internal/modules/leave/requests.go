@@ -269,18 +269,44 @@ func (s *Service) Reject(req *LeaveRequest, userID int64, reason string) (*Leave
 	return s.findRequest(req.ID), nil
 }
 
-func (s *Service) Cancel(req *LeaveRequest, userID int64) (*LeaveRequest, error) {
+func validateCancelReason(reason string) error {
+	if len([]rune(strings.TrimSpace(reason))) < 3 {
+		return fmt.Errorf("Alasan pembatalan wajib diisi (minimal 3 karakter).")
+	}
+	return nil
+}
+
+func cancelNote(note []byte, reason, at string) ([]byte, error) {
+	merged := map[string]any{}
+	if len(note) > 0 && string(note) != "null" {
+		if err := jsonUnmarshal(note, &merged); err != nil {
+			return nil, fmt.Errorf("catatan pengajuan tidak valid: %w", err)
+		}
+	}
+	merged["cancel_reason"] = strings.TrimSpace(reason)
+	merged["cancel_requested_at"] = at
+	return jsonMarshal(merged)
+}
+
+func (s *Service) Cancel(req *LeaveRequest, reason string, userID int64) (*LeaveRequest, error) {
 	if req.Status != "pending" && req.Status != "approved" {
 		return nil, fmt.Errorf("Hanya pengajuan pending atau approved yang dapat dibatalkan.")
+	}
+	if err := validateCancelReason(reason); err != nil {
+		return nil, err
 	}
 	if err := s.closeGuard(req.periodID()); err != nil {
 		return nil, err
 	}
+	note, err := cancelNote(req.Note, reason, time.Now().Format("2006-01-02 15:04:05"))
+	if err != nil {
+		return nil, err
+	}
 	typ := s.typeByIDLite(req.LeaveTypeID)
-	err := s.db.Transaction(func(tx *gorm.DB) error {
+	err = s.db.Transaction(func(tx *gorm.DB) error {
 		wasApproved := req.Status == "approved"
-		if err := tx.Exec(`UPDATE leave_requests SET status = 'cancelled', cancelled_by = ?, cancelled_at = NOW(), updated_at = NOW() WHERE id = ?`,
-			userID, req.ID).Error; err != nil {
+		if err := tx.Exec(`UPDATE leave_requests SET status = 'cancelled', cancelled_by = ?, cancelled_at = NOW(), note = ?, updated_at = NOW() WHERE id = ?`,
+			userID, note, req.ID).Error; err != nil {
 			return err
 		}
 		if err := s.clearDays(tx, req.ID); err != nil {
@@ -290,7 +316,7 @@ func (s *Service) Cancel(req *LeaveRequest, userID int64) (*LeaveRequest, error)
 			if _, err := NewLedger(tx).ReverseUsage(req, typ, userID); err != nil {
 				return err
 			}
-			balance := NewLedger(tx).Balance(req.EmployeeID, req.LeaveTypeID, req.periodID())
+			balance := NewLedger(tx).BalanceForType(req.EmployeeID, req.LeaveTypeID, req.periodID())
 			if err := tx.Table("leave_requests").Where("id = ?", req.ID).Update("sisa_cuti", round2(balance)).Error; err != nil {
 				return err
 			}
@@ -393,17 +419,14 @@ func (s *Service) CalibrateBalances(periodID *int64) (map[string]any, error) {
 	if err := s.db.Table("leave_types").Where("code = 'CT' AND deleted_at IS NULL").Take(&typ).Error; err != nil {
 		return nil, fmt.Errorf("Jenis cuti CT tidak ditemukan.")
 	}
-	pol := s.policyFor(typ.ID)
-	entitlement := 0.0
-	if pol != nil {
-		entitlement = pol.EntitlementDays
-	}
-
 	employeeCount, requestCount := 0, 0
 	err := s.db.Transaction(func(tx *gorm.DB) error {
 		txLedger := NewLedger(tx)
+		// The generated accrual is the quota baseline. Delete the old usage,
+		// reversals, and any prior calibration `initial` rows so replaying the
+		// approved requests cannot double-count the entitlement.
 		if err := tx.Exec(`DELETE FROM employee_leaves WHERE leave_period_id = ? AND leave_type_id = ?
-			AND transaction_type IN ('usage','adjustment') AND reference_type = 'leave_request'`, period.ID, typ.ID).Error; err != nil {
+			AND transaction_type IN ('usage','adjustment','initial')`, period.ID, typ.ID).Error; err != nil {
 			return err
 		}
 
@@ -411,16 +434,6 @@ func (s *Service) CalibrateBalances(periodID *int64) (map[string]any, error) {
 		if err := tx.Table("employee_leaves").Where("leave_period_id = ? AND leave_type_id = ? AND transaction_type = 'accrual' AND deleted_at IS NULL",
 			period.ID, typ.ID).Distinct().Pluck("employee_id", &employees).Error; err != nil {
 			return err
-		}
-
-		effective := period.StartDate.Str()
-		desc := "Saldo awal hasil kalibrasi"
-		for _, empID := range employees {
-			if _, err := txLedger.Credit(empID, typ.ID, period.ID, "initial", entitlement,
-				initialKey(empID, typ.ID, period.ID),
-				EntryOptions{EffectiveDate: &effective, Description: &desc}, 0); err != nil {
-				return err
-			}
 		}
 
 		var requests []LeaveRequest
@@ -448,71 +461,6 @@ func (s *Service) CalibrateBalances(periodID *int64) (map[string]any, error) {
 	return map[string]any{
 		"updated_employees": employeeCount,
 		"updated_requests":  requestCount,
-		"leave_period_name": period.Name,
-	}, nil
-}
-
-func (s *Service) NormalizePeriods(periodID int64) (map[string]any, error) {
-	period := s.periods.Find(periodID)
-	if period == nil {
-		return nil, fmt.Errorf("Periode cuti tidak ditemukan.")
-	}
-	if period.isClosed() {
-		return nil, fmt.Errorf("Periode \"%s\" sudah ditutup; normalisasi tidak diizinkan.", period.Name)
-	}
-	// Only requests whose whole range sits inside the target period can move.
-	// A request that merely overlaps would push days from the source period.
-	var ids []int64
-	if err := s.db.Table("leave_requests").
-		Where("start_date >= ? AND end_date <= ? AND leave_period_id <> ? AND deleted_at IS NULL",
-			period.StartDate.Str(), period.EndDate.Str(), period.ID).
-		Pluck("id", &ids).Error; err != nil {
-		return nil, err
-	}
-	if len(ids) > 0 {
-		var closedSources int64
-		if err := s.db.Table("leave_requests r").
-			Joins("JOIN leave_periods p ON p.id = r.leave_period_id").
-			Where("r.id IN ? AND p.status = ?", ids, "closed").
-			Count(&closedSources).Error; err != nil {
-			return nil, err
-		}
-		if closedSources > 0 {
-			return nil, fmt.Errorf("Ada pengajuan dari periode yang sudah ditutup; normalisasi dibatalkan.")
-		}
-	}
-
-	if len(ids) > 0 {
-		err := s.db.Transaction(func(tx *gorm.DB) error {
-			if err := tx.Table("leave_requests").Where("id IN ?", ids).Update("leave_period_id", period.ID).Error; err != nil {
-				return err
-			}
-			if err := tx.Table("employee_leaves").
-				Where("reference_type = 'leave_request' AND reference_id IN ?", ids).
-				Update("leave_period_id", period.ID).Error; err != nil {
-				return err
-			}
-			// Recompute each affected request's snapshot from the ledger.
-			var moved []LeaveRequest
-			if err := tx.Table("leave_requests").Where("id IN ?", ids).Scan(&moved).Error; err != nil {
-				return err
-			}
-			ledger := NewLedger(tx)
-			for i := range moved {
-				balance := ledger.Balance(moved[i].EmployeeID, moved[i].LeaveTypeID, period.ID)
-				if err := tx.Table("leave_requests").Where("id = ?", moved[i].ID).
-					Update("sisa_cuti", round2(balance)).Error; err != nil {
-					return err
-				}
-			}
-			return nil
-		})
-		if err != nil {
-			return nil, err
-		}
-	}
-	return map[string]any{
-		"updated_requests":  len(ids),
 		"leave_period_name": period.Name,
 	}, nil
 }
@@ -597,7 +545,7 @@ func (s *Service) settleApproval(tx *gorm.DB, req *LeaveRequest, typ *LeaveType,
 	if err := s.applyRoster(tx, req, typ, userID); err != nil {
 		return err
 	}
-	balance := ledger.Balance(req.EmployeeID, typ.ID, req.periodID())
+	balance := ledger.BalanceForType(req.EmployeeID, typ.ID, req.periodID())
 	updates := map[string]any{"sisa_cuti": round2(balance)}
 	if req.DocumentNumber == nil || *req.DocumentNumber == "" {
 		docNo := s.generateDocumentNumber(tx, req, typ)
@@ -608,12 +556,9 @@ func (s *Service) settleApproval(tx *gorm.DB, req *LeaveRequest, typ *LeaveType,
 }
 
 func (s *Service) applyRoster(tx *gorm.DB, req *LeaveRequest, typ *LeaveType, userID int64) error {
-	category := ""
-	if typ.isLeaveCategory() {
-		category = "leave"
-	} else if typ.isPermitCategory() {
-		category = "permit"
-	}
+	// EffectiveCategory keeps legacy sick/special rows on the leave path until
+	// the master data is normalized.
+	category := EffectiveCategory(typ.Category)
 	return schedule.NewService(tx).ApplyLeave(tx, schedule.LeaveRosterInput{
 		EmployeeID: req.EmployeeID,
 		LeaveID:    req.ID,
@@ -652,12 +597,13 @@ func (s *Service) generateDocumentNumber(tx *gorm.DB, req *LeaveRequest, typ *Le
 }
 
 // documentPrefix is the letter-number code for a leave type: permit types use
-// SPI, sickness uses SPIS, and all other leave types use SPC.
+// SPI, sickness uses SPIS, and all other leave types use SPC. Sickness is
+// detected by code because SKT is now category "leave".
 func documentPrefix(typ *LeaveType) string {
 	switch {
 	case typ.isPermitCategory():
 		return "SPI"
-	case typ.Category == "sick":
+	case typ.isSickType():
 		return "SPIS"
 	default:
 		return "SPC"

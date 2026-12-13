@@ -91,6 +91,18 @@ func (h *handler) indexRequests(w http.ResponseWriter, r *http.Request) {
 			AND wh.deleted_at IS NULL AND wh.work_base_id = ? AND wh.start_date <= ? AND (wh.end_date IS NULL OR wh.end_date >= ?))`)
 		args = append(args, *workBaseID, period.EndDate.Str(), period.StartDate.Str())
 	}
+	if category := strings.TrimSpace(httpx.Query(r, "category")); category != "" {
+		if !IsConformanceCategory(category) {
+			fieldError(w, "category", "Kategori harus \"leave\" atau \"permit\".")
+			return
+		}
+		if category == "leave" {
+			conds = append(conds, "lr.leave_type_id IN (SELECT id FROM leave_types WHERE category IN ('leave','sick','special') AND deleted_at IS NULL)")
+		} else {
+			conds = append(conds, "lr.leave_type_id IN (SELECT id FROM leave_types WHERE category = ? AND deleted_at IS NULL)")
+			args = append(args, category)
+		}
+	}
 	if !h.isHrViewer(r) {
 		viewer := h.viewerEmployeeID(r)
 		if viewer == nil {
@@ -279,6 +291,22 @@ func (h *handler) showRequest(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, httpx.H{"data": req})
 }
 
+func (h *handler) assertWorkBase(w http.ResponseWriter, body map[string]any, employeeID int64, on string) bool {
+	workBaseID, present := bodyInt64(body, "work_base_id")
+	if !present {
+		return true
+	}
+	if !recordExists(h.db(), "work_bases", *workBaseID) {
+		fieldError(w, "work_base_id", "Work base tidak ditemukan.")
+		return false
+	}
+	if !employeeInWorkBase(h.db(), employeeID, *workBaseID, on) {
+		fieldError(w, "employee_id", "Karyawan tidak berada di work base aktif pada tanggal pengajuan.")
+		return false
+	}
+	return true
+}
+
 func (h *handler) storeRequest(w http.ResponseWriter, r *http.Request) {
 	body, ok := decodeBody(w, r)
 	if !ok {
@@ -286,6 +314,9 @@ func (h *handler) storeRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	in, ok := h.validateRequestInput(w, body, true)
 	if !ok {
+		return
+	}
+	if !h.assertWorkBase(w, body, in.EmployeeID, in.StartDate) {
 		return
 	}
 	req, violations, conflicts, err := h.service().Submit(in, h.userID(r))
@@ -311,6 +342,9 @@ func (h *handler) approveAndPrint(w http.ResponseWriter, r *http.Request) {
 	}
 	in, ok := h.validateRequestInput(w, body, true)
 	if !ok {
+		return
+	}
+	if !h.assertWorkBase(w, body, in.EmployeeID, in.StartDate) {
 		return
 	}
 	req, violations, conflicts, err := h.service().ApproveAndPrint(in, h.userID(r))
@@ -498,7 +532,16 @@ func (h *handler) cancelRequest(w http.ResponseWriter, r *http.Request) {
 	if req == nil {
 		return
 	}
-	updated, err := h.service().Cancel(req, h.userID(r))
+	body, ok := decodeBody(w, r)
+	if !ok {
+		return
+	}
+	reason, _ := bodyString(body, "reason")
+	if err := validateCancelReason(reason); err != nil {
+		fieldError(w, "reason", err.Error())
+		return
+	}
+	updated, err := h.service().Cancel(req, reason, h.userID(r))
 	if err != nil {
 		httpx.Err(w, http.StatusForbidden, err.Error())
 		return
@@ -542,8 +585,17 @@ func (h *handler) bulkReject(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) bulkCancel(w http.ResponseWriter, r *http.Request) {
-	h.runBulk(w, r, "dibatalkan", func(req *LeaveRequest) error {
-		_, err := h.service().Cancel(req, h.userID(r))
+	body, ok := decodeBody(w, r)
+	if !ok {
+		return
+	}
+	reason, _ := bodyString(body, "reason")
+	if err := validateCancelReason(reason); err != nil {
+		fieldError(w, "reason", err.Error())
+		return
+	}
+	h.runBulkBody(w, body, "dibatalkan", func(req *LeaveRequest) error {
+		_, err := h.service().Cancel(req, reason, h.userID(r))
 		return err
 	})
 }

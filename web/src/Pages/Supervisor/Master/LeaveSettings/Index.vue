@@ -109,7 +109,12 @@
         
         <SelectInput v-model="leaveTypeForm.category" label="Kategori" :options="categoryOptions" />
         <SelectInput v-model="leaveTypeForm.balance_type" label="Tipe Saldo" :options="balanceTypeOptions" />
-        
+
+        <div class="grid grid-cols-2 gap-4">
+          <SelectInput v-model="leaveTypeForm.day_count_basis" label="Dasar Hitung Hari" :options="dayCountBasisOptions" />
+          <SelectInput v-model="leaveTypeForm.applicable_gender" label="Berlaku Untuk" :options="genderOptions" />
+        </div>
+
         <div class="grid grid-cols-2 gap-4">
           <TextInput v-model="leaveTypeForm.max_days" label="Maks Hari (opsional)" type="number" />
           <div class="flex items-center gap-2 mt-6">
@@ -223,14 +228,21 @@ const confirmDelete = reactive({ show: false, id: null, name: '', type: '' })
 // Dropdown Options
 const categoryOptions = [
   { value: 'leave', label: 'Cuti (Leave)' },
-  { value: 'permit', label: 'Izin (Permit)' },
-  { value: 'sick', label: 'Sakit (Sick)' },
-  { value: 'special', label: 'Khusus (Special)' }
+  { value: 'permit', label: 'Izin (Permit)' }
 ]
 const balanceTypeOptions = [
   { value: 'decrement', label: 'Decrement (Kuota)' },
   { value: 'increment', label: 'Increment (Akumulasi)' },
   { value: 'none', label: 'None (Tidak dicatat)' }
+]
+const dayCountBasisOptions = [
+  { value: 'working', label: 'Hari Kerja' },
+  { value: 'calendar', label: 'Hari Kalender' }
+]
+const genderOptions = [
+  { value: 'all', label: 'Semua' },
+  { value: 'male', label: 'Laki-laki' },
+  { value: 'female', label: 'Perempuan' }
 ]
 const statusOptions = [
   { value: 'active', label: 'Active' },
@@ -243,7 +255,10 @@ const leaveTypeOptions = computed(() => {
 })
 
 // Forms
-const leaveTypeForm = reactive({ code: '', name: '', category: 'leave', balance_type: 'decrement', is_paid: true, max_days: null })
+const leaveTypeForm = reactive({
+  code: '', name: '', category: 'leave', balance_type: 'decrement',
+  day_count_basis: 'working', applicable_gender: 'all', is_paid: true, max_days: null,
+})
 const policyForm = reactive({ leave_type_id: '', name: '', description: '', requires_one_year_service: true, can_carry_forward: false, max_carry_forward_days: null, entitlement_days: 12 })
 const periodForm = reactive({ name: '', start_date: '', end_date: '', status: 'active' })
 
@@ -305,7 +320,10 @@ function openLeaveTypeForm(item) {
     Object.assign(leaveTypeForm, item)
   } else {
     editingLeaveType.value = null
-    Object.assign(leaveTypeForm, { code: '', name: '', category: 'leave', balance_type: 'decrement', is_paid: true, max_days: null })
+    Object.assign(leaveTypeForm, {
+      code: '', name: '', category: 'leave', balance_type: 'decrement',
+      day_count_basis: 'working', applicable_gender: 'all', is_paid: true, max_days: null,
+    })
   }
   showLeaveTypeModal.value = true
 }

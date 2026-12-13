@@ -221,7 +221,9 @@ const periodOptions = computed(() =>
 )
 
 const policyOptions = computed(() =>
-  policies.value.map((p) => ({ value: p.id, label: p.name }))
+  policies.value
+    .filter((p) => p.leave_type?.code === 'CT')
+    .map((p) => ({ value: p.id, label: p.name }))
 )
 
 const selectedPeriodName = computed(() => {
@@ -259,7 +261,10 @@ async function fetchPeriods() {
 async function fetchPolicies() {
   try {
     const res = await api.get('/api/v1/leave/policies')
-    policies.value = res.data || []
+    policies.value = (res.data || []).filter((p) => p.leave_type?.code === 'CT')
+    if (!selectedPolicyId.value && policies.value.length > 0) {
+      selectedPolicyId.value = policies.value[0].id
+    }
   } catch (err) {
     notify.error('Gagal memuat kebijakan cuti.')
   }

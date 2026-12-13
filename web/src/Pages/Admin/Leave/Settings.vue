@@ -300,9 +300,7 @@ const confirmDelete = reactive({ show: false, id: null, name: '', type: '' })
 // Dropdown Options
 const categoryOptions = [
   { value: 'leave', label: 'Cuti (Leave)' },
-  { value: 'permit', label: 'Izin (Permit)' },
-  { value: 'sick', label: 'Sakit (Sick)' },
-  { value: 'special', label: 'Khusus (Special)' }
+  { value: 'permit', label: 'Izin (Permit)' }
 ]
 const balanceTypeOptions = [
   { value: 'decrement', label: 'Decrement (Kuota)' },
@@ -399,7 +397,11 @@ function openLeaveTypeForm(item) {
     Object.assign(leaveTypeForm, item)
   } else {
     editingLeaveType.value = null
-    Object.assign(leaveTypeForm, { code: '', name: '', category: 'leave', balance_type: 'decrement', is_paid: true, max_days: null })
+    Object.assign(leaveTypeForm, {
+      code: '', name: '', category: 'leave', balance_type: 'decrement',
+      day_count_basis: 'working', applicable_gender: 'all', is_active: true,
+      is_paid: true, max_days: null,
+    })
   }
   showLeaveTypeModal.value = true
 }

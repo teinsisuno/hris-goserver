@@ -85,6 +85,20 @@ func loadEmployee(db *gorm.DB, id int64, on string) *Employee {
 	return &people[0]
 }
 
+// employeeInWorkBase reports whether the employee has a placement in the work
+// base that overlaps the given date. Handlers use it to keep writes inside the
+// work base the page is holding.
+func employeeInWorkBase(db *gorm.DB, employeeID, workBaseID int64, on string) bool {
+	var count int64
+	db.Table("employee_work_histories").
+		Where(`employee_id = ? AND work_base_id = ? AND deleted_at IS NULL AND start_date <= ?
+			AND ((actual_end IS NOT NULL AND actual_end >= ?)
+				OR (actual_end IS NULL AND (end_date IS NULL OR end_date >= ?)))`,
+			employeeID, workBaseID, on, on, on).
+		Count(&count)
+	return count > 0
+}
+
 // joinDateFor returns tenure_start_date ?? placement start_date.
 func joinDateFor(p placement) NDate {
 	if p.TenureStart.Valid {

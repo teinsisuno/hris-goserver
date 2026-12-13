@@ -64,10 +64,11 @@ func TestLeaveRouteMatrix(t *testing.T) {
 		"POST /api/v1/leave/generate-quota",
 		"POST /api/v1/leave/recap-period",
 		"POST /api/v1/leave/calibrate",
-		"POST /api/v1/leave/normalize-period",
 		"POST /api/v1/leave/carry-forward/run",
 		"POST /api/v1/leave/carry-forward/expire",
 		"GET /api/v1/leave/calendar",
+		"GET /api/v1/leave/report/recap",
+		"GET /api/v1/leave/report/recap/export",
 		"GET /api/v1/leave/export/requests",
 		"GET /api/v1/leave/export/requests-pdf",
 		"GET /api/v1/leave/export/balances",
@@ -81,6 +82,7 @@ func TestLeaveRouteMatrix(t *testing.T) {
 		t.Errorf("route terdaftar = %d, want %d", len(routes), len(want))
 	}
 	for _, route := range []string{
+		"POST /api/v1/leave/normalize-period",
 		"GET /api/v1/leave/change-requests",
 		"POST /api/v1/leave/requests/{id}/change",
 		"POST /api/v1/leave/change-requests/{id}/approve",

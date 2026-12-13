@@ -86,12 +86,13 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireCreate("leave_quota")).Post("/api/v1/leave/generate-quota", h.generateQuota)
 		r.With(auth.RequireUpdate("leave_settings")).Post("/api/v1/leave/recap-period", h.recapPeriod)
 		r.With(auth.RequireUpdate("leave_settings")).Post("/api/v1/leave/calibrate", h.calibrate)
-		r.With(auth.RequireUpdate("leave_settings")).Post("/api/v1/leave/normalize-period", h.normalizePeriod)
 		r.With(auth.RequireUpdate("leave_settings")).Post("/api/v1/leave/carry-forward/run", h.carryForwardRun)
 		r.With(auth.RequireUpdate("leave_settings")).Post("/api/v1/leave/carry-forward/expire", h.carryForwardExpire)
 
-		// ── Kalender ─────────────────────────────────────────────────────
+		// ── Kalender & rekap ─────────────────────────────────────────────
 		r.With(auth.RequireView("leave")).Get("/api/v1/leave/calendar", h.calendar)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/report/recap", h.recapReport)
+		r.With(auth.RequireView("leave")).Get("/api/v1/leave/report/recap/export", h.recapReportExport)
 
 		// ── Ekspor ───────────────────────────────────────────────────────
 		r.With(auth.RequireView("leave")).Get("/api/v1/leave/export/requests", h.exportRequests)

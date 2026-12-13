@@ -113,7 +113,7 @@ func (l *Ledger) Post(employeeID, typeID, periodID int64, txType string, amount 
 	if err := l.db.Table("employee_leaves").Where("idempotency_key = ?", key).Take(&entry).Error; err != nil {
 		return nil, err
 	}
-	after := l.Balance(employeeID, typeID, periodID)
+	after := l.BalanceForType(employeeID, typeID, periodID)
 	if err := l.db.Table("employee_leaves").Where("id = ?", entry.ID).Update("amount_after", round2(after)).Error; err != nil {
 		return nil, err
 	}
@@ -136,32 +136,118 @@ func (l *Ledger) Debit(employeeID, typeID, periodID int64, txType string, amount
 	return l.Post(employeeID, typeID, periodID, txType, -amount, key, opts, userID)
 }
 
-// PostUsage writes the quota deduction for one approved request. Types that do
-// not consume quota (none/increment) never get a usage entry.
+// usageAmount returns the signed ledger amount for an approved request and
+// whether the type records usage at all. Decrement types consume quota
+// (negative); increment types accumulate usage history (positive); none types
+// do not write a ledger row.
+func usageAmount(balanceType string, days float64) (float64, bool) {
+	if days <= 0 {
+		return 0, false
+	}
+	switch balanceType {
+	case "decrement":
+		return -days, true
+	case "increment":
+		return days, true
+	default:
+		return 0, false
+	}
+}
+
+func reverseUsageAmount(balanceType string, days float64) (float64, bool) {
+	if days <= 0 {
+		return 0, false
+	}
+	switch balanceType {
+	case "decrement":
+		return days, true
+	case "increment":
+		return -days, true
+	default:
+		return 0, false
+	}
+}
+
+func usageTypeLabel(balanceType string) string {
+	if balanceType == "increment" {
+		return "Akumulasi Pemakaian"
+	}
+	return "Pemakaian Cuti"
+}
+
+// PostUsage writes the ledger entry for one approved request. Decrement types
+// are debited; increment types are credited so their history accumulates.
 func (l *Ledger) PostUsage(req *LeaveRequest, typ *LeaveType, userID int64) (*EmployeeLeave, error) {
-	if typ == nil || !typ.consumesBalance() || req.DaysRequested <= 0 || req.LeavePeriodID == nil {
+	if typ == nil || req.DaysRequested <= 0 || req.LeavePeriodID == nil {
+		return nil, nil
+	}
+	amount, apply := usageAmount(typ.BalanceType, req.DaysRequested)
+	if !apply {
 		return nil, nil
 	}
 	refType := "leave_request"
 	refID := req.ID
 	effective := req.StartDate.Str()
 	desc := "Pemakaian cuti #" + itoa(int(req.ID))
-	return l.Debit(req.EmployeeID, req.LeaveTypeID, *req.LeavePeriodID, "usage", req.DaysRequested,
+	if typ.BalanceType == "increment" {
+		desc = "Akumulasi pemakaian cuti #" + itoa(int(req.ID))
+	}
+	return l.Post(req.EmployeeID, req.LeaveTypeID, *req.LeavePeriodID, "usage", amount,
 		usageKey(req.ID), EntryOptions{ReferenceType: &refType, ReferenceID: &refID, EffectiveDate: &effective, Description: &desc}, userID)
 }
 
-// ReverseUsage credits back the quota of a cancelled approved request. Types
-// that never wrote a usage entry are not reversed.
+// ReverseUsage reverses the ledger entry of a cancelled approved request.
+// Types that never wrote a usage entry are not reversed.
 func (l *Ledger) ReverseUsage(req *LeaveRequest, typ *LeaveType, userID int64) (*EmployeeLeave, error) {
-	if typ == nil || !typ.consumesBalance() || req.DaysRequested <= 0 || req.LeavePeriodID == nil {
+	if typ == nil || req.DaysRequested <= 0 || req.LeavePeriodID == nil {
+		return nil, nil
+	}
+	// A request without a matching usage row must not create a credit. This
+	// covers legacy approvals made before the increment writer existed.
+	if !l.HasUsage(req.ID) {
+		return nil, nil
+	}
+	amount, apply := reverseUsageAmount(typ.BalanceType, req.DaysRequested)
+	if !apply {
 		return nil, nil
 	}
 	refType := "leave_request"
 	refID := req.ID
 	effective := today()
 	desc := "Pembatalan pemakaian cuti #" + itoa(int(req.ID))
-	return l.Credit(req.EmployeeID, req.LeaveTypeID, *req.LeavePeriodID, "adjustment", req.DaysRequested,
+	return l.Post(req.EmployeeID, req.LeaveTypeID, *req.LeavePeriodID, "adjustment", amount,
 		usageReversalKey(req.ID), EntryOptions{ReferenceType: &refType, ReferenceID: &refID, EffectiveDate: &effective, Description: &desc}, userID)
+}
+
+// BalanceForType returns the meaningful running total for a type: decrement
+// types use Balance (quota remaining), increment types use Accumulated
+// (history total), and none types have no balance.
+func (l *Ledger) BalanceForType(employeeID, typeID, periodID int64) float64 {
+	var balanceType string
+	l.db.Table("leave_types").Select("balance_type").Where("id = ?", typeID).Scan(&balanceType)
+	switch balanceType {
+	case "increment":
+		return l.Accumulated(employeeID, typeID, periodID)
+	case "decrement":
+		return l.Balance(employeeID, typeID, periodID)
+	default:
+		return 0
+	}
+}
+
+// Accumulated returns the total accumulation of an increment type. It is the
+// counterpart of Balance for types whose ledger grows with approved requests.
+func (l *Ledger) Accumulated(employeeID, typeID, periodID int64) float64 {
+	var row struct {
+		Total *float64 `gorm:"column:total"`
+	}
+	l.db.Table("employee_leaves el").Select("SUM(el.amount) AS total").
+		Where("el.employee_id = ? AND el.leave_type_id = ? AND el.leave_period_id = ? AND el.deleted_at IS NULL",
+			employeeID, typeID, periodID).Take(&row)
+	if row.Total == nil {
+		return 0
+	}
+	return *row.Total
 }
 
 // History returns a employee's mutation list (limit 200), enriched with names.
@@ -171,7 +257,7 @@ func (l *Ledger) History(employeeID int64, typeID, periodID *int64) []map[string
 			el.amount_after, el.effective_date, el.expires_at, el.transaction_type, el.amount,
 			el.idempotency_key, el.reference_type, el.description,
 			el.created_at, el.updated_at, el.deleted_at, el.created_by, el.updated_by,
-			lt.name AS leave_type_name, lp.name AS leave_period_name`).
+			lt.name AS leave_type_name, lt.balance_type AS balance_type, lp.name AS leave_period_name`).
 		Joins("LEFT JOIN leave_types lt ON lt.id = el.leave_type_id AND lt.deleted_at IS NULL").
 		Joins("LEFT JOIN leave_periods lp ON lp.id = el.leave_period_id AND lp.deleted_at IS NULL").
 		Where("el.employee_id = ? AND el.deleted_at IS NULL", employeeID)
@@ -191,6 +277,7 @@ func (l *Ledger) History(employeeID int64, typeID, periodID *int64) []map[string
 		ReferenceID     *int64   `gorm:"column:reference_id"`
 		Description     *string  `gorm:"column:description"`
 		LeaveTypeName   *string  `gorm:"column:leave_type_name"`
+		BalanceType     string   `gorm:"column:balance_type"`
 		LeavePeriodName *string  `gorm:"column:leave_period_name"`
 	}
 	q.Order("el.effective_date DESC, el.id DESC").Limit(200).Scan(&rows)
@@ -202,6 +289,9 @@ func (l *Ledger) History(employeeID int64, typeID, periodID *int64) []map[string
 	}
 	for _, r := range rows {
 		label := labels[r.TransactionType]
+		if r.TransactionType == "usage" {
+			label = usageTypeLabel(r.BalanceType)
+		}
 		if label == "" {
 			label = r.TransactionType
 		}
@@ -236,7 +326,8 @@ func (l *Ledger) History(employeeID int64, typeID, periodID *int64) []map[string
 
 func (l *Ledger) HasUsage(requestID int64) bool {
 	var id int64
-	return l.db.Table("employee_leaves").Select("id").Where("idempotency_key = ?", usageKey(requestID)).Take(&id).Error == nil
+	return l.db.Table("employee_leaves").Select("id").
+		Where("idempotency_key = ? AND deleted_at IS NULL", usageKey(requestID)).Take(&id).Error == nil
 }
 
 // ── Idempotency keys ─────────────────────────────────────────────────────
@@ -264,9 +355,6 @@ func expiryKey(employeeID, typeID, periodID int64, reason string) string {
 }
 func carryForwardExpiryKey(entryID, employeeID, typeID, periodID int64) string {
 	return "expiry:carry_forward:" + itoa(int(entryID)) + ":" + itoa(int(employeeID)) + ":" + itoa(int(typeID)) + ":" + itoa(int(periodID))
-}
-func initialKey(employeeID, typeID, periodID int64) string {
-	return "initial:" + itoa(int(employeeID)) + ":" + itoa(int(typeID)) + ":" + itoa(int(periodID))
 }
 func adjustmentKey(employeeID, typeID, periodID int64, token string) string {
 	return "adjustment:" + itoa(int(employeeID)) + ":" + itoa(int(typeID)) + ":" + itoa(int(periodID)) + ":" + token

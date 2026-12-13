@@ -218,10 +218,9 @@ type LeaveType struct {
 
 func (t *LeaveType) consumesBalance() bool   { return t.BalanceType == "decrement" }
 func (t *LeaveType) countsWorkingDays() bool { return t.DayCountBasis == "working" }
-func (t *LeaveType) isLeaveCategory() bool {
-	return t.Category == "leave" || t.Category == "sick" || t.Category == "special"
-}
-func (t *LeaveType) isPermitCategory() bool { return t.Category == "permit" }
+func (t *LeaveType) isLeaveCategory() bool   { return t.Category == "leave" }
+func (t *LeaveType) isPermitCategory() bool  { return t.Category == "permit" }
+func (t *LeaveType) isSickType() bool        { return t.Code == SickTypeCode }
 
 type LeavePolicy struct {
 	ID                       int64      `gorm:"column:id" json:"id"`

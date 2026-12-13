@@ -465,10 +465,13 @@ func (s *Service) UpdateWorkPatternType(tx *gorm.DB, id int64, label, descriptio
 
 func leaveFlags(category string) (bool, bool) {
 	switch strings.TrimSpace(category) {
-	case "leave", "sick", "special":
+	case "leave":
 		return true, false
 	case "permit":
 		return false, true
+	// Legacy values remain readable for historical rows until migration.
+	case "sick", "special":
+		return true, false
 	default:
 		return false, false
 	}

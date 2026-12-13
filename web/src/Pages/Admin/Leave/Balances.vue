@@ -29,17 +29,6 @@
     <div class="flex items-center justify-end gap-2 mb-4">
       <BaseButton
         v-if="permission.canUpdate('leave_settings')"
-        variant="outline"
-        size="sm"
-        @click="executeNormalizePeriod"
-        :disabled="normalizing"
-        title="Sesuaikan period_id leave_request dengan range tanggal periode terpilih"
-      >
-        <template #icon-left><i class="bx bx-sort text-base"></i></template>
-        Normalisasi Period
-      </BaseButton>
-      <BaseButton
-        v-if="permission.canUpdate('leave_settings')"
         variant="warning"
         size="sm"
         @click="showCalibrateDialog = true"
@@ -58,7 +47,7 @@
          FINAL), jadi ini diberitahukan supaya tidak disangka ikut tersaring tab. -->
     <p v-if="workBase.hasMultipleWorkBases" class="text-xs text-(--text-muted) -mt-2 mb-4">
       <i class="bx bx-info-circle"></i>
-      Kalibrasi &amp; Normalisasi Period berlaku untuk <strong>seluruh work base</strong> — tab di atas
+      Kalibrasi Cuti berlaku untuk <strong>seluruh work base</strong> — tab di atas
       hanya menyaring daftar saldo, bukan cakupan tindakan itu.
     </p>
 
@@ -170,7 +159,6 @@ const loadingPeriods = ref(false)
 const loading = ref(false)
 const showCalibrateDialog = ref(false)
 const calibrating = ref(false)
-const normalizing = ref(false)
 
 const headers = [
   { key: 'nip', label: 'NIP' },
@@ -250,26 +238,6 @@ function exportExcel() {
       URL.revokeObjectURL(downloadUrl)
     })
     .catch(() => notify.error('Gagal export Excel.'))
-}
-
-async function executeNormalizePeriod() {
-  if (!selectedPeriodId.value) {
-    notify.error('Pilih periode terlebih dahulu.')
-    return
-  }
-  if (!confirm('Normalisasi period_id semua leave_request yang masuk range periode ini?' + scopeNote.value)) return
-  normalizing.value = true
-  try {
-    const res = await api.post('/api/v1/leave/normalize-period', {
-      leave_period_id: selectedPeriodId.value,
-    })
-    notify.success(res.message || 'Normalisasi periode berhasil.')
-    await fetchBalances()
-  } catch (err) {
-    notify.error(err.message || 'Gagal normalisasi periode.')
-  } finally {
-    normalizing.value = false
-  }
 }
 
 async function executeCalibrate() {
