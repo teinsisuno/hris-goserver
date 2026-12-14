@@ -87,6 +87,38 @@ func (h *handler) historiesFor(ids []int64) (map[int64]workRow, map[int64]workRo
 	return latest, active
 }
 
+// historiesForPeriod returns, for each employee, the latest work history row
+// that overlaps the period (same canonical formula as the active filter,
+// including the end_date + 1 day rule). workBaseID may be zero to ignore the
+// work base. Rows are ordered newest first so the first one per employee wins.
+func (h *handler) historiesForPeriod(ids []int64, start, end string, workBaseID int64) map[int64]workRow {
+	out := map[int64]workRow{}
+	if len(ids) == 0 {
+		return out
+	}
+	query := fmt.Sprintf(`SELECT %s FROM employee_work_histories wh
+		WHERE wh.employee_id IN (%s) AND wh.deleted_at IS NULL
+		  AND wh.start_date <= ?
+		  AND (COALESCE(wh.actual_end, wh.end_date) IS NULL
+		       OR COALESCE(wh.actual_end, wh.end_date) >= DATE_ADD(?, INTERVAL 1 DAY))`,
+		workColumns, inPlaceholders(len(ids)))
+	args := append(toAny(ids), end, start)
+	if workBaseID > 0 {
+		query += " AND wh.work_base_id = ?"
+		args = append(args, workBaseID)
+	}
+	query += " ORDER BY wh.employee_id ASC, wh.start_date DESC, wh.id DESC"
+
+	var rows []workRow
+	h.deps.DB.Raw(query, args...).Scan(&rows)
+	for _, row := range rows {
+		if _, seen := out[row.EmployeeID]; !seen {
+			out[row.EmployeeID] = row
+		}
+	}
+	return out
+}
+
 func toAny(ids []int64) []any {
 	out := make([]any, len(ids))
 	for i, id := range ids {

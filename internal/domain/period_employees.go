@@ -2,6 +2,7 @@ package domain
 
 import (
 	"database/sql"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -28,12 +29,33 @@ type PeriodMemberRow struct {
 	Name         string         `gorm:"column:name"`
 }
 
+// ActiveInPeriodPredicate returns the canonical EXISTS predicate over
+// employee_work_histories for "active in period". employeeColumn is the
+// caller's employee id column (for example "employees.id"). workBaseID may be
+// zero to ignore the work base.
+func ActiveInPeriodPredicate(employeeColumn, start, end string, workBaseID int64) (string, []any) {
+	sub := []string{
+		"wh.employee_id = " + employeeColumn,
+		"wh.deleted_at IS NULL",
+		"wh.start_date <= ?",
+		"(COALESCE(wh.actual_end, wh.end_date) IS NULL OR COALESCE(wh.actual_end, wh.end_date) >= DATE_ADD(?, INTERVAL 1 DAY))",
+	}
+	args := []any{end, start}
+	if workBaseID > 0 {
+		sub = append(sub, "wh.work_base_id = ?")
+		args = append(args, workBaseID)
+	}
+	return "EXISTS (SELECT 1 FROM employee_work_histories wh WHERE " + strings.Join(sub, " AND ") + ")", args
+}
+
 // ActiveEmployeesInPeriod is the canonical "active in period" formula.
 //
 // An employee is active when at least one work history row overlaps the
 // period: start_date <= period end and (actual_end/end_date is NULL or
-// >= period start). The row displayed is the latest overlapping row in the
-// selected work base.
+// >= period start + 1 day). The +1 day means an employee who leaves on the
+// period start date is not counted, while one who leaves the next day is.
+//
+// The row displayed is the latest overlapping row in the selected work base.
 //
 // Tenure is empty for contract_type 'harian_lepas'; otherwise it falls back
 // from tenure_start_date to start_date. The formula never looks at
@@ -56,7 +78,7 @@ func ActiveEmployeesInPeriod(db *gorm.DB, start, end string, workBaseID int64) (
 		 AND wh.work_base_id = ?
 		 AND wh.start_date <= ?
 		 AND (COALESCE(wh.actual_end, wh.end_date) IS NULL
-		      OR COALESCE(wh.actual_end, wh.end_date) >= ?)
+		      OR COALESCE(wh.actual_end, wh.end_date) >= DATE_ADD(?, INTERVAL 1 DAY))
 		WHERE e.deleted_at IS NULL
 		  AND NOT EXISTS (
 		    SELECT 1 FROM employee_work_histories later
@@ -65,7 +87,7 @@ func ActiveEmployeesInPeriod(db *gorm.DB, start, end string, workBaseID int64) (
 		      AND later.work_base_id = wh.work_base_id
 		      AND later.start_date <= ?
 		      AND (COALESCE(later.actual_end, later.end_date) IS NULL
-		           OR COALESCE(later.actual_end, later.end_date) >= ?)
+		           OR COALESCE(later.actual_end, later.end_date) >= DATE_ADD(?, INTERVAL 1 DAY))
 		      AND (later.start_date > wh.start_date
 		           OR (later.start_date = wh.start_date AND later.id > wh.id))
 		  )

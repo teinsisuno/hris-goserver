@@ -407,6 +407,12 @@ onMounted(() => {
                   :warna="emp.employment_status_warna"
                   class="px-2 py-0.5 text-[11px]"
                 />
+                <StatusBadge
+                  v-if="emp.contract_type_label"
+                  :label="emp.contract_type_label"
+                  :warna="emp.contract_type_warna"
+                  class="px-2 py-0.5 text-[11px]"
+                />
                 <span
                   v-if="emp.employment_end_date"
                   class="text-[12px] text-(--text-soft) flex items-center gap-1"
@@ -414,8 +420,15 @@ onMounted(() => {
                 >
                   <i class="bx bx-log-out"></i> Keluar {{ formatDate(emp.employment_end_date) }}
                 </span>
-                <span v-else class="text-[12px] text-(--text-soft) flex items-center gap-1">
-                  <i class="bx bx-time-five"></i> {{ calculateMasaKerja(emp.join_date) }}
+                <span
+                  v-else
+                  class="text-[12px] text-(--text-soft) flex items-center gap-1"
+                  :title="emp.tenure_start_date
+                    ? `Acuan masa kerja ${formatDate(emp.tenure_start_date)}`
+                    : 'Acuan masa kerja belum diisi'"
+                >
+                  <i class="bx bx-time-five"></i>
+                  {{ calculateMasaKerja(emp.tenure_start_date || emp.join_date) }}
                 </span>
               </div>
               <span v-if="emp.department?.name" class="text-[12px] text-(--text-soft) truncate">{{ emp.department.name }}</span>

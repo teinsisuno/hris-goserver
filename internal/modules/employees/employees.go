@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"hris/internal/domain"
 	"hris/internal/httpx"
 )
 
@@ -279,20 +280,7 @@ func (h *handler) applyFilters(f listFilters) (*gormQuery, error) {
 			if !ok {
 				q.where = append(q.where, "1 = 0")
 			} else {
-				sub := []string{
-					"wh.employee_id = employees.id",
-					"wh.deleted_at IS NULL",
-					"wh.periode_aktif = 1",
-					"wh.start_date <= ?",
-					"(wh.end_date IS NULL OR wh.end_date >= ?)",
-				}
-				args := []any{end, start}
-				if f.workBaseID > 0 {
-					sub = append(sub, "wh.work_base_id = ?")
-					args = append(args, f.workBaseID)
-				}
-				pred := "EXISTS (SELECT 1 FROM employee_work_histories wh WHERE " +
-					strings.Join(sub, " AND ") + ")"
+				pred, args := domain.ActiveInPeriodPredicate("employees.id", start, end, f.workBaseID)
 				if !*f.isActive {
 					pred = "NOT " + pred
 				}
@@ -356,6 +344,19 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 		ids = append(ids, row.ID)
 	}
 	latest, active := h.historiesFor(ids)
+
+	// Kartu Daftar Karyawan menampilkan baris yang berlaku pada periode
+	// terpilih. Tanpa periode, perilaku lama (baris aktif/terakhir) dipakai.
+	var periodRows map[int64]workRow
+	displayPeriodID := f.payPeriodID
+	if displayPeriodID == 0 {
+		displayPeriodID = f.memberPeriodID
+	}
+	if displayPeriodID > 0 {
+		if start, end, ok := h.payPeriodRange(displayPeriodID); ok {
+			periodRows = h.historiesForPeriod(ids, start, end, f.workBaseID)
+		}
+	}
 	k := loadAllKonstanta(h.deps.DB)
 	departments := h.departmentNames()
 	positions := h.positionNames()
@@ -364,7 +365,10 @@ func (h *handler) index(w http.ResponseWriter, r *http.Request) {
 
 	data := make([]httpx.H, 0, len(rows))
 	for _, row := range rows {
-		history, ok := active[row.ID]
+		history, ok := periodRows[row.ID]
+		if !ok {
+			history, ok = active[row.ID]
+		}
 		if !ok {
 			history = latest[row.ID]
 		}
@@ -425,6 +429,9 @@ func listResource(row employeeRow, history workRow, profile map[string]any,
 		"employment_status":       status,
 		"employment_status_label": k.employment.labelFor(statusCode),
 		"employment_status_warna": k.employment.warnaFor(statusCode),
+		"contract_type":           strOrNil(history.ContractType),
+		"contract_type_label":     k.contract.labelFor(history.ContractType),
+		"contract_type_warna":     k.contract.warnaFor(history.ContractType),
 		"payroll_cycle":           payrollCycle,
 		"join_date":               joinDate,
 		"tenure_start_date":       tenureStart,

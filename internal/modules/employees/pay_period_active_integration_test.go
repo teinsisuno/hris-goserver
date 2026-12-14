@@ -166,7 +166,9 @@ func seedPayPeriodScope(t *testing.T, gdb *gorm.DB) (wbID, periodID, inside, aft
 
 	inside = insert("ITPI"+suffix, "2098-01-01", "2099-03-10", 1)
 	after = insert("ITPA"+suffix, "2099-04-01", "", 1)
-	inactive = insert("ITPN"+suffix, "2098-01-01", "", 0)
+	// The canonical formula ignores periode_aktif; this fixture is inactive
+	// because its end_date is before the period start + 1 day.
+	inactive = insert("ITPN"+suffix, "2098-01-01", "2099-02-28", 0)
 
 	t.Cleanup(func() {
 		ids := []int64{inside, after, inactive}
@@ -176,4 +178,110 @@ func seedPayPeriodScope(t *testing.T, gdb *gorm.DB) (wbID, periodID, inside, aft
 		gdb.Exec(`DELETE FROM work_bases WHERE id = ?`, wbID)
 	})
 	return wbID, periodID, inside, after, inactive
+}
+
+// TestPayPeriodDisplayRow checks that the Daftar Karyawan card data comes from
+// the work history row active in the selected period, not the current row.
+func TestPayPeriodDisplayRow(t *testing.T) {
+	if os.Getenv("HRIS_EMP_IT") != "1" {
+		t.Skip("set HRIS_EMP_IT=1 to run against the development database")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	h := &handler{deps: &core.Deps{DB: gdb, Cfg: cfg}}
+
+	suffix := fmt.Sprintf("%06d", time.Now().UnixNano()%1000000)
+	wbCode := "ITDR" + suffix
+	empCode := "ITDRE" + suffix
+	periodName := "IT Display Row " + suffix
+
+	if err := gdb.Exec(`INSERT INTO work_bases (uuid, code, name, type, is_active, created_at, updated_at)
+		VALUES (UUID(), ?, ?, 'plant', 1, NOW(), NOW())`, wbCode, "IT Display Row WB").Error; err != nil {
+		t.Fatalf("work base: %v", err)
+	}
+	var wbID int64
+	gdb.Raw(`SELECT id FROM work_bases WHERE code = ?`, wbCode).Scan(&wbID)
+
+	if err := gdb.Exec(`INSERT INTO pay_periods
+		(uuid, name, period_year, period_month, status, start_date, end_date, is_split, created_at, updated_at)
+		VALUES (UUID(), ?, 2099, 7, 'active', '2099-07-01', '2099-07-31', 0, NOW(), NOW())
+		ON DUPLICATE KEY UPDATE name=VALUES(name), start_date=VALUES(start_date), end_date=VALUES(end_date)`,
+		periodName).Error; err != nil {
+		t.Fatalf("period: %v", err)
+	}
+	var periodID int64
+	gdb.Raw(`SELECT id FROM pay_periods WHERE period_year = 2099 AND period_month = 7`).Scan(&periodID)
+
+	if err := gdb.Exec(`INSERT INTO employees (uuid, employee_code, nip, name, is_active, created_at, updated_at)
+		VALUES (UUID(), ?, ?, ?, 1, NOW(), NOW())`, empCode, "NIP-"+empCode, "IT Display Row "+empCode).Error; err != nil {
+		t.Fatalf("employee: %v", err)
+	}
+	var empID int64
+	gdb.Raw(`SELECT id FROM employees WHERE employee_code = ?`, empCode).Scan(&empID)
+
+	insert := func(contract, status, start, end, tenure string) {
+		t.Helper()
+		var endVal any
+		if end != "" {
+			endVal = end
+		}
+		if err := gdb.Exec(`INSERT INTO employee_work_histories
+			(uuid, employee_id, work_base_id, contract_type, employment_status, start_date, end_date, tenure_start_date, periode_aktif, created_at, updated_at)
+			VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, 0, NOW(), NOW())`,
+			empID, wbID, contract, status, start, endVal, tenure).Error; err != nil {
+			t.Fatalf("work history: %v", err)
+		}
+	}
+	// Period row (June-July) and the current row (August onward). The card must
+	// show the former when pay_period_id points at July.
+	insert("pkwt", "contract", "2099-06-01", "2099-07-10", "2099-06-01")
+	insert("pkwtt", "permanent", "2099-08-01", "", "2099-08-01")
+
+	t.Cleanup(func() {
+		gdb.Exec(`DELETE FROM employee_work_histories WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employees WHERE id = ?`, empID)
+		gdb.Exec(`DELETE FROM pay_periods WHERE id = ?`, periodID)
+		gdb.Exec(`DELETE FROM work_bases WHERE id = ?`, wbID)
+	})
+
+	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf(
+		"/api/v1/employees?work_base_id=%d&pay_period_id=%d&is_active=1", wbID, periodID), nil)
+	rec := httptest.NewRecorder()
+	h.index(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("index -> %d %s", rec.Code, rec.Body.String())
+	}
+
+	type row struct {
+		ID               int64  `json:"id"`
+		JoinDate         string `json:"join_date"`
+		TenureStartDate  string `json:"tenure_start_date"`
+		ContractType     string `json:"contract_type"`
+		EmploymentStatus string `json:"employment_status"`
+	}
+	var body struct {
+		Data []row `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	var found *row
+	for i := range body.Data {
+		if body.Data[i].ID == empID {
+			found = &body.Data[i]
+			break
+		}
+	}
+	if found == nil {
+		t.Fatalf("employee %d missing from %+v", empID, body.Data)
+	}
+	if found.JoinDate != "2099-06-01" || found.TenureStartDate != "2099-06-01" {
+		t.Errorf("period row not used: join=%q tenure=%q, want 2099-06-01", found.JoinDate, found.TenureStartDate)
+	}
+	if found.ContractType != "pkwt" || found.EmploymentStatus != "contract" {
+		t.Errorf("period row contract/status not used: contract=%q status=%q", found.ContractType, found.EmploymentStatus)
+	}
 }

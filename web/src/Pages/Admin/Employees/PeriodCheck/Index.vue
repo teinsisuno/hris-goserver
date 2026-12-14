@@ -129,6 +129,11 @@ function formatDate(value) {
   return date.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
 }
 
+/** Jumlah baris tabel: total, atau "ditampilkan dari total" saat mencari. */
+function countText(shown, total) {
+  return shown === total ? `${total} karyawan` : `${shown} dari ${total} karyawan`
+}
+
 const hasSelection = computed(() => Boolean(workBaseId.value && periodId.value))
 </script>
 
@@ -174,10 +179,10 @@ const hasSelection = computed(() => Boolean(workBaseId.value && periodId.value))
           />
         </div>
         <div class="text-sm text-(--text-muted)">
-          {{ active.length }} aktif · {{ members.length }} anggota ·
-          {{ activeOnly.length }} hanya di query ·
-          {{ membersOnly.length }} hanya di Karyawan Periode ·
-          {{ active.length - activeOnly.length }} di keduanya
+          {{ active.length }} di tabel kiri · {{ members.length }} di tabel kanan ·
+          {{ active.length - activeOnly.length }} di keduanya ·
+          {{ activeOnly.length }} hanya di kiri ·
+          {{ membersOnly.length }} hanya di kanan
         </div>
       </div>
 
@@ -187,7 +192,10 @@ const hasSelection = computed(() => Boolean(workBaseId.value && periodId.value))
       <div v-else class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div class="lg:col-span-2">
           <h3 class="text-base font-semibold mb-2">
-            Hasil Query Aktif <span class="text-sm font-normal text-(--text-muted)">— riwayat kerja</span>
+            Hasil Query Aktif
+            <span class="text-sm font-normal text-(--text-muted)">
+              — {{ countText(filteredActive.length, active.length) }} · riwayat kerja
+            </span>
           </h3>
           <DataTable
             :headers="activeHeaders"
@@ -214,7 +222,12 @@ const hasSelection = computed(() => Boolean(workBaseId.value && periodId.value))
         </div>
 
         <div>
-          <h3 class="text-base font-semibold mb-2">Karyawan Periode</h3>
+          <h3 class="text-base font-semibold mb-2">
+            Karyawan Periode
+            <span class="text-sm font-normal text-(--text-muted)">
+              — {{ countText(filteredMembers.length, members.length) }}
+            </span>
+          </h3>
           <DataTable
             :headers="memberHeaders"
             :items="filteredMembers"

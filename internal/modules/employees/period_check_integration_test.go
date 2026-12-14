@@ -212,8 +212,8 @@ func TestPeriodCheckData(t *testing.T) {
 
 	// Exactly one row per employee: a broken NOT EXISTS would return both
 	// overlapping rows and the map below would silently collapse them.
-	if len(p.active) != 7 {
-		t.Errorf("active rows = %d, want 7 (hl, pkwt, activeonly, overlap, actualend, nullmember, moved); got %+v", len(p.active), p.active)
+	if len(p.active) != 8 {
+		t.Errorf("active rows = %d, want 8 (hl, pkwt, activeonly, overlap, actualend, nullmember, moved, endsAfterStart); got %+v", len(p.active), p.active)
 	}
 	if len(p.activeByID) != len(p.active) {
 		t.Errorf("duplicate employee rows in active: %d rows, %d unique", len(p.active), len(p.activeByID))
@@ -253,6 +253,12 @@ func TestPeriodCheckData(t *testing.T) {
 		t.Errorf("moved missing from work base A active rows")
 	} else if moved.StartDate != "2099-05-01" {
 		t.Errorf("moved A start = %q, want 2099-05-01", moved.StartDate)
+	}
+	if _, ok := p.activeByID[f.endsOnStart]; ok {
+		t.Errorf("endsOnStart (end_date == period start) must not be active")
+	}
+	if _, ok := p.activeByID[f.endsAfterStart]; !ok {
+		t.Errorf("endsAfterStart (end_date == period start + 1 day) must be active")
 	}
 	if _, ok := p.activeByID[f.memberonly]; ok {
 		t.Errorf("memberonly must not be active in period P")
@@ -324,6 +330,7 @@ type periodCheckFixtures struct {
 	wbA, wbB, periodP, periodQ                           int64
 	hl, pkwt, memberonly, activeonly, overlap, actualend int64
 	otherwb, nullmember, moved                           int64
+	endsOnStart, endsAfterStart                          int64
 }
 
 func seedPeriodCheckData(t *testing.T, gdb *gorm.DB) periodCheckFixtures {
@@ -421,6 +428,14 @@ func seedPeriodCheckData(t *testing.T, gdb *gorm.DB) periodCheckFixtures {
 	insertHistory(f.moved, f.wbA, "pkwt", "2099-05-01", "2099-05-15", "", "2099-05-01")
 	insertHistory(f.moved, f.wbB, "pkwt", "2099-05-16", "2099-05-31", "", "2099-05-16")
 
+	// Period P starts 2099-05-01. Ending exactly on the start date is not
+	// active; ending the next day is active.
+	f.endsOnStart = insertEmployee("ITPDES" + suffix)
+	insertHistory(f.endsOnStart, f.wbA, "pkwt", "2099-04-01", "2099-05-01", "", "2099-04-01")
+
+	f.endsAfterStart = insertEmployee("ITPDEA" + suffix)
+	insertHistory(f.endsAfterStart, f.wbA, "pkwt", "2099-04-01", "2099-05-02", "", "2099-04-01")
+
 	f.otherwb = insertEmployee("ITPDOW" + suffix)
 	insertHistory(f.otherwb, f.wbB, "pkwt", "2099-05-01", "", "", "2099-05-01")
 
@@ -428,7 +443,7 @@ func seedPeriodCheckData(t *testing.T, gdb *gorm.DB) periodCheckFixtures {
 	insertHistory(f.nullmember, f.wbA, "pkwt", "2099-05-01", "", "", "2099-05-01")
 	addMember(f.nullmember, f.periodP, nil)
 
-	empIDs := []int64{f.hl, f.pkwt, f.memberonly, f.activeonly, f.overlap, f.actualend, f.otherwb, f.nullmember, f.moved}
+	empIDs := []int64{f.hl, f.pkwt, f.memberonly, f.activeonly, f.overlap, f.actualend, f.otherwb, f.nullmember, f.moved, f.endsOnStart, f.endsAfterStart}
 	t.Cleanup(func() {
 		gdb.Exec(`DELETE FROM employee_period_members WHERE employee_id IN ?`, empIDs)
 		gdb.Exec(`DELETE FROM employee_work_histories WHERE employee_id IN ?`, empIDs)
