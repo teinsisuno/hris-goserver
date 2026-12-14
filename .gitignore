@@ -20,3 +20,6 @@ laravel-routes.err
 # Script khusus komputer ini - jangan ikut commit/push ke server
 /local/
 *-local.bat
+
+# Git worktree sesi Claude — checkout lokal, bukan isi repo
+.claude/worktrees/
