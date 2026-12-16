@@ -71,21 +71,16 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireDelete("attendance_logs")).Delete("/api/v1/attendance/logs/batch/{batch}", h.logsDeleteBatch)
 
 		// ========== ATTENDANCE PREPARE ==========
-		r.With(auth.RequireCreate("attendances")).Post("/api/v1/attendance/prepare/sync", h.prepareSync)
 		r.With(viewAttendanceForOvertime()).Get("/api/v1/attendance/prepare/list", h.prepareList)
-		r.With(viewAttendanceForOvertime()).Get("/api/v1/attendance/prepare/stats", h.prepareStats)
 		r.With(viewAttendanceForOvertime()).Get("/api/v1/attendance/prepare/overtime-summary", h.prepareOvertimeSummary)
 		r.With(auth.RequireView("attendance_export")).Get("/api/v1/attendance/prepare/overtime-summary/export", h.prepareOvertimeSummaryExport)
 		r.With(viewAttendanceForOvertime()).Get("/api/v1/attendance/prepare/overtime-navigation", h.prepareOvertimeNavigation)
 		r.With(auth.RequireView("attendance_export")).Get("/api/v1/attendance/prepare/overtime-detail/export", h.prepareOvertimeDetailExport)
 		r.With(auth.RequireView("attendance_export")).Get("/api/v1/attendance/prepare/overtime-roster/export", h.prepareRosterExport)
 		r.With(auth.RequireUpdate("attendances")).Post("/api/v1/attendance/prepare/lengkapi", h.prepareLengkapi)
-		r.With(auth.RequireUpdate("attendances")).Post("/api/v1/attendance/prepare/lengkapi-jkt", h.prepareLengkapiJKT)
 		r.With(auth.RequireCreate("overtime")).Post("/api/v1/attendance/prepare/hitung-lembur", h.prepareHitungLembur)
 		r.With(auth.RequireCreate("overtime")).Post("/api/v1/attendance/prepare/hitung-uang-lembur", h.prepareHitungUangLembur)
 		r.With(auth.RequireCreate("overtime")).Post("/api/v1/attendance/prepare/manual-overtime", h.prepareManualOvertime)
-		r.With(auth.RequireUpdate("attendances")).Post("/api/v1/attendance/prepare/lock", h.prepareLock)
-		r.With(viewAttendanceForOvertime()).Get("/api/v1/attendance/prepare/employee-groups", h.prepareEmployeeGroups)
 		r.With(viewAttendanceForOvertime()).Get("/api/v1/attendance/prepare/jobs", h.jobHistory)
 		r.With(viewAttendanceForOvertime()).Get("/api/v1/attendance/prepare/jobs/{id}", h.jobStatus)
 

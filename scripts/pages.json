@@ -13,7 +13,6 @@
   "/admin/attendance/raw-finger",
   "/admin/attendance/recap",
   "/admin/attendance/roster",
-  "/admin/attendance/sync",
   "/admin/employees",
   "/admin/employees/contracts",
   "/admin/employees/contracts/import",

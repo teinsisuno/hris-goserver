@@ -25,7 +25,6 @@ const paths = [
   '/api/v1/kasbon?work_base_id=1&pay_period_id=11',
   '/api/v1/attendance/prepare/list?work_base_id=1&period_id=11&per_page=5',
   '/api/v1/attendance/logs?work_base_id=1&period_id=11&per_page=5',
-  '/api/v1/attendance/configs/sync-kehadiran',
   '/api/v1/employees/contracts?work_base_id=1&per_page=5',
   '/api/v1/employees/compensation?work_base_id=1&period_id=11',
   '/api/v1/employees/salary-records?work_base_id=1&pay_period_id=11&per_page=5',

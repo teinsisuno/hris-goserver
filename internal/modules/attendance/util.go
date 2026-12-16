@@ -392,20 +392,12 @@ func defaultsFor(page string) map[string]any {
 			"late_tolerance_minutes":     0,
 			"rounding_tolerance_minutes": 6,
 			"worktime_templates":         map[string]any{},
-		}
-	case "sync-kehadiran":
-		return map[string]any{
-			"auto_sync_on_period_change": false,
-			"show_lengkapi_absent":       true,
-			"display_group_label":        "MANAJEMEN GAJI",
-			"display_tabs":               []any{},
+			// Setelan Audit Kehadiran (tanpa UI setelah halaman Sync
+			// Kehadiran lama dihapus; dibaca audit.go).
 			"audit_tolerance_minutes":    0,
-			"audit_max_overtime_minutes": 0,
 			"audit_max_work_hours":       0,
 			"audit_excluded_group_codes": []any{},
 			"audit_group_label":          "PERHITUNGAN",
-			"lengkapi_jkt_group_label":   "",
-			"lengkapi_jkt_group_codes":   []any{},
 		}
 	case "import":
 		return map[string]any{
@@ -559,7 +551,7 @@ func (h *handler) employeeIDsInPeriodMembershipRange(start, end string, workBase
 // page (list, navigation, and exports).
 //
 // When a payroll period is selected, membership of that period × work base is
-// the authority — the same rule as /admin/attendance/sync. Placement history is
+// the authority — the same rule as /admin/attendance/auto-sync. Placement history is
 // deliberately NOT intersected: an employee can be a period member of a work
 // base without an overlapping employee_work_histories row.
 //

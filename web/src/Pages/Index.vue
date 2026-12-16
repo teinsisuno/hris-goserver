@@ -235,14 +235,14 @@ const GUIDE = [
     items: [
       { name: 'Import Kehadiran', desc: 'Mengunggah berkas log dari mesin absen.' },
       { name: 'Manual Sync', desc: 'Memproses ulang rentang tanggal tertentu bila diperlukan.' },
-      { name: 'Sync Kehadiran', desc: 'Menyinkronkan log periode berjalan ke data kehadiran.' },
+      { name: 'Auto Sync Kehadiran', desc: 'Menyinkronkan log periode berjalan langsung ke data kehadiran.' },
       { name: 'Hitung Lembur', desc: 'Menghitung lembur dari kehadiran yang sudah tersinkron.' },
       { name: 'Resume Kehadiran', desc: 'Ringkasan kehadiran per karyawan dan per periode.' },
       { name: 'Consecutive Day', desc: 'Menandai hari kerja berurutan yang perlu perhatian.' },
     ],
     steps: [
       { title: 'Impor log kehadiran', body: 'Ambil berkas log dari mesin absen, lalu unggah lewat Import Kehadiran.' },
-      { title: 'Sinkronkan', body: 'Jalankan Sync Kehadiran untuk periode berjalan. Pakai Manual Sync kalau ada rentang tanggal yang perlu diproses ulang.' },
+      { title: 'Sinkronkan', body: 'Jalankan Auto Sync Kehadiran untuk periode berjalan. Pakai Manual Sync kalau ada rentang tanggal yang perlu diproses ulang.' },
       { title: 'Hitung lembur', body: 'Buka Hitung Lembur setelah log periode itu lengkap.' },
       { title: 'Periksa hasilnya', body: 'Cek Resume Kehadiran per karyawan, dan pakai Consecutive Day untuk menandai hari kerja berurutan.' },
     ],

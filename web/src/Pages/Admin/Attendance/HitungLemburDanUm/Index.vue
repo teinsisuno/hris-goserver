@@ -7,9 +7,9 @@
       <div>
         <div class="flex items-center gap-2">
           <router-link
-            to="/admin/attendance/sync"
+            to="/admin/attendance/auto-sync"
             class="ui-row-action"
-            title="Kembali ke Sync Kehadiran"
+            title="Kembali ke Auto Sync Kehadiran"
           >
             <i class="bx bx-arrow-back text-lg"></i>
           </router-link>

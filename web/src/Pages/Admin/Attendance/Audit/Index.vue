@@ -39,7 +39,7 @@ const workBase = useWorkBaseStore()
 const PER_PAGE = 50
 
 // ── Pita work base ───────────────────────────────────────────────────────
-// Pola yang sama dengan Sync Kehadiran: tab aktif hidup di alamat (`?tab=CODE`).
+// Pola yang sama dengan halaman kehadiran lain: tab aktif hidup di alamat (`?tab=CODE`).
 // Tab di sini adalah navigasi buku kerja; lingkup hasil audit tetap mengikuti
 // sesi audit (`?audit=ID`), bukan tab yang sedang dibuka.
 const ready = ref(false)
@@ -302,7 +302,8 @@ const auditRunning = computed(() =>
 /**
  * Ringkasan penyelesaian audit dari payload `status` (dari job). Halaman ini
  * satu-satunya tempat pesan `N baris gagal` / `N karyawan di luar lingkup` /
- * `N terkunci dilewati` bisa dibaca HR — Sync Kehadiran langsung pindah halaman.
+ * `N terkunci dilewati` bisa dibaca HR — setelah audit selesai halaman hasil
+ * langsung dibuka.
  * Tidak ditampilkan selama audit masih berjalan atau payload tidak ada.
  */
 const auditSummary = computed(() => {
@@ -665,13 +666,6 @@ async function applyBulk(item, close) {
   }
 }
 
-function goToSync() {
-  const query = {}
-  if (activeKey.value) query.tab = activeKey.value
-
-  router.push({ name: 'attendance.sync', query })
-}
-
 // ── Watchers & init ──────────────────────────────────────────────────────
 let searchTimer = null
 
@@ -752,10 +746,7 @@ onMounted(async () => {
     <BaseCard v-if="!auditId">
       <div class="ui-empty">
         <i class="bx bx-shield-quarter"></i>
-        <p>Buka halaman ini dari Sync Kehadiran setelah menjalankan Audit Kehadiran</p>
-        <BaseButton variant="primary" size="sm" @click="goToSync">
-          Ke Sync Kehadiran
-        </BaseButton>
+        <p>Belum ada sesi audit — hasil Audit Kehadiran akan tampil di halaman ini setelah audit dijalankan</p>
       </div>
     </BaseCard>
 
@@ -764,9 +755,6 @@ onMounted(async () => {
       <div class="ui-empty">
         <i class="bx bx-time-five"></i>
         <p>Sesi audit kedaluwarsa — jalankan Audit Kehadiran lagi</p>
-        <BaseButton variant="primary" size="sm" @click="goToSync">
-          Kembali ke Sync Kehadiran
-        </BaseButton>
       </div>
     </BaseCard>
 

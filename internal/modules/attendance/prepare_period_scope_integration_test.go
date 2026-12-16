@@ -46,22 +46,6 @@ func TestPreparePeriodMemberScope(t *testing.T) {
 
 	base := fmt.Sprintf("start_date=2099-04-01&end_date=2099-04-30&work_base_id=%d", f.workBaseID)
 
-	scoped := prepareStatsFor(t, h, base+fmt.Sprintf("&period_id=%d", f.periodID))
-	if scoped["total"] != 3 || scoped["hadir"] != 3 {
-		t.Errorf("stats ber-period_id = %v; want total=3 hadir=3", scoped)
-	}
-
-	legacy := prepareStatsFor(t, h, base)
-	if legacy["total"] != 4 {
-		t.Errorf("stats tanpa period_id = %v; want total=4", legacy)
-	}
-
-	grouped := prepareStatsFor(t, h,
-		base+fmt.Sprintf("&period_id=%d&group_codes[]=%s", f.periodID, f.groupCode))
-	if grouped["total"] != 1 {
-		t.Errorf("stats group x period = %v; want total=1", grouped)
-	}
-
 	list := prepareListFor(t, h, base+fmt.Sprintf("&period_id=%d", f.periodID))
 	if list.Total != 3 {
 		t.Errorf("list total = %d; want 3", list.Total)
@@ -72,32 +56,21 @@ func TestPreparePeriodMemberScope(t *testing.T) {
 		}
 	}
 
+	grouped := prepareListFor(t, h,
+		base+fmt.Sprintf("&period_id=%d&group_codes[]=%s", f.periodID, f.groupCode))
+	if grouped.Total != 1 {
+		t.Errorf("list group x period = total %d ids %v; want total 1", grouped.Total, grouped.IDs)
+	}
+
 	for _, raw := range []string{"999999999", "abc", "0"} {
 		req := httptest.NewRequest(http.MethodGet,
-			fmt.Sprintf("/api/v1/attendance/prepare/stats?%s&period_id=%s", base, raw), nil)
+			fmt.Sprintf("/api/v1/attendance/prepare/list?%s&period_id=%s", base, raw), nil)
 		rec := httptest.NewRecorder()
-		h.prepareStats(rec, req)
+		h.prepareList(rec, req)
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Errorf("period_id=%s -> %d; want 422", raw, rec.Code)
 		}
 	}
-}
-
-func prepareStatsFor(t *testing.T, h *handler, query string) map[string]float64 {
-	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, "/api/v1/attendance/prepare/stats?"+query, nil)
-	rec := httptest.NewRecorder()
-	h.prepareStats(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("stats %s -> %d %s", query, rec.Code, rec.Body.String())
-	}
-	var body struct {
-		Data map[string]float64 `json:"data"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode stats: %v", err)
-	}
-	return body.Data
 }
 
 type prepareListResult struct {

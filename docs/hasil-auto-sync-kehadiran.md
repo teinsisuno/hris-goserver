@@ -100,13 +100,27 @@ Data uji di DB (`att_prepares` karyawan 1, 44, 116) dan config `auto-sync` dipul
 
 ---
 
-## 6. Berikutnya (Paket Terpisah Setelah UAT)
+## 6. Pembersihan Halaman Sync Kehadiran Lama (17 Desember 2026)
 
-Ikuti §11 rencana:
+Dikerjakan sesuai §11 rencana:
 
-1. Inventory ulang pemakai halaman lama (`SyncKehadiran.vue`, `SyncKehadiranSettingsOffcanvas.vue`, `LengkapiJktModal.vue`, endpoint `prepare/sync`, `prepare/lengkapi-jkt`, `prepare/stats`, config `sync-kehadiran`).
-2. Pindahkan pembacaan audit dari config `sync-kehadiran` (`audit.go:311`) sebelum menghapus config tersebut.
-3. Hapus file Vue, route `attendance.sync`, item sidebar, entri `pages.json`.
-4. Hapus handler/route/tes yang hanya dipakai halaman lama setelah dipastikan tidak ada job/engine lain memakai `syncPeriod`.
-5. Refresh route test & build.
-6. `supervisor.attendance.sync` (`Supervisor/Attendance/SyncKehadiran.vue`) bukan target pembersihan.
+**Dihapus (frontend):**
+- `Pages/Admin/Attendance/SyncKehadiran.vue`, `Components/SyncKehadiranSettingsOffcanvas.vue`, `Components/LengkapiJktModal.vue`
+- Route `attendance.sync` (`/admin/attendance/sync`), item sidebar **Sync Kehadiran**, entri `/admin/attendance/sync` di `scripts/pages.json`.
+
+**Dihapus (backend):**
+- `POST /prepare/sync`, `GET /prepare/stats`, `POST /prepare/lock`, `GET /prepare/employee-groups`, `POST /prepare/lengkapi-jkt` beserta handler-nya.
+- Mesin `syncPeriod`/`processPreparedRow`/detector lama di `sync.go`; helper bersama yang masih dipakai Auto Sync, Manual Sync, dan Audit dipindah ke `attendance_rules.go`.
+- `prepare_lengkapi_jkt.go` beserta tesnya; file tes scope `prepare/list` dipertahankan (bagian `prepare/stats`/`employee-groups` disesuaikan).
+- Config page `sync-kehadiran` dari `allowedConfigPages` dan `defaultsFor`.
+
+**Penyesuaian:**
+- Audit Kehadiran dihapus dari UI (keputusan user): tombol/modal audit lama hilang bersama halaman lama; backend audit (`/api/v1/attendance/audit*`) dan halaman hasil `attendance.audit` tetap ada tanpa tombol pemicu. Teks kosong/kedaluwarsa halaman hasil tidak lagi menaut ke Sync Kehadiran.
+- Setelan audit dibaca dari config `auto-sync` (`audit_tolerance_minutes`, `audit_max_work_hours`, `audit_excluded_group_codes`, `audit_group_label`; default sama seperti sebelumnya). Nilai lama di config `sync-kehadiran` lokal semuanya default; bila di server pernah diubah, salin ke config `auto-sync` sebelum menghapus baris lama.
+- Link balik di Hitung Lembur dan UM diarahkan ke `/admin/attendance/auto-sync`; teks panduan dashboard memakai **Auto Sync Kehadiran**; `scripts/api-paths.json` digenerate ulang.
+- `supervisor.attendance.sync` (`Supervisor/Attendance/SyncKehadiran.vue`) tidak disentuh.
+
+**Verifikasi:**
+- `go test ./internal/modules/attendance/...` lulus; dengan `HRIS_ATT_IT=1` hanya 3 kegagalan pra-existing yang sama.
+- `go build ./...` dan `npm run build` sukses; route test tanpa 5 endpoint lama.
+- Smoke lokal: endpoint lama membalas 404, `configs/sync-kehadiran` ditolak 422, `configs/auto-sync` & data Auto Sync tetap 200; menu/route lama hilang, URL lama jatuh ke Dashboard, halaman Auto Sync/Audit/Hitung Lembur tampil tanpa error.

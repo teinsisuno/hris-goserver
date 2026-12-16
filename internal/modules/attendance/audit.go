@@ -308,7 +308,7 @@ func (h *handler) loadAuditFacts(employeeIDs []int64, start, end string) *auditF
 		}
 	}
 
-	cfg := h.pageConfig("sync-kehadiran")
+	cfg := h.pageConfig("auto-sync")
 	facts.tolerance = toInt(cfg["audit_tolerance_minutes"])
 	facts.maxWorkMinutes = auditMaxWorkMinutes(cfg)
 	groupLabel := toString(cfg["audit_group_label"])

@@ -28,7 +28,6 @@ const PeriodCheckIndex = () => import('../Pages/Admin/Employees/PeriodCheck/Inde
 const SalaryComponentsIndex = () => import('../Pages/Admin/Employees/SalaryComponents/Index.vue')
 const AttendanceRecap = () => import('../Pages/Admin/Attendance/Recap/Index.vue')
 const LogImport = () => import('../Pages/Admin/Attendance/LogImport.vue')
-const SyncKehadiran = () => import('../Pages/Admin/Attendance/SyncKehadiran.vue')
 const AttendanceAudit = () => import('../Pages/Admin/Attendance/Audit/Index.vue')
 const ManualSync = () => import('../Pages/Admin/Attendance/ManualSync.vue')
 const AutoSync = () => import('../Pages/Admin/Attendance/AutoSync.vue')
@@ -196,7 +195,6 @@ const routes = [
       { path: 'attendance/raw-finger', name: 'attendance.raw-finger', component: () => import('../Pages/Admin/Attendance/RawFinger/Index.vue'), meta: { title: 'Preview Raw Finger', resource: 'attendance_logs', scope: 'view' } },
       { path: 'attendance/deteksi', name: 'attendance.deteksi', component: () => import('../Pages/Admin/Attendance/Deteksi/Index.vue'), meta: { title: 'Deteksi Kehadiran', resource: 'attendance_logs', scope: 'view' } },
       { path: 'attendance/roster', name: 'attendance.roster', redirect: '/admin/schedule/roster', meta: { title: 'Roster', resource: 'rosters', scope: 'view' } },
-      { path: 'attendance/sync', name: 'attendance.sync', component: SyncKehadiran, meta: { title: 'Sync Kehadiran', resource: 'attendances', scope: 'view' } },
       { path: 'attendance/audit', name: 'attendance.audit', component: AttendanceAudit, meta: { title: 'Hasil Audit Kehadiran', resource: 'attendances', scope: 'view' } },
       { path: 'attendance/manual-sync', name: 'attendance.manual-sync', component: ManualSync, meta: { title: 'Manual Sync', resource: 'attendances', scope: 'view' } },
       { path: 'attendance/auto-sync', name: 'attendance.auto-sync', component: AutoSync, meta: { title: 'Auto Sync Kehadiran', resource: 'attendances', scope: 'view' } },

@@ -1,7 +1,7 @@
 # Rencana Teknis — Auto Sync Kehadiran
 
 **Tanggal:** 16 Desember 2026
-**Status:** diimplementasikan dan terverifikasi (Fase 1–4 selesai 16 Desember 2026); lihat `docs/hasil-auto-sync-kehadiran.md`. Pembersihan halaman Sync Kehadiran lama menunggu UAT.
+**Status:** diimplementasikan dan terverifikasi (Fase 1–4 selesai 16 Desember 2026); halaman Sync Kehadiran lama sudah dibersihkan 17 Desember 2026. Lihat `docs/hasil-auto-sync-kehadiran.md` §6.
 **Dasar:** `docs/inventaris-auto-sync-kehadiran.md`, permintaan user 16 Desember 2026, `docs/rencana-modul-m7-attendance.md`, `docs/inventaris-m7-attendance.md`.
 **Sifat:** menambah halaman baru `/admin/attendance/auto-sync` yang menggantikan Sync Kehadiran. Semua aksi tulis langsung ke `att_prepares`; tidak memakai `att_manual_detect`. Halaman Sync Kehadiran lama tetap hidup sampai halaman baru lolos UAT, lalu dihapus pada paket terpisah.
 **Larangan:** jangan menyentuh file schedule yang sedang dimodifikasi di working tree (`internal/modules/schedule/**`, `cmd/hris/main.go`, `web/src/Pages/Admin/Schedule/Roster/Index.vue`); jangan menulis `att_manual_detect` dari fitur Auto Sync; jangan menambah kolom/tabel DB tanpa persetujuan; jangan menghapus halaman Sync Kehadiran lama sebelum halaman baru terbukti; jangan mengubah engine/tabel/route Supervisor.
