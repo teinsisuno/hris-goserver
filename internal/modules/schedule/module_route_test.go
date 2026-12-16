@@ -48,6 +48,7 @@ func TestScheduleRouteMatrix(t *testing.T) {
 		"DELETE /api/schedule/calendars/{id}/holidays/{holiday_id}",
 		"GET /api/schedule/roster",
 		"GET /api/schedule/roster/employees",
+		"GET /api/schedule/roster/export",
 		"POST /api/schedule/roster/generate",
 		"POST /api/schedule/roster/import",
 		"GET /api/schedule/roster/import/template",

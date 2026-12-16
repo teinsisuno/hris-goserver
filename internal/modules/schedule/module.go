@@ -46,6 +46,7 @@ func Mount(r chi.Router, d *core.Deps) {
 			// ---- Roster ----
 			sr.With(auth.RequireView("rosters")).Get("/roster", h.getRoster)
 			sr.With(auth.RequireView("rosters")).Get("/roster/employees", h.getRosterEmployees)
+			sr.With(auth.RequireView("rosters")).Get("/roster/export", h.exportRoster)
 			sr.With(auth.RequireCreate("rosters")).Post("/roster/generate", h.generateRoster)
 			sr.With(auth.RequireCreate("rosters")).Post("/roster/import", h.importRoster)
 			sr.With(auth.RequireCreate("rosters")).Get("/roster/import/template", h.rosterImportTemplate)

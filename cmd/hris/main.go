@@ -44,6 +44,13 @@ func main() {
 		log.Printf("konstanta: %d baris awal ditambahkan", inserted)
 	}
 
+	if ok, err := db.RosterUniqueIndexPresent(gdb); err != nil {
+		log.Printf("peringatan: gagal memeriksa unique index roster: %v", err)
+	} else if !ok {
+		log.Printf("PERINGATAN: unique index sch_employee_shift_rosters_unique (employee_id, date) belum ada; " +
+			"update roster akan membuat baris duplikat. Jalankan scripts/2026-12-15-roster-dedupe-unique.sql.")
+	}
+
 	deps := &core.Deps{DB: gdb, Cfg: cfg, Auth: auth.NewManager(gdb)}
 
 	srv := &http.Server{

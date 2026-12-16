@@ -12,6 +12,7 @@ type employeeLite struct {
 	Name         string  `gorm:"column:name"`
 	EmployeeCode string  `gorm:"column:employee_code"`
 	Nik          *string `gorm:"column:nik"`
+	Nip          *string `gorm:"column:nip"`
 	NoUrut       *int64  `gorm:"column:no_urut"`
 }
 
@@ -62,7 +63,7 @@ func (h *handler) rosterEmployees(ids []int64) []employeeLite {
 	}
 	var rows []employeeLite
 	h.deps.DB.Table("employees").
-		Select("id, name, employee_code, nik, no_urut").
+		Select("id, name, employee_code, nik, nip, no_urut").
 		Where("deleted_at IS NULL AND id IN ?", ids).
 		Order("no_urut").Order("name").Scan(&rows)
 	if rows == nil {

@@ -541,6 +541,7 @@ func upsertRosterRow(db *gorm.DB, employeeID int64, date string, data map[string
 		}
 	}
 	return db.Table("sch_employee_shift_rosters").Clauses(clause.OnConflict{
+		Columns:   []clause.Column{{Name: "employee_id"}, {Name: "date"}},
 		DoUpdates: clause.AssignmentColumns(cols),
 	}).Create(data).Error
 }

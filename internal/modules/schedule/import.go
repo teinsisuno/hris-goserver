@@ -282,6 +282,11 @@ func (h *handler) importRosterRows(w http.ResponseWriter, p *periodRow, workBase
 			entry, hasCode := codes[date]
 			existing := empPicks[date]
 
+			// Baris cuti/izin yang sudah ada tidak ditimpa oleh import jadwal.
+			if existing != nil && (existing.IsLeave || existing.IsPermit) {
+				continue
+			}
+
 			if hasCode {
 				effPattern := entry.Pattern
 				if effPattern == nil {
@@ -396,37 +401,27 @@ func resolveImportShift(h *handler, externalCode string, pattern *patternLite, d
 	cols := "id, code, name, external_code, is_dayoff, work_pattern_id"
 	base := "SELECT " + cols + " FROM sch_shifts WHERE deleted_at IS NULL"
 
-	if dow == 6 && (pattern == nil || pattern.SatType != "full") {
-		if pattern != nil {
-			if s := fetch(base+" AND is_weekend = 1 AND work_pattern_id = ? AND external_code = ? ORDER BY id LIMIT 1",
-				pattern.ID, externalCode); s != nil {
-				return s
-			}
-			if s := fetch(base+" AND is_weekend = 1 AND work_pattern_id = ? ORDER BY id LIMIT 1",
-				pattern.ID); s != nil {
-				return s
-			}
-		} else {
-			if s := fetch(base+" AND is_weekend = 1 AND work_pattern_id IS NULL AND external_code = ? ORDER BY id LIMIT 1",
-				externalCode); s != nil {
-				return s
-			}
-			if s := fetch(base + " AND is_weekend = 1 AND work_pattern_id IS NULL ORDER BY id LIMIT 1"); s != nil {
-				return s
-			}
+	// Sabtu: utamakan shift weekend dalam pola dengan kode yang sama.
+	if dow == 6 && pattern != nil && pattern.SatType != "full" {
+		if s := fetch(base+" AND is_weekend = 1 AND work_pattern_id = ? AND external_code = ? ORDER BY id LIMIT 1",
+			pattern.ID, externalCode); s != nil {
+			return s
 		}
 	}
 
+	// Shift dalam pola dengan kode yang sama (weekend atau bukan).
 	if pattern != nil {
 		if s := fetch(base+" AND work_pattern_id = ? AND external_code = ? ORDER BY id LIMIT 1",
 			pattern.ID, externalCode); s != nil {
 			return s
 		}
 	}
+	// Shift global (berlaku lintas pola) dengan kode yang sama.
 	if s := fetch(base+" AND work_pattern_id IS NULL AND external_code = ? ORDER BY id LIMIT 1",
 		externalCode); s != nil {
 		return s
 	}
+	// Terakhir: kode shift itu sendiri.
 	return fetch(base+" AND code = ? ORDER BY id LIMIT 1", externalCode)
 }
 

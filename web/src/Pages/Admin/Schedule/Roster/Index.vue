@@ -70,6 +70,15 @@
         </button>
 
         <button
+          @click="exportRoster"
+          :disabled="exporting"
+          class="h-10 px-4 font-semibold rounded-md flex items-center text-xs transition-colors bg-sky-50 text-sky-600 hover:bg-sky-100 disabled:opacity-50 dark:bg-sky-500/10 dark:text-sky-400"
+        >
+          <span v-if="exporting" class="inline-block w-4 h-4 border-2 border-sky-600 border-t-transparent rounded-full animate-spin mr-2"></span>
+          {{ exporting ? 'Mengekspor...' : 'Export Excel' }}
+        </button>
+
+        <button
           @click="canUpdateRoster ? updateRosterCuti() : null"
           :disabled="!canUpdateRoster || updatingCuti"
           class="h-10 px-4 font-semibold rounded-md flex items-center text-xs transition-colors"
@@ -515,6 +524,7 @@ const importResult = ref(null)
 
 // ─── Update Cuti State ───────────────────────
 const updatingCuti = ref(false)
+const exporting = ref(false)
 
 const monthLabels = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -714,6 +724,47 @@ async function downloadTemplate() {
     URL.revokeObjectURL(url)
   } catch (error) {
     alert(error.message || 'Template gagal diunduh.')
+  }
+}
+
+// ─── Export Excel ────────────────────────────
+async function exportRoster() {
+  if (exporting.value) return
+  exporting.value = true
+  try {
+    const params = new URLSearchParams({
+      year: selectedYear.value,
+      month: selectedMonth.value,
+    })
+    if (activeWorkBaseId.value) params.set('work_base_id', activeWorkBaseId.value)
+    const token = localStorage.getItem('token')
+    const base = import.meta.env.VITE_API_URL || ''
+    const res = await fetch(`${base}/api/schedule/roster/export?${params.toString()}`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+    if (!res.ok) {
+      let msg = 'Gagal mengekspor jadwal.'
+      try {
+        const data = await res.json()
+        if (data.message) msg = data.message
+      } catch {}
+      throw new Error(msg)
+    }
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    const disposition = res.headers.get('Content-Disposition') || ''
+    const match = disposition.match(/filename="?([^"]+)"?/)
+    link.download = match?.[1] || `Jadwal ${monthLabels[selectedMonth.value - 1]} ${selectedYear.value}.xlsx`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  } catch (error) {
+    alert(error.message || 'Gagal mengekspor jadwal.')
+  } finally {
+    exporting.value = false
   }
 }
 
