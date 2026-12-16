@@ -31,6 +31,7 @@ const LogImport = () => import('../Pages/Admin/Attendance/LogImport.vue')
 const SyncKehadiran = () => import('../Pages/Admin/Attendance/SyncKehadiran.vue')
 const AttendanceAudit = () => import('../Pages/Admin/Attendance/Audit/Index.vue')
 const ManualSync = () => import('../Pages/Admin/Attendance/ManualSync.vue')
+const AutoSync = () => import('../Pages/Admin/Attendance/AutoSync.vue')
 const HitungLemburDanUmIndex = () => import('../Pages/Admin/Attendance/HitungLemburDanUm/Index.vue')
 const HitungLemburDanUmDetail = () => import('../Pages/Admin/Attendance/HitungLemburDanUm/Detail.vue')
 const ConsecutiveIndex = () => import('../Pages/Admin/Attendance/Consecutive/Index.vue')
@@ -198,6 +199,7 @@ const routes = [
       { path: 'attendance/sync', name: 'attendance.sync', component: SyncKehadiran, meta: { title: 'Sync Kehadiran', resource: 'attendances', scope: 'view' } },
       { path: 'attendance/audit', name: 'attendance.audit', component: AttendanceAudit, meta: { title: 'Hasil Audit Kehadiran', resource: 'attendances', scope: 'view' } },
       { path: 'attendance/manual-sync', name: 'attendance.manual-sync', component: ManualSync, meta: { title: 'Manual Sync', resource: 'attendances', scope: 'view' } },
+      { path: 'attendance/auto-sync', name: 'attendance.auto-sync', component: AutoSync, meta: { title: 'Auto Sync Kehadiran', resource: 'attendances', scope: 'view' } },
       { path: 'attendance/hitung-lembur-dan-um', name: 'attendance.hitung-lembur-dan-um', component: HitungLemburDanUmIndex, meta: { title: 'Hitung Lembur dan UM', resource: 'overtime', scope: 'view' } },
       { path: 'attendance/hitung-lembur-dan-um/:id', name: 'attendance.hitung-lembur-dan-um.detail', component: HitungLemburDanUmDetail, meta: { title: 'Detail Hitung Lembur dan UM', resource: 'overtime', scope: 'view' } },
       { path: 'attendance/consecutive', name: 'attendance.consecutive', component: ConsecutiveIndex, meta: { title: 'Consecutive Day', resource: 'consecutive_days', scope: 'view' } },

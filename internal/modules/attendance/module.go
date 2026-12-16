@@ -141,6 +141,17 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireCreate("attendances")).Post("/api/v1/attendance/manual-sync/push-prepare", h.manualSyncPushPrepare)
 		r.With(auth.RequireCreate("attendances")).Post("/api/v1/attendance/manual-sync/lengkapi", h.manualSyncLengkapi)
 		r.With(auth.RequireCreate("attendances")).Post("/api/v1/attendance/manual-sync/worktime", h.manualSyncWorktime)
+
+		// ========== AUTO SYNC KEHADIRAN ==========
+		r.With(auth.RequireView("attendances")).Get("/api/v1/attendance/auto-sync/data", h.autoSyncData)
+		r.With(auth.RequireView("attendances")).Get("/api/v1/attendance/auto-sync/employees", h.autoSyncEmployees)
+		r.With(auth.RequireView("attendances")).Get("/api/v1/attendance/auto-sync/stats", h.autoSyncStats)
+		r.With(auth.RequireCreate("attendances")).Post("/api/v1/attendance/auto-sync/fetch", h.autoSyncFetch)
+		r.With(auth.RequireUpdate("attendances")).Post("/api/v1/attendance/auto-sync/lengkapi", h.autoSyncLengkapi)
+		r.With(auth.RequireUpdate("attendances")).Post("/api/v1/attendance/auto-sync/worktime", h.autoSyncWorktime)
+		r.With(auth.RequireView("attendances")).Post("/api/v1/attendance/auto-sync/preview", h.autoSyncPreview)
+		r.With(auth.RequireUpdate("attendances")).Post("/api/v1/attendance/auto-sync/save", h.autoSyncSave)
+		r.With(auth.RequireUpdate("attendances")).Post("/api/v1/attendance/auto-sync/lock", h.autoSyncLock)
 	})
 
 	// Keep net/http imported for handler signatures in other files.

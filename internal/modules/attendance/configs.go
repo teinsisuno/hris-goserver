@@ -11,6 +11,7 @@ import (
 
 var allowedConfigPages = map[string]bool{
 	"manual-sync":                true,
+	"auto-sync":                  true,
 	"sync-kehadiran":             true,
 	"import":                     true,
 	"recap":                      true,

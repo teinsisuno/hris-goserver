@@ -1,5 +1,5 @@
 <template>
-  <BaseModal :show="show" title="Hitung Waktu Kerja — Pilih Karyawan" size="lg" @close="emit('close')">
+  <BaseModal :show="show" :title="title" size="lg" @close="emit('close')">
     <div class="space-y-4">
       <div v-if="errorMessage" class="p-3 rounded-md text-sm font-medium
         bg-(--danger)/10 border border-(--danger)/30 text-(--danger)">
@@ -61,7 +61,7 @@
       <BaseButton variant="ghost" :disabled="isProcessing" @click="emit('close')">Batal</BaseButton>
       <BaseButton variant="primary" :loading="isProcessing"
         :disabled="isLoading || selectedCount === 0" @click="process">
-        Hitung Waktu Kerja
+        {{ submitLabel }}
       </BaseButton>
     </template>
   </BaseModal>
@@ -79,6 +79,12 @@ const props = defineProps({
   startDate: { type: String, default: '' },
   endDate: { type: String, default: '' },
   workBaseId: { type: [String, Number, null], default: null },
+  // Endpoint dapat diarahkan ke modul lain (mis. auto-sync) tanpa
+  // membuat komponen salinan; default tetap endpoint manual-sync.
+  employeesEndpoint: { type: String, default: '/api/v1/attendance/manual-sync/employees' },
+  actionEndpoint: { type: String, default: '/api/v1/attendance/manual-sync/worktime' },
+  title: { type: String, default: 'Hitung Waktu Kerja — Pilih Karyawan' },
+  submitLabel: { type: String, default: 'Hitung Waktu Kerja' },
   groupCodes: { type: Array, default: () => [] },
 })
 
@@ -140,7 +146,7 @@ async function load({ resetSelection = false } = {}) {
   errorMessage.value = ''
 
   try {
-    const res = await get(`/api/v1/attendance/manual-sync/employees?${buildQuery()}`)
+    const res = await get(`${props.employeesEndpoint}?${buildQuery()}`)
     if (seq !== loadSeq) return
     rows.value = res.data || []
     if (resetSelection) selected.value = {}
@@ -185,7 +191,7 @@ async function process() {
     if ((props.groupCodes || []).length > 0) {
       payload.group_codes = [...props.groupCodes]
     }
-    const res = await post('/api/v1/attendance/manual-sync/worktime', payload)
+    const res = await post(props.actionEndpoint, payload)
 
     if (res.success === false) {
       errorMessage.value = res.message || 'Sebagian record gagal diproses.'

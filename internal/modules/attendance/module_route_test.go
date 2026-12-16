@@ -59,6 +59,16 @@ func TestAttendanceRouteMatrix(t *testing.T) {
 		"POST /api/v1/attendance/manual-sync/lengkapi",
 		"POST /api/v1/attendance/manual-sync/worktime",
 
+		"GET /api/v1/attendance/auto-sync/data",
+		"GET /api/v1/attendance/auto-sync/employees",
+		"GET /api/v1/attendance/auto-sync/stats",
+		"POST /api/v1/attendance/auto-sync/fetch",
+		"POST /api/v1/attendance/auto-sync/lengkapi",
+		"POST /api/v1/attendance/auto-sync/worktime",
+		"POST /api/v1/attendance/auto-sync/preview",
+		"POST /api/v1/attendance/auto-sync/save",
+		"POST /api/v1/attendance/auto-sync/lock",
+
 		"POST /api/v1/attendance/audit",
 		"GET /api/v1/attendance/audit/employees",
 		"GET /api/v1/attendance/audit/{auditId}",

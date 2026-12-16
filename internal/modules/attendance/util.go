@@ -381,6 +381,18 @@ func defaultsFor(page string) map[string]any {
 			"rounding_tolerance_minutes": 6,
 			"worktime_templates":         map[string]any{},
 		}
+	case "auto-sync":
+		return map[string]any{
+			"detection_default":          map[string]any{"start": "05:00:00", "end": "23:00:00"},
+			"detection_windows":          map[string]any{},
+			"display_group_label":        "MANAJEMEN GAJI",
+			"display_tabs":               []any{},
+			"worktime_half_day":          false,
+			"worktime_tolerance_minutes": 0,
+			"late_tolerance_minutes":     0,
+			"rounding_tolerance_minutes": 6,
+			"worktime_templates":         map[string]any{},
+		}
 	case "sync-kehadiran":
 		return map[string]any{
 			"auto_sync_on_period_change": false,

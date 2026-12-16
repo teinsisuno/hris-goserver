@@ -1,5 +1,5 @@
 <template>
-  <BaseModal :show="show" title="Fetch Data — Pilih Karyawan" size="lg" @close="emit('close')">
+  <BaseModal :show="show" :title="title" size="lg" @close="emit('close')">
     <div class="space-y-4">
       <div v-if="errorMessage" class="p-3 rounded-md text-sm font-medium
         bg-(--danger)/10 border border-(--danger)/30 text-(--danger)">
@@ -67,7 +67,7 @@
       <BaseButton variant="ghost" :disabled="isProcessing" @click="emit('close')">Batal</BaseButton>
       <BaseButton variant="primary" :loading="isProcessing"
         :disabled="isLoading || selectedCount === 0" @click="process">
-        Fetch Data
+        {{ submitLabel }}
       </BaseButton>
     </template>
   </BaseModal>
@@ -85,6 +85,12 @@ const props = defineProps({
   startDate: { type: String, default: '' },
   endDate: { type: String, default: '' },
   workBaseId: { type: [String, Number, null], default: null },
+  // Endpoint dapat diarahkan ke modul lain (mis. auto-sync) tanpa
+  // membuat komponen salinan; default tetap endpoint manual-sync.
+  employeesEndpoint: { type: String, default: '/api/v1/attendance/manual-sync/employees' },
+  actionEndpoint: { type: String, default: '/api/v1/attendance/manual-sync/fetch' },
+  title: { type: String, default: 'Fetch Data — Pilih Karyawan' },
+  submitLabel: { type: String, default: 'Fetch Data' },
 })
 
 const emit = defineEmits(['close', 'processed'])
@@ -144,7 +150,7 @@ async function load({ resetSelection = false } = {}) {
   errorMessage.value = ''
 
   try {
-    const res = await get(`/api/v1/attendance/manual-sync/employees?${buildQuery()}`)
+    const res = await get(`${props.employeesEndpoint}?${buildQuery()}`)
     if (seq !== loadSeq) return
     rows.value = res.data || []
 
@@ -183,7 +189,7 @@ async function process() {
   errorMessage.value = ''
 
   try {
-    const res = await post('/api/v1/attendance/manual-sync/fetch', {
+    const res = await post(props.actionEndpoint, {
       period_id: props.periodId,
       work_base_id: props.workBaseId,
       start_date: props.startDate,

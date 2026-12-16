@@ -1,5 +1,6 @@
 [
   "/admin/attendance/audit",
+  "/admin/attendance/auto-sync",
   "/admin/attendance/cek-log",
   "/admin/attendance/configs",
   "/admin/attendance/consecutive",

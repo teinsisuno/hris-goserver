@@ -96,6 +96,7 @@ const allMenus = [
     children: [
       { title: 'Import Kehadiran', icon: 'bx bx-upload', route: '/admin/attendance/import', resource: 'attendance_logs', scope: 'view' },
       { title: 'Manual Sync', icon: 'bx bx-transfer', route: '/admin/attendance/manual-sync', resource: 'attendances', scope: 'view' },
+      { title: 'Auto Sync Kehadiran', icon: 'bx bx-sync', route: '/admin/attendance/auto-sync', resource: 'attendances', scope: 'view' },
       { title: 'Sync Kehadiran', icon: 'bx bx-sync', route: '/admin/attendance/sync', resource: 'attendances', scope: 'view' },
       { title: 'Hitung Lembur dan UM', icon: 'bx bx-calculator', route: '/admin/attendance/hitung-lembur-dan-um', resource: 'overtime', scope: 'view' },
       { title: 'Resume Kehadiran', icon: 'bx bx-file', route: '/admin/attendance/recap', resource: 'attendances', scope: 'view' },
