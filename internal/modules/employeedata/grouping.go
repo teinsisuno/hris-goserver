@@ -371,20 +371,50 @@ func (h *handler) applyGroupMember(employeeID int64, groupID *int64, masterIDs [
 			Where("employee_id = ? AND employee_group_master_id IN ? AND deleted_at IS NULL", employeeID, masterIDs).
 			Pluck("employee_group_master_id", &active)
 	}
+	targetActive := false
 	if groupID != nil {
 		for _, id := range active {
 			if id == *groupID {
-				return httpx.H{"employee_id": employeeID, "status": "unchanged", "group_id": *groupID}
+				targetActive = true
+				break
 			}
 		}
 	} else if len(active) == 0 {
 		return httpx.H{"employee_id": employeeID, "status": "unchanged"}
 	}
 
+	// Satu karyawan hanya boleh punya satu keanggotaan aktif per label: tutup
+	// keanggotaan aktif lain di label ini sebelum memulihkan/menambah group tujuan.
+	closed := false
 	for _, memberID := range active {
+		if groupID != nil && memberID == *groupID {
+			continue
+		}
 		h.db().Table("employee_group_members").
 			Where("employee_id = ? AND employee_group_master_id = ? AND deleted_at IS NULL", employeeID, memberID).
-			Update("deleted_at", nowTS())
+			Updates(map[string]any{"deleted_at": nowTS(), "updated_by": actorID, "updated_at": nowTS()})
+		closed = true
+	}
+	if targetActive {
+		// Buang baris duplikat untuk group tujuan bila ada.
+		var activeIDs []int64
+		h.db().Table("employee_group_members").
+			Where("employee_id = ? AND employee_group_master_id = ? AND deleted_at IS NULL", employeeID, *groupID).
+			Order("id DESC").Pluck("id", &activeIDs)
+		pruned := false
+		if len(activeIDs) > 1 {
+			if err := h.db().Exec(`UPDATE employee_group_members
+				SET deleted_at = ?, updated_by = ?, updated_at = ?
+				WHERE id IN ? AND deleted_at IS NULL`,
+				nowTS(), actorID, nowTS(), activeIDs[1:]).Error; err != nil {
+				return httpx.H{"employee_id": employeeID, "status": "failed", "message": "Gagal merapikan keanggotaan group."}
+			}
+			pruned = true
+		}
+		if closed || pruned {
+			return httpx.H{"employee_id": employeeID, "status": "updated", "group_id": *groupID}
+		}
+		return httpx.H{"employee_id": employeeID, "status": "unchanged", "group_id": *groupID}
 	}
 
 	if groupID == nil {

@@ -72,18 +72,49 @@ func (s *Service) EnsureWorkPatternGroup(workBaseID, patternID int64, patternCod
 }
 
 // EnsureGroupMember creates or restores one employee's membership in a group.
+// Invariant: an employee has at most one active membership per group label, so
+// other active memberships in the same label (and duplicate rows for the target
+// group) are closed first.
 func (s *Service) EnsureGroupMember(employeeID, groupID, workBaseID int64, actor any) error {
-	var existing struct {
+	var label string
+	if err := s.DB.Raw(`SELECT group_label FROM employee_group_masters
+		WHERE id = ? AND deleted_at IS NULL`, groupID).Scan(&label).Error; err != nil {
+		return err
+	}
+	if label != "" {
+		if err := s.DB.Exec(`UPDATE employee_group_members
+			SET deleted_at = NOW(), updated_by = ?, updated_at = NOW()
+			WHERE employee_id = ? AND deleted_at IS NULL AND employee_group_master_id <> ?
+			  AND employee_group_master_id IN (
+				SELECT id FROM employee_group_masters WHERE group_label = ?
+			  )`, actor, employeeID, groupID, label).Error; err != nil {
+			return err
+		}
+	}
+
+	var existing []struct {
 		ID        int64   `gorm:"column:id"`
 		DeletedAt *string `gorm:"column:deleted_at"`
 	}
 	if err := s.DB.Raw(`SELECT id, deleted_at FROM employee_group_members
-		WHERE employee_id = ? AND employee_group_master_id = ? LIMIT 1`,
+		WHERE employee_id = ? AND employee_group_master_id = ?
+		ORDER BY (deleted_at IS NULL) DESC, id DESC`,
 		employeeID, groupID).Scan(&existing).Error; err != nil {
 		return err
 	}
-	if existing.ID != 0 {
-		return s.DB.Table("employee_group_members").Where("id = ?", existing.ID).
+	if len(existing) > 0 {
+		keep := existing[0].ID
+		for _, row := range existing[1:] {
+			if row.DeletedAt != nil {
+				continue
+			}
+			if err := s.DB.Exec(`UPDATE employee_group_members
+				SET deleted_at = NOW(), updated_by = ?, updated_at = NOW()
+				WHERE id = ?`, actor, row.ID).Error; err != nil {
+				return err
+			}
+		}
+		return s.DB.Table("employee_group_members").Where("id = ?", keep).
 			Updates(map[string]any{
 				"deleted_at":   nil,
 				"work_base_id": workBaseID,
