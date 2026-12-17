@@ -21,7 +21,11 @@ func Mount(r chi.Router, d *core.Deps) {
 		rt.Route("/api/schedule", func(sr chi.Router) {
 			// ---- Pola kerja ----
 			sr.With(auth.RequireView("work_patterns")).Get("/work-patterns", h.getWorkPatterns)
+			sr.With(auth.RequireView("work_patterns")).Get("/work-patterns/export", h.exportWorkPatterns)
+			sr.With(auth.RequireView("work_patterns")).Get("/work-patterns/import/template", h.workPatternImportTemplate)
 			sr.With(auth.RequireCreate("work_patterns")).Post("/work-patterns", h.storeWorkPattern)
+			sr.With(auth.RequireCreate("work_patterns")).Post("/work-patterns/import/preview", h.workPatternImportPreview)
+			sr.With(auth.RequireCreate("work_patterns")).Post("/work-patterns/import", h.workPatternImportStore)
 			sr.With(auth.RequireDelete("work_patterns")).Delete("/work-patterns/{id}/details/group", h.destroyWorkPatternDetailsGroup)
 			sr.With(auth.RequireCreate("work_patterns")).Post("/work-patterns/{id}/details", h.storeWorkPatternDetails)
 			sr.With(auth.RequireUpdate("work_patterns")).Put("/work-patterns/{id}", h.updateWorkPattern)
@@ -30,7 +34,11 @@ func Mount(r chi.Router, d *core.Deps) {
 			// ---- Shift ----
 			sr.With(auth.RequireView("shifts")).Get("/shift-families", h.getShiftFamilies)
 			sr.With(auth.RequireView("shifts")).Get("/shifts", h.getShifts)
+			sr.With(auth.RequireView("shifts")).Get("/shifts/export", h.exportShifts)
+			sr.With(auth.RequireView("shifts")).Get("/shifts/import/template", h.shiftImportTemplate)
 			sr.With(auth.RequireCreate("shifts")).Post("/shifts", h.storeShift)
+			sr.With(auth.RequireCreate("shifts")).Post("/shifts/import/preview", h.shiftImportPreview)
+			sr.With(auth.RequireCreate("shifts")).Post("/shifts/import", h.shiftImportStore)
 			sr.With(auth.RequireUpdate("shifts")).Put("/shifts/{id}", h.updateShift)
 			sr.With(auth.RequireDelete("shifts")).Delete("/shifts/{id}", h.destroyShift)
 

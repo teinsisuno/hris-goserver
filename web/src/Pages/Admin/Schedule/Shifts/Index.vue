@@ -5,12 +5,31 @@
         <h1 class="text-xl font-semibold text-(--text-main)">Shift Kerja</h1>
         <p class="text-sm text-(--text-muted) mt-1">Kelola master shift kerja karyawan</p>
       </div>
-      <BaseButton :disabled="!canCreateShift" variant="primary" @click="!canCreateShift ? null : openForm(null)">
-        <template #icon-left>
-          <IconPlus class="w-4 h-4" />
-        </template>
-        Tambah Shift
-      </BaseButton>
+      <div class="ui-toolbar">
+        <BaseButton
+          v-if="canCreateShift"
+          variant="secondary"
+          :disabled="isExporting"
+          @click="isImportOpen = true"
+        >
+          <template #icon-left>
+            <i class="bx bx-upload text-lg"></i>
+          </template>
+          Import
+        </BaseButton>
+        <BaseButton variant="secondary" :loading="isExporting" @click="exportShifts">
+          <template #icon-left>
+            <i class="bx bx-download text-lg"></i>
+          </template>
+          Export
+        </BaseButton>
+        <BaseButton :disabled="!canCreateShift" variant="primary" @click="!canCreateShift ? null : openForm(null)">
+          <template #icon-left>
+            <IconPlus class="w-4 h-4" />
+          </template>
+          Tambah Shift
+        </BaseButton>
+      </div>
     </div>
 
     <BaseCard>
@@ -257,6 +276,12 @@
       @confirm="deleteShift"
       @cancel="confirmDelete = null"
     />
+
+    <ShiftImportModal
+      :show="isImportOpen"
+      @close="isImportOpen = false"
+      @imported="store.fetchShifts()"
+    />
   </div>
 </template>
 
@@ -272,11 +297,44 @@ import BaseModal from '../../../../Components/BaseModal.vue'
 import Badge from '../../../../Components/Badge.vue'
 import TextInput from '../../../../Components/TextInput.vue'
 import ConfirmDialog from '../../../../Components/ConfirmDialog.vue'
+import ShiftImportModal from './Components/ShiftImportModal.vue'
+import { useNotificationStore } from '../../../../Stores/notification'
 import { useShiftFamily } from '../../../../composables/useShiftFamily'
 import { IconPlus, IconPencil, IconTrash } from '../../../../Components/Icons/index.js'
 
 const store = useScheduleStore()
 const permission = usePermissionStore()
+const notificationStore = useNotificationStore()
+const isImportOpen = ref(false)
+const isExporting = ref(false)
+
+async function exportShifts() {
+  if (isExporting.value) return
+  isExporting.value = true
+  try {
+    const token = localStorage.getItem('token')
+    const res = await fetch('/api/schedule/shifts/export', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!res.ok) throw new Error('Gagal export shift.')
+
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    const disposition = res.headers.get('Content-Disposition') || ''
+    const nama = disposition.match(/filename="?([^"]+)"?/)?.[1]
+    link.download = nama || 'shift.xlsx'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  } catch (error) {
+    notificationStore.addNotification(error.message || 'Gagal export shift', 'error')
+  } finally {
+    isExporting.value = false
+  }
+}
 const canCreateShift = computed(() => permission.canCreate('shifts'))
 const canUpdateShift = computed(() => permission.canUpdate('shifts'))
 const canDeleteShift = computed(() => permission.canDelete('shifts'))

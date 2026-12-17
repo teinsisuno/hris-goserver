@@ -20,6 +20,25 @@
           Group Pola Kerja
         </BaseButton>
 
+        <BaseButton
+          v-if="canCreatePattern"
+          variant="secondary"
+          :disabled="isExporting"
+          @click="isImportOpen = true"
+        >
+          <template #icon-left>
+            <i class="bx bx-upload text-lg"></i>
+          </template>
+          Import
+        </BaseButton>
+
+        <BaseButton variant="secondary" :loading="isExporting" @click="exportWorkPatterns">
+          <template #icon-left>
+            <i class="bx bx-download text-lg"></i>
+          </template>
+          Export
+        </BaseButton>
+
         <BaseButton :disabled="!canCreatePattern" variant="primary" @click="!canCreatePattern ? null : openForm(null)">
           <template #icon-left>
             <IconPlus class="w-4 h-4" />
@@ -215,6 +234,12 @@
       @confirm="deletePattern"
       @cancel="confirmDelete = null"
     />
+
+    <WorkPatternImportModal
+      :show="isImportOpen"
+      @close="isImportOpen = false"
+      @imported="fetchWorkPatterns"
+    />
   </div>
 </template>
 
@@ -234,6 +259,7 @@ import Badge from '../../../../Components/Badge.vue'
 import TextInput from '../../../../Components/TextInput.vue'
 import SelectInput from '../../../../Components/SelectInput.vue'
 import ConfirmDialog from '../../../../Components/ConfirmDialog.vue'
+import WorkPatternImportModal from './Components/WorkPatternImportModal.vue'
 import { IconPlus, IconPencil, IconTrash } from '../../../../Components/Icons/index.js'
 
 const { get, post, put, destroy } = useApi()
@@ -287,6 +313,36 @@ onMounted(() => {
 const formVisible = ref(null)
 const editingItem = ref(null)
 const confirmDelete = ref(null)
+const isImportOpen = ref(false)
+const isExporting = ref(false)
+
+async function exportWorkPatterns() {
+  if (isExporting.value) return
+  isExporting.value = true
+  try {
+    const token = localStorage.getItem('token')
+    const res = await fetch('/api/schedule/work-patterns/export', {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!res.ok) throw new Error('Gagal export pola kerja.')
+
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    const disposition = res.headers.get('Content-Disposition') || ''
+    const nama = disposition.match(/filename="?([^"]+)"?/)?.[1]
+    link.download = nama || 'pola-kerja.xlsx'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  } catch (error) {
+    notificationStore.addNotification(error.message || 'Gagal export pola kerja', 'error')
+  } finally {
+    isExporting.value = false
+  }
+}
 
 const form = reactive({
   name: '',
