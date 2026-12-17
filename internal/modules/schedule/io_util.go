@@ -30,7 +30,10 @@ type ioSheet struct {
 }
 
 func readXLSXSheets(data []byte) ([]ioSheet, error) {
-	f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{RawCellValue: false})
+	// Raw values avoid locale/number-format drift (mis. sel jam menjadi
+	// "8:00:00 AM" atau tanggal terformat); serial Excel tetap diterima
+	// parser waktu sebagai pecahan 0–1.
+	f, err := excelize.OpenReader(bytes.NewReader(data), excelize.Options{RawCellValue: true})
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +195,21 @@ func parseImportTime(s string) (*string, bool) {
 		return nil, true
 	}
 
+	upper := strings.ToUpper(v)
+	suffix := ""
+	if strings.HasSuffix(upper, "AM") {
+		suffix = "AM"
+		upper = strings.TrimSpace(upper[:len(upper)-2])
+	} else if strings.HasSuffix(upper, "PM") {
+		suffix = "PM"
+		upper = strings.TrimSpace(upper[:len(upper)-2])
+	}
+	v = upper
+
 	if !strings.Contains(v, ":") {
+		if suffix != "" {
+			return nil, false
+		}
 		f, err := strconv.ParseFloat(v, 64)
 		if err != nil || math.IsNaN(f) || f < 0 || f >= 1 {
 			return nil, false
@@ -221,7 +238,21 @@ func parseImportTime(s string) (*string, bool) {
 	if len(nums) == 3 {
 		second = nums[2]
 	}
-	if hour > 23 || minute > 59 || second > 59 {
+	if minute > 59 || second > 59 {
+		return nil, false
+	}
+	if suffix != "" {
+		if hour < 1 || hour > 12 {
+			return nil, false
+		}
+		if suffix == "AM" {
+			if hour == 12 {
+				hour = 0
+			}
+		} else if hour < 12 {
+			hour += 12
+		}
+	} else if hour > 23 {
 		return nil, false
 	}
 	out := fmt.Sprintf("%02d:%02d:%02d", hour, minute, second)

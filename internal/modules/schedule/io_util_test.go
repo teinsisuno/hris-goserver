@@ -2,6 +2,7 @@ package schedule
 
 import (
 	"archive/zip"
+	"bytes"
 	"io"
 	"os"
 	"path/filepath"
@@ -48,6 +49,11 @@ func TestParseImportTime(t *testing.T) {
 		{"8:05:09", "08:05:09", true},
 		{"08:00:00", "08:00:00", true},
 		{"0.3333333333", "08:00:00", true},
+		{"8:00:00 AM", "08:00:00", true},
+		{"12:00 AM", "00:00:00", true},
+		{"12:00:00 PM", "12:00:00", true},
+		{"1:05 PM", "13:05:00", true},
+		{"13:00 PM", "", false},
 		{"", "", true},
 		{"25:00", "", false},
 		{"08:60", "", false},
@@ -232,6 +238,54 @@ func TestBuildReportFileLayout(t *testing.T) {
 	xml := readZipEntry(t, path, "xl/worksheets/sheet1.xml")
 	if !strings.Contains(xml, `ref="$A$4:$B$5"`) {
 		t.Errorf("worksheet XML tidak memuat autoFilter A4:B5: %s", xml)
+	}
+}
+
+func TestReadXLSXSheetsNumericTimeCell(t *testing.T) {
+	f := excelize.NewFile()
+	sheet := "Shift"
+	_ = f.SetSheetName("Sheet1", sheet)
+	_ = f.SetCellValue(sheet, "A1", "LAPORAN SHIFT KERJA")
+	_ = f.SetCellValue(sheet, "A2", "sub")
+	for i, h := range shiftHeaders {
+		cell, _ := excelize.CoordinatesToCellName(i+1, 4)
+		_ = f.SetCellValue(sheet, cell, h)
+	}
+	// Baris data: kolom KODE SHIFT (A), NAMA SHIFT (B), JAM MULAI (E), JAM SELESAI (F).
+	_ = f.SetCellValue(sheet, "A5", "S-AM")
+	_ = f.SetCellValue(sheet, "B5", "Shift AM")
+	_ = f.SetCellValue(sheet, "E5", 8.0/24.0)
+	_ = f.SetCellValue(sheet, "F5", 17.0/24.0)
+	timeStyle, _ := f.NewStyle(&excelize.Style{CustomNumFmt: testStrPtr("h:mm:ss AM/PM")})
+	dateStyle, _ := f.NewStyle(&excelize.Style{NumFmt: 14})
+	_ = f.SetCellStyle(sheet, "E5", "E5", timeStyle)
+	_ = f.SetCellStyle(sheet, "F5", "F5", dateStyle)
+
+	var buf bytes.Buffer
+	if err := f.Write(&buf); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	_ = f.Close()
+
+	sheets, err := readXLSXSheets(buf.Bytes())
+	if err != nil {
+		t.Fatalf("readXLSXSheets: %v", err)
+	}
+	lookup := &fakeShiftLookup{shifts: map[string]fakeShiftExisting{}, patterns: map[string]int64{}}
+	a := analyseShiftImport(sheets, lookup)
+	if a.HeaderError != "" {
+		t.Fatalf("HeaderError = %q", a.HeaderError)
+	}
+	if len(a.Rows) != 1 || len(a.Plans) != 1 {
+		t.Fatalf("rows=%+v plans=%+v", a.Rows, a.Plans)
+	}
+	if a.Rows[0].Status != "siap" {
+		t.Fatalf("row status = %+v, want siap", a.Rows[0])
+	}
+	in := a.Plans[0].Input
+	if in.WorkHourStart == nil || *in.WorkHourStart != "08:00:00" ||
+		in.WorkHourEnd == nil || *in.WorkHourEnd != "17:00:00" {
+		t.Errorf("times = %v / %v, want 08:00:00 / 17:00:00", in.WorkHourStart, in.WorkHourEnd)
 	}
 }
 
