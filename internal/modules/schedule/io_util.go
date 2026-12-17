@@ -72,6 +72,10 @@ func normHeading(s string) string {
 	return b.String()
 }
 
+func normCodeKey(s string) string {
+	return strings.ToLower(strings.TrimSpace(s))
+}
+
 const headerScanLimit = 20
 
 type headerLookup struct {
