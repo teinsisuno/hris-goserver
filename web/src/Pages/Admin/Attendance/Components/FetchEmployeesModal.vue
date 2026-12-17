@@ -85,6 +85,7 @@ const props = defineProps({
   startDate: { type: String, default: '' },
   endDate: { type: String, default: '' },
   workBaseId: { type: [String, Number, null], default: null },
+  groupCodes: { type: Array, default: () => [] },
   // Endpoint dapat diarahkan ke modul lain (mis. auto-sync) tanpa
   // membuat komponen salinan; default tetap endpoint manual-sync.
   employeesEndpoint: { type: String, default: '/api/v1/attendance/manual-sync/employees' },
@@ -131,6 +132,9 @@ function buildQuery() {
     if (value !== undefined && value !== null && value !== '') {
       query.set(key, String(value))
     }
+  }
+  for (const code of props.groupCodes || []) {
+    if (code) query.append('group_codes[]', code)
   }
   return query
 }

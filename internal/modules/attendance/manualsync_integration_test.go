@@ -416,6 +416,113 @@ func TestFetchManualSyncPreservesAnalysisUnlessOverwrite(t *testing.T) {
 	}
 }
 
+// Manual Sync display follows S15: period membership × work base, then the
+// active display tab narrows it as an intersection. A non-member with a work
+// history row in the work base must not appear, even when they belong to the
+// group tab.
+func TestManualSyncDataScopesPeriodMembershipAndGroupTab(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	nano := time.Now().UnixNano()
+	periodID, wbID, memberGroupID := seedManualSyncScope(t, gdb, nano)
+
+	memberOtherID := seedManualSyncEmployee(t, gdb, fmt.Sprintf("IT-MS-MEM2-%d", nano))
+	outsiderID := seedManualSyncEmployee(t, gdb, fmt.Sprintf("IT-MS-OUT-%d", nano))
+
+	gdb.Exec(`INSERT INTO employee_period_members
+		(uuid, employee_id, pay_period_id, work_base_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, NOW(), NOW())`, randomUUID(), memberOtherID, periodID, wbID)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM employee_period_members WHERE employee_id = ?`, memberOtherID) })
+
+	// Semua punya riwayat penempatan di buku ini; outsider sengaja bukan
+	// anggota Karyawan Periode.
+	for _, id := range []int64{memberGroupID, memberOtherID, outsiderID} {
+		gdb.Exec(`INSERT INTO employee_work_histories
+			(uuid, employee_id, work_base_id, start_date, end_date, periode_aktif, created_at, updated_at)
+			VALUES (?, ?, ?, '2099-03-01', '2099-03-31', 0, NOW(), NOW())`,
+			randomUUID(), id, wbID)
+	}
+	t.Cleanup(func() {
+		gdb.Exec(`DELETE FROM employee_work_histories WHERE employee_id IN ?`,
+			[]int64{memberGroupID, memberOtherID, outsiderID})
+	})
+
+	groupCode := fmt.Sprintf("IT-MS-GRP-%d", nano)
+	gdb.Exec(`INSERT INTO employee_group_masters
+		(uuid, work_base_id, group_label, name, code, is_active, created_at, updated_at)
+		VALUES (?, ?, 'PERHITUNGAN', 'IT Group', ?, 1, NOW(), NOW())`,
+		randomUUID(), wbID, groupCode)
+	var masterID int64
+	gdb.Raw(`SELECT id FROM employee_group_masters WHERE code = ?`, groupCode).Scan(&masterID)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM employee_group_masters WHERE id = ?`, masterID) })
+	for _, id := range []int64{memberGroupID, outsiderID} {
+		gdb.Exec(`INSERT INTO employee_group_members
+			(uuid, employee_id, employee_group_master_id, work_base_id, created_at, updated_at)
+			VALUES (?, ?, ?, ?, NOW(), NOW())`,
+			randomUUID(), id, masterID, wbID)
+	}
+	t.Cleanup(func() {
+		gdb.Exec(`DELETE FROM employee_group_members WHERE employee_group_master_id = ?`, masterID)
+	})
+
+	date := "2099-03-05"
+	for _, id := range []int64{memberGroupID, memberOtherID, outsiderID} {
+		seedManualDetect(t, gdb, id, date, nil)
+	}
+	t.Cleanup(func() {
+		gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id IN ?`,
+			[]int64{memberGroupID, memberOtherID, outsiderID})
+	})
+
+	fetchIDs := func(group string) []int64 {
+		t.Helper()
+		url := fmt.Sprintf("/api/v1/attendance/manual-sync/data?period_id=%d&work_base_id=%d&start_date=%s&end_date=%s",
+			periodID, wbID, date, date)
+		if group != "" {
+			url += "&group_codes[]=" + group
+		}
+		req := httptest.NewRequest(http.MethodGet, url, nil)
+		w := httptest.NewRecorder()
+		h.manualSyncData(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("manualSyncData http=%d body=%s", w.Code, w.Body.String())
+		}
+		var resp struct {
+			Data []struct {
+				Employee struct {
+					ID int64 `json:"id"`
+				} `json:"employee"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+			t.Fatalf("decode display: %v (%s)", err, w.Body.String())
+		}
+		seen := map[int64]bool{}
+		ids := []int64{}
+		for _, row := range resp.Data {
+			if !seen[row.Employee.ID] {
+				seen[row.Employee.ID] = true
+				ids = append(ids, row.Employee.ID)
+			}
+		}
+		return ids
+	}
+
+	all := fetchIDs("")
+	if len(all) != 2 {
+		t.Fatalf("employees = %v, want only the 2 period members %d and %d", all, memberGroupID, memberOtherID)
+	}
+	for _, id := range all {
+		if id == outsiderID {
+			t.Fatalf("non-member %d leaked into display: %v", outsiderID, all)
+		}
+	}
+
+	grouped := fetchIDs(groupCode)
+	if len(grouped) != 1 || grouped[0] != memberGroupID {
+		t.Fatalf("group tab employees = %v, want only intersection member %d", grouped, memberGroupID)
+	}
+}
+
 // ─── scratch helpers ────────────────────────────────────────────────
 
 func seedManualSyncEmployee(t *testing.T, gdb *gorm.DB, code string) int64 {

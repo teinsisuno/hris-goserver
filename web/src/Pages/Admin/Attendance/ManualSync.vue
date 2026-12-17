@@ -394,6 +394,7 @@
       :start-date="startDate"
       :end-date="endDate"
       :work-base-id="activeWorkBaseId"
+      :group-codes="lengkapiGroupCodes"
       @close="isFetchModalOpen = false"
       @processed="onFetchProcessed"
     />
