@@ -131,6 +131,7 @@ func (h *handler) manualSyncData(w http.ResponseWriter, r *http.Request) {
 	filters := map[string]any{
 		"employee_id":  q.Get("employee_id"),
 		"search":       q.Get("search"),
+		"period_id":    periodID,
 		"work_base_id": workBaseID,
 		"group_codes":  q["group_codes[]"],
 	}
@@ -215,7 +216,20 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 	}
 	where := []string{"d.date >= ?", "d.date <= ?"}
 	args := []any{startDate, endDate}
-	if workBaseID > 0 {
+	periodID := int64(toInt(filters["period_id"]))
+	if periodID > 0 {
+		// S15: cakupan karyawan = anggota Karyawan Periode untuk periode ×
+		// work base terpilih. Riwayat penempatan bukan gerbang di sini; tab
+		// group di bawah mempersempitnya lagi sebagai irisan.
+		members := h.employeeIDsInPeriodMembership(periodID, workBaseID)
+		if len(members) == 0 {
+			where = append(where, "1=0")
+		} else {
+			where = append(where, "d.employee_id IN ?")
+			args = append(args, members)
+		}
+	} else if workBaseID > 0 {
+		// Panggilan lama tanpa periode tetap memakai lensa penempatan.
 		where = append(where, `EXISTS (SELECT 1 FROM employee_work_histories wh
 			WHERE wh.employee_id = d.employee_id AND wh.deleted_at IS NULL
 			  AND wh.work_base_id = ? AND wh.start_date <= ?

@@ -37,6 +37,7 @@ import SelectInput from '../../../../Components/SelectInput.vue'
 import HorizontalScroller from '../../../../Components/HorizontalScroller.vue'
 import KanbanColumn from './Components/KanbanColumn.vue'
 import GroupingSettingsOffcanvas from './Components/GroupingSettingsOffcanvas.vue'
+import GroupingImportModal from './Components/GroupingImportModal.vue'
 
 const ENDPOINT = '/api/v1/employees/grouping'
 
@@ -138,6 +139,8 @@ const hasChanges = ref(false);
 
 const isBatchModalOpen = ref(false);
 const isSettingsOpen = ref(false);
+const isImportOpen = ref(false);
+const isExporting = ref(false);
 const batchForm = ref({ employee_ids: [], employee_group_id: '', processing: false });
 
 const fetchBoard = async () => {
@@ -318,6 +321,37 @@ const cancelChanges = () => {
     selectedIds.value = [];
 };
 
+const exportGroups = async () => {
+    if (!activeWorkBaseId.value || isExporting.value) return;
+    isExporting.value = true;
+
+    try {
+        const token = localStorage.getItem('token');
+        const res = await fetch(`${ENDPOINT}/export?work_base_id=${activeWorkBaseId.value}`, {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) throw new Error('Gagal export group karyawan.');
+
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+
+        const disposition = res.headers.get('Content-Disposition') || '';
+        const nama = disposition.match(/filename="?([^"]+)"?/)?.[1];
+        link.download = nama || `group-karyawan-${new Date().toISOString().slice(0, 10)}.xlsx`;
+
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+    } catch (error) {
+        notification.addNotification(error.message || 'Gagal mengekspor group karyawan.', 'error');
+    } finally {
+        isExporting.value = false;
+    }
+};
+
 // ── Pilih banyak & assign sekaligus ─────────────────────────────────────
 
 const toggleSelection = (id) => {
@@ -413,6 +447,26 @@ const submitBatch = () => {
                 >
                     <template #icon-left><i class="bx bx-move text-lg"></i></template>
                     Pindahkan {{ selectedIds.length }} Karyawan
+                </BaseButton>
+
+                <BaseButton
+                    v-if="permission.canCreate('employee_grouping')"
+                    variant="secondary"
+                    :disabled="!activeWorkBaseId"
+                    @click="isImportOpen = true"
+                >
+                    <template #icon-left><i class="bx bx-upload text-lg"></i></template>
+                    Import
+                </BaseButton>
+
+                <BaseButton
+                    variant="secondary"
+                    :loading="isExporting"
+                    :disabled="!activeWorkBaseId"
+                    @click="exportGroups"
+                >
+                    <template #icon-left><i class="bx bx-download text-lg"></i></template>
+                    Export
                 </BaseButton>
 
                 <BaseButton
@@ -535,6 +589,14 @@ const submitBatch = () => {
             :show="isSettingsOpen"
             @close="isSettingsOpen = false"
             @saved="fetchBoard"
+        />
+
+        <GroupingImportModal
+            :show="isImportOpen"
+            :work-base-id="activeWorkBaseId"
+            :work-base-label="activeWorkBaseLabel"
+            @close="isImportOpen = false"
+            @imported="fetchBoard"
         />
     </div>
 </template>
