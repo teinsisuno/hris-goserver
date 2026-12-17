@@ -110,6 +110,14 @@ func Mount(r chi.Router, d *core.Deps) {
 		// ── grouping board + working groups ───────────────────────────────
 		r.With(auth.RequireView("employee_grouping")).
 			Get("/api/v1/employees/grouping", h.groupingIndex)
+		r.With(auth.RequireView("employee_grouping")).
+			Get("/api/v1/employees/grouping/export", h.groupingExport)
+		r.With(auth.RequireView("employee_grouping")).
+			Get("/api/v1/employees/grouping/import/template", h.groupingImportTemplate)
+		r.With(auth.RequireCreate("employee_grouping")).
+			Post("/api/v1/employees/grouping/import/preview", h.groupingImportPreview)
+		r.With(auth.RequireCreate("employee_grouping")).
+			Post("/api/v1/employees/grouping/import", h.groupingImportStore)
 		r.With(auth.RequireUpdate("employee_grouping")).
 			Post("/api/v1/employees/grouping/bulk-update", h.groupingBulkUpdate)
 		r.With(auth.RequireView("employee_grouping")).
