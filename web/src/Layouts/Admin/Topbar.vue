@@ -5,6 +5,7 @@ import { useAuth } from '../../composables/useAuth'
 import { usePageSettingStore } from '../../Stores/pageSetting'
 import Dropdown from '../../Components/Dropdown.vue'
 import NotificationBell from '../../Components/NotificationBell.vue'
+import UpdateButton from '../../Components/UpdateButton.vue'
 
 const props = defineProps({
   title: String,
@@ -67,6 +68,8 @@ async function handleLogout(all = false) {
           Supervisor
         </button>
       </div>
+
+      <UpdateButton />
 
       <NotificationBell :all-route="{ name: 'notifications' }" />
 

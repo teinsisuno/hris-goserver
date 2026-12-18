@@ -29,6 +29,8 @@ if not exist "web\dist\index.html" (
     popd
 )
 
+rem Instalasi hasil installer tidak menyertakan source Go; pakai hris.exe bawaan.
+if not exist "go.mod" set "HRIS_SKIP_BUILD=1"
 if defined HRIS_SKIP_BUILD goto :afterbuild
 
 where go >nul 2>nul

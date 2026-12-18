@@ -20,6 +20,22 @@ tanpa `go build`. Log boot: `%WINDIR%\Temp\hris-boot-<port>.log`.
 Setiap clone membaca `.env`-nya sendiri (port dan database); lihat
 `docs/multi-instance.md` untuk menjalankan beberapa instance di satu PC.
 
+### Perusahaan / instance baru
+
+Setelah clone dan mengisi `.env` (`DB_NAME` atau `DATABASE_DSN`), jalankan dari
+root repo:
+
+```powershell
+go run ./cmd/provision
+```
+
+Perintah ini membuat database target lalu mengisi skema lengkap, full auth
+(roles, permissions, role-permission, permission scopes, user standar),
+pengaturan dasar (Umum, Karyawan, tipe pola kerja), dan konstanta. Perintah
+menolak database yang sudah berisi tabel; pakai `-reset` untuk menghapus dan
+membuat ulang dari nol. Profil perusahaan/cabang dan data operasional diisi
+lewat UI.
+
 Database diatur lewat `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, dan `DB_PASSWORD` di
 `.env`; server perlu di-restart setelah mengubahnya. `DATABASE_DSN` (DSN penuh) tetap
 didukung dan menimpa field-field itu.
