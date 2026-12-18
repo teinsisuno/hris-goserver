@@ -211,16 +211,20 @@
 
     <!-- Tabel roster mingguan -->
     <BaseCard padding="p-0" class="overflow-hidden">
-      <div class="overflow-auto" style="max-height: var(--table-max-h)">
-        <table class="ui-table">
+      <div
+        class="overflow-y-auto"
+        :class="editing ? 'overflow-x-auto' : 'overflow-x-hidden'"
+        style="max-height: var(--table-max-h)"
+      >
+        <table class="ui-table" :class="editing ? '' : 'table-fixed'">
           <thead class="sticky top-0 z-20 shadow-sm">
             <tr>
-              <th class="sticky left-0 z-30 min-w-[210px]">Nama</th>
+              <th class="sticky left-0 z-30" :class="editing ? 'min-w-[210px]' : 'w-[170px]'">Nama</th>
               <th
                 v-for="d in weekDates"
                 :key="d.date"
-                class="text-center min-w-[160px]"
-                :class="d.isSunday ? 'bg-(--danger)/20' : ''"
+                class="text-center"
+                :class="[editing ? 'min-w-[160px]' : '', d.isSunday ? 'bg-(--danger)/20' : '']"
               >
                 <div>{{ formatShort(d.date) }}</div>
                 <div class="text-[10px]">{{ d.dayName }}</div>
