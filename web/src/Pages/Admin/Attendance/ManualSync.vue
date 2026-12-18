@@ -215,7 +215,7 @@
                 <div class="text-(--text-muted)">{{ formatDate(row.date) }}</div>
                 <div class="mt-0.5 flex items-center gap-1.5">
                   <span class="font-medium text-(--text-main)">
-                    [ {{ row.shift?.external_code || row.shift?.code || '-' }} ]
+                    [ {{ row.roster?.external_code || '-' }} ]
                   </span>
                   <template v-if="row.excp">
                     <span class="text-(--text-soft)">-</span>

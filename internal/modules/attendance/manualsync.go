@@ -380,6 +380,27 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 		empGroups[row.EmployeeID] = append(empGroups[row.EmployeeID], row.Code)
 	}
 
+	rosterExternalCodes := map[int64]string{}
+	rosterIDs := []int64{}
+	for _, rec := range records {
+		if rec.RosterID.Valid && rec.RosterID.Int64 > 0 {
+			rosterIDs = append(rosterIDs, rec.RosterID.Int64)
+		}
+	}
+	if len(rosterIDs) > 0 {
+		var rosterRows []struct {
+			ID           int64          `gorm:"column:id"`
+			ExternalCode sql.NullString `gorm:"column:external_code"`
+		}
+		h.deps.DB.Raw(`SELECT id, external_code FROM sch_employee_shift_rosters WHERE id IN ?`,
+			uniqueInt64(rosterIDs)).Scan(&rosterRows)
+		for _, rr := range rosterRows {
+			if rr.ExternalCode.Valid && strings.TrimSpace(rr.ExternalCode.String) != "" {
+				rosterExternalCodes[rr.ID] = rr.ExternalCode.String
+			}
+		}
+	}
+
 	config := h.pageConfig("manual-sync")
 	data := []map[string]any{}
 	for _, rec := range records {
@@ -495,7 +516,11 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 
 		var rosterInfo any
 		if rec.RosterID.Valid {
-			rosterInfo = map[string]any{"id": rec.RosterID.Int64, "external_code": nil}
+			var rosterExternal any
+			if v, ok := rosterExternalCodes[rec.RosterID.Int64]; ok && v != "" {
+				rosterExternal = v
+			}
+			rosterInfo = map[string]any{"id": rec.RosterID.Int64, "external_code": rosterExternal}
 		}
 		shiftInfo := any(nil)
 		if rec.ShiftID.Valid {
