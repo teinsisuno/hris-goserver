@@ -23,3 +23,10 @@ laravel-routes.err
 
 # Git worktree sesi Claude — checkout lokal, bukan isi repo
 .claude/worktrees/
+
+# Laporan sekali jalan
+daftar-kontrak-karyawan.xlsx
+
+# Artefak rilis & staging update (dibuat build-release.ps1 / updater)
+/dist/
+/update-staging/
