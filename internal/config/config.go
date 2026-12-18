@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/go-sql-driver/mysql"
@@ -35,17 +36,46 @@ type Config struct {
 	StorageDir string
 	Env        string
 	Timezone   string
+
+	// Fitur update otomatis (opsional). Lihat docs/sistem-update.md.
+	UpdateEnabled            bool
+	UpdateServerURL          string
+	UpdateAppSlug            string
+	UpdateAPIKey             string
+	UpdatePlatform           string
+	UpdateCheckIntervalHours int
+	UpdateStagingDir         string
 }
 
 func Load() Config {
 	loadDotEnv(".env")
+	serverURL := strings.TrimRight(strings.TrimSpace(env("UPDATE_SERVER_URL", "")), "/")
+	enabled := serverURL != ""
+	if raw := strings.TrimSpace(env("UPDATE_ENABLED", "")); raw != "" {
+		if b, err := strconv.ParseBool(raw); err == nil {
+			enabled = b && serverURL != ""
+		}
+	}
+	intervalHours := 6
+	if raw := strings.TrimSpace(env("UPDATE_CHECK_INTERVAL_HOURS", "")); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n > 0 {
+			intervalHours = n
+		}
+	}
 	return Config{
-		Port:       env("APP_PORT", "8090"),
-		DSN:        env("DATABASE_DSN", buildDSN()),
-		WebDir:     env("WEB_DIR", "./web/dist"),
-		StorageDir: env("STORAGE_DIR", ""),
-		Env:        env("APP_ENV", "local"),
-		Timezone:   env("APP_TIMEZONE", "Asia/Jakarta"),
+		Port:                     env("APP_PORT", "8090"),
+		DSN:                      env("DATABASE_DSN", buildDSN()),
+		WebDir:                   env("WEB_DIR", "./web/dist"),
+		StorageDir:               env("STORAGE_DIR", ""),
+		Env:                      env("APP_ENV", "local"),
+		Timezone:                 env("APP_TIMEZONE", "Asia/Jakarta"),
+		UpdateEnabled:            enabled,
+		UpdateServerURL:          serverURL,
+		UpdateAppSlug:            env("UPDATE_APP_SLUG", "hris"),
+		UpdateAPIKey:             env("UPDATE_API_KEY", ""),
+		UpdatePlatform:           env("UPDATE_PLATFORM", "windows"),
+		UpdateCheckIntervalHours: intervalHours,
+		UpdateStagingDir:         env("UPDATE_STAGING_DIR", "./update-staging"),
 	}
 }
 

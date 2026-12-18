@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -11,13 +13,23 @@ import (
 	"time"
 
 	"hris/internal/auth"
+	"hris/internal/buildinfo"
 	"hris/internal/config"
 	"hris/internal/core"
 	"hris/internal/db"
+	"hris/internal/provision"
 	"hris/internal/router"
+	"hris/internal/updater"
 )
 
 func main() {
+	// Subcommand provisioning untuk instalasi baru / installer:
+	//   hris.exe provision
+	//   hris.exe provision -reset
+	if len(os.Args) > 1 && os.Args[1] == "provision" {
+		os.Exit(runProvision(os.Args[2:]))
+	}
+
 	cfg := config.Load()
 
 	if loc, err := time.LoadLocation(cfg.Timezone); err == nil {
@@ -51,7 +63,29 @@ func main() {
 			"update roster akan membuat baris duplikat. Jalankan scripts/2026-12-15-roster-dedupe-unique.sql.")
 	}
 
-	deps := &core.Deps{DB: gdb, Cfg: cfg, Auth: auth.NewManager(gdb)}
+	restartCh := make(chan struct{}, 1)
+	upd := updater.New(updater.Options{
+		Enabled:        cfg.UpdateEnabled,
+		ServerURL:      cfg.UpdateServerURL,
+		AppSlug:        cfg.UpdateAppSlug,
+		Platform:       cfg.UpdatePlatform,
+		APIKey:         cfg.UpdateAPIKey,
+		CurrentVersion: buildinfo.Version,
+		Interval:       time.Duration(cfg.UpdateCheckIntervalHours) * time.Hour,
+		StagingDir:     cfg.UpdateStagingDir,
+		WebDir:         cfg.WebDir,
+		Restart: func() {
+			select {
+			case restartCh <- struct{}{}:
+			default:
+			}
+		},
+	})
+	updCtx, cancelUpd := context.WithCancel(context.Background())
+	defer cancelUpd()
+	upd.Start(updCtx)
+
+	deps := &core.Deps{DB: gdb, Cfg: cfg, Auth: auth.NewManager(gdb), Updater: upd}
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
@@ -63,7 +97,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("HRIS Go listening on http://127.0.0.1:%s (db=%s)", cfg.Port, cfg.Env)
+		log.Printf("HRIS Go %s listening on http://127.0.0.1:%s (db=%s)", buildinfo.Version, cfg.Port, cfg.Env)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("server: %v", err)
 		}
@@ -71,9 +105,41 @@ func main() {
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
-	<-stop
+
+	select {
+	case <-stop:
+	case <-restartCh:
+		log.Printf("update: restart diminta, mematikan server...")
+	}
+	cancelUpd()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = srv.Shutdown(ctx)
+}
+
+func runProvision(args []string) int {
+	fs := flag.NewFlagSet("provision", flag.ContinueOnError)
+	reset := fs.Bool("reset", false, "hapus database target lalu buat ulang dari nol (destruktif)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	cfg := config.Load()
+	res, err := provision.Run(context.Background(), cfg, provision.Options{Reset: *reset})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "provision: %v\n", err)
+		return 1
+	}
+	fmt.Printf("Database %s siap dipakai:\n", res.Database)
+	fmt.Printf("  tabel              : %d\n", res.Tables)
+	fmt.Printf("  roles              : %d\n", res.Roles)
+	fmt.Printf("  permissions        : %d\n", res.Permissions)
+	fmt.Printf("  role permissions   : %d\n", res.RolePermissions)
+	fmt.Printf("  users              : %d\n", res.Users)
+	fmt.Printf("  user roles         : %d\n", res.ModelHasRoles)
+	fmt.Printf("  permission scopes  : %d\n", res.PermissionScopes)
+	fmt.Printf("  system settings    : %d\n", res.Settings)
+	fmt.Printf("  work pattern types : %d\n", res.WorkPatternTypes)
+	fmt.Printf("  konstanta          : %d\n", res.Konstanta)
+	return 0
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"hris/internal/buildinfo"
 	"hris/internal/core"
 	"hris/internal/httpx"
 	"hris/internal/modules/attendance"
@@ -33,6 +34,7 @@ import (
 	"hris/internal/modules/schedule"
 	"hris/internal/modules/settings"
 	"hris/internal/modules/settingsdata"
+	"hris/internal/modules/system"
 )
 
 func New(d *core.Deps) http.Handler {
@@ -41,7 +43,11 @@ func New(d *core.Deps) http.Handler {
 	r.Use(requestLog)
 
 	r.Get("/api/health", func(w http.ResponseWriter, _ *http.Request) {
-		httpx.JSON(w, http.StatusOK, httpx.H{"status": "ok", "time": time.Now().Format(time.RFC3339)})
+		httpx.JSON(w, http.StatusOK, httpx.H{
+			"status":  "ok",
+			"time":    time.Now().Format(time.RFC3339),
+			"version": buildinfo.Version,
+		})
 	})
 
 	if d.Cfg.StorageDir != "" {
@@ -68,6 +74,7 @@ func New(d *core.Deps) http.Handler {
 	kasbon.Mount(r, d)
 	commissioning.Mount(r, d)
 	misc.Mount(r, d)
+	system.Mount(r, d)
 
 	r.NotFound(spa(d.Cfg.WebDir))
 	return r

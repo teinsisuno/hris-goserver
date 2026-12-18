@@ -43,25 +43,19 @@ Log boot tiap instance: `%WINDIR%\Temp\hris-boot-<port>.log`.
    berarti default 8090; nilai tidak valid membuat script berhenti, bukan
    menebak port lain.
 
-3. Buat database + skema (aplikasi tidak punya migrasi otomatis), lalu salin
-   data dasar auth dari `hris_go` agar login langsung bisa. Ganti
-   `<password-root-mysql>` dengan password root MySQL di PC ini — jangan
-   di-commit.
-
-   Impor skema men-DROP tabel yang sudah ada. Pastikan database target masih
-   kosong lebih dulu (berhenti bila sudah berisi):
+3. Buat database + skema, lalu isi full auth dan pengaturan dasar dengan
+   perintah provisioning (dijalankan dari root repo instance baru). Perintah
+   ini membuat database dari `.env`, dan menolak bila database sudah berisi
+   tabel; `-reset` menghapus lalu membuat ulang dari nol:
 
    ```powershell
-   $mysql = "D:\xampp\mysql\bin\mysql.exe"
-   $n = & $mysql -u root -p"<password-root-mysql>" -N -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='hris-<nama>';"
-   if ([int]$n -ne 0) { throw "Database hris-<nama> sudah berisi $n tabel - batal." }
-   $dump  = "D:\xampp\mysql\bin\mysqldump.exe"
-   & $mysql -u root -p"<password-root-mysql>" -e 'CREATE DATABASE IF NOT EXISTS `hris-<nama>` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'
-   & $dump -u root -p"<password-root-mysql>" --no-data --routines --triggers --single-transaction --result-file="$env:TEMP\hris_schema.sql" hris_go
-   cmd /c '"D:\xampp\mysql\bin\mysql.exe" -u root -p"<password-root-mysql>" hris-<nama> < "%TEMP%\hris_schema.sql"'
-   & $dump -u root -p"<password-root-mysql>" --single-transaction --result-file="$env:TEMP\hris_auth.sql" hris_go users roles permissions model_has_roles role_has_permissions model_has_permissions
-   cmd /c '"D:\xampp\mysql\bin\mysql.exe" -u root -p"<password-root-mysql>" hris-<nama> < "%TEMP%\hris_auth.sql"'
+   go run ./cmd/provision
    ```
+
+   Isi yang di-seed: skema lengkap (118 tabel), roles, permissions,
+   role-permission, permission_scopes, user standar, pengaturan Umum/Karyawan,
+   tipe pola kerja, dan konstanta. Profil perusahaan/cabang dan data operasional
+   diisi lewat UI masing-masing situs.
 
 4. Build frontend dan server:
 

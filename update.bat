@@ -2,6 +2,12 @@
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
+if not exist ".git" (
+    echo Folder ini bukan clone git - gunakan tombol Update di aplikasi HRIS.
+    pause
+    exit /b 1
+)
+
 rem ---- APP_PORT dari .env (lihat scripts\_appport.bat) ----
 call "%~dp0scripts\_appport.bat"
 if errorlevel 1 (
