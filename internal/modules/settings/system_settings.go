@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"encoding/json"
 	"math"
 	"net/http"
 	"strconv"
@@ -11,6 +12,100 @@ import (
 	"hris/internal/httpx"
 	"hris/internal/modules/schedule"
 )
+
+const sidebarHiddenMenusKey = "sidebar_hidden_menus"
+
+// Submenu sidebar admin yang dapat disembunyikan lewat Pengaturan > Umum.
+var sidebarHideableRoutes = []string{
+	// Data Karyawan
+	"/admin/employees/daftar-karyawan",
+	"/admin/employees/uji-periode",
+	"/admin/employees/pengelolaan-karyawan",
+	"/admin/employees/grouping",
+	"/admin/employees/kelompok-kerja",
+	"/admin/employees/contracts",
+	"/admin/employees/kompensasi",
+	"/admin/employees/salaries",
+	"/admin/employees/gaji-karyawan",
+	"/admin/employees/karyawan-titipan",
+	"/admin/employees/karyawan-extra",
+	// Kehadiran
+	"/admin/attendance/import",
+	"/admin/attendance/manual-sync",
+	"/admin/attendance/auto-sync",
+	"/admin/attendance/hitung-lebur-dan-um",
+	"/admin/attendance/recap",
+	"/admin/attendance/consecutive",
+	"/admin/attendance/raw-finger",
+	"/admin/attendance/deteksi",
+	"/admin/attendance/configs",
+}
+
+// parseSidebarHiddenRoutes membaca nilai tersimpan (JSON string) atau array
+// request, lalu mengembalikan slice unik & urut sesuai sidebarHideableRoutes.
+func parseSidebarHiddenRoutes(raw any) []string {
+	var candidates []string
+	switch x := raw.(type) {
+	case string:
+		if x != "" {
+			_ = json.Unmarshal([]byte(x), &candidates)
+		}
+	case []any:
+		for _, item := range x {
+			if s, ok := item.(string); ok {
+				candidates = append(candidates, s)
+			}
+		}
+	case []string:
+		candidates = x
+	}
+	picked := map[string]bool{}
+	for _, r := range candidates {
+		picked[r] = true
+	}
+	out := make([]string, 0, len(picked))
+	for _, r := range sidebarHideableRoutes {
+		if picked[r] {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// validateSidebarHiddenRoutes memvalidasi field request. Pesan kosong = valid.
+func validateSidebarHiddenRoutes(raw any) ([]string, string) {
+	if raw == nil {
+		return []string{}, ""
+	}
+	items, ok := raw.([]any)
+	if !ok {
+		return nil, "The sidebar hidden menus field must be an array."
+	}
+	candidates := make([]string, 0, len(items))
+	for _, item := range items {
+		s, okStr := item.(string)
+		if !okStr {
+			return nil, "The sidebar hidden menus field must be an array of strings."
+		}
+		candidates = append(candidates, s)
+	}
+	allowed := map[string]bool{}
+	for _, r := range sidebarHideableRoutes {
+		allowed[r] = true
+	}
+	for _, r := range candidates {
+		if !allowed[r] {
+			return nil, "The sidebar hidden menus field contains an unknown route."
+		}
+	}
+	return parseSidebarHiddenRoutes(candidates), ""
+}
+
+func (h *handler) getSidebarHiddenMenus(w http.ResponseWriter, _ *http.Request) {
+	values := h.groupValues("general")
+	routes := parseSidebarHiddenRoutes(values[sidebarHiddenMenusKey])
+	httpx.JSON(w, http.StatusOK, httpx.H{"data": httpx.H{"hidden_routes": routes}})
+}
 
 type systemSettingRow struct {
 	ID              int64   `gorm:"column:id"`
@@ -42,6 +137,7 @@ func (h *handler) groupValues(group string) map[string]any {
 
 func (h *handler) getGeneral(w http.ResponseWriter, _ *http.Request) {
 	values := h.groupValues("general")
+	delete(values, sidebarHiddenMenusKey)
 	defaults := map[string]any{
 		"timezone":    "Asia/Jakarta",
 		"date_format": "DD/MM/YYYY",
@@ -70,6 +166,16 @@ func (h *handler) updateGeneral(w http.ResponseWriter, r *http.Request) {
 			vals[f] = s
 		}
 	}
+	var sidebarRoutes []string
+	hasSidebar := false
+	if raw, exists := body[sidebarHiddenMenusKey]; exists {
+		routes, errMsg := validateSidebarHiddenRoutes(raw)
+		if errMsg != "" {
+			v.add(sidebarHiddenMenusKey, errMsg)
+		} else {
+			sidebarRoutes, hasSidebar = routes, true
+		}
+	}
 	if !v.ok() {
 		v.send(w)
 		return
@@ -79,6 +185,10 @@ func (h *handler) updateGeneral(w http.ResponseWriter, r *http.Request) {
 	now := dbNow()
 	for _, f := range fields {
 		h.upsertSystemSetting("general", f, vals[f], "string", user.ID, now)
+	}
+	if hasSidebar {
+		b, _ := json.Marshal(sidebarRoutes)
+		h.upsertSystemSetting("general", sidebarHiddenMenusKey, string(b), "string", user.ID, now)
 	}
 	httpx.OK(w, "Settings updated successfully")
 }

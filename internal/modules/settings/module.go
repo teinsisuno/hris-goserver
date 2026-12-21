@@ -42,6 +42,9 @@ func Mount(r chi.Router, d *core.Deps) {
 			Get("/api/v1/settings/general", h.getGeneral)
 		r.With(auth.RequireUpdate("settings")).
 			Post("/api/v1/settings/general", h.updateGeneral)
+		// Konfigurasi submenu sidebar dibaca semua user terautentikasi
+		// (sidebar dimuat juga oleh user tanpa izin view settings).
+		r.Get("/api/v1/settings/sidebar-hidden-menus", h.getSidebarHiddenMenus)
 		r.With(auth.RequirePermission("manage page settings")).
 			Get("/api/v1/settings/employee", h.getEmployeeDefaults)
 		r.With(auth.RequirePermission("manage page settings")).
