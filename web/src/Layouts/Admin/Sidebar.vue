@@ -1,8 +1,9 @@
 <script setup>
-import { ref, watch, computed } from 'vue'
+import { ref, watch, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { usePermissionStore } from '../../Stores/permission'
 import { useCompanyStore } from '../../Stores/company'
+import { useSidebarMenuStore } from '../../Stores/sidebarMenu'
 import BrandLogo from '../../Components/BrandLogo.vue'
 
 const props = defineProps({
@@ -12,6 +13,11 @@ const props = defineProps({
 const route = useRoute()
 const permission = usePermissionStore()
 const company = useCompanyStore()
+const sidebarMenu = useSidebarMenuStore()
+
+onMounted(() => {
+  sidebarMenu.load()
+})
 
 // Setiap item menu menyatakan SATU permission. Tidak ada nama role di sini —
 // penetapan siapa boleh apa dilakukan dari halaman Admin (dokumen 03 §4.8, M10–M12).
@@ -208,6 +214,7 @@ const menuItems = computed(() => {
       if (parent.children) {
         const filteredChildren = parent.children.filter(child => {
           if (child.visible === false) return false
+          if (sidebarMenu.hiddenRoutes.includes(child.route)) return false
           return canOpen(child)
         })
         if (filteredChildren.length === 0) return null
