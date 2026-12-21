@@ -11,6 +11,7 @@ export const useSidebarMenuStore = defineStore('sidebarMenu', () => {
 
   const hiddenRoutes = ref([])
   const loaded = ref(false)
+  const failed = ref(false)
   let pending = null
 
   async function load(force = false) {
@@ -21,9 +22,12 @@ export const useSidebarMenuStore = defineStore('sidebarMenu', () => {
         const list = res?.data?.hidden_routes
         hiddenRoutes.value = Array.isArray(list) ? list : []
         loaded.value = true
+        failed.value = false
       })
       .catch(() => {
-        hiddenRoutes.value = []
+        // Jangan tandai loaded: penyimpanan umum tidak boleh menimpa
+        // konfigurasi tersimpan dengan daftar kosong hasil fetch gagal.
+        failed.value = true
       })
       .finally(() => {
         pending = null
@@ -35,5 +39,5 @@ export const useSidebarMenuStore = defineStore('sidebarMenu', () => {
     hiddenRoutes.value = Array.isArray(routes) ? [...routes] : []
   }
 
-  return { hiddenRoutes, loaded, load, setHiddenRoutes }
+  return { hiddenRoutes, loaded, failed, load, setHiddenRoutes }
 })

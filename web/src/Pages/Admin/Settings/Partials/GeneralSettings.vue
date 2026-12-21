@@ -48,13 +48,14 @@ onMounted(() => {
   sidebarMenu.load()
 })
 
-function toggleEdit() {
+async function toggleEdit() {
   if (!canUpdate.value) return
   if (isEditing.value) {
     isEditing.value = false
   } else {
     isEditing.value = true
     Object.assign(form, generalSettings)
+    await sidebarMenu.load()
     form.sidebar_hidden_menus = [...sidebarMenu.hiddenRoutes]
   }
 }
@@ -71,9 +72,22 @@ function toggleRoute(route) {
 async function save() {
   if (!canUpdate.value) return
   try {
-    await api.post('/api/v1/settings/general', form)
+    const payload = {
+      timezone: form.timezone,
+      date_format: form.date_format,
+      language: form.language,
+      currency: form.currency,
+    }
+    // Bila daftar submenu gagal dimuat, jangan kirim field ini agar
+    // konfigurasi tersimpan tidak tertimpa daftar kosong.
+    if (sidebarMenu.loaded) {
+      payload.sidebar_hidden_menus = form.sidebar_hidden_menus
+    }
+    await api.post('/api/v1/settings/general', payload)
     Object.assign(generalSettings, form)
-    sidebarMenu.setHiddenRoutes(form.sidebar_hidden_menus)
+    if (sidebarMenu.loaded) {
+      sidebarMenu.setHiddenRoutes(form.sidebar_hidden_menus)
+    }
     isEditing.value = false
     notification.success('Pengaturan umum berhasil disimpan')
   } catch (error) {
@@ -181,15 +195,26 @@ async function save() {
         </p>
       </div>
 
+      <div v-if="sidebarMenu.failed && !sidebarMenu.loaded" class="mb-4 rounded-lg bg-(--bg-elevated) px-3 py-2 text-xs text-(--text-muted)">
+        Gagal memuat pengaturan menu sidebar. Perubahan menu tidak dapat dilakukan sekarang;
+        pengaturan tersimpan tidak akan ditimpa.
+      </div>
+
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div v-for="group in SIDEBAR_MENU_GROUPS" :key="group.key">
           <p class="text-xs font-semibold uppercase tracking-wide text-(--text-muted) mb-2">{{ group.title }}</p>
           <div class="space-y-2">
             <template v-if="isEditing">
-              <label v-for="item in group.items" :key="item.route" class="flex items-center gap-2 cursor-pointer">
+              <label
+                v-for="item in group.items"
+                :key="item.route"
+                class="flex items-center gap-2"
+                :class="sidebarMenu.loaded ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'"
+              >
                 <input
                   type="checkbox"
                   :checked="!form.sidebar_hidden_menus.includes(item.route)"
+                  :disabled="!sidebarMenu.loaded"
                   @change="toggleRoute(item.route)"
                   class="mt-0.5 rounded border-(--border-soft) text-(--primary) focus:ring-(--primary)"
                 />
