@@ -2,6 +2,7 @@ package employeedata
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	payrollread "hris/internal/modules/payroll/readservice"
 	"io/fs"
@@ -101,7 +102,36 @@ func (h *handler) groupingPeriod(w http.ResponseWriter, r *http.Request) {
 		ids = append(ids, e.ID)
 	}
 
-	members := memberSet(h.periodMemberIDs(p.ID, &wbID))
+	type boardMemberRow struct {
+		EmployeeID     int64   `gorm:"column:employee_id"`
+		Groups         []byte  `gorm:"column:groups"`
+		SalarySnapshot []byte  `gorm:"column:salary_snapshot"`
+		ManualInsentif float64 `gorm:"column:manual_insentif"`
+		PotBank        float64 `gorm:"column:pot_bank"`
+		Revisi         float64 `gorm:"column:revisi"`
+	}
+	var memberRows []boardMemberRow
+	if err := h.db().Raw(`SELECT employee_id, `+"`groups`"+`, salary_snapshot,
+		manual_insentif, pot_bank, revisi
+		FROM employee_period_members WHERE pay_period_id = ? AND work_base_id = ?`, p.ID, wbID).Scan(&memberRows).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat karyawan periode.")
+		return
+	}
+	members := make(map[int64]boardMemberRow, len(memberRows))
+	for _, m := range memberRows {
+		members[m.EmployeeID] = m
+	}
+	lockedIDs := map[int64]bool{}
+	var lockedEmpIDs []int64
+	if err := h.db().Raw(`SELECT DISTINCT employee_id FROM pay_records
+		WHERE pay_period_id = ? AND status = 'locked' AND deleted_at IS NULL`, p.ID).Scan(&lockedEmpIDs).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat status kunci payroll.")
+		return
+	}
+	for _, id := range lockedEmpIDs {
+		lockedIDs[id] = true
+	}
+
 	histories := h.historiesFor(ids)
 	entitlements := h.entitlementsFor(p.ID, ids)
 	records := h.salaryRecordsForBefore(ids, p.StartDate)
@@ -110,7 +140,7 @@ func (h *handler) groupingPeriod(w http.ResponseWriter, r *http.Request) {
 	rows := make([]httpx.H, 0, len(employees))
 	inPeriod := 0
 	for _, e := range employees {
-		isMember := members[e.ID]
+		member, isMember := members[e.ID]
 		if isMember {
 			inPeriod++
 		}
@@ -120,21 +150,47 @@ func (h *handler) groupingPeriod(w http.ResponseWriter, r *http.Request) {
 			hv = hists.latest()
 		}
 
-		comps := entitlements[e.ID]
-		rec, hasRec := records[e.ID]
-		var recPtr *salaryRecordRow
-		if hasRec {
-			recPtr = &rec
+		groups := []periodGroupSnapshot{}
+		if len(member.Groups) > 0 {
+			var decoded []periodGroupSnapshot
+			if err := json.Unmarshal(member.Groups, &decoded); err == nil && decoded != nil {
+				groups = decoded
+			}
 		}
-		values := entitlementValues(comps, recPtr, p, tenureYearsFor(hists.current(), p.EndDate))
 
-		components := make([]httpx.H, 0, len(comps))
-		for _, comp := range comps {
-			components = append(components, httpx.H{
-				"code":    comp.upperCode(),
-				"name":    comp.Name,
-				"nominal": values[comp.upperCode()],
-			})
+		components := make([]httpx.H, 0)
+		total := 0.0
+		var snap salarySnapshot
+		usedSnapshot := false
+		if len(member.SalarySnapshot) > 0 && json.Unmarshal(member.SalarySnapshot, &snap) == nil && snap.Components != nil {
+			usedSnapshot = true
+			components = make([]httpx.H, 0, len(snap.Components))
+			for _, c := range snap.Components {
+				components = append(components, httpx.H{
+					"code": c.Code, "name": c.Name, "nominal": c.Nominal,
+				})
+			}
+			total = snap.Total
+		}
+		if !usedSnapshot {
+			comps := entitlements[e.ID]
+			rec, hasRec := records[e.ID]
+			var recPtr *salaryRecordRow
+			if hasRec {
+				recPtr = &rec
+			}
+			values := entitlementValues(comps, recPtr, p, tenureYearsFor(hists.current(), p.EndDate))
+			components = make([]httpx.H, 0, len(comps))
+			for _, comp := range comps {
+				components = append(components, httpx.H{
+					"code":    comp.upperCode(),
+					"name":    comp.Name,
+					"nominal": values[comp.upperCode()],
+				})
+			}
+			for _, c := range components {
+				total += toFloat(c["nominal"])
+			}
 		}
 
 		var contractType, employmentStatus, contractLabel, contractColor, statusLabel, statusColor any
@@ -153,11 +209,12 @@ func (h *handler) groupingPeriod(w http.ResponseWriter, r *http.Request) {
 		delete(row, "nip")
 		row["in_period"] = isMember
 		row["salary_components"] = components
-		total := 0.0
-		for _, c := range components {
-			total += toFloat(c["nominal"])
-		}
 		row["salary_total"] = total
+		row["groups"] = groups
+		row["manual_insentif"] = member.ManualInsentif
+		row["pot_bank"] = member.PotBank
+		row["revisi"] = member.Revisi
+		row["locked"] = lockedIDs[e.ID]
 		row["contract_type"] = contractType
 		row["contract_type_label"] = contractLabel
 		row["contract_type_warna"] = contractColor
@@ -411,13 +468,22 @@ func (h *handler) applyMembership(p *payPeriod, employeeID int64, inPeriod bool,
 		if workBaseID > 0 {
 			wbVal = workBaseID
 		}
+		memberUUID := uuid4()
 		if err := tx.Exec(`INSERT INTO employee_period_members
 			(uuid, employee_id, pay_period_id, work_base_id, created_by, updated_by, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			uuid4(), employeeID, p.ID, wbVal, actorID, actorID, nowTS(), nowTS()).Error; err != nil {
+			memberUUID, employeeID, p.ID, wbVal, actorID, actorID, nowTS(), nowTS()).Error; err != nil {
 			return err
 		}
 		h.prepareForEmployeeTx(tx, employeeID, p, actorID)
+		var memberID int64
+		if err := tx.Table("employee_period_members").Select("id").
+			Where("uuid = ?", memberUUID).Scan(&memberID).Error; err != nil {
+			return err
+		}
+		if _, err := h.refreshSnapshotsForRows(tx, p, []periodMemberRef{{ID: memberID, EmployeeID: employeeID}}); err != nil {
+			return err
+		}
 		result = httpx.H{"employee_id": employeeID, "status": "updated"}
 		return nil
 	})

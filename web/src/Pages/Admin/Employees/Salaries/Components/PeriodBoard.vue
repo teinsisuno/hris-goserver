@@ -41,6 +41,9 @@ import BaseButton from '../../../../../Components/BaseButton.vue'
 import BaseCard from '../../../../../Components/BaseCard.vue'
 import Badge from '../../../../../Components/Badge.vue'
 import DataTable from '../../../../../Components/Table/DataTable.vue'
+import Offcanvas from '../../../../../Components/Offcanvas.vue'
+import PageTabs from '../../../../../Components/PageTabs.vue'
+import PeriodBoardSettingsOffcanvas from './PeriodBoardSettingsOffcanvas.vue'
 import PeriodFileUpdateModal from './PeriodFileUpdateModal.vue'
 
 const ENDPOINT = '/api/v1/employees/grouping/period'
@@ -52,7 +55,7 @@ const props = defineProps({
 
 const route = useRoute()
 const router = useRouter()
-const { get, post } = useApi()
+const { get, post, patch } = useApi()
 const { format: rupiah } = useCurrency()
 const notification = useNotificationStore()
 const permission = usePermissionStore()
@@ -92,6 +95,14 @@ const data = ref({ period: null, years: [], periods: [], summary: {}, employees:
 const isLoading = ref(true)
 const isSaving = ref(false)
 const showFileUpdate = ref(false)
+const showNotInPeriod = ref(false)
+const editing = ref(null)
+const savingCell = ref(false)
+const isUpdatingData = ref(false)
+const showBoardSettings = ref(false)
+const displayGroupLabel = ref('MANAJEMEN GAJI')
+const displayTabs = ref([])
+const activeViewTab = ref('all')
 const searchQuery = ref('')
 const leftSelection = ref([])
 const rightSelection = ref([])
@@ -123,8 +134,50 @@ const visibleEmployees = computed(() => {
     )
 })
 
-const inPeriod = computed(() => visibleEmployees.value.filter((employee) => employee.in_period))
 const notInPeriod = computed(() => visibleEmployees.value.filter((employee) => !employee.in_period))
+
+const viewTabItems = computed(() => [
+    { key: 'all', label: 'Semua' },
+    ...displayTabs.value.map((tab) => ({ key: tab.id, label: tab.name, icon: 'bx bx-group' })),
+])
+
+const inPeriod = computed(() => {
+    const rows = visibleEmployees.value.filter((employee) => employee.in_period)
+    const activeTab = displayTabs.value.find((tab) => tab.id === activeViewTab.value)
+    if (!activeTab || !activeTab.codes?.length) return rows
+    return rows.filter((employee) =>
+        (employee.groups ?? []).some((group) => activeTab.codes.includes(group.code))
+    )
+})
+
+function applyBoardSettings(data) {
+    const payload = data ?? {}
+    displayGroupLabel.value = payload.display_group_label || 'MANAJEMEN GAJI'
+    displayTabs.value = Array.isArray(payload.display_tabs)
+        ? payload.display_tabs.map((tab) => ({
+            id: String(tab.id),
+            name: String(tab.name || ''),
+            codes: [...(tab.codes || [])],
+        }))
+        : []
+    if (activeViewTab.value !== 'all' && !displayTabs.value.some((tab) => tab.id === activeViewTab.value)) {
+        activeViewTab.value = 'all'
+    }
+}
+
+async function loadBoardSettings() {
+    try {
+        const res = await get('/api/v1/employees/grouping/period/settings')
+        applyBoardSettings(res.data)
+    } catch {
+        // Pengaturan tab opsional; tabel tetap tampil tanpa penyaring.
+    }
+}
+
+onMounted(() => {
+    fetchBoard()
+    loadBoardSettings()
+})
 
 /**
  * Gaji pokok bernilai nol = hak komponennya belum diisi, dan itu justru temuan yang
@@ -143,9 +196,11 @@ const headers = {
     right: [
         { key: 'name', label: 'Nama', width: '220px' },
         { key: 'salary', label: 'Komponen Gaji', sortable: false },
-        { key: 'contract_type_label', label: 'Status Kontrak', width: '150px' },
-        { key: 'employment_status_label', label: 'Status Kepegawaian', width: '160px' },
-        { key: 'actions', label: '', sortable: false, align: 'right', width: '64px' },
+        { key: 'groups', label: 'Group', sortable: false },
+        { key: 'manual_insentif', label: 'Manual Insentif', width: '150px', sortable: false },
+        { key: 'pot_bank', label: 'Pot. Bank', width: '130px', sortable: false },
+        { key: 'revisi', label: 'Revisi', width: '130px', sortable: false },
+        { key: 'actions', label: '', sortable: false, align: 'right', width: '56px' },
     ],
 }
 
@@ -192,7 +247,6 @@ async function fetchBoard() {
     }
 }
 
-onMounted(fetchBoard)
 
 // Pindah buku = pindah isi papan. Komponen ini baru dipasang setelah daftar work
 // base selesai dimuat (halaman induk menahannya), jadi setiap perubahan prop di
@@ -214,6 +268,66 @@ watch(selectedPeriod, (value) => {
 
     fetchBoard()
 })
+
+function isEditing(item, field) {
+    return editing.value?.employeeId === item.id && editing.value?.field === field
+}
+
+function startEdit(item, field) {
+    if (!canManage.value || item.locked || savingCell.value) return
+    editing.value = { employeeId: item.id, field, value: item[field] ?? 0 }
+}
+
+function cancelEdit() {
+    editing.value = null
+}
+
+async function commitEdit(item) {
+    const current = editing.value
+    if (!current || savingCell.value) return
+    editing.value = null
+    const numeric = Number(current.value)
+    if (!Number.isFinite(numeric) || numeric === Number(item[current.field] ?? 0)) return
+    savingCell.value = true
+    try {
+        const response = await patch('/api/v1/employees/grouping/period/member-fields', {
+            work_base_id: props.workBaseId,
+            period: selectedPeriod.value,
+            employee_id: item.id,
+            [current.field]: numeric,
+        })
+        const data = response.data ?? {}
+        item.manual_insentif = data.manual_insentif ?? item.manual_insentif
+        item.pot_bank = data.pot_bank ?? item.pot_bank
+        item.revisi = data.revisi ?? item.revisi
+    } catch (error) {
+        notification.addNotification(error.message || 'Gagal menyimpan data karyawan periode.', 'error')
+    } finally {
+        savingCell.value = false
+    }
+}
+
+async function updateData() {
+    if (!canManage.value || isUpdatingData.value) return
+    if (!confirm(`Ambil ulang snapshot group & komponen gaji untuk ${periodName.value}? Nilai manual tidak ditimpa.`)) return
+    isUpdatingData.value = true
+    try {
+        const response = await post('/api/v1/employees/grouping/period/update-data', {
+            work_base_id: props.workBaseId,
+            period: selectedPeriod.value,
+        })
+        const data = response.data ?? {}
+        notification.addNotification(
+            `Snapshot diperbarui: ${data.updated ?? 0} dari ${data.total ?? 0} karyawan.`,
+            'success'
+        )
+        await fetchBoard()
+    } catch (error) {
+        notification.addNotification(error.message || 'Gagal memperbarui snapshot.', 'error')
+    } finally {
+        isUpdatingData.value = false
+    }
+}
 
 function pickYear(year) {
     // Tahun berganti = bulan terdekat yang ada di tahun itu; kalau bulannya sama
@@ -259,7 +373,10 @@ async function changeMembership(employees, isInPeriod) {
     }
 }
 
-const addToPeriod = (employees) => changeMembership(employees, true)
+async function addToPeriod(employees) {
+    await changeMembership(employees, true)
+    showNotInPeriod.value = false
+}
 const removeFromPeriod = (employees) => changeMembership(employees, false)
 
 // Berkas diterapkan = papan dimuat ulang; pesannya menyebut angka apa adanya:
@@ -311,7 +428,6 @@ async function carryForward() {
 
 <template>
     <div class="space-y-4">
-        <!-- Penyaring: kontrol periode berdiri **di kiri kotak pencarian** (K3). -->
         <BaseCard padding="p-3">
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-3">
@@ -324,11 +440,6 @@ async function carryForward() {
                         <option v-for="year in yearOptions" :key="year" :value="year">{{ year }}</option>
                     </select>
 
-                    <!-- Dua belas bulan harus muat sebaris bersama kotak pencarian di
-                         sebelah kanannya (K3) — di 1366 px sisanya tinggal ~300 px.
-                         Karena itu tombolnya sempit dan **tidak** memuat jumlah
-                         anggota: angkanya ada di kepala kolom kanan, dan nama penuh
-                         + jumlahnya di `title`. -->
                     <div class="flex flex-wrap items-center gap-1" role="tablist" aria-label="Bulan periode">
                         <button
                             v-for="month in monthTabs"
@@ -375,184 +486,273 @@ async function carryForward() {
         </div>
 
         <template v-else>
-            <p class="text-xs text-(--text-muted)">
-                Daftar ini kewenangan HR — ditandai, bukan dihitung sistem. Yang salah ditemukan di
-                sini, tetapi dibereskannya di halaman lain (Kontrak Kerja, Pengelolaan Gaji).
-                Kolom kiri memuat <span class="font-medium text-(--text-main)">seluruh karyawan
-                buku ini</span> — aktif maupun tidak, tanpa saringan tanggal — supaya siapa pun
-                yang memang harus digaji tetap bisa ditandai.
-                <span v-if="periodRange" class="font-medium text-(--text-main)">Rentang {{ periodRange }}.</span>
-            </p>
+            <BaseCard padding="p-0">
+                <div class="flex flex-wrap items-center justify-between gap-2 p-3 border-b border-(--border-soft)">
+                    <div class="min-w-0">
+                        <p class="text-sm font-semibold text-(--text-main) truncate">
+                            {{ periodName }}
+                            <span class="font-normal text-(--text-muted)">· {{ inPeriod.length }} orang</span>
+                        </p>
+                        <p v-if="periodRange" class="text-xs text-(--text-muted)">Rentang {{ periodRange }}</p>
+                    </div>
 
-            <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(280px,1fr)_minmax(0,2.6fr)]">
-                <!-- Kolom kiri — B5: "Belum Masuk Periode", menyebut tindakannya
-                     (memasukkan), dan tetap tepat untuk karyawan yang sudah masuk
-                     periode lain. "Belum Ditempatkan" sudah dipakai untuk karyawan
-                     tanpa work base, jadi tidak dipakai lagi di sini. -->
-                <BaseCard padding="p-0">
-                    <div class="flex items-center justify-between gap-2 p-3 border-b border-(--border-soft)">
-                        <div class="min-w-0">
-                            <p class="text-sm font-semibold text-(--text-main) truncate">Belum Masuk Periode</p>
-                            <p class="text-xs text-(--text-muted)">{{ notInPeriod.length }} orang</p>
-                        </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <BaseButton
+                            variant="secondary"
+                            size="sm"
+                            @click="showNotInPeriod = true"
+                        >
+                            <template #icon-left><i class="bx bx-user-plus text-base"></i></template>
+                            Belum Masuk Periode ({{ notInPeriod.length }})
+                        </BaseButton>
 
                         <BaseButton
-                            v-if="canManage && leftSelection.length > 0"
-                            variant="primary"
+                            v-if="canManage && rightSelection.length > 0"
+                            variant="secondary"
                             size="sm"
                             :loading="isSaving"
-                            @click="addToPeriod(leftSelection)"
+                            @click="removeFromPeriod(rightSelection)"
                         >
-                            <template #icon-left><i class="bx bx-right-arrow-alt text-base"></i></template>
-                            Masukkan {{ leftSelection.length }}
+                            <template #icon-left><i class="bx bx-left-arrow-alt text-base"></i></template>
+                            Keluarkan {{ rightSelection.length }}
+                        </BaseButton>
+
+                        <BaseButton
+                            v-if="canManage"
+                            variant="ghost"
+                            size="sm"
+                            :loading="isUpdatingData"
+                            title="Ambil ulang snapshot group dan komponen gaji dari data terbaru"
+                            @click="updateData"
+                        >
+                            <template #icon-left><i class="bx bx-refresh text-base"></i></template>
+                            Update Data
+                        </BaseButton>
+
+                        <BaseButton
+                            v-if="canManage"
+                            variant="ghost"
+                            size="sm"
+                            title="Pengaturan tab filter group"
+                            @click="showBoardSettings = true"
+                        >
+                            <template #icon-left><i class="bx bx-cog text-base"></i></template>
+                            Pengaturan
+                        </BaseButton>
+
+                        <BaseButton
+                            v-if="canManage"
+                            variant="ghost"
+                            size="sm"
+                            :loading="isSaving"
+                            title="Salin daftar periode sebelumnya sebagai titik awal"
+                            @click="carryForward"
+                        >
+                            <template #icon-left><i class="bx bx-copy-alt text-base"></i></template>
+                            Salin periode sebelumnya
+                        </BaseButton>
+
+                        <BaseButton
+                            v-if="canManage"
+                            variant="ghost"
+                            size="sm"
+                            :loading="isSaving"
+                            title="Selaraskan daftar ke spreadsheet yang sudah diunggah di File Manager"
+                            @click="showFileUpdate = true"
+                        >
+                            <template #icon-left><i class="bx bx-file-find text-base"></i></template>
+                            Update dari file
                         </BaseButton>
                     </div>
+                </div>
 
-                    <div class="p-3">
-                        <DataTable
-                            v-model:selected="leftSelection"
-                            selectable
-                            :headers="headers.left"
-                            :items="notInPeriod"
-                            empty-text="Semua karyawan sudah masuk periode ini"
-                        >
-                            <template #item.name="{ item }">
-                                <span class="text-sm text-(--text-main)">{{ item.name }}</span>
-                            </template>
-                        </DataTable>
-                    </div>
-                </BaseCard>
+                <div v-if="displayTabs.length" class="px-3 pt-3">
+                    <PageTabs v-model="activeViewTab" :tabs="viewTabItems" />
+                </div>
 
-                <!-- Kolom kanan — daftar memanjang (K5), bukan kartu. -->
-                <BaseCard padding="p-0">
-                    <div class="flex flex-wrap items-center justify-between gap-2 p-3 border-b border-(--border-soft)">
-                        <div class="min-w-0">
-                            <p class="text-sm font-semibold text-(--text-main) truncate">
-                                {{ periodName }}
-                            </p>
-                            <p class="text-xs text-(--text-muted)">{{ inPeriod.length }} orang</p>
-                        </div>
-
-                        <div class="flex flex-wrap items-center gap-2">
-                            <BaseButton
-                                v-if="canManage && rightSelection.length > 0"
-                                variant="secondary"
-                                size="sm"
-                                :loading="isSaving"
-                                @click="removeFromPeriod(rightSelection)"
+                <div class="p-3">
+                    <DataTable
+                        v-model:selected="rightSelection"
+                        selectable
+                        :headers="headers.right"
+                        :items="inPeriod"
+                        empty-text="Belum ada karyawan yang ditandai digaji periode ini"
+                    >
+                        <template #item.name="{ item }">
+                            <RouterLink
+                                :to="`/admin/employees/${item.id}?tab=gaji`"
+                                class="text-sm text-(--primary) hover:underline"
+                                :title="`Buka detail ${item.name}`"
                             >
-                                <template #icon-left><i class="bx bx-left-arrow-alt text-base"></i></template>
-                                Keluarkan {{ rightSelection.length }}
-                            </BaseButton>
+                                {{ item.name }}
+                            </RouterLink>
+                            <span class="block text-xs text-(--text-muted)">
+                                {{ item.employee_code || item.nik || '—' }}
+                            </span>
+                        </template>
 
-                            <BaseButton
-                                v-if="canManage"
-                                variant="ghost"
-                                size="sm"
-                                :loading="isSaving"
-                                title="Salin daftar periode sebelumnya sebagai titik awal"
-                                @click="carryForward"
-                            >
-                                <template #icon-left><i class="bx bx-copy-alt text-base"></i></template>
-                                Salin periode sebelumnya
-                            </BaseButton>
-
-                            <BaseButton
-                                v-if="canManage"
-                                variant="ghost"
-                                size="sm"
-                                :loading="isSaving"
-                                title="Selaraskan daftar ke spreadsheet yang sudah diunggah di File Manager"
-                                @click="showFileUpdate = true"
-                            >
-                                <template #icon-left><i class="bx bx-file-find text-base"></i></template>
-                                Update dari file
-                            </BaseButton>
-                        </div>
-                    </div>
-
-                    <div class="p-3">
-                        <DataTable
-                            v-model:selected="rightSelection"
-                            selectable
-                            :headers="headers.right"
-                            :items="inPeriod"
-                            empty-text="Belum ada karyawan yang ditandai digaji periode ini"
-                        >
-                            <!-- Nama = tautan ke profil karyawan (tab Gaji), karena
-                                 papan ini memang cuma penemu masalah: komponen gaji,
-                                 kontrak, dan kompensasi dibereskan di sana (K6).
-                                 Kode/NIK tetap di bawahnya sebagai pembeda nama kembar. -->
-                            <template #item.name="{ item }">
-                                <RouterLink
-                                    :to="`/admin/employees/${item.id}?tab=gaji`"
-                                    class="text-sm text-(--primary) hover:underline"
-                                    :title="`Buka detail ${item.name}`"
+                        <template #item.salary="{ item }">
+                            <div v-if="item.salary_components.length" class="flex flex-wrap gap-1">
+                                <span
+                                    v-for="component in item.salary_components"
+                                    :key="component.code"
+                                    class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-(--border-soft) bg-(--bg-elevated) text-xs text-(--text-muted)"
                                 >
-                                    {{ item.name }}
-                                </RouterLink>
-                                <span class="block text-xs text-(--text-muted)">
-                                    {{ item.employee_code || item.nik || '—' }}
-                                </span>
-                            </template>
-
-                            <!-- "Apa saja dan berapa" (K5). Kosong berarti belum ada
-                                 baris hak — bukan deretan nol, dan justru itu temuan
-                                 yang dicari halaman kontrol ini. -->
-                            <template #item.salary="{ item }">
-                                <div v-if="item.salary_components.length" class="flex flex-wrap gap-1">
-                                    <span
-                                        v-for="component in item.salary_components"
-                                        :key="component.code"
-                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-(--border-soft) bg-(--bg-elevated) text-xs text-(--text-muted)"
-                                    >
-                                        <span :class="isZeroGajiPokok(component) ? 'font-semibold text-(--danger)' : ''">
-                                            {{ component.name }}
-                                        </span>
-                                        <span class="font-medium text-(--text-main)">
-                                            {{ rupiah(component.nominal) }}
-                                        </span>
+                                    <span :class="isZeroGajiPokok(component) ? 'font-semibold text-(--danger)' : ''">
+                                        {{ component.name || component.code }}
                                     </span>
-                                </div>
-                                <span v-else class="text-xs italic text-(--text-soft)">
-                                    Belum ada komponen gaji
+                                    <span class="font-medium text-(--text-main)">
+                                        {{ rupiah(component.nominal) }}
+                                    </span>
                                 </span>
-                            </template>
+                            </div>
+                            <span v-else class="text-xs italic text-(--text-soft)">
+                                Belum ada komponen gaji
+                            </span>
+                        </template>
 
-                            <template #item.contract_type_label="{ item }">
-                                <!-- K11: dibaca dari riwayat kerja, bukan
-                                     `employee_contracts` — tabel itu hanya berisi
-                                     baris PKWT, sehingga non-PKWT tampil kosong. -->
-                                <Badge v-if="item.contract_type_label" :variant="item.contract_type_warna || 'neutral'">
-                                    {{ item.contract_type_label }}
-                                </Badge>
-                                <span v-else class="text-xs italic text-(--text-soft)">Belum diatur</span>
-                            </template>
-
-                            <template #item.employment_status_label="{ item }">
-                                <Badge v-if="item.employment_status_label" :variant="item.employment_status_warna || 'neutral'">
-                                    {{ item.employment_status_label }}
-                                </Badge>
-                                <span v-else class="text-xs italic text-(--text-soft)">—</span>
-                            </template>
-
-                            <template #item.actions="{ item }">
-                                <button
-                                    v-if="canManage"
-                                    type="button"
-                                    class="ui-row-action ui-row-action-danger"
-                                    title="Keluarkan dari periode"
-                                    :disabled="isSaving"
-                                    @click="removeFromPeriod([item])"
+                        <template #item.groups="{ item }">
+                            <div v-if="item.groups?.length" class="flex flex-wrap gap-1">
+                                <span
+                                    v-for="group in item.groups"
+                                    :key="`${group.label}-${group.master_id}`"
+                                    class="inline-flex items-center px-1.5 py-0.5 rounded-md border border-(--border-soft) bg-(--bg-elevated) text-xs text-(--text-muted)"
+                                    :title="group.label"
                                 >
-                                    <i class="bx bx-x text-lg"></i>
-                                </button>
-                            </template>
-                        </DataTable>
-                    </div>
-                </BaseCard>
-            </div>
+                                    {{ group.name || group.code }}
+                                </span>
+                            </div>
+                            <span v-else class="text-xs italic text-(--text-soft)">—</span>
+                        </template>
+
+                        <template #item.manual_insentif="{ item }">
+                            <input
+                                v-if="isEditing(item, 'manual_insentif')"
+                                v-model="editing.value"
+                                type="number"
+                                step="any" min="0"
+                                class="ui-input h-8 w-32 text-sm"
+                                :disabled="savingCell"
+                                autofocus
+                                @keydown.enter.prevent="commitEdit(item)"
+                                @keydown.esc.prevent="cancelEdit"
+                                @blur="commitEdit(item)"
+                            />
+                            <button
+                                v-else
+                                type="button"
+                                class="text-sm text-left w-full rounded px-1 py-0.5 text-(--text-main)"
+                                :class="canManage && !item.locked ? 'hover:bg-(--bg-elevated) cursor-text' : 'cursor-default'"
+                                :disabled="!canManage || item.locked"
+                                :title="canManage && !item.locked ? 'Klik untuk mengubah' : ''"
+                                @click="startEdit(item, 'manual_insentif')"
+                            >
+                                {{ rupiah(item.manual_insentif ?? 0) }}
+                            </button>
+                        </template>
+
+                        <template #item.pot_bank="{ item }">
+                            <input
+                                v-if="isEditing(item, 'pot_bank')"
+                                v-model="editing.value"
+                                type="number"
+                                step="any" min="0"
+                                class="ui-input h-8 w-32 text-sm"
+                                :disabled="savingCell"
+                                autofocus
+                                @keydown.enter.prevent="commitEdit(item)"
+                                @keydown.esc.prevent="cancelEdit"
+                                @blur="commitEdit(item)"
+                            />
+                            <button
+                                v-else
+                                type="button"
+                                class="text-sm text-left w-full rounded px-1 py-0.5 text-(--text-main)"
+                                :class="canManage && !item.locked ? 'hover:bg-(--bg-elevated) cursor-text' : 'cursor-default'"
+                                :disabled="!canManage || item.locked"
+                                :title="canManage && !item.locked ? 'Klik untuk mengubah' : ''"
+                                @click="startEdit(item, 'pot_bank')"
+                            >
+                                {{ rupiah(item.pot_bank ?? 0) }}
+                            </button>
+                        </template>
+
+                        <template #item.revisi="{ item }">
+                            <input
+                                v-if="isEditing(item, 'revisi')"
+                                v-model="editing.value"
+                                type="number"
+                                step="any"
+                                class="ui-input h-8 w-32 text-sm"
+                                :disabled="savingCell"
+                                autofocus
+                                @keydown.enter.prevent="commitEdit(item)"
+                                @keydown.esc.prevent="cancelEdit"
+                                @blur="commitEdit(item)"
+                            />
+                            <button
+                                v-else
+                                type="button"
+                                class="text-sm text-left w-full rounded px-1 py-0.5 text-(--text-main)"
+                                :class="canManage && !item.locked ? 'hover:bg-(--bg-elevated) cursor-text' : 'cursor-default'"
+                                :disabled="!canManage || item.locked"
+                                :title="canManage && !item.locked ? 'Klik untuk mengubah' : ''"
+                                @click="startEdit(item, 'revisi')"
+                            >
+                                {{ rupiah(item.revisi ?? 0) }}
+                            </button>
+                        </template>
+
+                        <template #item.actions="{ item }">
+                            <button
+                                v-if="canManage"
+                                type="button"
+                                class="ui-row-action ui-row-action-danger"
+                                title="Keluarkan dari periode"
+                                :disabled="isSaving"
+                                @click="removeFromPeriod([item])"
+                            >
+                                <i class="bx bx-x text-lg"></i>
+                            </button>
+                        </template>
+                    </DataTable>
+                </div>
+            </BaseCard>
         </template>
+
+        <Offcanvas
+            side="left"
+            :show="showNotInPeriod"
+            title="Belum Masuk Periode"
+            :subtitle="`${notInPeriod.length} orang`"
+            size="md"
+            @close="showNotInPeriod = false"
+        >
+            <DataTable
+                v-model:selected="leftSelection"
+                selectable
+                :headers="headers.left"
+                :items="notInPeriod"
+                empty-text="Semua karyawan sudah masuk periode ini"
+            >
+                <template #item.name="{ item }">
+                    <span class="text-sm text-(--text-main)">{{ item.name }}</span>
+                </template>
+            </DataTable>
+
+            <template #footer>
+                <BaseButton
+                    v-if="canManage && leftSelection.length > 0"
+                    variant="primary"
+                    size="sm"
+                    :loading="isSaving"
+                    @click="addToPeriod(leftSelection)"
+                >
+                    <template #icon-left><i class="bx bx-right-arrow-alt text-base"></i></template>
+                    Masukkan {{ leftSelection.length }}
+                </BaseButton>
+            </template>
+        </Offcanvas>
 
         <PeriodFileUpdateModal
             :show="showFileUpdate"
@@ -561,6 +761,12 @@ async function carryForward() {
             :period-name="periodName"
             @close="showFileUpdate = false"
             @applied="onFileApplied"
+        />
+
+        <PeriodBoardSettingsOffcanvas
+            :show="showBoardSettings"
+            @close="showBoardSettings = false"
+            @saved="applyBoardSettings"
         />
     </div>
 </template>

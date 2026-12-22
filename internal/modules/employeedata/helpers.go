@@ -625,12 +625,16 @@ const historySelect = `wh.id, wh.employee_id, wh.work_base_id, wh.department_id,
 	DATE_FORMAT(wh.tenure_start_date,'%Y-%m-%d') AS tenure_start_date`
 
 func (h *handler) historiesFor(ids []int64) map[int64]historyRows {
+	return h.historiesForDB(h.db(), ids)
+}
+
+func (h *handler) historiesForDB(db *gorm.DB, ids []int64) map[int64]historyRows {
 	out := map[int64]historyRows{}
 	if len(ids) == 0 {
 		return out
 	}
 	var rows []historyRow
-	h.db().Table("employee_work_histories wh").
+	db.Table("employee_work_histories wh").
 		Select(historySelect).
 		Joins("LEFT JOIN work_bases wb ON wb.id = wh.work_base_id").
 		Joins("LEFT JOIN departments d ON d.id = wh.department_id").
@@ -772,6 +776,10 @@ func (h *handler) activeComponents() []componentDef {
 }
 
 func (h *handler) entitlementsFor(periodID int64, employeeIDs []int64) map[int64][]componentDef {
+	return h.entitlementsForDB(h.db(), periodID, employeeIDs)
+}
+
+func (h *handler) entitlementsForDB(db *gorm.DB, periodID int64, employeeIDs []int64) map[int64][]componentDef {
 	out := map[int64][]componentDef{}
 	if len(employeeIDs) == 0 {
 		return out
@@ -786,7 +794,7 @@ func (h *handler) entitlementsFor(periodID int64, employeeIDs []int64) map[int64
 		Urutan      int    `gorm:"column:urutan"`
 		Konfigurasi []byte `gorm:"column:konfigurasi"`
 	}
-	h.db().Table("employee_salary_components esc").
+	db.Table("employee_salary_components esc").
 		Select(`esc.employee_id, sc.id, sc.code, sc.name, sc.type, sc.template, sc.urutan, sc.konfigurasi`).
 		Joins("JOIN salary_components sc ON sc.id = esc.salary_component_id AND sc.deleted_at IS NULL").
 		Where("esc.pay_period_id = ? AND esc.employee_id IN ?", periodID, employeeIDs).
@@ -850,12 +858,16 @@ func (r salaryRecordRow) value(column string) float64 {
 }
 
 func (h *handler) salaryRecordsForBefore(employeeIDs []int64, date string) map[int64]salaryRecordRow {
+	return h.salaryRecordsForBeforeDB(h.db(), employeeIDs, date)
+}
+
+func (h *handler) salaryRecordsForBeforeDB(db *gorm.DB, employeeIDs []int64, date string) map[int64]salaryRecordRow {
 	out := map[int64]salaryRecordRow{}
 	if len(employeeIDs) == 0 || date == "" {
 		return out
 	}
 	var rows []salaryRecordRow
-	h.db().Table("employee_salaries").Select(salaryRecordSelect).
+	db.Table("employee_salaries").Select(salaryRecordSelect).
 		Where("employee_id IN ? AND effective_date <= ? AND deleted_at IS NULL", employeeIDs, date).
 		Order("effective_date DESC, id DESC").Scan(&rows)
 	for _, row := range rows {
