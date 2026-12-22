@@ -42,6 +42,8 @@ import BaseCard from '../../../../../Components/BaseCard.vue'
 import Badge from '../../../../../Components/Badge.vue'
 import DataTable from '../../../../../Components/Table/DataTable.vue'
 import Offcanvas from '../../../../../Components/Offcanvas.vue'
+import PageTabs from '../../../../../Components/PageTabs.vue'
+import PeriodBoardSettingsOffcanvas from './PeriodBoardSettingsOffcanvas.vue'
 import PeriodFileUpdateModal from './PeriodFileUpdateModal.vue'
 
 const ENDPOINT = '/api/v1/employees/grouping/period'
@@ -97,6 +99,10 @@ const showNotInPeriod = ref(false)
 const editing = ref(null)
 const savingCell = ref(false)
 const isUpdatingData = ref(false)
+const showBoardSettings = ref(false)
+const displayGroupLabel = ref('MANAJEMEN GAJI')
+const displayTabs = ref([])
+const activeViewTab = ref('all')
 const searchQuery = ref('')
 const leftSelection = ref([])
 const rightSelection = ref([])
@@ -128,8 +134,50 @@ const visibleEmployees = computed(() => {
     )
 })
 
-const inPeriod = computed(() => visibleEmployees.value.filter((employee) => employee.in_period))
 const notInPeriod = computed(() => visibleEmployees.value.filter((employee) => !employee.in_period))
+
+const viewTabItems = computed(() => [
+    { key: 'all', label: 'Semua' },
+    ...displayTabs.value.map((tab) => ({ key: tab.id, label: tab.name, icon: 'bx bx-group' })),
+])
+
+const inPeriod = computed(() => {
+    const rows = visibleEmployees.value.filter((employee) => employee.in_period)
+    const activeTab = displayTabs.value.find((tab) => tab.id === activeViewTab.value)
+    if (!activeTab || !activeTab.codes?.length) return rows
+    return rows.filter((employee) =>
+        (employee.groups ?? []).some((group) => activeTab.codes.includes(group.code))
+    )
+})
+
+function applyBoardSettings(data) {
+    const payload = data ?? {}
+    displayGroupLabel.value = payload.display_group_label || 'MANAJEMEN GAJI'
+    displayTabs.value = Array.isArray(payload.display_tabs)
+        ? payload.display_tabs.map((tab) => ({
+            id: String(tab.id),
+            name: String(tab.name || ''),
+            codes: [...(tab.codes || [])],
+        }))
+        : []
+    if (activeViewTab.value !== 'all' && !displayTabs.value.some((tab) => tab.id === activeViewTab.value)) {
+        activeViewTab.value = 'all'
+    }
+}
+
+async function loadBoardSettings() {
+    try {
+        const res = await get('/api/v1/employees/grouping/period/settings')
+        applyBoardSettings(res.data)
+    } catch {
+        // Pengaturan tab opsional; tabel tetap tampil tanpa penyaring.
+    }
+}
+
+onMounted(() => {
+    fetchBoard()
+    loadBoardSettings()
+})
 
 /**
  * Gaji pokok bernilai nol = hak komponennya belum diisi, dan itu justru temuan yang
@@ -199,7 +247,6 @@ async function fetchBoard() {
     }
 }
 
-onMounted(fetchBoard)
 
 // Pindah buku = pindah isi papan. Komponen ini baru dipasang setelah daftar work
 // base selesai dimuat (halaman induk menahannya), jadi setiap perubahan prop di
@@ -486,6 +533,17 @@ async function carryForward() {
                             v-if="canManage"
                             variant="ghost"
                             size="sm"
+                            title="Pengaturan tab filter group"
+                            @click="showBoardSettings = true"
+                        >
+                            <template #icon-left><i class="bx bx-cog text-base"></i></template>
+                            Pengaturan
+                        </BaseButton>
+
+                        <BaseButton
+                            v-if="canManage"
+                            variant="ghost"
+                            size="sm"
                             :loading="isSaving"
                             title="Salin daftar periode sebelumnya sebagai titik awal"
                             @click="carryForward"
@@ -506,6 +564,10 @@ async function carryForward() {
                             Update dari file
                         </BaseButton>
                     </div>
+                </div>
+
+                <div v-if="displayTabs.length" class="px-3 pt-3">
+                    <PageTabs v-model="activeViewTab" :tabs="viewTabItems" />
                 </div>
 
                 <div class="p-3">
@@ -699,6 +761,12 @@ async function carryForward() {
             :period-name="periodName"
             @close="showFileUpdate = false"
             @applied="onFileApplied"
+        />
+
+        <PeriodBoardSettingsOffcanvas
+            :show="showBoardSettings"
+            @close="showBoardSettings = false"
+            @saved="applyBoardSettings"
         />
     </div>
 </template>
