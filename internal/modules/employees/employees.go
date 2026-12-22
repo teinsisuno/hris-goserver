@@ -289,7 +289,15 @@ func (h *handler) applyFilters(f listFilters) (*gormQuery, error) {
 			}
 		} else {
 			m := h.effectiveMembership(f.membershipBase())
-			if *f.isActive {
+			if m.periodLabel == nil {
+				// Belum ada periode payroll sama sekali (mis. instalasi baru):
+				// keanggotaan Karyawan Periode belum bisa ditentukan. Jangan
+				// kosongkan daftar; semua karyawan dalam cakupan dianggap aktif
+				// dan filter "tidak aktif" menjadi kosong.
+				if !*f.isActive {
+					q.where = append(q.where, "1 = 0")
+				}
+			} else if *f.isActive {
 				if len(m.memberIDs) == 0 {
 					q.where = append(q.where, "1 = 0")
 				} else {
