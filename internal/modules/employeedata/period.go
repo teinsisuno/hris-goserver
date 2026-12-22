@@ -411,10 +411,19 @@ func (h *handler) applyMembership(p *payPeriod, employeeID int64, inPeriod bool,
 		if workBaseID > 0 {
 			wbVal = workBaseID
 		}
+		memberUUID := uuid4()
 		if err := tx.Exec(`INSERT INTO employee_period_members
 			(uuid, employee_id, pay_period_id, work_base_id, created_by, updated_by, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			uuid4(), employeeID, p.ID, wbVal, actorID, actorID, nowTS(), nowTS()).Error; err != nil {
+			memberUUID, employeeID, p.ID, wbVal, actorID, actorID, nowTS(), nowTS()).Error; err != nil {
+			return err
+		}
+		var memberID int64
+		if err := tx.Table("employee_period_members").Select("id").
+			Where("uuid = ?", memberUUID).Scan(&memberID).Error; err != nil {
+			return err
+		}
+		if _, err := h.refreshSnapshotsForRows(tx, p, []periodMemberRef{{ID: memberID, EmployeeID: employeeID}}); err != nil {
 			return err
 		}
 		h.prepareForEmployeeTx(tx, employeeID, p, actorID)

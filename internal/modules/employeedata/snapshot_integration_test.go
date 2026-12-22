@@ -183,3 +183,156 @@ func TestRefreshSnapshotsForRows(t *testing.T) {
 		t.Errorf("salary total = %v, want 5000000", sal.Total)
 	}
 }
+
+func TestApplyMembershipWritesSnapshots(t *testing.T) {
+	if os.Getenv("HRIS_EMP_IT") != "1" {
+		t.Skip("set HRIS_EMP_IT=1 to run against the development database")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	h := &handler{deps: &core.Deps{DB: gdb, Cfg: cfg}}
+	now := time.Now().Format("2006-01-02 15:04:05")
+	suffix := time.Now().UnixNano()
+	tag := fmt.Sprintf("%06d", suffix%1000000)
+	year := 2000 + int(suffix%4000)
+	month := int(suffix%12) + 1
+	nextYear, nextMonth := year, month+1
+	if nextMonth > 12 {
+		nextMonth = 1
+		nextYear++
+	}
+	wbCode := "ZCW" + tag
+	if err := gdb.Exec(`INSERT INTO work_bases (uuid, code, name, type, is_active, created_at, updated_at)
+		VALUES (?, ?, 'ZZ Carry WB', 'branch', 1, ?, ?)`, uuid4(), wbCode, now, now).Error; err != nil {
+		t.Fatalf("insert work base: %v", err)
+	}
+	var wbID int64
+	gdb.Raw(`SELECT id FROM work_bases WHERE code = ?`, wbCode).Scan(&wbID)
+
+	mkPeriod := func(y, m int) int64 {
+		if err := gdb.Exec(`INSERT INTO pay_periods
+			(uuid, name, period_year, period_month, status, start_date, end_date, created_at, updated_at)
+			VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+			uuid4(), fmt.Sprintf("ZZ Carry %d-%d", y, m), y, m,
+			fmt.Sprintf("%04d-%02d-01", y, m), fmt.Sprintf("%04d-%02d-28", y, m), now, now).Error; err != nil {
+			t.Fatalf("insert period: %v", err)
+		}
+		var id int64
+		gdb.Raw(`SELECT id FROM pay_periods WHERE period_year = ? AND period_month = ?`, y, m).Scan(&id)
+		return id
+	}
+	period1 := mkPeriod(year, month)
+	period2 := mkPeriod(nextYear, nextMonth)
+
+	empCode := "ZC" + tag
+	if err := gdb.Exec(`INSERT INTO employees (uuid, employee_code, nip, name, is_active, created_at, updated_at)
+		VALUES (?, ?, ?, 'ZZ Carry Karyawan', 1, ?, ?)`,
+		uuid4(), empCode, fmt.Sprintf("97%d", suffix%10000000), now, now).Error; err != nil {
+		t.Fatalf("insert employee: %v", err)
+	}
+	var empID int64
+	gdb.Raw(`SELECT id FROM employees WHERE employee_code = ?`, empCode).Scan(&empID)
+	if err := gdb.Exec(`INSERT INTO employee_work_histories
+		(uuid, employee_id, work_base_id, employment_status, contract_type, start_date, created_at, updated_at)
+		VALUES (?, ?, ?, 'contract', 'pkwt', ?, ?, ?)`,
+		uuid4(), empID, wbID, fmt.Sprintf("%04d-%02d-01", year, month), now, now).Error; err != nil {
+		t.Fatalf("insert work history: %v", err)
+	}
+	mkMaster := func(sfx, label string) int64 {
+		code := "ZCG" + sfx + tag
+		if err := gdb.Exec(`INSERT INTO employee_group_masters
+			(uuid, work_base_id, group_label, name, code, is_active, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, 1, ?, ?)`, uuid4(), wbID, label, code, code, now, now).Error; err != nil {
+			t.Fatalf("insert master: %v", err)
+		}
+		var id int64
+		gdb.Raw(`SELECT id FROM employee_group_masters WHERE code = ?`, code).Scan(&id)
+		return id
+	}
+	oldMaster := mkMaster("1", "POLA KERJA")
+	newMaster := mkMaster("2", "POLA KERJA")
+	mkMembership := func(masterID int64) int64 {
+		if err := gdb.Exec(`INSERT INTO employee_group_members
+			(uuid, employee_id, employee_group_master_id, work_base_id, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?)`, uuid4(), empID, masterID, wbID, now, now).Error; err != nil {
+			t.Fatalf("insert membership: %v", err)
+		}
+		var id int64
+		gdb.Raw(`SELECT id FROM employee_group_members WHERE employee_id = ? AND employee_group_master_id = ?`, empID, masterID).Scan(&id)
+		return id
+	}
+	oldMembership := mkMembership(oldMaster)
+
+	compCode := fmt.Sprintf("ZZ_CARRY_COMP_%d", suffix)
+	if err := gdb.Exec(`INSERT INTO salary_components
+		(uuid, code, name, type, is_taxable, is_active, is_default, template, konfigurasi, urutan, created_at, updated_at)
+		VALUES (?, ?, 'Gaji Carry', 'allowance', 1, 1, 0, 'konektor', '{"kolom":"gaji_pokok"}', 1, ?, ?)`,
+		uuid4(), compCode, now, now).Error; err != nil {
+		t.Fatalf("insert component: %v", err)
+	}
+	var compID int64
+	gdb.Raw(`SELECT id FROM salary_components WHERE code = ?`, compCode).Scan(&compID)
+	if err := gdb.Exec(`INSERT INTO employee_salaries
+		(uuid, employee_id, gaji_pokok, effective_date, created_at, updated_at)
+		VALUES (?, ?, 4000000, ?, ?, ?)`, uuid4(), empID, fmt.Sprintf("%04d-%02d-01", year, month), now, now).Error; err != nil {
+		t.Fatalf("insert salary: %v", err)
+	}
+	if err := gdb.Exec(`INSERT INTO employee_salary_components
+		(uuid, employee_id, salary_component_id, pay_period_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)`, uuid4(), empID, compID, period1, now, now).Error; err != nil {
+		t.Fatalf("insert entitlement: %v", err)
+	}
+	var newMembershipID int64
+	t.Cleanup(func() {
+		gdb.Exec(`DELETE FROM employee_salary_components WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM salary_components WHERE id = ?`, compID)
+		gdb.Exec(`DELETE FROM employee_salaries WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employee_group_members WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employee_group_masters WHERE id IN ?`, []int64{oldMaster, newMaster})
+		gdb.Exec(`DELETE FROM employee_period_members WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employee_work_histories WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employees WHERE id = ?`, empID)
+		gdb.Exec(`DELETE FROM pay_periods WHERE id IN ?`, []int64{period1, period2})
+		gdb.Exec(`DELETE FROM work_bases WHERE id = ?`, wbID)
+	})
+	_ = newMembershipID
+
+	p1 := &payPeriod{ID: period1, PeriodYear: year, PeriodMonth: month,
+		StartDate: fmt.Sprintf("%04d-%02d-01", year, month), EndDate: fmt.Sprintf("%04d-%02d-28", year, month)}
+	res := h.applyMembership(p1, empID, true, wbID, nil)
+	if res["status"] != "updated" {
+		t.Fatalf("applyMembership period1 status = %v (%v)", res["status"], res)
+	}
+	var stored struct {
+		Groups []byte `gorm:"column:groups"`
+		Salary []byte `gorm:"column:salary_snapshot"`
+	}
+	gdb.Raw(`SELECT `+"`groups`"+`, salary_snapshot FROM employee_period_members
+		WHERE employee_id = ? AND pay_period_id = ?`, empID, period1).Scan(&stored)
+	var groups1 []periodGroupSnapshot
+	if err := json.Unmarshal(stored.Groups, &groups1); err != nil || len(groups1) != 1 || groups1[0].MasterID != oldMaster {
+		t.Fatalf("groups period1 = %s (err %v), want master %d", string(stored.Groups), err, oldMaster)
+	}
+	if len(stored.Salary) == 0 || string(stored.Salary) == "null" {
+		t.Fatalf("salary_snapshot period1 kosong: %s", string(stored.Salary))
+	}
+
+	// Pindah group: tutup keanggotaan lama, buka yang baru, lalu tambah ke periode 2.
+	gdb.Exec(`UPDATE employee_group_members SET deleted_at = ? WHERE id = ?`, now, oldMembership)
+	newMembershipID = mkMembership(newMaster)
+	p2 := &payPeriod{ID: period2, PeriodYear: nextYear, PeriodMonth: nextMonth,
+		StartDate: fmt.Sprintf("%04d-%02d-01", nextYear, nextMonth), EndDate: fmt.Sprintf("%04d-%02d-28", nextYear, nextMonth)}
+	res = h.applyMembership(p2, empID, true, wbID, nil)
+	if res["status"] != "updated" {
+		t.Fatalf("applyMembership period2 status = %v (%v)", res["status"], res)
+	}
+	gdb.Raw(`SELECT `+"`groups`"+`, salary_snapshot FROM employee_period_members
+		WHERE employee_id = ? AND pay_period_id = ?`, empID, period2).Scan(&stored)
+	var groups2 []periodGroupSnapshot
+	if err := json.Unmarshal(stored.Groups, &groups2); err != nil || len(groups2) != 1 || groups2[0].MasterID != newMaster {
+		t.Fatalf("groups period2 = %s (err %v), want master %d (diambil ulang)", string(stored.Groups), err, newMaster)
+	}
+}
