@@ -691,3 +691,54 @@ func TestHitungUangJobPeriodEndInsentif(t *testing.T) {
 	t.Logf("period %d effectiveEnd=%s periodEnd=%s daily nominal=%v insentif=%v; real rows stayed at %d",
 		periodID, effectiveEnd, pb.End, daily.Nominal, ins.Insentif, realAfter)
 }
+
+// HRIS_ATT_IT=1 go test ./internal/modules/attendance -run TestLoadHitungUangSalariesManualInsentif -v
+func TestLoadHitungUangSalariesManualInsentif(t *testing.T) {
+	gdb, h := jobTestDB(t)
+	now := time.Now().Format("2006-01-02 15:04:05")
+	suffix := time.Now().UnixNano()
+	tag := fmt.Sprintf("%06d", suffix%1000000)
+	year := 2000 + int(suffix%4000)
+	month := int(suffix%12) + 1
+	if err := gdb.Exec(`INSERT INTO pay_periods
+		(uuid, name, period_year, period_month, status, start_date, end_date, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+		randomUUID(), fmt.Sprintf("ZZ UM MI %d-%d", year, month), year, month,
+		fmt.Sprintf("%04d-%02d-01", year, month), fmt.Sprintf("%04d-%02d-28", year, month), now, now).Error; err != nil {
+		t.Fatalf("insert period: %v", err)
+	}
+	var periodID int64
+	gdb.Raw(`SELECT id FROM pay_periods WHERE period_year = ? AND period_month = ?`, year, month).Scan(&periodID)
+	empCode := "ZUMI" + tag
+	if err := gdb.Exec(`INSERT INTO employees (uuid, employee_code, name, is_active, created_at, updated_at)
+		VALUES (?, ?, 'ZZ UM Insentif', 1, ?, ?)`, randomUUID(), empCode, now, now).Error; err != nil {
+		t.Fatalf("insert employee: %v", err)
+	}
+	var empID int64
+	gdb.Raw(`SELECT id FROM employees WHERE employee_code = ?`, empCode).Scan(&empID)
+	periodEnd := fmt.Sprintf("%04d-%02d-28", year, month)
+	if err := gdb.Exec(`INSERT INTO employee_salaries
+		(uuid, employee_id, gaji_pokok, tunjangan, tunjangan_masa_kerja, insentif, effective_date, created_at, updated_at)
+		VALUES (?, ?, 4000000, 200000, 60000, 777000, ?, ?, ?)`,
+		randomUUID(), empID, fmt.Sprintf("%04d-%02d-01", year, month), now, now).Error; err != nil {
+		t.Fatalf("insert salary: %v", err)
+	}
+	if err := gdb.Exec(`INSERT INTO employee_period_members
+		(uuid, employee_id, pay_period_id, work_base_id, manual_insentif, created_at, updated_at)
+		VALUES (?, ?, ?, NULL, 555000, ?, ?)`, randomUUID(), empID, periodID, now, now).Error; err != nil {
+		t.Fatalf("insert member: %v", err)
+	}
+	t.Cleanup(func() {
+		gdb.Exec(`DELETE FROM employee_period_members WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employee_salaries WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employees WHERE id = ?`, empID)
+		gdb.Exec(`DELETE FROM pay_periods WHERE id = ?`, periodID)
+	})
+	salaries, err := h.loadHitungUangSalaries([]int64{empID}, periodID, periodEnd)
+	if err != nil {
+		t.Fatalf("loadHitungUangSalaries: %v", err)
+	}
+	if salaries[empID].Insentif != 555000 {
+		t.Fatalf("insentif = %v, want 555000 (manual_insentif)", salaries[empID].Insentif)
+	}
+}

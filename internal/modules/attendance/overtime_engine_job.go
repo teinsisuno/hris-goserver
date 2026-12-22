@@ -340,7 +340,7 @@ func toFloatMap(in map[string]any) map[string]float64 {
 
 // loadHitungUangSalaries reads, in one query, each employee's salary row in
 // effect at periodEnd (the latest effective_date at or before it).
-func (h *handler) loadHitungUangSalaries(employeeIDs []int64, periodEnd string) (map[int64]hitungUangSalary, error) {
+func (h *handler) loadHitungUangSalaries(employeeIDs []int64, periodID int64, periodEnd string) (map[int64]hitungUangSalary, error) {
 	out := map[int64]hitungUangSalary{}
 	if len(employeeIDs) == 0 {
 		return out, nil
@@ -370,6 +370,21 @@ func (h *handler) loadHitungUangSalaries(employeeIDs []int64, periodEnd string) 
 			Tunjangan:   row.Tunjangan,
 			TJMasaKerja: row.TJMasaKerja,
 			Insentif:    row.Insentif,
+		}
+	}
+	if periodID > 0 {
+		var members []struct {
+			EmployeeID int64   `gorm:"column:employee_id"`
+			Insentif   float64 `gorm:"column:manual_insentif"`
+		}
+		if err := h.deps.DB.Raw(`SELECT employee_id, manual_insentif FROM employee_period_members
+			WHERE pay_period_id = ? AND employee_id IN ?`, periodID, employeeIDs).Scan(&members).Error; err == nil {
+			for _, m := range members {
+				if sal, ok := out[m.EmployeeID]; ok {
+					sal.Insentif = m.Insentif
+					out[m.EmployeeID] = sal
+				}
+			}
 		}
 	}
 	return out, nil
@@ -452,7 +467,7 @@ func (h *handler) runHitungUangJob(jobID string, periodID, workBaseID, uid int64
 		}
 	}
 
-	salaries, err := h.loadHitungUangSalaries(memberIDs, periodEnd)
+	salaries, err := h.loadHitungUangSalaries(memberIDs, periodID, periodEnd)
 	if err != nil {
 		h.finishJob(jobID, "failed", err.Error())
 		return
