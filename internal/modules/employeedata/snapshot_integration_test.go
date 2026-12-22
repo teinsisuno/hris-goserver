@@ -633,3 +633,161 @@ func TestPeriodMemberFieldsUpdate(t *testing.T) {
 		t.Fatalf("(f) empty fields status = %d, want 422", rec.Code)
 	}
 }
+
+func TestGroupingPeriodExposesSnapshotFields(t *testing.T) {
+	if os.Getenv("HRIS_EMP_IT") != "1" {
+		t.Skip("set HRIS_EMP_IT=1 to run against the development database")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	h := &handler{deps: &core.Deps{DB: gdb, Cfg: cfg}}
+	now := time.Now().Format("2006-01-02 15:04:05")
+	suffix := time.Now().UnixNano()
+	tag := fmt.Sprintf("%06d", suffix%1000000)
+	year := 2000 + int(suffix%4000)
+	month := int(suffix%12) + 1
+	periodCode := fmt.Sprintf("%04d-%02d", year, month)
+	wbCode := "ZB" + tag
+	if err := gdb.Exec(`INSERT INTO work_bases (uuid, code, name, type, is_active, created_at, updated_at)
+		VALUES (?, ?, 'ZZ Board WB', 'branch', 1, ?, ?)`, uuid4(), wbCode, now, now).Error; err != nil {
+		t.Fatalf("insert work base: %v", err)
+	}
+	var wbID int64
+	gdb.Raw(`SELECT id FROM work_bases WHERE code = ?`, wbCode).Scan(&wbID)
+	if err := gdb.Exec(`INSERT INTO pay_periods
+		(uuid, name, period_year, period_month, status, start_date, end_date, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+		uuid4(), fmt.Sprintf("ZZ Board %d-%d", year, month), year, month,
+		fmt.Sprintf("%04d-%02d-01", year, month), fmt.Sprintf("%04d-%02d-28", year, month), now, now).Error; err != nil {
+		t.Fatalf("insert period: %v", err)
+	}
+	var periodID int64
+	gdb.Raw(`SELECT id FROM pay_periods WHERE period_year = ? AND period_month = ?`, year, month).Scan(&periodID)
+	empIDs := []int64{}
+	for i, name := range []string{"ZZ Board Snapshot", "ZZ Board Fallback"} {
+		code := "ZBE" + tag
+		if name == "ZZ Board Fallback" {
+			code = "ZBF" + tag
+		}
+		nip := fmt.Sprintf("94%d%d", suffix%1000000, i)
+		if err := gdb.Exec(`INSERT INTO employees (uuid, employee_code, nip, name, is_active, created_at, updated_at)
+			VALUES (?, ?, ?, ?, 1, ?, ?)`, uuid4(), code, nip, name, now, now).Error; err != nil {
+			t.Fatalf("insert employee: %v", err)
+		}
+		var id int64
+		gdb.Raw(`SELECT id FROM employees WHERE employee_code = ?`, code).Scan(&id)
+		empIDs = append(empIDs, id)
+	}
+	snapEmp, fallbackEmp := empIDs[0], empIDs[1]
+	snapGroups := `[{"label":"POLA KERJA","master_id":77,"code":"G1","name":"Grup Satu"}]`
+	snapSalary := `{"effective_date":"2030-01-01","salary_record_id":1,"components":[{"code":"GAJI_POKOK","name":"Gaji Pokok","nominal":123}],"total":123}`
+	if err := gdb.Exec(`INSERT INTO employee_period_members
+		(uuid, employee_id, pay_period_id, work_base_id, `+"`groups`"+`, salary_snapshot,
+		 manual_insentif, pot_bank, revisi, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, 100, 200, -50, ?, ?)`,
+		uuid4(), snapEmp, periodID, wbID, snapGroups, snapSalary, now, now).Error; err != nil {
+		t.Fatalf("insert snapshot member: %v", err)
+	}
+	if err := gdb.Exec(`INSERT INTO employee_period_members
+		(uuid, employee_id, pay_period_id, work_base_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)`, uuid4(), fallbackEmp, periodID, wbID, now, now).Error; err != nil {
+		t.Fatalf("insert fallback member: %v", err)
+	}
+	compCode := fmt.Sprintf("ZZ_BOARD_COMP_%d", suffix)
+	if err := gdb.Exec(`INSERT INTO salary_components
+		(uuid, code, name, type, is_taxable, is_active, is_default, template, konfigurasi, urutan, created_at, updated_at)
+		VALUES (?, ?, 'Gaji Board Live', 'allowance', 1, 1, 0, 'konektor', '{"kolom":"gaji_pokok"}', 1, ?, ?)`,
+		uuid4(), compCode, now, now).Error; err != nil {
+		t.Fatalf("insert component: %v", err)
+	}
+	var compID int64
+	gdb.Raw(`SELECT id FROM salary_components WHERE code = ?`, compCode).Scan(&compID)
+	for _, empID := range []int64{snapEmp, fallbackEmp} {
+		gaji := 999999.0
+		if empID == fallbackEmp {
+			gaji = 888888
+		}
+		if err := gdb.Exec(`INSERT INTO employee_salaries
+			(uuid, employee_id, gaji_pokok, effective_date, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?)`, uuid4(), empID, gaji, fmt.Sprintf("%04d-%02d-01", year, month), now, now).Error; err != nil {
+			t.Fatalf("insert salary: %v", err)
+		}
+		if err := gdb.Exec(`INSERT INTO employee_salary_components
+			(uuid, employee_id, salary_component_id, pay_period_id, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?)`, uuid4(), empID, compID, periodID, now, now).Error; err != nil {
+			t.Fatalf("insert entitlement: %v", err)
+		}
+	}
+	t.Cleanup(func() {
+		for _, empID := range empIDs {
+			gdb.Exec(`DELETE FROM employee_salary_components WHERE employee_id = ?`, empID)
+			gdb.Exec(`DELETE FROM employee_salaries WHERE employee_id = ?`, empID)
+			gdb.Exec(`DELETE FROM employee_period_members WHERE employee_id = ?`, empID)
+			gdb.Exec(`DELETE FROM employees WHERE id = ?`, empID)
+		}
+		gdb.Exec(`DELETE FROM salary_components WHERE id = ?`, compID)
+		gdb.Exec(`DELETE FROM pay_periods WHERE id = ?`, periodID)
+		gdb.Exec(`DELETE FROM work_bases WHERE id = ?`, wbID)
+	})
+
+	req := httptest.NewRequest(http.MethodGet,
+		fmt.Sprintf("/api/v1/employees/grouping/period?work_base_id=%d&period=%s", wbID, periodCode), nil)
+	rec := httptest.NewRecorder()
+	h.groupingPeriod(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Data struct {
+			Employees []struct {
+				ID              int64            `json:"id"`
+				Groups          []map[string]any `json:"groups"`
+				ManualInsentif  float64          `json:"manual_insentif"`
+				PotBank         float64          `json:"pot_bank"`
+				Revisi          float64          `json:"revisi"`
+				Locked          bool             `json:"locked"`
+				SalaryTotal     float64          `json:"salary_total"`
+				SalaryComponent []map[string]any `json:"salary_components"`
+			} `json:"employees"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("decode: %v body %s", err, rec.Body.String())
+	}
+	byID := map[int64]int{}
+	for i, e := range resp.Data.Employees {
+		byID[e.ID] = i
+	}
+	snapIdx, ok := byID[snapEmp]
+	if !ok {
+		t.Fatalf("snapshot employee tidak muncul di respons: %s", rec.Body.String())
+	}
+	row := resp.Data.Employees[snapIdx]
+	if len(row.Groups) != 1 || row.Groups[0]["code"] != "G1" || row.Groups[0]["label"] != "POLA KERJA" {
+		t.Errorf("groups = %+v, want snapshot G1/POLA KERJA", row.Groups)
+	}
+	if row.ManualInsentif != 100 || row.PotBank != 200 || row.Revisi != -50 {
+		t.Errorf("manual fields = %v/%v/%v, want 100/200/-50", row.ManualInsentif, row.PotBank, row.Revisi)
+	}
+	if row.Locked {
+		t.Errorf("locked = true, want false")
+	}
+	if row.SalaryTotal != 123 || len(row.SalaryComponent) != 1 || row.SalaryComponent[0]["nominal"] != float64(123) {
+		t.Errorf("salary snapshot = total %v components %+v, want 123 dari snapshot", row.SalaryTotal, row.SalaryComponent)
+	}
+
+	fbIdx, ok := byID[fallbackEmp]
+	if !ok {
+		t.Fatalf("fallback employee tidak muncul di respons")
+	}
+	fb := resp.Data.Employees[fbIdx]
+	if fb.Groups == nil || len(fb.Groups) != 0 {
+		t.Errorf("groups fallback = %+v, want array kosong", fb.Groups)
+	}
+	if fb.SalaryTotal != 888888 || len(fb.SalaryComponent) != 1 || fb.SalaryComponent[0]["nominal"] != float64(888888) {
+		t.Errorf("salary fallback = total %v components %+v, want 888888 live", fb.SalaryTotal, fb.SalaryComponent)
+	}
+}
