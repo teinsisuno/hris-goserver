@@ -29,6 +29,8 @@ const props = defineProps({
   subtitle: { type: String, default: '' },
   // sm = panel sempit (form ringkas), md = bawaan, lg = tabel/form lebar.
   size: { type: String, default: 'md' },
+  // right = meluncur dari kanan (bawaan), left = meluncur dari kiri.
+  side: { type: String, default: 'right' },
   closeable: { type: Boolean, default: true },
 })
 
@@ -40,9 +42,11 @@ const sizeClasses = {
   lg: 'w-[56rem]',
 }
 
+const isLeft = computed(() => props.side === 'left')
+
 const panelClasses = computed(
-  () => `fixed top-0 right-0 z-50 h-screen max-w-[92vw] ${sizeClasses[props.size] || sizeClasses.md}
-         bg-(--bg-card) border-l border-(--border-soft) shadow-2xl flex flex-col`,
+  () => `fixed top-0 z-50 h-screen max-w-[92vw] ${sizeClasses[props.size] || sizeClasses.md}
+         ${isLeft.value ? 'left-0 border-r' : 'right-0 border-l'} border-(--border-soft) shadow-2xl flex flex-col`,
 )
 
 function close() {
@@ -89,11 +93,11 @@ onBeforeUnmount(() => {
 
     <Transition
       enter-active-class="transition duration-300 ease-out"
-      enter-from-class="translate-x-full"
+      :enter-from-class="isLeft ? '-translate-x-full' : 'translate-x-full'"
       enter-to-class="translate-x-0"
       leave-active-class="transition duration-200 ease-in"
       leave-from-class="translate-x-0"
-      leave-to-class="translate-x-full"
+      :leave-to-class="isLeft ? '-translate-x-full' : 'translate-x-full'"
     >
       <aside v-if="show" :class="panelClasses" role="dialog" aria-modal="true">
         <div class="h-14 shrink-0 px-4 border-b border-(--border-soft) flex items-center gap-3">
