@@ -51,6 +51,7 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.Delete("/api/v1/employees/salary-records/{salary}", h.salaryRecDestroy)
 
 			r.Post("/api/v1/employees/grouping/period/bulk-update", h.groupingPeriodBulkUpdate)
+			r.Post("/api/v1/employees/grouping/period/update-data", h.periodUpdateData)
 			r.Post("/api/v1/employees/grouping/period/carry-forward", h.groupingPeriodCarryForward)
 			r.Post("/api/v1/employees/grouping/period/import-from-file/preview", h.groupingPeriodImportPreview)
 			r.Post("/api/v1/employees/grouping/period/import-from-file", h.groupingPeriodImport)
