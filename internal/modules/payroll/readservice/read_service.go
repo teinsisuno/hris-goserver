@@ -548,7 +548,11 @@ func (s *ReadService) SalaryValuesBatch(employeeIDs []int64, periodID int64) (ma
 	if err != nil {
 		return nil, err
 	}
-	for empID, manual := range manualInsentifByPeriod(s.db, periodID, employeeIDs) {
+	manualInsentif, err := manualInsentifByPeriod(s.db, periodID, employeeIDs)
+	if err != nil {
+		return nil, err
+	}
+	for empID, manual := range manualInsentif {
 		records[empID]["insentif"] = manual
 	}
 	tenures, err := tenureYears(s.db, employeeIDs, period.EndDate)
@@ -734,23 +738,25 @@ func splitDays(db *gorm.DB) (map[string]int, error) {
 // manualInsentifByPeriod returns manual_insentif for employees that have a
 // period member row in the given period. Employees without a row keep the
 // salary record's insentif.
-func manualInsentifByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) map[int64]float64 {
+func manualInsentifByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) (map[int64]float64, error) {
 	out := map[int64]float64{}
 	if periodID <= 0 || len(employeeIDs) == 0 {
-		return out
+		return out, nil
 	}
 	var rows []struct {
 		EmployeeID int64   `gorm:"column:employee_id"`
 		Insentif   float64 `gorm:"column:manual_insentif"`
 	}
-	_ = db.Table("employee_period_members").
+	if err := db.Table("employee_period_members").
 		Select("employee_id, manual_insentif").
 		Where("pay_period_id = ? AND employee_id IN ?", periodID, employeeIDs).
-		Scan(&rows).Error
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
 	for _, row := range rows {
 		out[row.EmployeeID] = row.Insentif
 	}
-	return out
+	return out, nil
 }
 
 func salaryRecords(db *gorm.DB, employeeIDs []int64, effectiveOn string) (map[int64]map[string]float64, error) {

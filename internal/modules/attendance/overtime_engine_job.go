@@ -378,12 +378,13 @@ func (h *handler) loadHitungUangSalaries(employeeIDs []int64, periodID int64, pe
 			Insentif   float64 `gorm:"column:manual_insentif"`
 		}
 		if err := h.deps.DB.Raw(`SELECT employee_id, manual_insentif FROM employee_period_members
-			WHERE pay_period_id = ? AND employee_id IN ?`, periodID, employeeIDs).Scan(&members).Error; err == nil {
-			for _, m := range members {
-				if sal, ok := out[m.EmployeeID]; ok {
-					sal.Insentif = m.Insentif
-					out[m.EmployeeID] = sal
-				}
+			WHERE pay_period_id = ? AND employee_id IN ?`, periodID, employeeIDs).Scan(&members).Error; err != nil {
+			return nil, err
+		}
+		for _, m := range members {
+			if sal, ok := out[m.EmployeeID]; ok {
+				sal.Insentif = m.Insentif
+				out[m.EmployeeID] = sal
 			}
 		}
 	}

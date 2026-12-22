@@ -319,6 +319,13 @@ func TestPayrollRevisiSegmentA(t *testing.T) {
 	}
 	var periodID int64
 	tx.Raw(`SELECT id FROM pay_periods WHERE period_year = ? AND period_month = 12`, year).Scan(&periodID)
+	// Periode bulan awal segmen A: target salary segmen A != periode split yang diedit.
+	if err := tx.Exec(`INSERT INTO pay_periods
+		(uuid, name, period_year, period_month, status, start_date, end_date, created_at, updated_at)
+		VALUES (?, ?, ?, 11, 'active', ?, ?, NOW(), NOW())`,
+		uid(), fmt.Sprintf("Revisi Nov %d", year), year, startDate, fmt.Sprintf("%04d-11-30", year)).Error; err != nil {
+		t.Fatalf("insert start month period: %v", err)
+	}
 
 	// Config payroll: satu section berisi kode group kita.
 	cfgJSON := fmt.Sprintf(`{"sections":[{"key":"A","label":"A","codes":[%q]},{"key":"B","label":"B","codes":[%q]}]}`, groupCode, groupCode)
@@ -426,5 +433,17 @@ func TestPayrollRevisiSegmentA(t *testing.T) {
 	}
 	if !gotA || !gotB {
 		t.Fatalf("segment A rows tidak ditemukan (gotA=%v gotB=%v, rows=%d)", gotA, gotB, len(rows))
+	}
+}
+
+func TestMemberRevisiQueryError(t *testing.T) {
+	gdb := payrollTestDB(t)
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	_ = sqlDB.Close()
+	if _, err := memberRevisiByPeriod(gdb, 1, []int64{1}); err == nil {
+		t.Fatal("memberRevisiByPeriod harus mengembalikan error saat query gagal")
 	}
 }

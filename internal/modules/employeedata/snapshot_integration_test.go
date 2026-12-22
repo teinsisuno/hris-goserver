@@ -338,6 +338,10 @@ func TestApplyMembershipWritesSnapshots(t *testing.T) {
 	if err := json.Unmarshal(stored.Groups, &groups2); err != nil || len(groups2) != 1 || groups2[0].MasterID != newMaster {
 		t.Fatalf("groups period2 = %s (err %v), want master %d (diambil ulang)", string(stored.Groups), err, newMaster)
 	}
+	var sal2 salarySnapshot
+	if err := json.Unmarshal(stored.Salary, &sal2); err != nil || len(sal2.Components) == 0 || sal2.Total <= 0 {
+		t.Fatalf("salary_snapshot period2 = %s (err %v), want komponen bergaji > 0", string(stored.Salary), err)
+	}
 }
 
 func TestPeriodUpdateDataRefreshesSnapshots(t *testing.T) {
@@ -443,6 +447,8 @@ func TestPeriodUpdateDataRefreshesSnapshots(t *testing.T) {
 		return rec
 	}
 
+	gdb.Exec(`UPDATE employee_period_members SET manual_insentif = 111, pot_bank = 222, revisi = -333
+		WHERE employee_id = ? AND pay_period_id = ?`, empID, periodID)
 	rec := callUpdate()
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
@@ -467,6 +473,16 @@ func TestPeriodUpdateDataRefreshesSnapshots(t *testing.T) {
 		WHERE employee_id = ? AND pay_period_id = ?`, empID, periodID).Scan(&stored)
 	if len(stored.Groups) == 0 || len(stored.Salary) == 0 {
 		t.Fatalf("snapshot kosong setelah update data: groups=%q salary=%q", stored.Groups, stored.Salary)
+	}
+	var manual struct {
+		ManualInsentif float64 `gorm:"column:manual_insentif"`
+		PotBank        float64 `gorm:"column:pot_bank"`
+		Revisi         float64 `gorm:"column:revisi"`
+	}
+	gdb.Raw(`SELECT manual_insentif, pot_bank, revisi FROM employee_period_members
+		WHERE employee_id = ? AND pay_period_id = ?`, empID, periodID).Scan(&manual)
+	if manual.ManualInsentif != 111 || manual.PotBank != 222 || manual.Revisi != -333 {
+		t.Fatalf("update data menimpa kolom manual: %+v", manual)
 	}
 
 	// Periode terkunci: update data ditolak dan snapshot tidak berubah.
@@ -789,5 +805,88 @@ func TestGroupingPeriodExposesSnapshotFields(t *testing.T) {
 	}
 	if fb.SalaryTotal != 888888 || len(fb.SalaryComponent) != 1 || fb.SalaryComponent[0]["nominal"] != float64(888888) {
 		t.Errorf("salary fallback = total %v components %+v, want 888888 live", fb.SalaryTotal, fb.SalaryComponent)
+	}
+}
+
+func TestRefreshSnapshotsWithoutSalaryRecord(t *testing.T) {
+	if os.Getenv("HRIS_EMP_IT") != "1" {
+		t.Skip("set HRIS_EMP_IT=1 to run against the development database")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	h := &handler{deps: &core.Deps{DB: gdb, Cfg: cfg}}
+	now := time.Now().Format("2006-01-02 15:04:05")
+	suffix := time.Now().UnixNano()
+	tag := fmt.Sprintf("%06d", suffix%1000000)
+	year := 2000 + int(suffix%4000)
+	month := int(suffix%12) + 1
+	wbCode := "ZNW" + tag
+	if err := gdb.Exec(`INSERT INTO work_bases (uuid, code, name, type, is_active, created_at, updated_at)
+		VALUES (?, ?, 'ZZ NoSalary WB', 'branch', 1, ?, ?)`, uuid4(), wbCode, now, now).Error; err != nil {
+		t.Fatalf("insert work base: %v", err)
+	}
+	var wbID int64
+	gdb.Raw(`SELECT id FROM work_bases WHERE code = ?`, wbCode).Scan(&wbID)
+	if err := gdb.Exec(`INSERT INTO pay_periods
+		(uuid, name, period_year, period_month, status, start_date, end_date, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+		uuid4(), fmt.Sprintf("ZZ NoSalary %d-%d", year, month), year, month,
+		fmt.Sprintf("%04d-%02d-01", year, month), fmt.Sprintf("%04d-%02d-28", year, month), now, now).Error; err != nil {
+		t.Fatalf("insert period: %v", err)
+	}
+	var periodID int64
+	gdb.Raw(`SELECT id FROM pay_periods WHERE period_year = ? AND period_month = ?`, year, month).Scan(&periodID)
+	empCode := "ZNE" + tag
+	if err := gdb.Exec(`INSERT INTO employees (uuid, employee_code, nip, name, is_active, created_at, updated_at)
+		VALUES (?, ?, ?, 'ZZ NoSalary Karyawan', 1, ?, ?)`,
+		uuid4(), empCode, fmt.Sprintf("93%d", suffix%10000000), now, now).Error; err != nil {
+		t.Fatalf("insert employee: %v", err)
+	}
+	var empID int64
+	gdb.Raw(`SELECT id FROM employees WHERE employee_code = ?`, empCode).Scan(&empID)
+	compCode := fmt.Sprintf("ZZ_NOSAL_COMP_%d", suffix)
+	if err := gdb.Exec(`INSERT INTO salary_components
+		(uuid, code, name, type, is_taxable, is_active, is_default, template, konfigurasi, urutan, created_at, updated_at)
+		VALUES (?, ?, 'Nominal Tanpa Salary', 'allowance', 1, 1, 0, 'nominal', '{"nominal":750000}', 1, ?, ?)`,
+		uuid4(), compCode, now, now).Error; err != nil {
+		t.Fatalf("insert component: %v", err)
+	}
+	var compID int64
+	gdb.Raw(`SELECT id FROM salary_components WHERE code = ?`, compCode).Scan(&compID)
+	if err := gdb.Exec(`INSERT INTO employee_salary_components
+		(uuid, employee_id, salary_component_id, pay_period_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)`, uuid4(), empID, compID, periodID, now, now).Error; err != nil {
+		t.Fatalf("insert entitlement: %v", err)
+	}
+	if err := gdb.Exec(`INSERT INTO employee_period_members
+		(uuid, employee_id, pay_period_id, work_base_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?)`, uuid4(), empID, periodID, wbID, now, now).Error; err != nil {
+		t.Fatalf("insert member: %v", err)
+	}
+	var memberID int64
+	gdb.Raw(`SELECT id FROM employee_period_members WHERE employee_id = ? AND pay_period_id = ?`, empID, periodID).Scan(&memberID)
+	t.Cleanup(func() {
+		gdb.Exec(`DELETE FROM employee_salary_components WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM salary_components WHERE id = ?`, compID)
+		gdb.Exec(`DELETE FROM employee_period_members WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employees WHERE id = ?`, empID)
+		gdb.Exec(`DELETE FROM pay_periods WHERE id = ?`, periodID)
+		gdb.Exec(`DELETE FROM work_bases WHERE id = ?`, wbID)
+	})
+	p := &payPeriod{ID: periodID, StartDate: fmt.Sprintf("%04d-%02d-01", year, month), EndDate: fmt.Sprintf("%04d-%02d-28", year, month)}
+	if _, err := h.refreshSnapshotsForRows(gdb, p, []periodMemberRef{{ID: memberID, EmployeeID: empID}}); err != nil {
+		t.Fatalf("refreshSnapshotsForRows: %v", err)
+	}
+	var raw string
+	gdb.Raw(`SELECT salary_snapshot FROM employee_period_members WHERE id = ?`, memberID).Scan(&raw)
+	var sal salarySnapshot
+	if err := json.Unmarshal([]byte(raw), &sal); err != nil {
+		t.Fatalf("decode salary snapshot %q: %v", raw, err)
+	}
+	if len(sal.Components) != 1 || sal.Components[0].Nominal != 750000 || sal.Total != 750000 {
+		t.Fatalf("salary snapshot = %+v, want komponen nominal 750000 walau tanpa employee_salaries", sal)
 	}
 }

@@ -102,25 +102,27 @@ func (h *handler) buildSalarySnapshots(db *gorm.DB, p *payPeriod, employeeIDs []
 	histories := h.historiesForDB(db, employeeIDs)
 	for _, empID := range employeeIDs {
 		snap := salarySnapshot{Components: []salarySnapshotComponent{}}
-		if rec, ok := records[empID]; ok {
+		rec, hasRec := records[empID]
+		var recPtr *salaryRecordRow
+		if hasRec {
 			snap.EffectiveDate = rec.EffectiveDate
 			snap.SalaryRecordID = rec.ID
-			recPtr := &rec
-			tenure := tenureYearsFor(histories[empID].current(), p.EndDate)
-			values := entitlementValues(comps[empID], recPtr, p, tenure)
-			for _, c := range comps[empID] {
-				code := c.upperCode()
-				if code == "" {
-					continue
-				}
-				nominal := values[code]
-				snap.Components = append(snap.Components, salarySnapshotComponent{
-					Code: code, Name: c.Name, Nominal: nominal,
-				})
-				snap.Total += nominal
-			}
-			snap.Total = math.Round(snap.Total*100) / 100
+			recPtr = &rec
 		}
+		tenure := tenureYearsFor(histories[empID].current(), p.EndDate)
+		values := entitlementValues(comps[empID], recPtr, p, tenure)
+		for _, c := range comps[empID] {
+			code := c.upperCode()
+			if code == "" {
+				continue
+			}
+			nominal := values[code]
+			snap.Components = append(snap.Components, salarySnapshotComponent{
+				Code: code, Name: c.Name, Nominal: nominal,
+			})
+			snap.Total += nominal
+		}
+		snap.Total = math.Round(snap.Total*100) / 100
 		raw, err := json.Marshal(snap)
 		if err != nil {
 			return nil, err

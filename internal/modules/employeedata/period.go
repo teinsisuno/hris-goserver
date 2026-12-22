@@ -111,17 +111,23 @@ func (h *handler) groupingPeriod(w http.ResponseWriter, r *http.Request) {
 		Revisi         float64 `gorm:"column:revisi"`
 	}
 	var memberRows []boardMemberRow
-	h.db().Raw(`SELECT employee_id, `+"`groups`"+`, salary_snapshot,
+	if err := h.db().Raw(`SELECT employee_id, `+"`groups`"+`, salary_snapshot,
 		manual_insentif, pot_bank, revisi
-		FROM employee_period_members WHERE pay_period_id = ? AND work_base_id = ?`, p.ID, wbID).Scan(&memberRows)
+		FROM employee_period_members WHERE pay_period_id = ? AND work_base_id = ?`, p.ID, wbID).Scan(&memberRows).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat karyawan periode.")
+		return
+	}
 	members := make(map[int64]boardMemberRow, len(memberRows))
 	for _, m := range memberRows {
 		members[m.EmployeeID] = m
 	}
 	lockedIDs := map[int64]bool{}
 	var lockedEmpIDs []int64
-	h.db().Raw(`SELECT DISTINCT employee_id FROM pay_records
-		WHERE pay_period_id = ? AND status = 'locked' AND deleted_at IS NULL`, p.ID).Scan(&lockedEmpIDs)
+	if err := h.db().Raw(`SELECT DISTINCT employee_id FROM pay_records
+		WHERE pay_period_id = ? AND status = 'locked' AND deleted_at IS NULL`, p.ID).Scan(&lockedEmpIDs).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat status kunci payroll.")
+		return
+	}
 	for _, id := range lockedEmpIDs {
 		lockedIDs[id] = true
 	}
@@ -469,6 +475,7 @@ func (h *handler) applyMembership(p *payPeriod, employeeID int64, inPeriod bool,
 			memberUUID, employeeID, p.ID, wbVal, actorID, actorID, nowTS(), nowTS()).Error; err != nil {
 			return err
 		}
+		h.prepareForEmployeeTx(tx, employeeID, p, actorID)
 		var memberID int64
 		if err := tx.Table("employee_period_members").Select("id").
 			Where("uuid = ?", memberUUID).Scan(&memberID).Error; err != nil {
@@ -477,7 +484,6 @@ func (h *handler) applyMembership(p *payPeriod, employeeID int64, inPeriod bool,
 		if _, err := h.refreshSnapshotsForRows(tx, p, []periodMemberRef{{ID: memberID, EmployeeID: employeeID}}); err != nil {
 			return err
 		}
-		h.prepareForEmployeeTx(tx, employeeID, p, actorID)
 		result = httpx.H{"employee_id": employeeID, "status": "updated"}
 		return nil
 	})

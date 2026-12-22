@@ -147,3 +147,22 @@ func rsTestUUID() string {
 	b[8] = (b[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
+
+func TestManualInsentifQueryError(t *testing.T) {
+	if os.Getenv("HRIS_PAYROLL_IT") != "1" {
+		t.Skip("set HRIS_PAYROLL_IT=1 to run against the development database")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	sqlDB, err := gdb.DB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	_ = sqlDB.Close()
+	if _, err := manualInsentifByPeriod(gdb, 1, []int64{1}); err == nil {
+		t.Fatal("manualInsentifByPeriod harus mengembalikan error saat query gagal")
+	}
+}
