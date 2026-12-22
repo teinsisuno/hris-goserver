@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -278,5 +279,152 @@ func TestThrGenerateDoesNotResetPaidRow(t *testing.T) {
 	}
 	if status != "paid" || total != 123456 {
 		t.Fatalf("paid row berubah: status=%s total=%v", status, total)
+	}
+}
+
+func TestPayrollRevisiSegmentA(t *testing.T) {
+	gdb := payrollTestDB(t)
+	tx := gdb.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin: %v", tx.Error)
+	}
+	defer tx.Rollback()
+
+	suffix := time.Now().UnixNano()
+	tag := fmt.Sprintf("%06d", suffix%1000000)
+	uidN := 0
+	uid := func() string {
+		uidN++
+		return fmt.Sprintf("m11r%07d-%015d-%02d", suffix%10000000, suffix%1000000000000000, uidN)
+	}
+	year := 2000 + int(suffix%4000)
+	startDate := fmt.Sprintf("%04d-11-01", year)
+	endDate := fmt.Sprintf("%04d-12-31", year)
+	label := "ZZREV" + tag
+	groupCode := "ZZRG" + tag
+
+	if err := tx.Exec(`INSERT INTO work_bases (uuid, code, name, type, is_active, created_at, updated_at)
+		VALUES (?, ?, 'ZZ Revisi WB', 'branch', 1, NOW(), NOW())`,
+		uid(), "ZRW"+tag).Error; err != nil {
+		t.Fatalf("insert work base: %v", err)
+	}
+	var wbID int64
+	tx.Raw(`SELECT id FROM work_bases WHERE code = ?`, "ZRW"+tag).Scan(&wbID)
+
+	if err := tx.Exec(`INSERT INTO pay_periods
+		(uuid, name, period_year, period_month, status, start_date, end_date, is_split, created_at, updated_at)
+		VALUES (?, ?, ?, 12, 'active', ?, ?, 1, NOW(), NOW())`,
+		uid(), fmt.Sprintf("Revisi %d", year), year, startDate, endDate).Error; err != nil {
+		t.Fatalf("insert split period: %v", err)
+	}
+	var periodID int64
+	tx.Raw(`SELECT id FROM pay_periods WHERE period_year = ? AND period_month = 12`, year).Scan(&periodID)
+
+	// Config payroll: satu section berisi kode group kita.
+	cfgJSON := fmt.Sprintf(`{"sections":[{"key":"A","label":"A","codes":[%q]},{"key":"B","label":"B","codes":[%q]}]}`, groupCode, groupCode)
+	var cfgID int64
+	tx.Table("payroll_configs").Select("id").Where("config_type = ?", "gaji_karyawan").Scan(&cfgID)
+	if cfgID > 0 {
+		tx.Exec(`UPDATE payroll_configs SET config = ? WHERE id = ?`, cfgJSON, cfgID)
+	} else {
+		tx.Exec(`INSERT INTO payroll_configs (uuid, scope_type, version, config_type, config, created_at, updated_at)
+			VALUES (?, 'instance', 1, 'gaji_karyawan', ?, NOW(), NOW())`, uid(), cfgJSON)
+	}
+	// Label group payroll harus menunjuk label master group kita.
+	res := tx.Exec(`UPDATE employee_group_settings SET group_label = ? WHERE deleted_at IS NULL AND is_active = 1`, label)
+	if res.RowsAffected == 0 {
+		tx.Exec(`INSERT INTO employee_group_settings
+			(uuid, scope_type, version, tab_id, tab_name, group_label, icon, sort_order, is_active, created_at, updated_at)
+			VALUES (?, 'instance', 1, ?, 'Payroll Revisi', ?, 'bx-folder', 0, 1, NOW(), NOW())`,
+			uid(), "payroll_gaji", label)
+	}
+	if err := tx.Exec(`INSERT INTO employee_group_masters
+		(uuid, work_base_id, group_label, name, code, is_active, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, 1, NOW(), NOW())`,
+		uid(), wbID, label, groupCode, groupCode).Error; err != nil {
+		t.Fatalf("insert group master: %v", err)
+	}
+	var masterID int64
+	tx.Raw(`SELECT id FROM employee_group_masters WHERE code = ? AND work_base_id = ?`, groupCode, wbID).Scan(&masterID)
+
+	var compID int64
+	tx.Raw(`SELECT id FROM salary_components WHERE code = 'TUNJANGAN_MASA_KERJA' AND deleted_at IS NULL LIMIT 1`).Scan(&compID)
+	if compID == 0 {
+		if err := tx.Exec(`INSERT INTO salary_components
+			(uuid, code, name, type, is_taxable, is_active, is_default, template, konfigurasi, urutan, created_at, updated_at)
+			VALUES (?, 'TUNJANGAN_MASA_KERJA', 'Tunjangan Masa Kerja', 'allowance', 1, 1, 0, 'konektor', '{"kolom":"tunjangan_masa_kerja"}', 1, NOW(), NOW())`,
+			uid()).Error; err != nil {
+			t.Fatalf("insert component: %v", err)
+		}
+		tx.Raw(`SELECT id FROM salary_components WHERE code = 'TUNJANGAN_MASA_KERJA'`).Scan(&compID)
+	}
+
+	empIDs := []int64{}
+	for i, revisi := range []float64{150000, 0} {
+		empCode := fmt.Sprintf("ZRE%d%s", i, tag)
+		if err := tx.Exec(`INSERT INTO employees (uuid, employee_code, nip, name, is_active, created_at, updated_at)
+			VALUES (?, ?, ?, 'ZZ Revisi Karyawan', 1, NOW(), NOW())`,
+			uid(), empCode, fmt.Sprintf("99%d%d", suffix%1000000, i)).Error; err != nil {
+			t.Fatalf("insert employee %d: %v", i, err)
+		}
+		var empID int64
+		tx.Raw(`SELECT id FROM employees WHERE employee_code = ?`, empCode).Scan(&empID)
+		empIDs = append(empIDs, empID)
+		if err := tx.Exec(`INSERT INTO employee_group_members
+			(uuid, employee_id, employee_group_master_id, work_base_id, created_at, updated_at)
+			VALUES (?, ?, ?, ?, NOW(), NOW())`,
+			uid(), empID, masterID, wbID).Error; err != nil {
+			t.Fatalf("insert group member %d: %v", i, err)
+		}
+		if err := tx.Exec(`INSERT INTO employee_period_members
+			(uuid, employee_id, pay_period_id, work_base_id, revisi, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, NOW(), NOW())`,
+			uid(), empID, periodID, wbID, revisi).Error; err != nil {
+			t.Fatalf("insert member %d: %v", i, err)
+		}
+		if err := tx.Exec(`INSERT INTO employee_salaries
+			(uuid, employee_id, gaji_pokok, tunjangan_masa_kerja, effective_date, created_at, updated_at)
+			VALUES (?, ?, 4000000, 500000, ?, NOW(), NOW())`,
+			uid(), empID, startDate).Error; err != nil {
+			t.Fatalf("insert salary %d: %v", i, err)
+		}
+		if err := tx.Exec(`INSERT INTO employee_salary_components
+			(uuid, employee_id, salary_component_id, pay_period_id, created_at, updated_at)
+			VALUES (?, ?, ?, ?, NOW(), NOW())`,
+			uid(), empID, compID, periodID).Error; err != nil {
+			t.Fatalf("insert entitlement %d: %v", i, err)
+		}
+	}
+	empA, empB := empIDs[0], empIDs[1]
+
+	p := PeriodByMonth(tx, year, 12)
+	if p == nil {
+		t.Fatalf("split period not found")
+	}
+	h := &handler{deps: &core.Deps{DB: tx}}
+	rows, err := h.computeOnTheFly(p, nil, wbID)
+	if err != nil {
+		t.Fatalf("computeOnTheFly: %v", err)
+	}
+	gotA, gotB := false, false
+	for _, row := range rows {
+		if row.Segment == nil {
+			continue
+		}
+		if *row.Segment == "A" && row.EmpID == empA {
+			gotA = true
+			if row.Revisi != 150000 {
+				t.Errorf("segment A revisi = %v, want 150000 (manual)", row.Revisi)
+			}
+		}
+		if *row.Segment == "A" && row.EmpID == empB {
+			gotB = true
+			if row.Revisi != 0 {
+				t.Errorf("segment A revisi default = %v, want 0", row.Revisi)
+			}
+		}
+	}
+	if !gotA || !gotB {
+		t.Fatalf("segment A rows tidak ditemukan (gotA=%v gotB=%v, rows=%d)", gotA, gotB, len(rows))
 	}
 }

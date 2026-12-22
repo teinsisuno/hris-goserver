@@ -137,6 +137,27 @@ func (h *handler) preparesBetween(empID int64, start, end string) ([]prepareRow,
 	return rows, nil
 }
 
+// memberRevisiByPeriod loads the manual revisi column of employee period
+// members for one pay period. Employees without a member row default to 0.
+func memberRevisiByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) map[int64]float64 {
+	out := map[int64]float64{}
+	if periodID <= 0 || len(employeeIDs) == 0 {
+		return out
+	}
+	var rows []struct {
+		EmployeeID int64   `gorm:"column:employee_id"`
+		Revisi     float64 `gorm:"column:revisi"`
+	}
+	_ = db.Table("employee_period_members").
+		Select("employee_id, revisi").
+		Where("pay_period_id = ? AND employee_id IN ?", periodID, employeeIDs).
+		Scan(&rows).Error
+	for _, row := range rows {
+		out[row.EmployeeID] = row.Revisi
+	}
+	return out
+}
+
 func segmentDeductions(isPart1 bool, pph, potongan float64) (float64, float64) {
 	if isPart1 {
 		return 0, 0
@@ -213,6 +234,7 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 	pphMethodCache := map[int64]string{}
 	salaryCache := map[int64]map[int64]map[string]float64{}
 	metaCache := map[int64]map[int64]map[string]payrollread.ComponentMeta{}
+	revisiCache := map[int64]map[int64]float64{}
 
 	for _, empID := range memberIDs {
 		groupCode := groups[empID]
@@ -272,6 +294,7 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 				}
 				salaryCache[target.ID] = batch
 				metaCache[target.ID] = metaBatch
+				revisiCache[target.ID] = memberRevisiByPeriod(h.deps.DB, target.ID, memberIDs)
 			}
 			amounts := payrollread.PayrollAmounts(batch[empID], metaBatch[empID])
 			gajiPokok := amounts.GajiPokok
@@ -303,7 +326,7 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 			isPart1 := seg.Key != nil && *seg.Key == "A"
 			revisi := 0.0
 			if isPart1 {
-				revisi = -tjMasaKerja
+				revisi = revisiCache[target.ID][empID]
 			}
 			bpjsTk, bpjsKs, bpjsPen := 0.0, 0.0, 0.0
 			if !isPart1 {
@@ -1123,6 +1146,7 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 	}
 	salaryCache := map[int64]map[int64]map[string]float64{}
 	metaCache := map[int64]map[int64]map[string]payrollread.ComponentMeta{}
+	revisiCache := map[int64]map[int64]float64{}
 
 	month1End := endOfMonth(p.StartDate)
 	month2Start := startOfMonth(p.EndDate)
@@ -1212,6 +1236,7 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 				}
 				salaryCache[target.ID] = batch
 				metaCache[target.ID] = metaBatch
+				revisiCache[target.ID] = memberRevisiByPeriod(h.deps.DB, target.ID, empIDs)
 			}
 			amounts := payrollread.PayrollAmounts(batch[rec.EmployeeID], metaBatch[rec.EmployeeID])
 			gajiPokok := amounts.GajiPokok
@@ -1244,7 +1269,7 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 
 			revisi := 0.0
 			if isPart1 {
-				revisi = -tjMasaKerja
+				revisi = revisiCache[target.ID][rec.EmployeeID]
 			}
 			bpjsTk, bpjsKs, bpjsPen := 0.0, 0.0, 0.0
 			if !isPart1 {
