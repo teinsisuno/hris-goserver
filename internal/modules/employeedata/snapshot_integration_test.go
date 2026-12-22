@@ -487,3 +487,149 @@ func TestPeriodUpdateDataRefreshesSnapshots(t *testing.T) {
 		t.Fatalf("snapshot berubah pada periode terkunci: groups=%q salary=%q", stored.Groups, stored.Salary)
 	}
 }
+
+func TestPeriodMemberFieldsUpdate(t *testing.T) {
+	if os.Getenv("HRIS_EMP_IT") != "1" {
+		t.Skip("set HRIS_EMP_IT=1 to run against the development database")
+	}
+	cfg := config.Load()
+	gdb, err := db.Open(cfg.DSN)
+	if err != nil {
+		t.Fatalf("db: %v", err)
+	}
+	h := &handler{deps: &core.Deps{DB: gdb, Cfg: cfg}}
+	now := time.Now().Format("2006-01-02 15:04:05")
+	suffix := time.Now().UnixNano()
+	tag := fmt.Sprintf("%06d", suffix%1000000)
+	year := 2000 + int(suffix%4000)
+	month := int(suffix%12) + 1
+	periodCode := fmt.Sprintf("%04d-%02d", year, month)
+	wbCode := "ZF" + tag
+	if err := gdb.Exec(`INSERT INTO work_bases (uuid, code, name, type, is_active, created_at, updated_at)
+		VALUES (?, ?, 'ZZ Fields WB', 'branch', 1, ?, ?)`, uuid4(), wbCode, now, now).Error; err != nil {
+		t.Fatalf("insert work base: %v", err)
+	}
+	var wbID int64
+	gdb.Raw(`SELECT id FROM work_bases WHERE code = ?`, wbCode).Scan(&wbID)
+	if err := gdb.Exec(`INSERT INTO pay_periods
+		(uuid, name, period_year, period_month, status, start_date, end_date, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+		uuid4(), fmt.Sprintf("ZZ Fields %d-%d", year, month), year, month,
+		fmt.Sprintf("%04d-%02d-01", year, month), fmt.Sprintf("%04d-%02d-28", year, month), now, now).Error; err != nil {
+		t.Fatalf("insert period: %v", err)
+	}
+	var periodID int64
+	gdb.Raw(`SELECT id FROM pay_periods WHERE period_year = ? AND period_month = ?`, year, month).Scan(&periodID)
+	empCode := "ZFE" + tag
+	if err := gdb.Exec(`INSERT INTO employees (uuid, employee_code, nip, name, is_active, created_at, updated_at)
+		VALUES (?, ?, ?, 'ZZ Fields Karyawan', 1, ?, ?)`,
+		uuid4(), empCode, fmt.Sprintf("95%d", suffix%10000000), now, now).Error; err != nil {
+		t.Fatalf("insert employee: %v", err)
+	}
+	var empID int64
+	gdb.Raw(`SELECT id FROM employees WHERE employee_code = ?`, empCode).Scan(&empID)
+	if err := gdb.Exec(`INSERT INTO employee_period_members
+		(uuid, employee_id, pay_period_id, work_base_id, manual_insentif, pot_bank, revisi, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 11, 22, 33, ?, ?)`, uuid4(), empID, periodID, wbID, now, now).Error; err != nil {
+		t.Fatalf("insert member: %v", err)
+	}
+	var payRecordID int64
+	t.Cleanup(func() {
+		if payRecordID > 0 {
+			gdb.Exec(`DELETE FROM pay_records WHERE id = ?`, payRecordID)
+		}
+		gdb.Exec(`DELETE FROM employee_period_members WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employees WHERE id = ?`, empID)
+		gdb.Exec(`DELETE FROM pay_periods WHERE id = ?`, periodID)
+		gdb.Exec(`DELETE FROM work_bases WHERE id = ?`, wbID)
+	})
+
+	call := func(body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/employees/grouping/period/member-fields",
+			strings.NewReader(body))
+		rec := httptest.NewRecorder()
+		h.periodMemberFieldsUpdate(rec, req)
+		return rec
+	}
+	read := func() (ins, pot, rev float64) {
+		var row struct {
+			Insentif float64 `gorm:"column:manual_insentif"`
+			PotBank  float64 `gorm:"column:pot_bank"`
+			Revisi   float64 `gorm:"column:revisi"`
+		}
+		gdb.Raw(`SELECT manual_insentif, pot_bank, revisi FROM employee_period_members
+			WHERE employee_id = ? AND pay_period_id = ?`, empID, periodID).Scan(&row)
+		return row.Insentif, row.PotBank, row.Revisi
+	}
+
+	// (a) parsial: hanya manual_insentif, kolom lain tetap.
+	rec := call(fmt.Sprintf(`{"work_base_id":%d,"period":"%s","employee_id":%d,"manual_insentif":500000}`,
+		wbID, periodCode, empID))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("(a) status = %d body %s", rec.Code, rec.Body.String())
+	}
+	if ins, pot, rev := read(); ins != 500000 || pot != 22 || rev != 33 {
+		t.Fatalf("(a) stored = %v/%v/%v, want 500000/22/33", ins, pot, rev)
+	}
+	var resp struct {
+		Data struct {
+			EmployeeID     int64   `json:"employee_id"`
+			ManualInsentif float64 `json:"manual_insentif"`
+			PotBank        float64 `json:"pot_bank"`
+			Revisi         float64 `json:"revisi"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("(a) decode: %v", err)
+	}
+	if resp.Data.EmployeeID != empID || resp.Data.ManualInsentif != 500000 || resp.Data.PotBank != 22 || resp.Data.Revisi != 33 {
+		t.Fatalf("(a) response = %+v", resp.Data)
+	}
+
+	// (b) revisi negatif diterima.
+	rec = call(fmt.Sprintf(`{"work_base_id":%d,"period":"%s","employee_id":%d,"revisi":-50000}`,
+		wbID, periodCode, empID))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("(b) status = %d body %s", rec.Code, rec.Body.String())
+	}
+	if ins, _, rev := read(); ins != 500000 || rev != -50000 {
+		t.Fatalf("(b) stored = %v/%v, want 500000/-50000", ins, rev)
+	}
+
+	// (c) negatif untuk manual_insentif/pot_bank ditolak.
+	for _, field := range []string{"manual_insentif", "pot_bank"} {
+		rec = call(fmt.Sprintf(`{"work_base_id":%d,"period":"%s","employee_id":%d,"%s":-1}`,
+			wbID, periodCode, empID, field))
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("(c) %s negative status = %d, want 422", field, rec.Code)
+		}
+	}
+
+	// (d) bukan member periode.
+	rec = call(fmt.Sprintf(`{"work_base_id":%d,"period":"%s","employee_id":999999999,"revisi":1}`,
+		wbID, periodCode))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("(d) non-member status = %d, want 422 body %s", rec.Code, rec.Body.String())
+	}
+
+	// (e) terkunci: ditolak dan nilai tidak berubah.
+	if err := gdb.Exec(`INSERT INTO pay_records (uuid, pay_period_id, employee_id, status, locked_at, created_at, updated_at)
+		VALUES (?, ?, ?, 'locked', ?, ?, ?)`, uuid4(), periodID, empID, now, now, now).Error; err != nil {
+		t.Fatalf("insert pay record: %v", err)
+	}
+	gdb.Raw(`SELECT id FROM pay_records WHERE employee_id = ? AND pay_period_id = ?`, empID, periodID).Scan(&payRecordID)
+	rec = call(fmt.Sprintf(`{"work_base_id":%d,"period":"%s","employee_id":%d,"manual_insentif":777}`,
+		wbID, periodCode, empID))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("(e) locked status = %d, want 422 body %s", rec.Code, rec.Body.String())
+	}
+	if ins, _, _ := read(); ins != 500000 {
+		t.Fatalf("(e) manual_insentif berubah saat terkunci: %v", ins)
+	}
+
+	// (f) tanpa field apa pun.
+	rec = call(fmt.Sprintf(`{"work_base_id":%d,"period":"%s","employee_id":%d}`, wbID, periodCode, empID))
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("(f) empty fields status = %d, want 422", rec.Code)
+	}
+}

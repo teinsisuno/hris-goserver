@@ -52,6 +52,7 @@ func Mount(r chi.Router, d *core.Deps) {
 
 			r.Post("/api/v1/employees/grouping/period/bulk-update", h.groupingPeriodBulkUpdate)
 			r.Post("/api/v1/employees/grouping/period/update-data", h.periodUpdateData)
+			r.Patch("/api/v1/employees/grouping/period/member-fields", h.periodMemberFieldsUpdate)
 			r.Post("/api/v1/employees/grouping/period/carry-forward", h.groupingPeriodCarryForward)
 			r.Post("/api/v1/employees/grouping/period/import-from-file/preview", h.groupingPeriodImportPreview)
 			r.Post("/api/v1/employees/grouping/period/import-from-file", h.groupingPeriodImport)
