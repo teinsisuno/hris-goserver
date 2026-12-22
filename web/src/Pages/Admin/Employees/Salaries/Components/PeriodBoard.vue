@@ -53,7 +53,7 @@ const props = defineProps({
 
 const route = useRoute()
 const router = useRouter()
-const { get, post } = useApi()
+const { get, post, patch } = useApi()
 const { format: rupiah } = useCurrency()
 const notification = useNotificationStore()
 const permission = usePermissionStore()
@@ -94,6 +94,9 @@ const isLoading = ref(true)
 const isSaving = ref(false)
 const showFileUpdate = ref(false)
 const showNotInPeriod = ref(false)
+const editing = ref(null)
+const savingCell = ref(false)
+const isUpdatingData = ref(false)
 const searchQuery = ref('')
 const leftSelection = ref([])
 const rightSelection = ref([])
@@ -218,6 +221,66 @@ watch(selectedPeriod, (value) => {
 
     fetchBoard()
 })
+
+function isEditing(item, field) {
+    return editing.value?.employeeId === item.id && editing.value?.field === field
+}
+
+function startEdit(item, field) {
+    if (!canManage.value || item.locked || savingCell.value) return
+    editing.value = { employeeId: item.id, field, value: item[field] ?? 0 }
+}
+
+function cancelEdit() {
+    editing.value = null
+}
+
+async function commitEdit(item) {
+    const current = editing.value
+    if (!current || savingCell.value) return
+    editing.value = null
+    const numeric = Number(current.value)
+    if (!Number.isFinite(numeric) || numeric === Number(item[current.field] ?? 0)) return
+    savingCell.value = true
+    try {
+        const response = await patch('/api/v1/employees/grouping/period/member-fields', {
+            work_base_id: props.workBaseId,
+            period: selectedPeriod.value,
+            employee_id: item.id,
+            [current.field]: numeric,
+        })
+        const data = response.data ?? {}
+        item.manual_insentif = data.manual_insentif ?? item.manual_insentif
+        item.pot_bank = data.pot_bank ?? item.pot_bank
+        item.revisi = data.revisi ?? item.revisi
+    } catch (error) {
+        notification.addNotification(error.message || 'Gagal menyimpan data karyawan periode.', 'error')
+    } finally {
+        savingCell.value = false
+    }
+}
+
+async function updateData() {
+    if (!canManage.value || isUpdatingData.value) return
+    if (!confirm(`Ambil ulang snapshot group & komponen gaji untuk ${periodName.value}? Nilai manual tidak ditimpa.`)) return
+    isUpdatingData.value = true
+    try {
+        const response = await post('/api/v1/employees/grouping/period/update-data', {
+            work_base_id: props.workBaseId,
+            period: selectedPeriod.value,
+        })
+        const data = response.data ?? {}
+        notification.addNotification(
+            `Snapshot diperbarui: ${data.updated ?? 0} dari ${data.total ?? 0} karyawan.`,
+            'success'
+        )
+        await fetchBoard()
+    } catch (error) {
+        notification.addNotification(error.message || 'Gagal memperbarui snapshot.', 'error')
+    } finally {
+        isUpdatingData.value = false
+    }
+}
 
 function pickYear(year) {
     // Tahun berganti = bulan terdekat yang ada di tahun itu; kalau bulannya sama
@@ -411,6 +474,18 @@ async function carryForward() {
                             v-if="canManage"
                             variant="ghost"
                             size="sm"
+                            :loading="isUpdatingData"
+                            title="Ambil ulang snapshot group dan komponen gaji dari data terbaru"
+                            @click="updateData"
+                        >
+                            <template #icon-left><i class="bx bx-refresh text-base"></i></template>
+                            Update Data
+                        </BaseButton>
+
+                        <BaseButton
+                            v-if="canManage"
+                            variant="ghost"
+                            size="sm"
                             :loading="isSaving"
                             title="Salin daftar periode sebelumnya sebagai titik awal"
                             @click="carryForward"
@@ -489,15 +564,81 @@ async function carryForward() {
                         </template>
 
                         <template #item.manual_insentif="{ item }">
-                            <span class="text-sm text-(--text-main)">{{ rupiah(item.manual_insentif ?? 0) }}</span>
+                            <input
+                                v-if="isEditing(item, 'manual_insentif')"
+                                v-model="editing.value"
+                                type="number"
+                                step="any" min="0"
+                                class="ui-input h-8 w-32 text-sm"
+                                :disabled="savingCell"
+                                autofocus
+                                @keydown.enter.prevent="commitEdit(item)"
+                                @keydown.esc.prevent="cancelEdit"
+                                @blur="commitEdit(item)"
+                            />
+                            <button
+                                v-else
+                                type="button"
+                                class="text-sm text-left w-full rounded px-1 py-0.5 text-(--text-main)"
+                                :class="canManage && !item.locked ? 'hover:bg-(--bg-elevated) cursor-text' : 'cursor-default'"
+                                :disabled="!canManage || item.locked"
+                                :title="canManage && !item.locked ? 'Klik untuk mengubah' : ''"
+                                @click="startEdit(item, 'manual_insentif')"
+                            >
+                                {{ rupiah(item.manual_insentif ?? 0) }}
+                            </button>
                         </template>
 
                         <template #item.pot_bank="{ item }">
-                            <span class="text-sm text-(--text-main)">{{ rupiah(item.pot_bank ?? 0) }}</span>
+                            <input
+                                v-if="isEditing(item, 'pot_bank')"
+                                v-model="editing.value"
+                                type="number"
+                                step="any" min="0"
+                                class="ui-input h-8 w-32 text-sm"
+                                :disabled="savingCell"
+                                autofocus
+                                @keydown.enter.prevent="commitEdit(item)"
+                                @keydown.esc.prevent="cancelEdit"
+                                @blur="commitEdit(item)"
+                            />
+                            <button
+                                v-else
+                                type="button"
+                                class="text-sm text-left w-full rounded px-1 py-0.5 text-(--text-main)"
+                                :class="canManage && !item.locked ? 'hover:bg-(--bg-elevated) cursor-text' : 'cursor-default'"
+                                :disabled="!canManage || item.locked"
+                                :title="canManage && !item.locked ? 'Klik untuk mengubah' : ''"
+                                @click="startEdit(item, 'pot_bank')"
+                            >
+                                {{ rupiah(item.pot_bank ?? 0) }}
+                            </button>
                         </template>
 
                         <template #item.revisi="{ item }">
-                            <span class="text-sm text-(--text-main)">{{ rupiah(item.revisi ?? 0) }}</span>
+                            <input
+                                v-if="isEditing(item, 'revisi')"
+                                v-model="editing.value"
+                                type="number"
+                                step="any"
+                                class="ui-input h-8 w-32 text-sm"
+                                :disabled="savingCell"
+                                autofocus
+                                @keydown.enter.prevent="commitEdit(item)"
+                                @keydown.esc.prevent="cancelEdit"
+                                @blur="commitEdit(item)"
+                            />
+                            <button
+                                v-else
+                                type="button"
+                                class="text-sm text-left w-full rounded px-1 py-0.5 text-(--text-main)"
+                                :class="canManage && !item.locked ? 'hover:bg-(--bg-elevated) cursor-text' : 'cursor-default'"
+                                :disabled="!canManage || item.locked"
+                                :title="canManage && !item.locked ? 'Klik untuk mengubah' : ''"
+                                @click="startEdit(item, 'revisi')"
+                            >
+                                {{ rupiah(item.revisi ?? 0) }}
+                            </button>
                         </template>
 
                         <template #item.actions="{ item }">
