@@ -46,7 +46,7 @@ const isLeft = computed(() => props.side === 'left')
 
 const panelClasses = computed(
   () => `fixed top-0 z-50 h-screen max-w-[92vw] ${sizeClasses[props.size] || sizeClasses.md}
-         ${isLeft.value ? 'left-0 border-r' : 'right-0 border-l'} border-(--border-soft) shadow-2xl flex flex-col`,
+         bg-(--bg-card) ${isLeft.value ? 'left-0 border-r' : 'right-0 border-l'} border-(--border-soft) shadow-2xl flex flex-col`,
 )
 
 function close() {
