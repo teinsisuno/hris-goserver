@@ -1,0 +1,61 @@
+# Konfigurasi Air untuk development lokal.
+# Jalankan dari root proyek: air -c .air.toml
+# Build memakai binari sementara di tmpx/air, jadi hris.exe di root tidak disentuh.
+root = "."
+testdata_dir = "testdata"
+tmp_dir = "tmpx/air"
+
+[build]
+  args_bin = []
+  bin = "tmpx\\air\\hris-dev.exe"
+  cmd = "go build -o ./tmpx/air/hris-dev.exe ./cmd/hris"
+  delay = 1000
+  exclude_dir = [
+    "web",
+    "dist",
+    "docs",
+    "storage",
+    "scripts",
+    "installer",
+    "local",
+    "tmpx",
+    "update-staging",
+    ".git",
+    ".claude",
+    ".superpowers",
+  ]
+  exclude_file = []
+  exclude_regex = ["_test\\.go$"]
+  exclude_unchanged = false
+  follow_symlink = false
+  full_bin = ""
+  include_dir = []
+  include_ext = ["go"]
+  include_file = []
+  kill_delay = "0s"
+  log = "tmpx/air/build-errors.log"
+  poll = false
+  poll_interval = 0
+  rerun = false
+  rerun_delay = 500
+  send_interrupt = false
+  stop_on_error = false
+
+[color]
+  app = ""
+  build = "yellow"
+  main = "magenta"
+  watcher = "cyan"
+  run = "green"
+
+[log]
+  main_only = false
+  time = false
+  silent = false
+
+[misc]
+  clean_on_exit = false
+
+[screen]
+  clear_on_rebuild = false
+  keep_scroll = true
