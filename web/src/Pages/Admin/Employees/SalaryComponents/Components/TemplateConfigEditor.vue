@@ -98,7 +98,10 @@ const slotOptions = computed(() =>
 )
 
 function patch(partial) {
-  emit('update:konfigurasi', { ...props.konfigurasi, ...partial })
+  // `child` wajib ada di payload untuk template hitungan; nilai bawaan yang
+  // ditampilkan di select harus ikut tersimpan walau select belum disentuh.
+  const defaults = props.template === 'hitungan' ? { child: child.value } : {}
+  emit('update:konfigurasi', { ...defaults, ...props.konfigurasi, ...partial })
 }
 
 // ── Persentase ──────────────────────────────────────────────────────────

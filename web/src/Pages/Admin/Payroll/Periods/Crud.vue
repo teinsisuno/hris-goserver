@@ -6,12 +6,20 @@
         <h1 class="text-xl font-semibold text-(--text-main)">Penggajian</h1>
         <p class="text-sm text-(--text-muted) mt-1">Kelola periode penggajian</p>
       </div>
-      <BaseButton variant="primary" :disabled="!canCreate" @click="openCreate">
-        <template #icon-left>
-          <IconPlus class="w-4 h-4" />
-        </template>
-        Tambah Periode
-      </BaseButton>
+      <div class="flex items-center gap-2">
+        <BaseButton variant="secondary" :disabled="!canCreate" @click="openGenerate">
+          <template #icon-left>
+            <IconCalendarCheck class="w-4 h-4" />
+          </template>
+          Generate Periode
+        </BaseButton>
+        <BaseButton variant="primary" :disabled="!canCreate" @click="openCreate">
+          <template #icon-left>
+            <IconPlus class="w-4 h-4" />
+          </template>
+          Tambah Periode
+        </BaseButton>
+      </div>
     </div>
 
     <!-- Table -->
@@ -32,7 +40,7 @@
           <tbody>
             <tr v-if="periods.length === 0">
               <td colspan="7" class="px-4 py-12 text-center text-(--text-muted)">
-                Belum ada periode. Klik "Tambah Periode" untuk membuat.
+                Belum ada periode. Klik "Tambah Periode" atau "Generate Periode" untuk membuat.
               </td>
             </tr>
             <tr
@@ -95,6 +103,39 @@
       </template>
     </BaseModal>
 
+    <!-- Modal Generate Periode -->
+    <BaseModal :show="showGenerateModal" title="Generate Periode" @close="closeGenerateModal">
+      <div class="space-y-4">
+        <TextInput
+          :model-value="generateForm.period_year"
+          @update:model-value="onGenerateYearChange"
+          label="Tahun Periode"
+          type="number"
+          placeholder="Contoh: 2026"
+        />
+        <div class="grid grid-cols-2 gap-4">
+          <TextInput v-model="generateForm.start_date" label="Tanggal Start Periode" type="date" />
+          <TextInput v-model="generateForm.end_date" label="Tanggal Akhir Periode" type="date" />
+        </div>
+        <p class="text-xs text-(--text-muted)">
+          Periode dibuat bulanan mulai tanggal start sampai tanggal akhir. Kode periode mengikuti bulan tanggal akhir tiap periode.
+        </p>
+        <label class="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" v-model="generateForm.is_split" class="rounded border-(--border-soft) text-(--primary) focus:ring-(--primary)" />
+          <span class="text-sm text-(--text-main)">Split Periode (is_split)</span>
+        </label>
+        <div v-if="generateError" class="px-3 py-2 bg-(--danger)/10 border border-(--danger)/30 rounded text-sm text-(--danger)">
+          {{ generateError }}
+        </div>
+      </div>
+      <template #footer>
+        <BaseButton variant="ghost" @click="closeGenerateModal">Batal</BaseButton>
+        <BaseButton variant="primary" :loading="generating" :disabled="generating || !canCreate" @click="handleGenerate">
+          {{ generating ? 'Menggenerate...' : 'Generate' }}
+        </BaseButton>
+      </template>
+    </BaseModal>
+
     <!-- Locked Warning Modal (logic_payroll_baru.md §5/#11) -->
     <BaseModal :show="showLockedModal" @close="showLockedModal = false" title="Payroll Terkunci">
       <div class="p-4 space-y-4">
@@ -119,11 +160,13 @@ import BaseCard from '@/Components/BaseCard.vue'
 import BaseModal from '@/Components/BaseModal.vue'
 import Badge from '@/Components/Badge.vue'
 import TextInput from '@/Components/TextInput.vue'
-import { IconPlus } from '@/Components/Icons/index.js'
+import { IconPlus, IconCalendarCheck } from '@/Components/Icons/index.js'
 import { useApi } from '@/composables/useApi'
+import { useNotification } from '@/composables/useNotification'
 import { usePermissionStore } from '@/Stores/permission'
 
 const { get, post, put, destroy } = useApi()
+const notify = useNotification()
 const router = useRouter()
 const permission = usePermissionStore()
 const canCreate = permission.canCreate('payroll_periods')
@@ -136,6 +179,15 @@ const editing = ref(null)
 const saving = ref(false)
 const error = ref('')
 const showLockedModal = ref(false)
+const showGenerateModal = ref(false)
+const generating = ref(false)
+const generateError = ref('')
+const generateForm = ref({
+  period_year: new Date().getFullYear(),
+  start_date: '',
+  end_date: '',
+  is_split: false,
+})
 
 const form = ref({
   name: '',
@@ -170,6 +222,70 @@ function openEdit(p) {
 function closeModal() {
   showModal.value = false
   editing.value = null
+}
+
+function defaultGenerateDates(year) {
+  return {
+    start_date: `${year - 1}-12-25`,
+    end_date: `${year}-12-24`,
+  }
+}
+
+function openGenerate() {
+  const year = new Date().getFullYear()
+  generateForm.value = {
+    period_year: year,
+    ...defaultGenerateDates(year),
+    is_split: false,
+  }
+  generateError.value = ''
+  showGenerateModal.value = true
+}
+
+function closeGenerateModal() {
+  showGenerateModal.value = false
+  generating.value = false
+}
+
+function onGenerateYearChange(value) {
+  generateForm.value.period_year = value
+  const year = Number(value)
+  if (Number.isInteger(year) && year >= 1900 && year <= 2999) {
+    Object.assign(generateForm.value, defaultGenerateDates(year))
+  }
+}
+
+async function handleGenerate() {
+  generateError.value = ''
+  const year = Number(generateForm.value.period_year)
+  if (!Number.isInteger(year) || year < 1900 || year > 2999) {
+    generateError.value = 'Tahun periode wajib diisi dengan benar.'
+    return
+  }
+  if (!generateForm.value.start_date || !generateForm.value.end_date) {
+    generateError.value = 'Tanggal start dan tanggal akhir periode wajib diisi.'
+    return
+  }
+  if (generateForm.value.end_date < generateForm.value.start_date) {
+    generateError.value = 'Tanggal akhir periode harus sama atau setelah tanggal start periode.'
+    return
+  }
+  generating.value = true
+  try {
+    const res = await post('/api/v1/payroll/periods/generate', {
+      period_year: year,
+      start_date: generateForm.value.start_date,
+      end_date: generateForm.value.end_date,
+      is_split: generateForm.value.is_split,
+    })
+    notify.success(res?.message || 'Periode berhasil digenerate.')
+    showGenerateModal.value = false
+    await fetchPeriods()
+  } catch (e) {
+    generateError.value = e?.message || 'Gagal generate periode.'
+  } finally {
+    generating.value = false
+  }
 }
 
 async function handleSave() {

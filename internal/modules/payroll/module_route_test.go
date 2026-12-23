@@ -24,6 +24,7 @@ func TestPayrollRouteMatrix(t *testing.T) {
 	want := []string{
 		"GET /api/v1/payroll/periods",
 		"POST /api/v1/payroll/periods",
+		"POST /api/v1/payroll/periods/generate",
 		"GET /api/v1/payroll/periods/{id}",
 		"PUT /api/v1/payroll/periods/{id}",
 		"PATCH /api/v1/payroll/periods/{id}",

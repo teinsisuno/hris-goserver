@@ -23,9 +23,11 @@ import (
 
 // ── Karyawan Periode board ─────────────────────────────────────────────────
 
-// boardEmployeeQuery is the single definition of "who is on the board": the
-// latest placement in the work base, plus anyone already marked as a member of
-// this period+work base (so a moved employee can still be released).
+// boardEmployees is the single definition of "who is on the board": every
+// employee whose latest placement is in the selected work base (open or
+// closed), plus anyone already marked as a member of this period+work base (so
+// a moved employee can still be released). The period dates do not filter the
+// roster; HR decides membership per period.
 func (h *handler) boardEmployees(p *payPeriod, workBaseID int64, search string) []employeeLite {
 	q := h.db().Table("employees e").
 		Select("e.id, e.employee_code, e.nip, e.nik, e.name, e.photo, e.is_active, e.no_urut").
@@ -35,23 +37,13 @@ func (h *handler) boardEmployees(p *payPeriod, workBaseID int64, search string) 
 		q = q.Where(`(
 			EXISTS (SELECT 1 FROM employee_work_histories wh
 				WHERE wh.employee_id = e.id AND wh.deleted_at IS NULL AND wh.work_base_id = ?
-				  AND wh.start_date <= ? AND (wh.end_date IS NULL OR wh.end_date >= ?)
-				  AND NOT EXISTS (SELECT 1 FROM employee_work_histories earlier
-					WHERE earlier.employee_id = e.id AND earlier.deleted_at IS NULL
-					  AND earlier.start_date <= ? AND (earlier.end_date IS NULL OR earlier.end_date >= ?)
-					  AND (earlier.start_date < wh.start_date
-					       OR (earlier.start_date = wh.start_date AND earlier.id < wh.id))))
+				  AND NOT EXISTS (SELECT 1 FROM employee_work_histories newer
+					WHERE newer.employee_id = wh.employee_id AND newer.deleted_at IS NULL
+					  AND (newer.start_date > wh.start_date
+					       OR (newer.start_date = wh.start_date AND newer.id > wh.id))))
 			OR EXISTS (SELECT 1 FROM employee_period_members m
 				WHERE m.employee_id = e.id AND m.pay_period_id = ? AND m.work_base_id = ?)
-		)`, workBaseID, p.EndDate, p.StartDate, p.EndDate, p.StartDate, p.ID, workBaseID)
-	} else {
-		q = q.Where(`(
-			EXISTS (SELECT 1 FROM employee_work_histories wh
-				WHERE wh.employee_id = e.id AND wh.deleted_at IS NULL
-				  AND wh.start_date <= ? AND (wh.end_date IS NULL OR wh.end_date >= ?))
-			OR EXISTS (SELECT 1 FROM employee_period_members m
-				WHERE m.employee_id = e.id AND m.pay_period_id = ?)
-		)`, p.EndDate, p.StartDate, p.ID)
+		)`, workBaseID, p.ID, workBaseID)
 	}
 
 	if term := strings.TrimSpace(search); term != "" {
@@ -517,23 +509,15 @@ func (h *handler) employeeOnBoardTx(tx *gorm.DB, p *payPeriod, workBaseID, emplo
 		tx.Raw(`SELECT COUNT(*) FROM employees e WHERE e.id = ? AND e.deleted_at IS NULL AND (
 			EXISTS (SELECT 1 FROM employee_work_histories wh
 				WHERE wh.employee_id = e.id AND wh.deleted_at IS NULL AND wh.work_base_id = ?
-				  AND wh.start_date <= ? AND (wh.end_date IS NULL OR wh.end_date >= ?)
-				  AND NOT EXISTS (SELECT 1 FROM employee_work_histories earlier
-					WHERE earlier.employee_id = e.id AND earlier.deleted_at IS NULL
-					  AND earlier.start_date <= ? AND (earlier.end_date IS NULL OR earlier.end_date >= ?)
-					  AND (earlier.start_date < wh.start_date
-					       OR (earlier.start_date = wh.start_date AND earlier.id < wh.id))))
+				  AND NOT EXISTS (SELECT 1 FROM employee_work_histories newer
+					WHERE newer.employee_id = wh.employee_id AND newer.deleted_at IS NULL
+					  AND (newer.start_date > wh.start_date
+					       OR (newer.start_date = wh.start_date AND newer.id > wh.id))))
 			OR EXISTS (SELECT 1 FROM employee_period_members m
 				WHERE m.employee_id = e.id AND m.pay_period_id = ? AND m.work_base_id = ?)
-		)`, employeeID, workBaseID, p.EndDate, p.StartDate, p.EndDate, p.StartDate, p.ID, workBaseID).Scan(&n)
+		)`, employeeID, workBaseID, p.ID, workBaseID).Scan(&n)
 	} else {
-		tx.Raw(`SELECT COUNT(*) FROM employees e WHERE e.id = ? AND e.deleted_at IS NULL AND (
-			EXISTS (SELECT 1 FROM employee_work_histories wh
-				WHERE wh.employee_id = e.id AND wh.deleted_at IS NULL
-				  AND wh.start_date <= ? AND (wh.end_date IS NULL OR wh.end_date >= ?))
-			OR EXISTS (SELECT 1 FROM employee_period_members m
-				WHERE m.employee_id = e.id AND m.pay_period_id = ?)
-		)`, employeeID, p.EndDate, p.StartDate, p.ID).Scan(&n)
+		tx.Raw(`SELECT COUNT(*) FROM employees e WHERE e.id = ? AND e.deleted_at IS NULL`, employeeID).Scan(&n)
 	}
 	return n > 0
 }
@@ -747,13 +731,15 @@ type importFile struct {
 }
 
 type resolvedImport struct {
-	File       importFile
-	InFile     []int64
-	WillAdd    []int64
-	WillRemove []int64
-	Unknown    []identifierRow
-	Outside    []httpx.H
-	Summary    httpx.H
+	File               importFile
+	InFile             []int64
+	WillAdd            []int64
+	WillRemove         []int64
+	Unknown            []identifierRow
+	Outside            []httpx.H
+	OutsideNoPlacement int
+	OutsideOtherBase   int
+	Summary            httpx.H
 }
 
 func (h *handler) resolveImport(p *payPeriod, workBaseID int64, path string) (*resolvedImport, string) {
@@ -814,7 +800,7 @@ func (h *handler) resolveImport(p *payPeriod, workBaseID int64, path string) (*r
 	}
 
 	inFile := []int64{}
-	outside := []httpx.H{}
+	outsideIDs := []int64{}
 	seenMatched := map[int64]bool{}
 	for _, id := range matched {
 		if seenMatched[id] {
@@ -824,8 +810,28 @@ func (h *handler) resolveImport(p *payPeriod, workBaseID int64, path string) (*r
 		if eligible[id] {
 			inFile = append(inFile, id)
 		} else {
-			outside = append(outside, httpx.H{"employee_id": id, "name": h.employeeName(id)})
+			outsideIDs = append(outsideIDs, id)
 		}
+	}
+
+	// Outside the board: latest placement is in another work base, or the
+	// employee has no placement history at all.
+	latestBase := h.latestPlacementWorkBase(outsideIDs)
+	outside := make([]httpx.H, 0, len(outsideIDs))
+	outsideNoPlacement, outsideOtherBase := 0, 0
+	for _, id := range outsideIDs {
+		reason := "no_placement"
+		if _, hasBase := latestBase[id]; hasBase {
+			reason = "other_work_base"
+			outsideOtherBase++
+		} else {
+			outsideNoPlacement++
+		}
+		outside = append(outside, httpx.H{
+			"employee_id": id,
+			"name":        h.employeeName(id),
+			"reason":      reason,
+		})
 	}
 
 	current := h.periodMemberIDs(p.ID, &workBaseID)
@@ -850,21 +856,52 @@ func (h *handler) resolveImport(p *payPeriod, workBaseID int64, path string) (*r
 	}
 
 	return &resolvedImport{
-		File:       file,
-		InFile:     inFile,
-		WillAdd:    willAdd,
-		WillRemove: willRemove,
-		Unknown:    unknown,
-		Outside:    outside,
+		File:               file,
+		InFile:             inFile,
+		WillAdd:            willAdd,
+		WillRemove:         willRemove,
+		Unknown:            unknown,
+		Outside:            outside,
+		OutsideNoPlacement: outsideNoPlacement,
+		OutsideOtherBase:   outsideOtherBase,
 		Summary: httpx.H{
-			"in_file":        len(inFile),
-			"will_add":       len(willAdd),
-			"will_remove":    len(willRemove),
-			"will_unchanged": len(inFile) - len(willAdd),
-			"unknown":        len(unknown),
-			"outside_scope":  len(outside),
+			"in_file":              len(inFile),
+			"will_add":             len(willAdd),
+			"will_remove":          len(willRemove),
+			"will_unchanged":       len(inFile) - len(willAdd),
+			"unknown":              len(unknown),
+			"outside_scope":        len(outside),
+			"outside_no_placement": outsideNoPlacement,
+			"outside_other_base":   outsideOtherBase,
 		},
 	}, ""
+}
+
+// latestPlacementWorkBase maps employee id to the work base of the employee's
+// latest placement row (open or closed). Employees with no placement history
+// are omitted.
+func (h *handler) latestPlacementWorkBase(ids []int64) map[int64]int64 {
+	out := make(map[int64]int64, len(ids))
+	if len(ids) == 0 {
+		return out
+	}
+	var rows []struct {
+		EmployeeID int64         `gorm:"column:employee_id"`
+		WorkBaseID sql.NullInt64 `gorm:"column:work_base_id"`
+	}
+	h.db().Raw(`SELECT wh.employee_id, wh.work_base_id
+		FROM employee_work_histories wh
+		WHERE wh.deleted_at IS NULL AND wh.employee_id IN ?
+		  AND NOT EXISTS (SELECT 1 FROM employee_work_histories newer
+			WHERE newer.employee_id = wh.employee_id AND newer.deleted_at IS NULL
+			  AND (newer.start_date > wh.start_date
+			       OR (newer.start_date = wh.start_date AND newer.id > wh.id)))`, ids).Scan(&rows)
+	for _, row := range rows {
+		if row.WorkBaseID.Valid {
+			out[row.EmployeeID] = row.WorkBaseID.Int64
+		}
+	}
+	return out
 }
 
 func (h *handler) employeeName(id int64) any {
@@ -1049,6 +1086,8 @@ func (h *handler) groupingPeriodImport(w http.ResponseWriter, r *http.Request) {
 	out["in_file"] = len(resolved.InFile)
 	out["unknown"] = len(resolved.Unknown)
 	out["outside_scope"] = len(resolved.Outside)
+	out["outside_no_placement"] = resolved.OutsideNoPlacement
+	out["outside_other_base"] = resolved.OutsideOtherBase
 
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"message": "Daftar periode diselaraskan ke berkas.",

@@ -217,7 +217,8 @@ onMounted(() => {
 
         <p class="text-xs text-(--text-muted) mt-2">
           Format .xlsx, .xls, atau .csv. Maksimal 10 MB. Kolom dibaca dari namanya —
-          <strong>NIP</strong>, Gaji Pokok, Tunjangan Skill, Insentif, Premi, Tanggal Efektif.
+          <strong>NIP</strong>, Nama, Gaji Pokok, Tunjangan, Premi, Insentif, Tanggal Efektif,
+          End Date. Baris judul di atas header (seperti template Gaji Karyawan) dilewati otomatis.
         </p>
       </div>
 

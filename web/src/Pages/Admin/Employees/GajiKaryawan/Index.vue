@@ -14,7 +14,7 @@ import SelectInput from '../../../../Components/SelectInput.vue'
 import DataTable from '../../../../Components/Table/DataTable.vue'
 import Pagination from '../../../../Components/Table/Pagination.vue'
 import SalaryFormModal from './Components/SalaryFormModal.vue'
-import { IconEye, IconPlus, IconUpload } from '../../../../Components/Icons/index.js'
+import { IconDownload, IconEye, IconPlus, IconUpload } from '../../../../Components/Icons/index.js'
 
 /**
  * Halaman **Gaji Karyawan** — tempat angka gaji ditulis.
@@ -56,6 +56,7 @@ const changeType = ref('')
 
 const showForm = ref(false)
 const saving = ref(false)
+const exporting = ref(false)
 const formErrors = ref({})
 
 const canEdit = computed(() => permission.canUpdate('employee_salaries'))
@@ -126,6 +127,36 @@ async function load() {
 function openCreate() {
   formErrors.value = {}
   showForm.value = true
+}
+
+async function exportData() {
+  exporting.value = true
+  try {
+    const token = localStorage.getItem('token')
+    const res = await fetch(`${ENDPOINT}/export`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+
+    if (!res.ok) throw new Error('Gagal export')
+
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+
+    const disposition = res.headers.get('Content-Disposition') || ''
+    const name = disposition.match(/filename="?([^"]+)"?/)?.[1]
+    link.download = name || `gaji-karyawan-${new Date().toISOString().slice(0, 10)}.xlsx`
+
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  } catch (error) {
+    notification.error(error.message || 'Gagal mengunduh berkas gaji.')
+  } finally {
+    exporting.value = false
+  }
 }
 
 async function submitForm(payload) {
@@ -216,6 +247,17 @@ onMounted(async () => {
       </div>
 
       <div class="ui-toolbar">
+        <BaseButton
+          v-if="permission.canView('employee_salaries')"
+          variant="secondary"
+          :loading="exporting"
+          title="Export seluruh riwayat gaji karyawan ke Excel"
+          @click="exportData"
+        >
+          <template #icon-left><IconDownload class="w-4 h-4" /></template>
+          Export Excel
+        </BaseButton>
+
         <BaseButton
           v-if="permission.canCreate('employee_salaries')"
           variant="secondary"

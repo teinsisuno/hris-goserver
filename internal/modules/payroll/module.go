@@ -30,6 +30,7 @@ func Mount(r chi.Router, d *core.Deps) {
 			// Periode penggajian
 			r.With(periodRead).Get("/periods", h.periodsIndex)
 			r.With(auth.RequireCreate("payroll_periods")).Post("/periods", h.periodStore)
+			r.With(auth.RequireCreate("payroll_periods")).Post("/periods/generate", h.periodGenerate)
 			r.With(auth.RequireView("payroll_periods")).Get("/periods/{id}", h.periodShow)
 			r.With(auth.RequireUpdate("payroll_periods")).Put("/periods/{id}", h.periodUpdate)
 			r.With(auth.RequireUpdate("payroll_periods")).Patch("/periods/{id}", h.periodUpdate)

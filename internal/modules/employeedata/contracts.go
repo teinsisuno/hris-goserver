@@ -716,6 +716,49 @@ type contractImportRow struct {
 	Periode  int      `json:"periode"`
 }
 
+type contractImportCols struct {
+	nip, nama, tipe, start, end int
+}
+
+// contractImportColumns memetakan kolom berdasarkan nama header, bukan posisi,
+// supaya berkas dengan urutan kolom berbeda tetap terbaca dengan benar. Template
+// memakai "Start Data" (salah ketik lama) sedangkan ekspor/berkas lain memakai
+// "Start Date"; keduanya diterima.
+func contractImportColumns(raw [][]string) (contractImportCols, string) {
+	c := contractImportCols{nip: -1, nama: -1, tipe: -1, start: -1, end: -1}
+	if len(raw) == 0 {
+		return c, "Berkas kosong."
+	}
+	headings := map[string]int{}
+	for i, cell := range raw[0] {
+		headings[normalizeHeading(cell)] = i
+	}
+	col := func(keys ...string) int {
+		for _, key := range keys {
+			if idx, ok := headings[key]; ok {
+				return idx
+			}
+		}
+		return -1
+	}
+	c.nip = col("nip")
+	c.nama = col("nama", "name")
+	c.tipe = col("tipekontrak", "contracttype", "tipe", "jenis", "jeniskontrak")
+	c.start = col("startdata", "startdate", "tanggalmulai")
+	c.end = col("enddate", "tanggalakhir")
+	if c.nip < 0 || c.start < 0 || c.end < 0 || c.tipe < 0 {
+		return c, "Header tidak dikenali. Kolom wajib: NIP, Nama, Tipe Kontrak, Start Date, End Date, Durasi — pakai template terbaru yang disediakan."
+	}
+	return c, ""
+}
+
+func sheetCell(row []string, idx int) string {
+	if idx < 0 || idx >= len(row) {
+		return ""
+	}
+	return strings.TrimSpace(row[idx])
+}
+
 type contractImportAnalysis struct {
 	HeaderError string
 	Rows        []contractImportRow
@@ -750,20 +793,18 @@ func (h *handler) analyseContractImport(path string) *contractImportAnalysis {
 		a.HeaderError = "Berkas tidak bisa dibaca. Pastikan berkas Excel tidak rusak."
 		return a
 	}
-	if len(raw) == 0 {
-		a.HeaderError = "Berkas kosong."
-		return a
-	}
-	if len(raw[0]) == 0 || !strings.EqualFold(strings.TrimSpace(raw[0][0]), "nip") {
-		a.HeaderError = "Header tidak dikenali. Kolom pertama harus NIP, Nama, Tipe Kontrak, Start Data, End Date, Durasi — pakai template terbaru yang disediakan."
+	cols, headerErr := contractImportColumns(raw)
+	if headerErr != "" {
+		a.HeaderError = headerErr
 		return a
 	}
 
 	type periode struct {
-		row   int
-		start string
-		end   string
-		tipe  string
+		row    int
+		start  string
+		end    string
+		tipe   string
+		endBad bool
 	}
 	groups := map[string]struct {
 		nama  string
@@ -773,13 +814,7 @@ func (h *handler) analyseContractImport(path string) *contractImportAnalysis {
 	order := []string{}
 	for i := 1; i < len(raw); i++ {
 		row := raw[i]
-		cell := func(n int) string {
-			if n < len(row) {
-				return strings.TrimSpace(row[n])
-			}
-			return ""
-		}
-		nip := normalizeCell(cell(0))
+		nip := normalizeCell(sheetCell(row, cols.nip))
 		if nip == "" {
 			continue
 		}
@@ -787,17 +822,22 @@ func (h *handler) analyseContractImport(path string) *contractImportAnalysis {
 			order = append(order, nip)
 		}
 		g := groups[nip]
-		g.nama = cell(1)
+		g.nama = sheetCell(row, cols.nama)
 		if g.row == 0 {
 			g.row = i + 1
 		}
-		start := parseDateValue(cell(3))
+		start := parseDateValue(sheetCell(row, cols.start))
 		var end *string
-		if e := parseDateValue(cell(4)); e != nil {
-			end = e
+		endBad := false
+		if endRaw := sheetCell(row, cols.end); endRaw != "" {
+			if e := parseDateValue(endRaw); e != nil {
+				end = e
+			} else {
+				endBad = true
+			}
 		}
-		tipe := contractTypeCode(cell(2))
-		g.items = append(g.items, periode{row: i + 1, start: derefDate(start), end: derefDate(end), tipe: tipe})
+		tipe := contractTypeCode(sheetCell(row, cols.tipe))
+		g.items = append(g.items, periode{row: i + 1, start: derefDate(start), end: derefDate(end), tipe: tipe, endBad: endBad})
 		groups[nip] = g
 	}
 
@@ -811,6 +851,10 @@ func (h *handler) analyseContractImport(path string) *contractImportAnalysis {
 		for _, p := range g.items {
 			if p.start == "" {
 				messages = append(messages, fmt.Sprintf("Baris %d: tanggal mulai kosong atau tidak terbaca.", p.row))
+				continue
+			}
+			if p.endBad {
+				messages = append(messages, fmt.Sprintf("Baris %d: tanggal akhir tidak terbaca.", p.row))
 				continue
 			}
 			if p.end != "" && p.end < p.start {
@@ -1002,24 +1046,22 @@ func (h *handler) commitContractsForNIP(nip, path string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	cols, headerErr := contractImportColumns(raw)
+	if headerErr != "" {
+		return 0, fmt.Errorf("%s", headerErr)
+	}
 	written := 0
 	for i := 1; i < len(raw); i++ {
 		row := raw[i]
-		cell := func(n int) string {
-			if n < len(row) {
-				return strings.TrimSpace(row[n])
-			}
-			return ""
-		}
-		if normalizeCell(cell(0)) != nip {
+		if normalizeCell(sheetCell(row, cols.nip)) != nip {
 			continue
 		}
-		start := parseDateValue(cell(3))
+		start := parseDateValue(sheetCell(row, cols.start))
 		if start == nil {
 			continue
 		}
-		end := parseDateValue(cell(4))
-		tipe := contractTypeCode(cell(2))
+		end := parseDateValue(sheetCell(row, cols.end))
+		tipe := contractTypeCode(sheetCell(row, cols.tipe))
 		if err := h.upsertImportedContract(emp.ID, *start, derefDate(end), tipe); err != nil {
 			return written, err
 		}

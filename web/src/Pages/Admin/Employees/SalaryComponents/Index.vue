@@ -135,11 +135,27 @@ function openEdit(item) {
   showForm.value = true
 }
 
+function onTemplateChange(value) {
+  if (value === form.template) return
+
+  form.template = value
+  form.konfigurasi =
+    value === 'hitungan'
+      ? { child: 'masa_kerja_bertingkat', tingkatan: {}, tingkat: [] }
+      : {}
+}
+
 async function save() {
   saving.value = true
   errors.value = {}
 
   const payload = { ...form }
+  if (payload.template === 'hitungan') {
+    payload.konfigurasi = {
+      child: 'masa_kerja_bertingkat',
+      ...(payload.konfigurasi || {}),
+    }
+  }
 
   try {
     if (editingId.value) {
@@ -262,10 +278,11 @@ onMounted(fetchItems)
         </div>
 
         <SelectInput
-          v-model="form.template"
+          :model-value="form.template"
           label="Template"
           :options="TEMPLATE_OPTIONS"
           :error="fieldError('template')"
+          @update:model-value="onTemplateChange"
         />
 
         <TemplateConfigEditor

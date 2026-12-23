@@ -1375,6 +1375,7 @@ type salaryAnalysis struct {
 // were dropped silently.
 var salaryHeadingMap = map[string]string{
 	"nip":            "nip",
+	"nama":           "name",
 	"gajipokok":      "gaji_pokok",
 	"tunjanganskill": "tunjangan",
 	"tunjangan":      "tunjangan",
@@ -1383,10 +1384,47 @@ var salaryHeadingMap = map[string]string{
 	"premi":          "premi",
 	"tanggalefektif": "effective_date",
 	"tanggalakhir":   "end_date",
+	"enddate":        "end_date",
 	"nomorsurat":     "letter_number",
 	"nomersurat":     "letter_number",
 	"nosurat":        "letter_number",
 	"alasan":         "reason",
+}
+
+func parseSalaryHeaderRow(cells []string) (map[int]string, []string) {
+	columns := map[int]string{}
+	unknown := []string{}
+	for idx, cell := range cells {
+		label := strings.TrimSpace(cell)
+		if label == "" {
+			continue
+		}
+		target, ok := salaryHeadingMap[normalizeHeading(label)]
+		if !ok {
+			unknown = append(unknown, label)
+			continue
+		}
+		columns[idx] = target
+	}
+	return columns, unknown
+}
+
+// detectSalaryHeader finds the header row. Template gaji has a merged title
+// row ("Gaji Karyawan") above the header, while older files put the header on
+// row 1; the first row carrying any recognized heading wins.
+func detectSalaryHeader(raw [][]string) (int, map[int]string, []string) {
+	limit := len(raw)
+	if limit > 10 {
+		limit = 10
+	}
+	for i := 0; i < limit; i++ {
+		columns, unknown := parseSalaryHeaderRow(raw[i])
+		if len(columns) > 0 {
+			return i, columns, unknown
+		}
+	}
+	columns, unknown := parseSalaryHeaderRow(raw[0])
+	return 0, columns, unknown
 }
 
 func normalizeHeading(s string) string {
@@ -1428,19 +1466,8 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 		return a
 	}
 
-	columns := map[int]string{}
-	for idx, cell := range raw[0] {
-		label := strings.TrimSpace(cell)
-		if label == "" {
-			continue
-		}
-		target, ok := salaryHeadingMap[normalizeHeading(label)]
-		if !ok {
-			a.UnknownHeadings = append(a.UnknownHeadings, label)
-			continue
-		}
-		columns[idx] = target
-	}
+	headerRow, columns, unknown := detectSalaryHeader(raw)
+	a.UnknownHeadings = append(a.UnknownHeadings, unknown...)
 	required := []string{"nip", "gaji_pokok"}
 	found := map[string]bool{}
 	for _, t := range columns {
@@ -1463,7 +1490,7 @@ func (h *handler) analyseSalary(path string) *salaryAnalysis {
 		data map[string]string
 	}
 	candidates := []candidate{}
-	for i := 1; i < len(raw); i++ {
+	for i := headerRow + 1; i < len(raw); i++ {
 		blank := true
 		for _, cell := range raw[i] {
 			if strings.TrimSpace(cell) != "" {

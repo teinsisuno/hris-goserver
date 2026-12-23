@@ -7,11 +7,11 @@
  * berkas masuk periode, anggota buku ini yang tidak ada di berkas keluar.
  * Kolom selain identitas (mis. TOTAL) diabaikan — yang dibaca hanya *siapa*.
  *
- * Cakupannya **buku yang sedang dipegang**, bukan "karyawan yang beririsan dengan
- * rentang periode": papan dan berkas memakai query yang sama (`baseQuery()` di
- * `EmployeePeriodService`), jadi karyawan buku ini yang berhenti sebelum periode
- * mulai pun bisa ditandai lewat berkas. Yang dilaporkan `outside_scope` hanya
- * karyawan yang penempatan terakhirnya di buku lain.
+ * Cakupannya **buku yang sedang dipegang**: papan dan berkas memakai daftar
+ * karyawan yang sama (penempatan terakhir di buku ini, ditambah anggota periode
+ * yang sudah tercatat). Yang dilaporkan `outside_scope` adalah karyawan yang
+ * cocok NIP tetapi penempatan terakhirnya di buku lain, atau belum punya
+ * penempatan sama sekali.
  *
  * Daftar berkas diambil lewat endpoint periode (`.../period/files`), bukan
  * endpoint File Manager — supaya pemegang izin Pengelolaan Gaji bisa memilih
@@ -233,14 +233,25 @@ function formatSize(bytes) {
                     <Badge variant="danger">− {{ summary.will_remove ?? 0 }} keluar</Badge>
                     <Badge variant="neutral">{{ summary.will_unchanged ?? 0 }} tetap</Badge>
                     <Badge v-if="summary.unknown" variant="warning">{{ summary.unknown }} tak dikenal</Badge>
-                    <Badge v-if="summary.outside_scope" variant="info">{{ summary.outside_scope }} di luar buku</Badge>
+                    <Badge v-if="summary.outside_no_placement" variant="info">
+                        {{ summary.outside_no_placement }} belum ada penempatan
+                    </Badge>
+                    <Badge v-if="summary.outside_other_base" variant="info">
+                        {{ summary.outside_other_base }} di buku lain
+                    </Badge>
                 </div>
 
                 <p class="text-xs text-(--text-muted)">
                     {{ summary.in_file ?? 0 }} identitas di berkas cocok dengan karyawan buku ini.
-                    <span v-if="summary.outside_scope">
-                        {{ summary.outside_scope }} cocok tetapi penempatan terakhirnya bukan di buku
-                        ini, jadi dilewati.
+                    <span v-if="summary.outside_no_placement || summary.outside_other_base">
+                        Dilewati:
+                        <template v-if="summary.outside_no_placement">
+                            {{ summary.outside_no_placement }} belum punya penempatan kerja
+                        </template>
+                        <template v-if="summary.outside_no_placement && summary.outside_other_base"> dan </template>
+                        <template v-if="summary.outside_other_base">
+                            {{ summary.outside_other_base }} penempatan terakhirnya di buku lain
+                        </template>.
                     </span>
                 </p>
 

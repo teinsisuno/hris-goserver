@@ -30,6 +30,7 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.Get("/api/v1/employees/salary-records/employees", h.salaryRecEmployees)
 			r.Get("/api/v1/employees/salary-records/entitlements", h.salaryRecEntitlements)
 			r.Get("/api/v1/employees/salary-records", h.salaryRecIndex)
+			r.Get("/api/v1/employees/salary-records/export", h.salaryRecExport)
 			r.Get("/api/v1/employees/salary-records/{salary}", h.salaryRecShow)
 			r.Get("/api/v1/employees/{employee}/salary-records", h.salaryRecForEmployee)
 
