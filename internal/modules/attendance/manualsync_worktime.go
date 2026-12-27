@@ -248,9 +248,12 @@ func computeWorktime(in worktimeInput, cfg worktimeConfig) worktimeResult {
 	lemburDay := (shift && in.IsHoliday) || (!shift && (in.IsHoliday || in.IsSunday))
 	if lemburDay {
 		if hasIn && hasOut {
-			raw, overtime, _, review := worktimeScanResult(in, cfg, day)
+			raw, overtime, _, _ := worktimeScanResult(in, cfg, day)
 			res.Status, res.HariKerja = "lembur", 0
-			res.WaktuKerja, res.Overtime, res.ReviewStatus = raw, overtime, review
+			res.WaktuKerja, res.Overtime = raw, overtime
+			// Semua jam di hari Minggu/libur dihitung lembur, sehingga tidak
+			// ada review under_hour/over_hour terhadap jam kerja standar.
+			res.ReviewStatus = "lengkap"
 			return res
 		}
 		if !shift {

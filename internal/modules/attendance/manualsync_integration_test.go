@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -314,7 +315,7 @@ func TestManualSyncSaveOvernightManualCheckOut(t *testing.T) {
 	}
 }
 
-func TestManualSyncSaveHariKerjaAndClearsAnalysis(t *testing.T) {
+func TestManualSyncSaveRecalculatesAnalysisWhenTimesChange(t *testing.T) {
 	gdb, h := manualSyncTestHandler(t)
 	nano := time.Now().UnixNano()
 	empID := seedManualSyncEmployee(t, gdb, fmt.Sprintf("IT-MS-HK-%d", nano))
@@ -345,14 +346,63 @@ func TestManualSyncSaveHariKerjaAndClearsAnalysis(t *testing.T) {
 	}
 	gdb.Raw(`SELECT hari_kerja, waktu_kerja, overtime, status, review_status
 		FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
+	if !got.HariKerja.Valid || got.HariKerja.Float64 != 1 {
+		t.Fatalf("hari_kerja = %v, want hasil hitung ulang 1", got.HariKerja)
+	}
+	if !got.WaktuKerja.Valid || got.WaktuKerja.Int64 != 540 ||
+		!got.Overtime.Valid || got.Overtime.Int64 != 60 ||
+		!got.Status.Valid || got.Status.String != "hadir" ||
+		got.ReviewStatus != "lengkap" {
+		t.Fatalf("recalculated analysis = waktu=%v overtime=%v status=%v review=%q, want 540/60/hadir/lengkap",
+			got.WaktuKerja, got.Overtime, got.Status, got.ReviewStatus)
+	}
+	if !strings.Contains(body, `"items"`) || !strings.Contains(body, `"waktu_kerja":540`) {
+		t.Fatalf("response body tidak memuat hasil hitung ulang: %s", body)
+	}
+}
+
+func TestManualSyncSaveKeepsAnalysisWhenTimesUnchanged(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	nano := time.Now().UnixNano()
+	empID := seedManualSyncEmployee(t, gdb, fmt.Sprintf("IT-MS-KEEP-%d", nano))
+	date := "2099-02-09"
+	recID := seedManualDetect(t, gdb, empID, date, nil)
+	t.Cleanup(func() { gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ?`, empID) })
+	gdb.Exec(`UPDATE att_manual_detect SET check_in = ?, check_out = ?, hari_kerja = 1,
+		waktu_kerja = 500, overtime = 20, status = 'hadir', review_status = 'under_hour'
+		WHERE id = ?`, date+" 08:00:00", date+" 17:00:00", recID)
+
+	// Hanya hari_kerja yang diubah; jam tetap sama.
+	code, ok, body := postManualSyncSave(t, h, map[string]any{
+		"mode": "single",
+		"items": []map[string]any{{
+			"id":               recID,
+			"check_in_log_id":  "manual:08:00",
+			"check_out_log_id": "manual:17:00",
+			"hari_kerja":       0.5,
+		}},
+	})
+	if code != http.StatusOK || !ok {
+		t.Fatalf("save: http=%d body=%s", code, body)
+	}
+	var got struct {
+		HariKerja    sql.NullFloat64 `gorm:"column:hari_kerja"`
+		WaktuKerja   sql.NullInt64   `gorm:"column:waktu_kerja"`
+		Overtime     sql.NullInt64   `gorm:"column:overtime"`
+		Status       sql.NullString  `gorm:"column:status"`
+		ReviewStatus string          `gorm:"column:review_status"`
+	}
+	gdb.Raw(`SELECT hari_kerja, waktu_kerja, overtime, status, review_status
+		FROM att_manual_detect WHERE id = ?`, recID).Scan(&got)
 	if !got.HariKerja.Valid || got.HariKerja.Float64 != 0.5 {
 		t.Fatalf("hari_kerja = %v, want 0.5", got.HariKerja)
 	}
-	if got.WaktuKerja.Valid || got.Overtime.Valid || got.Status.Valid {
-		t.Fatalf("analysis not cleared: waktu=%v overtime=%v status=%v", got.WaktuKerja, got.Overtime, got.Status)
-	}
-	if got.ReviewStatus != "lengkap" {
-		t.Fatalf("review_status = %q, want lengkap", got.ReviewStatus)
+	if !got.WaktuKerja.Valid || got.WaktuKerja.Int64 != 500 ||
+		!got.Overtime.Valid || got.Overtime.Int64 != 20 ||
+		!got.Status.Valid || got.Status.String != "hadir" ||
+		got.ReviewStatus != "under_hour" {
+		t.Fatalf("analysis changed despite same times: waktu=%v overtime=%v status=%v review=%q",
+			got.WaktuKerja, got.Overtime, got.Status, got.ReviewStatus)
 	}
 }
 

@@ -936,12 +936,39 @@ function buildHariKerja(sel) {
   return sel.hariKerja === '' ? null : Number(sel.hariKerja)
 }
 
+function selectionTimesChanged(sel) {
+  const init = sel._initial
+  if (!init) return true
+  return sel.selectedIn !== init.selectedIn
+    || sel.selectedOut !== init.selectedOut
+    || sel.manualInTime !== init.manualInTime
+    || sel.manualOutTime !== init.manualOutTime
+}
+
+// Terapkan hasil save dari server (jam, analisis, dan hari_kerja hasil hitung
+// ulang) ke baris lokal dan sinkronkan dropdown hari_kerja.
+function applySavedRow(row, item) {
+  if (!item) return false
+  row.check_in = item.check_in
+  row.check_out = item.check_out
+  row.status = item.status
+  row.review_status = item.review_status
+  row.hari_kerja = item.hari_kerja
+  row.waktu_kerja = item.waktu_kerja
+  row.overtime = item.overtime
+  const sel = getSel(row.id)
+  sel.hariKerja = item.hari_kerja == null ? '' : String(item.hari_kerja)
+  sel._initial = snapSel(sel)
+  return true
+}
+
 async function saveRow(row, idx) {
   const sel = getSel(row.id)
   sel._saving = true
   resultBanner.value = null
 
   try {
+    const timesChanged = selectionTimesChanged(sel)
     const res = await post('/api/v1/attendance/manual-sync/save', {
       mode: 'single',
       items: [{
@@ -952,18 +979,18 @@ async function saveRow(row, idx) {
       }],
     })
 
-    // Update tampilan lokal: jam berubah → analisis lama dikosongkan.
     if (res.success !== false) {
-      const hasIn = sel.selectedIn !== 'null' && sel.selectedIn !== 'manual' ? true
-        : (sel.selectedIn === 'manual' && sel.manualInTime) ? true : false
-      const hasOut = sel.selectedOut !== 'null' && sel.selectedOut !== 'manual' ? true
-        : (sel.selectedOut === 'manual' && sel.manualOutTime) ? true : false
-      row.status = null
-      row.waktu_kerja = null
-      row.overtime = null
-      row.hari_kerja = buildHariKerja(sel)
-      row.review_status = (hasIn && hasOut) ? 'lengkap' : 'perhatian'
-      sel._initial = snapSel(sel)
+      const item = Array.isArray(res.items) ? res.items.find(it => it.id === row.id) : null
+      if (!applySavedRow(row, item)) {
+        // Fallback bila respons lama tanpa items.
+        if (timesChanged) {
+          row.status = null
+          row.waktu_kerja = null
+          row.overtime = null
+        }
+        row.hari_kerja = buildHariKerja(sel)
+        sel._initial = snapSel(sel)
+      }
     }
 
     await showBanner({ success: res.success !== false, message: res.message || 'Tersimpan.' })
@@ -982,31 +1009,31 @@ async function saveAll() {
   resultBanner.value = null
 
   try {
-    const items = filteredData.value.map(row => {
+    const dirtyInfo = filteredData.value.map(row => {
       const sel = getSel(row.id)
-      return {
-        id: row.id,
-        check_in_log_id: buildCheckId(sel.selectedIn, sel.manualInTime),
-        check_out_log_id: buildCheckId(sel.selectedOut, sel.manualOutTime),
-        hari_kerja: buildHariKerja(sel),
-      }
+      return { row, sel, timesChanged: selectionTimesChanged(sel) }
     })
+    const items = dirtyInfo.map(({ row, sel }) => ({
+      id: row.id,
+      check_in_log_id: buildCheckId(sel.selectedIn, sel.manualInTime),
+      check_out_log_id: buildCheckId(sel.selectedOut, sel.manualOutTime),
+      hari_kerja: buildHariKerja(sel),
+    }))
 
     const res = await post('/api/v1/attendance/manual-sync/save', { mode: 'all', items })
 
     if (res.success !== false) {
-      filteredData.value.forEach(row => {
-        const sel = getSel(row.id)
-        const hasIn = sel.selectedIn !== 'null' && sel.selectedIn !== 'manual' ? true
-          : (sel.selectedIn === 'manual' && sel.manualInTime) ? true : false
-        const hasOut = sel.selectedOut !== 'null' && sel.selectedOut !== 'manual' ? true
-          : (sel.selectedOut === 'manual' && sel.manualOutTime) ? true : false
-        row.status = null
-        row.waktu_kerja = null
-        row.overtime = null
-        row.hari_kerja = buildHariKerja(sel)
-        row.review_status = (hasIn && hasOut) ? 'lengkap' : 'perhatian'
-        sel._initial = snapSel(sel)
+      const byId = new Map((Array.isArray(res.items) ? res.items : []).map(it => [it.id, it]))
+      dirtyInfo.forEach(({ row, sel, timesChanged }) => {
+        if (!applySavedRow(row, byId.get(row.id))) {
+          if (timesChanged) {
+            row.status = null
+            row.waktu_kerja = null
+            row.overtime = null
+          }
+          row.hari_kerja = buildHariKerja(sel)
+          sel._initial = snapSel(sel)
+        }
       })
     }
 

@@ -986,6 +986,8 @@ func (h *handler) manualSyncSave(w http.ResponseWriter, r *http.Request) {
 	uid := currentUserID(r)
 	saved := 0
 	errs := []map[string]any{}
+	savedIDs := []int64{}
+	changedByDate := map[string][]int64{}
 	for _, item := range body.Items {
 		id := int64(toInt(item["id"]))
 		rec, err := h.loadManualDetect(id)
@@ -1021,19 +1023,20 @@ func (h *handler) manualSyncSave(w http.ResponseWriter, r *http.Request) {
 		} else {
 			delete(tsr, "manual_out")
 		}
-		reviewStatus := "perhatian"
-		if checkIn != nil && checkOut != nil {
-			reviewStatus = "lengkap"
-		}
+		timesChanged := !sameOptionalTime(checkIn, rec.CheckIn) || !sameOptionalTime(checkOut, rec.CheckOut)
 		sets := map[string]any{
 			"check_in": nullableTimeValue(checkIn), "check_out": nullableTimeValue(checkOut),
-			"time_scan_result": jsonObjectBytes(tsr), "review_status": reviewStatus,
-			// Editing the times makes the analysis stale. hari_kerja from the
-			// payload is kept; the rest is recomputed by Hitung Waktu Kerja.
-			"status": nil, "waktu_kerja": nil, "overtime": nil,
-			"updated_by": nullableID(uid),
+			"time_scan_result": jsonObjectBytes(tsr),
+			"updated_by":       nullableID(uid),
 		}
-		if v, ok := item["hari_kerja"]; ok {
+		if timesChanged {
+			// Jam berubah → analisis dihitung ulang setelah update (status,
+			// review, hari_kerja, waktu_kerja, overtime), sama seperti Hitung
+			// Waktu Kerja untuk baris ini.
+			changedByDate[rec.Date] = append(changedByDate[rec.Date], rec.EmployeeID)
+		} else if v, ok := item["hari_kerja"]; ok {
+			// Jam tetap: hanya hari_kerja yang bisa diubah manual; analisis
+			// lama (status/review/waktu_kerja/overtime) dipertahankan.
 			if v == nil || toString(v) == "" {
 				sets["hari_kerja"] = nil
 			} else {
@@ -1044,15 +1047,41 @@ func (h *handler) manualSyncSave(w http.ResponseWriter, r *http.Request) {
 			errs = append(errs, map[string]any{"id": id, "error": "gagal menyimpan"})
 			continue
 		}
+		savedIDs = append(savedIDs, id)
 		saved++
 	}
+
+	// Satu panggilan per tanggal untuk semua karyawan yang jamnya berubah pada
+	// tanggal itu; applyWorktime menimpa seluruh kolom analisis baris tersebut.
+	for date, empIDs := range changedByDate {
+		h.applyWorktime(date, date, uniqueInt64(empIDs), uid)
+	}
+
+	items := make([]map[string]any, 0, len(savedIDs))
+	for _, id := range savedIDs {
+		fresh, err := h.loadManualDetect(id)
+		if err != nil {
+			continue
+		}
+		items = append(items, map[string]any{
+			"id":            fresh.ID,
+			"check_in":      nullableDateTime(fresh.CheckIn),
+			"check_out":     nullableDateTime(fresh.CheckOut),
+			"status":        nullableString(fresh.Status),
+			"review_status": fresh.ReviewStatus,
+			"hari_kerja":    nullableFloat(fresh.HariKerja),
+			"waktu_kerja":   nullableInt(fresh.WaktuKerja),
+			"overtime":      nullableInt(fresh.Overtime),
+		})
+	}
+
 	success := len(errs) == 0
 	msg := sprintf("%d record disimpan.", saved)
 	if len(errs) > 0 {
 		msg += sprintf(" %d gagal.", len(errs))
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{
-		"success": success, "message": msg, "saved": saved, "errors": errs,
+		"success": success, "message": msg, "saved": saved, "errors": errs, "items": items,
 	})
 }
 
