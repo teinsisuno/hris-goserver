@@ -580,22 +580,6 @@ func (h *handler) hitungLemburEmployeeIDs(periodID, workBaseID int64, start, end
 	return h.employeeIDsInWorkBasePeriodStrict(workBaseID, start, end)
 }
 
-// employeeIDsInGroupCodes returns the employees belonging to any of the group
-// master codes.
-func (h *handler) employeeIDsInGroupCodes(codes []string) []int64 {
-	if len(codes) == 0 {
-		return []int64{}
-	}
-	var ids []int64
-	h.deps.DB.Raw(`SELECT DISTINCT gm.employee_id FROM employee_group_members gm
-		JOIN employee_group_masters g ON g.id = gm.employee_group_master_id
-		WHERE gm.deleted_at IS NULL AND g.code IN ?`, codes).Scan(&ids)
-	if ids == nil {
-		ids = []int64{}
-	}
-	return ids
-}
-
 func intersectIDs(a, b []int64) []int64 {
 	set := map[int64]bool{}
 	for _, v := range a {

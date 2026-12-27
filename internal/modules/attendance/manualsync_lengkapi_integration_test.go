@@ -209,12 +209,17 @@ func TestManualSyncEmployeesGroupFilter(t *testing.T) {
 	var masterID int64
 	gdb.Raw(`SELECT id FROM employee_group_masters WHERE code = ?`, code).Scan(&masterID)
 	t.Cleanup(func() { gdb.Exec(`DELETE FROM employee_group_masters WHERE id = ?`, masterID) })
+
+	// Snapshot murni: memberID cocok lewat groups JSON di Karyawan Periode;
+	// otherID punya keanggotaan live tanpa snapshot sehingga harus diabaikan.
+	groupsJSON := fmt.Sprintf(`[{"label":"PERHITUNGAN","master_id":%d,"code":%q,"name":"IT Group"}]`, masterID, code)
+	gdb.Exec("UPDATE employee_period_members SET `groups` = ? WHERE employee_id = ? AND pay_period_id = ?",
+		groupsJSON, memberID, periodID)
 	gdb.Exec(`INSERT INTO employee_group_members
 		(uuid, employee_id, employee_group_master_id, work_base_id, created_at, updated_at)
-		VALUES (?, ?, ?, ?, NOW(), NOW())`, randomUUID(), memberID, masterID, wbID)
-	// Hapus keanggotaan lebih dulu (t.Cleanup LIFO), baru master.
+		VALUES (?, ?, ?, ?, NOW(), NOW())`, randomUUID(), otherID, masterID, wbID)
 	t.Cleanup(func() {
-		gdb.Exec(`DELETE FROM employee_group_members WHERE employee_id = ? AND employee_group_master_id = ?`, memberID, masterID)
+		gdb.Exec(`DELETE FROM employee_group_members WHERE employee_group_master_id = ?`, masterID)
 	})
 
 	req := httptest.NewRequest(http.MethodGet, fmt.Sprintf(

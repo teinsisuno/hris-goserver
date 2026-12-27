@@ -113,7 +113,8 @@ func (h *handler) parseAutoSyncScope(w http.ResponseWriter, r *http.Request, req
 func (h *handler) autoSyncEmployeeIDs(scope *autoSyncScope) []int64 {
 	ids := h.employeeIDsInPeriodMembership(scope.periodID, scope.workBaseID)
 	if len(scope.groupCodes) > 0 {
-		ids = intersectIDs(ids, h.employeeIDsInGroupCodes(scope.groupCodes))
+		ids = filterEmployeeIDsByGroupCodes(ids,
+			h.periodGroupCodesByEmployee(scope.periodID, scope.workBaseID), scope.groupCodes)
 	}
 	return ids
 }
@@ -143,27 +144,7 @@ func (h *handler) autoSyncData(w http.ResponseWriter, r *http.Request) {
 
 		histories := h.workHistoriesFor(ids, scope.startDate, scope.endDate)
 
-		groupMap := map[int64][]string{}
-		var groupRows []struct {
-			EmployeeID int64  `gorm:"column:employee_id"`
-			Code       string `gorm:"column:code"`
-		}
-		h.deps.DB.Raw(`SELECT gm.employee_id, g.code FROM employee_group_members gm
-			JOIN employee_group_masters g ON g.id = gm.employee_group_master_id
-			WHERE gm.deleted_at IS NULL AND g.deleted_at IS NULL AND gm.employee_id IN ?
-			ORDER BY g.code`, ids).Scan(&groupRows)
-		seenGroup := map[string]bool{}
-		for _, gr := range groupRows {
-			if gr.Code == "" {
-				continue
-			}
-			key := strconv.FormatInt(gr.EmployeeID, 10) + "|" + gr.Code
-			if seenGroup[key] {
-				continue
-			}
-			seenGroup[key] = true
-			groupMap[gr.EmployeeID] = append(groupMap[gr.EmployeeID], gr.Code)
-		}
+		groupMap := h.periodGroupCodesByEmployee(scope.periodID, scope.workBaseID)
 
 		for _, e := range empRows {
 			bagian := ""
@@ -381,7 +362,7 @@ func (h *handler) autoSyncScopeFromBody(w http.ResponseWriter, body map[string]a
 		scope = intersectIDs(scope, employeeIDs)
 	}
 	if len(groupCodes) > 0 {
-		scope = intersectIDs(scope, h.employeeIDsInGroupCodes(groupCodes))
+		scope = filterEmployeeIDsByGroupCodes(scope, h.periodGroupCodesByEmployee(periodID, wbID), groupCodes)
 	}
 	if len(scope) == 0 {
 		httpx.Err(w, http.StatusUnprocessableEntity,
@@ -749,7 +730,7 @@ func (h *handler) autoSyncLock(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(groupCodes) > 0 {
-		scope = intersectIDs(scope, h.employeeIDsInGroupCodes(groupCodes))
+		scope = filterEmployeeIDsByGroupCodes(scope, h.periodGroupCodesByEmployee(periodID, wbID), groupCodes)
 	}
 
 	var updated int64

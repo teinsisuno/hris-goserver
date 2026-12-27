@@ -217,11 +217,17 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 	where := []string{"d.date >= ?", "d.date <= ?"}
 	args := []any{startDate, endDate}
 	periodID := int64(toInt(filters["period_id"]))
+	groupCodes := toStringSlice(filters["group_codes"])
+	var groupByEmp map[int64][]string
 	if periodID > 0 {
+		groupByEmp = h.periodGroupCodesByEmployee(periodID, workBaseID)
 		// S15: cakupan karyawan = anggota Karyawan Periode untuk periode ×
 		// work base terpilih. Riwayat penempatan bukan gerbang di sini; tab
 		// group di bawah mempersempitnya lagi sebagai irisan.
 		members := h.employeeIDsInPeriodMembership(periodID, workBaseID)
+		if len(groupCodes) > 0 {
+			members = filterEmployeeIDsByGroupCodes(members, groupByEmp, groupCodes)
+		}
 		if len(members) == 0 {
 			where = append(where, "1=0")
 		} else {
@@ -248,15 +254,10 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 		s := "%" + search + "%"
 		args = append(args, s, s, s)
 	}
-	groupCodes := toStringSlice(filters["group_codes"])
-	if len(groupCodes) > 0 {
-		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(groupCodes)), ",")
-		where = append(where, `EXISTS (SELECT 1 FROM employee_group_members gm
-			JOIN employee_group_masters g ON g.id = gm.employee_group_master_id
-			WHERE gm.employee_id = d.employee_id AND gm.deleted_at IS NULL AND g.code IN (`+placeholders+`))`)
-		for _, c := range groupCodes {
-			args = append(args, c)
-		}
+	if periodID == 0 && len(groupCodes) > 0 {
+		// Group filter only exists on the period snapshot; without a period
+		// there is nothing to match (pure snapshot).
+		where = append(where, "1=0")
 	}
 	cond := strings.Join(where, " AND ")
 
@@ -368,16 +369,9 @@ func (h *handler) returnManualRecords(w http.ResponseWriter, startDate, endDate 
 	for _, wb := range wbs {
 		workBases[wb.ID] = struct{ Code, Name string }{wb.Code, wb.Name}
 	}
-	empGroups := map[int64][]string{}
-	var gmRows []struct {
-		EmployeeID int64  `gorm:"column:employee_id"`
-		Code       string `gorm:"column:code"`
-	}
-	h.deps.DB.Raw(`SELECT gm.employee_id, g.code FROM employee_group_members gm
-		JOIN employee_group_masters g ON g.id = gm.employee_group_master_id
-		WHERE gm.deleted_at IS NULL`).Scan(&gmRows)
-	for _, row := range gmRows {
-		empGroups[row.EmployeeID] = append(empGroups[row.EmployeeID], row.Code)
+	empGroups := groupByEmp
+	if empGroups == nil {
+		empGroups = map[int64][]string{}
 	}
 
 	rosterExternalCodes := map[int64]string{}
@@ -665,6 +659,9 @@ func (h *handler) manualSyncEmployees(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ids := h.employeeIDsInPeriodMembership(periodID, wb)
+	if groupCodes := q["group_codes[]"]; len(groupCodes) > 0 {
+		ids = filterEmployeeIDsByGroupCodes(ids, h.periodGroupCodesByEmployee(periodID, wb), groupCodes)
+	}
 	search := strings.TrimSpace(q.Get("search"))
 	where := []string{"e.deleted_at IS NULL"}
 	args := []any{}
@@ -678,16 +675,6 @@ func (h *handler) manualSyncEmployees(w http.ResponseWriter, r *http.Request) {
 		where = append(where, "(e.name LIKE ? OR e.nip LIKE ? OR e.employee_code LIKE ?)")
 		s := "%" + search + "%"
 		args = append(args, s, s, s)
-	}
-	groupCodes := q["group_codes[]"]
-	if len(groupCodes) > 0 {
-		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(groupCodes)), ",")
-		where = append(where, `EXISTS (SELECT 1 FROM employee_group_members gm
-			JOIN employee_group_masters g ON g.id = gm.employee_group_master_id
-			WHERE gm.employee_id = e.id AND gm.deleted_at IS NULL AND g.code IN (`+placeholders+`))`)
-		for _, c := range groupCodes {
-			args = append(args, c)
-		}
 	}
 	var employees []employeeRow
 	h.deps.DB.Raw(`SELECT e.id, e.name, e.nip, e.employee_code, e.no_urut FROM employees e
@@ -1200,7 +1187,7 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 		scope = intersectIDs(scope, employeeIDs)
 	}
 	if len(groupCodes) > 0 {
-		scope = intersectIDs(scope, h.employeeIDsInGroupCodes(groupCodes))
+		scope = filterEmployeeIDsByGroupCodes(scope, h.periodGroupCodesByEmployee(periodID, workBaseID), groupCodes)
 	}
 	if len(scope) == 0 {
 		httpx.Err(w, http.StatusUnprocessableEntity,

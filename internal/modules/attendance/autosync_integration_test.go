@@ -126,6 +126,9 @@ func TestAutoSyncDataReturnsMembersAndWeekRows(t *testing.T) {
 func TestAutoSyncDataFiltersByGroupCode(t *testing.T) {
 	gdb, h := manualSyncTestHandler(t)
 	f := seedPushPrepareFixture(t, gdb)
+	// Snapshot murni: hapus keanggotaan live; filter tetap memakai groups JSON
+	// di employee_period_members.
+	gdb.Exec(`DELETE FROM employee_group_members WHERE employee_id = ?`, f.groupMember)
 
 	code, body := autoSyncGet(t,
 		autoSyncDataURL(f, "2099-04-08", "2099-04-14", "&group_codes[]="+f.groupCode), h.autoSyncData)

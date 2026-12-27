@@ -454,12 +454,16 @@ func TestManualSyncDataScopesPeriodMembershipAndGroupTab(t *testing.T) {
 	var masterID int64
 	gdb.Raw(`SELECT id FROM employee_group_masters WHERE code = ?`, groupCode).Scan(&masterID)
 	t.Cleanup(func() { gdb.Exec(`DELETE FROM employee_group_masters WHERE id = ?`, masterID) })
-	for _, id := range []int64{memberGroupID, outsiderID} {
-		gdb.Exec(`INSERT INTO employee_group_members
-			(uuid, employee_id, employee_group_master_id, work_base_id, created_at, updated_at)
-			VALUES (?, ?, ?, ?, NOW(), NOW())`,
-			randomUUID(), id, masterID, wbID)
-	}
+
+	// Pure snapshot: memberGroupID cocok lewat groups JSON di Karyawan Periode
+	// tanpa keanggotaan live; memberOtherID punya keanggotaan live tetapi
+	// snapshot NULL sehingga tidak boleh cocok.
+	groupsJSON := fmt.Sprintf(`[{"label":"PERHITUNGAN","master_id":%d,"code":%q,"name":"IT Group"}]`, masterID, groupCode)
+	gdb.Exec("UPDATE employee_period_members SET `groups` = ? WHERE employee_id = ? AND pay_period_id = ?",
+		groupsJSON, memberGroupID, periodID)
+	gdb.Exec(`INSERT INTO employee_group_members
+		(uuid, employee_id, employee_group_master_id, work_base_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, NOW(), NOW())`, randomUUID(), memberOtherID, masterID, wbID)
 	t.Cleanup(func() {
 		gdb.Exec(`DELETE FROM employee_group_members WHERE employee_group_master_id = ?`, masterID)
 	})
@@ -473,7 +477,7 @@ func TestManualSyncDataScopesPeriodMembershipAndGroupTab(t *testing.T) {
 			[]int64{memberGroupID, memberOtherID, outsiderID})
 	})
 
-	fetchIDs := func(group string) []int64 {
+	fetch := func(group string) ([]int64, map[int64][]string) {
 		t.Helper()
 		url := fmt.Sprintf("/api/v1/attendance/manual-sync/data?period_id=%d&work_base_id=%d&start_date=%s&end_date=%s",
 			periodID, wbID, date, date)
@@ -489,7 +493,8 @@ func TestManualSyncDataScopesPeriodMembershipAndGroupTab(t *testing.T) {
 		var resp struct {
 			Data []struct {
 				Employee struct {
-					ID int64 `json:"id"`
+					ID         int64    `json:"id"`
+					GroupCodes []string `json:"group_codes"`
 				} `json:"employee"`
 			} `json:"data"`
 		}
@@ -498,16 +503,18 @@ func TestManualSyncDataScopesPeriodMembershipAndGroupTab(t *testing.T) {
 		}
 		seen := map[int64]bool{}
 		ids := []int64{}
+		codes := map[int64][]string{}
 		for _, row := range resp.Data {
 			if !seen[row.Employee.ID] {
 				seen[row.Employee.ID] = true
 				ids = append(ids, row.Employee.ID)
+				codes[row.Employee.ID] = row.Employee.GroupCodes
 			}
 		}
-		return ids
+		return ids, codes
 	}
 
-	all := fetchIDs("")
+	all, _ := fetch("")
 	if len(all) != 2 {
 		t.Fatalf("employees = %v, want only the 2 period members %d and %d", all, memberGroupID, memberOtherID)
 	}
@@ -517,9 +524,12 @@ func TestManualSyncDataScopesPeriodMembershipAndGroupTab(t *testing.T) {
 		}
 	}
 
-	grouped := fetchIDs(groupCode)
+	grouped, groupCodes := fetch(groupCode)
 	if len(grouped) != 1 || grouped[0] != memberGroupID {
-		t.Fatalf("group tab employees = %v, want only intersection member %d", grouped, memberGroupID)
+		t.Fatalf("group tab employees = %v, want only snapshot member %d", grouped, memberGroupID)
+	}
+	if got := groupCodes[memberGroupID]; len(got) != 1 || got[0] != groupCode {
+		t.Fatalf("employee.group_codes = %v, want [%s]", got, groupCode)
 	}
 }
 

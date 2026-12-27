@@ -74,7 +74,7 @@ func (h *handler) manualSyncWorktime(w http.ResponseWriter, r *http.Request) {
 		scope = intersectIDs(scope, employeeIDs)
 	}
 	if len(groupCodes) > 0 {
-		scope = intersectIDs(scope, h.employeeIDsInGroupCodes(groupCodes))
+		scope = filterEmployeeIDsByGroupCodes(scope, h.periodGroupCodesByEmployee(periodID, wb), groupCodes)
 	}
 	if len(scope) == 0 {
 		httpx.Err(w, http.StatusUnprocessableEntity,

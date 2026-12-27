@@ -88,6 +88,9 @@ func seedAutoSyncFixture(t *testing.T, gdb *gorm.DB) autoSyncFixture {
 	t.Cleanup(func() {
 		gdb.Exec(`DELETE FROM employee_group_members WHERE employee_group_master_id = ?`, masterID)
 	})
+	groupsJSON := fmt.Sprintf(`[{"label":"IT","master_id":%d,"code":%q,"name":"IT AutoSync Group"}]`, masterID, groupCode)
+	gdb.Exec("UPDATE employee_period_members SET `groups` = ? WHERE employee_id = ? AND pay_period_id = ?",
+		groupsJSON, empGroup, periodID)
 
 	t.Cleanup(func() {
 		gdb.Exec(`DELETE FROM att_prepares WHERE employee_id IN ?`, []int64{empID, emp2, empGroup, outsider})

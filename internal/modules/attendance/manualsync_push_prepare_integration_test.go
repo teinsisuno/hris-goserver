@@ -77,6 +77,9 @@ func seedPushPrepareFixture(t *testing.T, gdb *gorm.DB) pushPrepareFixture {
 	t.Cleanup(func() {
 		gdb.Exec(`DELETE FROM employee_group_members WHERE employee_group_master_id = ?`, masterID)
 	})
+	groupsJSON := fmt.Sprintf(`[{"label":"IT","master_id":%d,"code":%q,"name":"IT Push Group"}]`, masterID, groupCode)
+	gdb.Exec("UPDATE employee_period_members SET `groups` = ? WHERE employee_id = ? AND pay_period_id = ?",
+		groupsJSON, groupMember, periodID)
 
 	date := "2099-04-10"
 	for _, id := range []int64{selected, other, outsider, groupMember, locked} {
