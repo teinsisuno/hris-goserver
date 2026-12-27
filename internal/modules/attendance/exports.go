@@ -175,18 +175,25 @@ func (h *handler) prepareOvertimeSummaryExport(w http.ResponseWriter, r *http.Re
 		empIDs = append(empIDs, e.ID)
 	}
 	histories := h.workHistoriesFor(empIDs, startDate, endDate)
-	type agg struct{ hadir, lm, lmCount, overtime, overtimeCount int }
+	hadirCalc := h.newOvertimeHadirCalc(periodID, startDate, endDate)
+	type agg struct {
+		hadir, lm, lmCount, overtime, overtimeCount int
+		hadirSums                                   overtimeHadirSums
+	}
 	aggs := map[int64]*agg{}
 	if len(empIDs) > 0 {
 		var rows []struct {
-			EmployeeID    int64  `gorm:"column:employee_id"`
-			Status        string `gorm:"column:status"`
-			LM            int    `gorm:"column:lm"`
-			LMCount       int    `gorm:"column:lm_count"`
-			Overtime      int    `gorm:"column:overtime"`
-			OvertimeCount int    `gorm:"column:overtime_count"`
+			EmployeeID    int64   `gorm:"column:employee_id"`
+			Date          string  `gorm:"column:date"`
+			Status        string  `gorm:"column:status"`
+			HariKerja     float64 `gorm:"column:hari_kerja"`
+			LM            int     `gorm:"column:lm"`
+			LMCount       int     `gorm:"column:lm_count"`
+			Overtime      int     `gorm:"column:overtime"`
+			OvertimeCount int     `gorm:"column:overtime_count"`
 		}
-		h.deps.DB.Raw(`SELECT employee_id, status, lm, lm_count, overtime, overtime_count
+		h.deps.DB.Raw(`SELECT employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS date, status, hari_kerja,
+			lm, lm_count, overtime, overtime_count
 			FROM att_prepares WHERE employee_id IN ? AND date >= ? AND date <= ? AND deleted_at IS NULL`,
 			empIDs, startDate, endDate).Scan(&rows)
 		for _, row := range rows {
@@ -196,6 +203,9 @@ func (h *handler) prepareOvertimeSummaryExport(w http.ResponseWriter, r *http.Re
 			a := aggs[row.EmployeeID]
 			if row.Status == "hadir" || row.Status == "lembur" {
 				a.hadir++
+			}
+			if hadirCalc.inRange(row.Date) {
+				a.hadirSums.add(row.HariKerja)
 			}
 			a.lm += row.LM
 			a.lmCount += row.LMCount
@@ -227,7 +237,7 @@ func (h *handler) prepareOvertimeSummaryExport(w http.ResponseWriter, r *http.Re
 			dept = wh.DepartmentName.String
 		}
 		setRow(f, sheet, i+4, []any{
-			i + 1, e.EmployeeCode, e.Name, dept, a.hadir, a.lm, a.lmCount,
+			i + 1, e.EmployeeCode, e.Name, dept, hadirCalc.total(a.hadirSums, a.hadir), a.lm, a.lmCount,
 			a.overtime, a.overtimeCount, a.lmCount + a.overtimeCount,
 		})
 	}

@@ -620,20 +620,24 @@ func (h *handler) auditStart(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusAccepted, httpx.H{"audit_id": auditID, "status": "queued"})
 }
 
-type periodBound struct{ Start, End string }
+type periodBound struct {
+	Start, End string
+	IsSplit    bool
+}
 
 func (h *handler) periodBounds(periodID int64) *periodBound {
 	var row struct {
-		Start sql.NullString `gorm:"column:start_date"`
-		End   sql.NullString `gorm:"column:end_date"`
+		Start   sql.NullString `gorm:"column:start_date"`
+		End     sql.NullString `gorm:"column:end_date"`
+		IsSplit int            `gorm:"column:is_split"`
 	}
 	err := h.deps.DB.Raw(`SELECT DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
-		DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date FROM pay_periods
+		DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date, is_split FROM pay_periods
 		WHERE id = ? AND deleted_at IS NULL`, periodID).Scan(&row).Error
 	if err != nil || !row.Start.Valid || !row.End.Valid {
 		return nil
 	}
-	return &periodBound{Start: row.Start.String, End: row.End.String}
+	return &periodBound{Start: row.Start.String, End: row.End.String, IsSplit: row.IsSplit != 0}
 }
 
 func (h *handler) patchAudit(auditID string, changes map[string]any) {

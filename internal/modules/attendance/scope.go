@@ -34,19 +34,20 @@ func (h *handler) validateWorkBase(w http.ResponseWriter, id int64) bool {
 // periodForDate returns the pay period that contains the date.
 func (h *handler) periodForDate(date string) (int64, *periodBound, bool) {
 	var row struct {
-		ID    int64  `gorm:"column:id"`
-		Start string `gorm:"column:start_date"`
-		End   string `gorm:"column:end_date"`
+		ID      int64  `gorm:"column:id"`
+		Start   string `gorm:"column:start_date"`
+		End     string `gorm:"column:end_date"`
+		IsSplit int    `gorm:"column:is_split"`
 	}
 	err := h.deps.DB.Raw(`SELECT id,
 			DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date,
-			DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date
+			DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date, is_split
 		FROM pay_periods WHERE deleted_at IS NULL AND start_date <= ? AND end_date >= ?
 		ORDER BY start_date LIMIT 1`, date, date).Scan(&row).Error
 	if err != nil || row.ID == 0 {
 		return 0, nil, false
 	}
-	return row.ID, &periodBound{Start: row.Start, End: row.End}, true
+	return row.ID, &periodBound{Start: row.Start, End: row.End, IsSplit: row.IsSplit != 0}, true
 }
 
 func (h *handler) employeeExists(id int64) bool {

@@ -11,6 +11,8 @@ import (
 
 	"github.com/xuri/excelize/v2"
 	"gorm.io/gorm"
+
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 // TestOvertimePeriodMemberScope memastikan halaman Hitung Lembur dan UM memakai
@@ -155,6 +157,105 @@ func TestOvertimePeriodMemberScope(t *testing.T) {
 	if code != http.StatusUnprocessableEntity {
 		t.Errorf("hitung-lembur period_id=abc -> %d; want 422", code)
 	}
+}
+
+// TestOvertimeTotalHadirUsesHariKerja memastikan kolom Total Hadir memakai
+// SUM(hari_kerja) selama periode belum lewat end_date dan rumus
+// base - Σ(hari_kerja=0,5) + Σ(hari_kerja=-1) setelah periode berakhir.
+func TestOvertimeTotalHadirUsesHariKerja(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	f := seedPushPrepareFixture(t, gdb)
+	base := fmt.Sprintf("work_base_id=%d&start_date=2099-04-01&end_date=2099-04-30&period_id=%d",
+		f.workBaseID, f.periodID)
+
+	// Periode 2099 belum lewat end_date → Total Hadir = sum hari_kerja.
+	gdb.Exec(`UPDATE att_prepares SET hari_kerja = 0.75 WHERE employee_id = ? AND date = ?`,
+		f.selected, f.date)
+	if got := overtimeSummaryHadirFor(t, h, base)[f.selected]; got != 0.75 {
+		t.Fatalf("active period total_hadir = %v, want 0.75", got)
+	}
+
+	// Periode selesai (end_date 2020-04-20), non-split: base fixed_working_day
+	// - sum(0.5) + sum(-1); baris di luar periode diabaikan.
+	gdb.Exec(`UPDATE pay_periods SET start_date = '2020-04-01', end_date = '2020-04-20', is_split = 0 WHERE id = ?`,
+		f.periodID)
+	gdb.Exec(`UPDATE att_prepares SET date = '2020-04-10', hari_kerja = 1 WHERE employee_id = ? AND date = ?`,
+		f.selected, f.date)
+	for _, row := range []struct {
+		date string
+		hk   float64
+	}{
+		{"2020-04-11", 0.5},
+		{"2020-04-12", -1},
+		{"2020-04-25", -1}, // setelah end_date → tidak dihitung
+	} {
+		gdb.Exec(`INSERT INTO att_prepares
+			(uuid, employee_id, date, periode_start, periode_end, status, review_status, hari_kerja, created_at, updated_at)
+			VALUES (UUID(), ?, ?, '2020-04-01', '2020-04-20', 'hadir', 'lengkap', ?, NOW(), NOW())`,
+			f.selected, row.date, row.hk)
+	}
+	fixed := h.fixedWorkingDay()
+	endedQuery := fmt.Sprintf("work_base_id=%d&start_date=2020-04-01&end_date=2020-04-25&period_id=%d",
+		f.workBaseID, f.periodID)
+	want := float64(fixed) - 0.5 - 1
+	if got := overtimeSummaryHadirFor(t, h, endedQuery)[f.selected]; got != want {
+		t.Fatalf("ended non-split total_hadir = %v, want %v", got, want)
+	}
+
+	// Split: range hanya segmen A (Apr 25–30) memakai hari kerja segmen A;
+	// seluruh range memakai A+B (hari kerja tetap). Baris Mei hanya masuk full.
+	gdb.Exec(`UPDATE pay_periods SET start_date = '2020-04-25', end_date = '2020-05-24', is_split = 1 WHERE id = ?`,
+		f.periodID)
+	gdb.Exec(`UPDATE att_prepares SET date = '2020-04-26', hari_kerja = 1 WHERE employee_id = ? AND date = '2020-04-10'`,
+		f.selected)
+	gdb.Exec(`UPDATE att_prepares SET date = '2020-04-27', hari_kerja = 0.5 WHERE employee_id = ? AND date = '2020-04-11'`,
+		f.selected)
+	gdb.Exec(`UPDATE att_prepares SET date = '2020-04-28', hari_kerja = -1 WHERE employee_id = ? AND date = '2020-04-12'`,
+		f.selected)
+	gdb.Exec(`UPDATE att_prepares SET date = '2020-05-02', hari_kerja = -1 WHERE employee_id = ? AND date = '2020-04-25'`,
+		f.selected)
+	splitA := overtimeSummaryHadirFor(t, h, fmt.Sprintf(
+		"work_base_id=%d&start_date=2020-04-25&end_date=2020-04-30&period_id=%d",
+		f.workBaseID, f.periodID))[f.selected]
+	hkA := float64(payrollread.SplitDays(gdb)["A"])
+	if hkA == 0 {
+		hkA = 5
+	}
+	wantSplitA := hkA - 0.5 - 1
+	if splitA != wantSplitA {
+		t.Fatalf("split segmen A total_hadir = %v, want %v", splitA, wantSplitA)
+	}
+	fullSplit := overtimeSummaryHadirFor(t, h, fmt.Sprintf(
+		"work_base_id=%d&start_date=2020-04-25&end_date=2020-05-24&period_id=%d",
+		f.workBaseID, f.periodID))[f.selected]
+	wantFull := float64(fixed) - 0.5 - 1 - 1
+	if fullSplit != wantFull {
+		t.Fatalf("split full total_hadir = %v, want %v", fullSplit, wantFull)
+	}
+}
+
+func overtimeSummaryHadirFor(t *testing.T, h *handler, query string) map[int64]float64 {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/attendance/prepare/overtime-summary?"+query, nil)
+	rec := httptest.NewRecorder()
+	h.prepareOvertimeSummary(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("summary %s -> %d %s", query, rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Data []struct {
+			ID         int64   `json:"id"`
+			TotalHadir float64 `json:"total_hadir"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode summary: %v", err)
+	}
+	out := map[int64]float64{}
+	for _, row := range body.Data {
+		out[row.ID] = row.TotalHadir
+	}
+	return out
 }
 
 // TestOvertimeGroupFilterUsesPeriodSnapshot memastikan tab group di halaman

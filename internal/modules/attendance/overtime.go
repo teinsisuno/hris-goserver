@@ -913,18 +913,25 @@ func (h *handler) prepareOvertimeSummary(w http.ResponseWriter, r *http.Request)
 	}
 	histories := h.workHistoriesFor(empIDs, startDate, endDate)
 
-	type agg struct{ hadir, lm, lmCount, overtime, overtimeCount int }
+	hadirCalc := h.newOvertimeHadirCalc(periodID, startDate, endDate)
+	type agg struct {
+		hadir, lm, lmCount, overtime, overtimeCount int
+		hadirSums                                   overtimeHadirSums
+	}
 	aggs := map[int64]*agg{}
 	if len(empIDs) > 0 {
 		var rows []struct {
-			EmployeeID    int64  `gorm:"column:employee_id"`
-			Status        string `gorm:"column:status"`
-			LM            int    `gorm:"column:lm"`
-			LMCount       int    `gorm:"column:lm_count"`
-			Overtime      int    `gorm:"column:overtime"`
-			OvertimeCount int    `gorm:"column:overtime_count"`
+			EmployeeID    int64   `gorm:"column:employee_id"`
+			Date          string  `gorm:"column:date"`
+			Status        string  `gorm:"column:status"`
+			HariKerja     float64 `gorm:"column:hari_kerja"`
+			LM            int     `gorm:"column:lm"`
+			LMCount       int     `gorm:"column:lm_count"`
+			Overtime      int     `gorm:"column:overtime"`
+			OvertimeCount int     `gorm:"column:overtime_count"`
 		}
-		h.deps.DB.Raw(`SELECT employee_id, status, lm, lm_count, overtime, overtime_count
+		h.deps.DB.Raw(`SELECT employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS date, status, hari_kerja,
+			lm, lm_count, overtime, overtime_count
 			FROM att_prepares WHERE employee_id IN ? AND date >= ? AND date <= ? AND deleted_at IS NULL`,
 			empIDs, startDate, endDate).Scan(&rows)
 		for _, row := range rows {
@@ -934,6 +941,9 @@ func (h *handler) prepareOvertimeSummary(w http.ResponseWriter, r *http.Request)
 			a := aggs[row.EmployeeID]
 			if row.Status == "hadir" || row.Status == "lembur" {
 				a.hadir++
+			}
+			if hadirCalc.inRange(row.Date) {
+				a.hadirSums.add(row.HariKerja)
 			}
 			a.lm += row.LM
 			a.lmCount += row.LMCount
@@ -990,7 +1000,7 @@ func (h *handler) prepareOvertimeSummary(w http.ResponseWriter, r *http.Request)
 		data = append(data, map[string]any{
 			"id": e.ID, "employee_code": e.EmployeeCode, "employee_name": e.Name,
 			"department":  dept,
-			"total_hadir": a.hadir, "lm": a.lm, "total_lm": a.lmCount,
+			"total_hadir": hadirCalc.total(a.hadirSums, a.hadir), "lm": a.lm, "total_lm": a.lmCount,
 			"lembur_hb": a.overtime, "total_lhb": a.overtimeCount,
 			"total_lembur":         a.lmCount + a.overtimeCount,
 			"uang_makan_total":     math.Round(uangMakanTotals[e.ID]*100) / 100,
