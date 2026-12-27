@@ -34,43 +34,59 @@ type periodMemberRef struct {
 	EmployeeID int64
 }
 
-// buildGroupsSnapshots copies the employee's active group memberships into a
-// JSON array. One entry per group_label is kept: the master with the lowest id
-// wins, so duplicate memberships in the same label collapse deterministically.
-func (h *handler) buildGroupsSnapshots(db *gorm.DB, employeeIDs []int64) (map[int64][]byte, error) {
+// buildGroupsSnapshots copies the employee's group memberships as of the
+// period start into a JSON array, using the same rule as the Group Karyawan
+// board: only records with start_date <= pay_periods.start_date count (rows
+// with NULL start_date are ignored), and per group_label the record with the
+// largest start_date (tie-break largest id) wins.
+func (h *handler) buildGroupsSnapshots(db *gorm.DB, p *payPeriod, employeeIDs []int64) (map[int64][]byte, error) {
 	out := make(map[int64][]byte, len(employeeIDs))
 	for _, id := range employeeIDs {
 		out[id] = []byte("[]")
 	}
-	if len(employeeIDs) == 0 {
+	if len(employeeIDs) == 0 || p == nil {
 		return out, nil
 	}
 	var rows []struct {
-		EmployeeID    int64         `gorm:"column:employee_id"`
-		Label         string        `gorm:"column:group_label"`
-		MasterID      int64         `gorm:"column:id"`
-		Code          string        `gorm:"column:code"`
-		Name          string        `gorm:"column:name"`
-		WorkPatternID sql.NullInt64 `gorm:"column:work_pattern_id"`
+		ID            int64          `gorm:"column:id"`
+		EmployeeID    int64          `gorm:"column:employee_id"`
+		Label         string         `gorm:"column:group_label"`
+		MasterID      int64          `gorm:"column:master_id"`
+		Code          string         `gorm:"column:code"`
+		Name          string         `gorm:"column:name"`
+		WorkPatternID sql.NullInt64  `gorm:"column:work_pattern_id"`
+		StartDate     sql.NullString `gorm:"column:start_date"`
 	}
-	err := db.Raw(`SELECT gm.employee_id, g.group_label, g.id, g.code, g.name, g.work_pattern_id
+	err := db.Raw(`SELECT gm.id, gm.employee_id, g.group_label, g.id AS master_id, g.code, g.name, g.work_pattern_id,
+			DATE_FORMAT(gm.start_date,'%Y-%m-%d') AS start_date
 		FROM employee_group_members gm
 		JOIN employee_group_masters g ON g.id = gm.employee_group_master_id AND g.deleted_at IS NULL
-		WHERE gm.deleted_at IS NULL AND gm.employee_id IN ?
-		ORDER BY gm.employee_id, g.id`, employeeIDs).Scan(&rows).Error
+		WHERE gm.deleted_at IS NULL AND gm.start_date <= ? AND gm.employee_id IN ?
+		ORDER BY gm.employee_id, gm.id`, p.StartDate, employeeIDs).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
-	byEmp := map[int64][]periodGroupSnapshot{}
-	seen := map[int64]map[string]bool{}
-	for _, row := range rows {
-		if seen[row.EmployeeID] == nil {
-			seen[row.EmployeeID] = map[string]bool{}
+	type memberKey struct {
+		EmployeeID int64
+		Label      string
+	}
+	best := map[memberKey]int{}
+	for i, row := range rows {
+		key := memberKey{row.EmployeeID, row.Label}
+		cur, exists := best[key]
+		if !exists || row.StartDate.String > rows[cur].StartDate.String ||
+			(row.StartDate.String == rows[cur].StartDate.String && row.ID > rows[cur].ID) {
+			best[key] = i
 		}
-		if seen[row.EmployeeID][row.Label] {
+	}
+	byEmp := map[int64][]periodGroupSnapshot{}
+	emitted := map[memberKey]bool{}
+	for i, row := range rows {
+		key := memberKey{row.EmployeeID, row.Label}
+		if best[key] != i || emitted[key] {
 			continue
 		}
-		seen[row.EmployeeID][row.Label] = true
+		emitted[key] = true
 		var wp *int64
 		if row.WorkPatternID.Valid {
 			v := row.WorkPatternID.Int64
@@ -147,7 +163,7 @@ func (h *handler) refreshSnapshotsForRows(db *gorm.DB, p *payPeriod, rows []peri
 			ids = append(ids, row.EmployeeID)
 		}
 	}
-	groupSnapshots, err := h.buildGroupsSnapshots(db, ids)
+	groupSnapshots, err := h.buildGroupsSnapshots(db, p, ids)
 	if err != nil {
 		return 0, err
 	}

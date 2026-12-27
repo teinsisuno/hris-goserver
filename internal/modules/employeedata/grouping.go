@@ -135,6 +135,8 @@ func (h *handler) groupingIndex(w http.ResponseWriter, r *http.Request) {
 		wbID = &v
 	}
 
+	p := h.resolvePeriod(httpx.Query(r, "period"))
+
 	tabs := h.tabSettings()
 	groups := h.groupMasters(wbID)
 
@@ -161,6 +163,19 @@ func (h *handler) groupingIndex(w http.ResponseWriter, r *http.Request) {
 				  AND (newer.start_date > wh.start_date
 				       OR (newer.start_date = wh.start_date AND newer.id > wh.id))))`, *wbID)
 	}
+	// Sumber karyawan dibatasi periode terpilih: start_date paling awal dari
+	// riwayat kerja karyawan (pada work base terpilih, bila ada) harus sudah
+	// masuk pada atau sebelum periode berakhir. Karyawan yang baru mulai bekerja
+	// setelah periode selesai tidak tampil di papan periode itu.
+	if p != nil {
+		if wbID != nil && *wbID > 0 {
+			q = q.Where(`(SELECT MIN(wh.start_date) FROM employee_work_histories wh
+				WHERE wh.employee_id = e.id AND wh.deleted_at IS NULL AND wh.work_base_id = ?) <= ?`, *wbID, p.EndDate)
+		} else {
+			q = q.Where(`(SELECT MIN(wh.start_date) FROM employee_work_histories wh
+				WHERE wh.employee_id = e.id AND wh.deleted_at IS NULL) <= ?`, p.EndDate)
+		}
+	}
 	var employees []employeeLite
 	q.Order("e.no_urut, e.name").Scan(&employees)
 	if employees == nil {
@@ -174,19 +189,44 @@ func (h *handler) groupingIndex(w http.ResponseWriter, r *http.Request) {
 	histories := h.historiesFor(ids)
 
 	type memberRow struct {
+		ID         int64          `gorm:"column:id"`
 		EmployeeID int64          `gorm:"column:employee_id"`
 		MasterID   int64          `gorm:"column:employee_group_master_id"`
 		GroupLabel sql.NullString `gorm:"column:group_label"`
+		StartDate  sql.NullString `gorm:"column:start_date"`
 	}
 	members := map[int64][]memberRow{}
 	if len(ids) > 0 {
 		var rows []memberRow
-		h.db().Table("employee_group_members gm").
-			Select("gm.employee_id, gm.employee_group_master_id, g.group_label").
+		mq := h.db().Table("employee_group_members gm").
+			Select("gm.id, gm.employee_id, gm.employee_group_master_id, g.group_label, DATE_FORMAT(gm.start_date,'%Y-%m-%d') AS start_date").
 			Joins("JOIN employee_group_masters g ON g.id = gm.employee_group_master_id AND g.deleted_at IS NULL").
-			Where("gm.employee_id IN ? AND gm.deleted_at IS NULL", ids).
-			Scan(&rows)
+			Where("gm.employee_id IN ? AND gm.deleted_at IS NULL", ids)
+		if p != nil {
+			mq = mq.Where("gm.start_date <= ?", p.StartDate)
+		}
+		mq.Scan(&rows)
+
+		// Per karyawan + label ambil satu record yang paling dekat dengan
+		// pay_periods.start_date periode terpilih — yaitu start_date terbesar
+		// yang masih <= start_date periode (tie-break id terbesar).
+		type memberKey struct {
+			EmployeeID int64
+			Label      string
+		}
+		best := map[memberKey]memberRow{}
 		for _, row := range rows {
+			if !row.GroupLabel.Valid {
+				continue
+			}
+			key := memberKey{EmployeeID: row.EmployeeID, Label: row.GroupLabel.String}
+			cur, exists := best[key]
+			if !exists || row.StartDate.String > cur.StartDate.String ||
+				(row.StartDate.String == cur.StartDate.String && row.ID > cur.ID) {
+				best[key] = row
+			}
+		}
+		for _, row := range best {
 			members[row.EmployeeID] = append(members[row.EmployeeID], row)
 		}
 	}
@@ -217,7 +257,23 @@ func (h *handler) groupingIndex(w http.ResponseWriter, r *http.Request) {
 		tabPayloads = append(tabPayloads, t.payload())
 	}
 
+	periods := h.allPeriods()
+	periodPayloads := make([]httpx.H, 0, len(periods))
+	for i := range periods {
+		pp := &periods[i]
+		periodPayloads = append(periodPayloads, httpx.H{
+			"code":         pp.code(),
+			"name":         pp.Name,
+			"period_year":  pp.PeriodYear,
+			"period_month": pp.PeriodMonth,
+			"start_date":   pp.StartDate,
+			"end_date":     pp.EndDate,
+		})
+	}
+
 	httpx.Data(w, httpx.H{
+		"period":        periodPayload(p),
+		"periods":       periodPayloads,
 		"employees":     cards,
 		"groups_master": groupPayloads,
 		"tab_settings":  tabPayloads,
@@ -261,6 +317,7 @@ func (h *handler) groupingBulkUpdate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Tab        string `json:"tab"`
 		WorkBaseID any    `json:"work_base_id"`
+		Period     string `json:"period"`
 		Changes    []struct {
 			EmployeeID any `json:"employee_id"`
 			GroupID    any `json:"group_id"`
@@ -279,6 +336,21 @@ func (h *handler) groupingBulkUpdate(w http.ResponseWriter, r *http.Request) {
 		validationErr(w, "changes", "The changes field is required.")
 		return
 	}
+	var p *payPeriod
+	if code := strings.TrimSpace(body.Period); code != "" {
+		p = h.periodByCode(code)
+		if p == nil {
+			validationErr(w, "period", "Periode "+code+" tidak ada di daftar periode gaji.")
+			return
+		}
+	} else {
+		p = h.resolvePeriod("")
+		if p == nil {
+			validationErr(w, "period", "Belum ada periode gaji yang bisa dipakai.")
+			return
+		}
+	}
+	startDate := p.StartDate
 	var wbID *int64
 	if v, ok := inputInt64(body.WorkBaseID); ok && v > 0 {
 		wbID = &v
@@ -350,13 +422,18 @@ func (h *handler) groupingBulkUpdate(w http.ResponseWriter, r *http.Request) {
 
 	results := make([]httpx.H, 0, len(ordered))
 	for _, id := range ordered {
-		results = append(results, h.applyGroupMember(id, byID[id].groupID, masterIDs, masters, actorID, wbID))
+		results = append(results, h.applyGroupMember(id, byID[id].groupID, masterIDs, masters, actorID, wbID, startDate))
 	}
 
 	httpx.JSON(w, http.StatusOK, httpx.H{"message": "Grouping disimpan.", "data": summarizeResults(results)})
 }
 
-func (h *handler) applyGroupMember(employeeID int64, groupID *int64, masterIDs []int64, masters map[int64]bool, actorID any, wbID *int64) httpx.H {
+// applyGroupMember menyimpan perpindahan grup berbasis start_date:
+//   - kalau sudah ada record karyawan di label ini dengan start_date =
+//     start_date periode terpilih, record itu diupdate employee_group_master_id.
+//   - kalau belum, dibuat record baru dengan start_date = start_date periode.
+//   - melepas ke "Belum Ada Grup" menghapus semua record karyawan di label ini.
+func (h *handler) applyGroupMember(employeeID int64, groupID *int64, masterIDs []int64, masters map[int64]bool, actorID any, wbID *int64, startDate string) httpx.H {
 	emp := h.employeeByID(employeeID)
 	if emp == nil {
 		return httpx.H{"employee_id": employeeID, "status": "failed", "message": "Karyawan tidak ditemukan."}
@@ -365,91 +442,84 @@ func (h *handler) applyGroupMember(employeeID int64, groupID *int64, masterIDs [
 		return httpx.H{"employee_id": employeeID, "status": "failed", "message": "Grup tujuan bukan bagian dari tab ini."}
 	}
 
-	active := []int64{}
+	type labelRow struct {
+		ID        int64          `gorm:"column:id"`
+		Master    int64          `gorm:"column:employee_group_master_id"`
+		StartDate sql.NullString `gorm:"column:start_date"`
+	}
+	var existing []labelRow
 	if len(masterIDs) > 0 {
 		h.db().Table("employee_group_members").
+			Select("id, employee_group_master_id, DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date").
 			Where("employee_id = ? AND employee_group_master_id IN ? AND deleted_at IS NULL", employeeID, masterIDs).
-			Pluck("employee_group_master_id", &active)
-	}
-	targetActive := false
-	if groupID != nil {
-		for _, id := range active {
-			if id == *groupID {
-				targetActive = true
-				break
-			}
-		}
-	} else if len(active) == 0 {
-		return httpx.H{"employee_id": employeeID, "status": "unchanged"}
+			Scan(&existing)
 	}
 
-	// Satu karyawan hanya boleh punya satu keanggotaan aktif per label: tutup
-	// keanggotaan aktif lain di label ini sebelum memulihkan/menambah group tujuan.
-	closed := false
-	for _, memberID := range active {
-		if groupID != nil && memberID == *groupID {
-			continue
-		}
-		h.db().Table("employee_group_members").
-			Where("employee_id = ? AND employee_group_master_id = ? AND deleted_at IS NULL", employeeID, memberID).
-			Updates(map[string]any{"deleted_at": nowTS(), "updated_by": actorID, "updated_at": nowTS()})
-		closed = true
-	}
-	if targetActive {
-		// Buang baris duplikat untuk group tujuan bila ada.
-		var activeIDs []int64
-		h.db().Table("employee_group_members").
-			Where("employee_id = ? AND employee_group_master_id = ? AND deleted_at IS NULL", employeeID, *groupID).
-			Order("id DESC").Pluck("id", &activeIDs)
-		pruned := false
-		if len(activeIDs) > 1 {
-			if err := h.db().Exec(`UPDATE employee_group_members
-				SET deleted_at = ?, updated_by = ?, updated_at = ?
-				WHERE id IN ? AND deleted_at IS NULL`,
-				nowTS(), actorID, nowTS(), activeIDs[1:]).Error; err != nil {
-				return httpx.H{"employee_id": employeeID, "status": "failed", "message": "Gagal merapikan keanggotaan group."}
-			}
-			pruned = true
-		}
-		if closed || pruned {
-			return httpx.H{"employee_id": employeeID, "status": "updated", "group_id": *groupID}
-		}
-		return httpx.H{"employee_id": employeeID, "status": "unchanged", "group_id": *groupID}
-	}
-
+	// Melepas ke "Belum Ada Grup": reset seluruh record karyawan di label ini.
 	if groupID == nil {
+		if len(existing) == 0 {
+			return httpx.H{"employee_id": employeeID, "status": "unchanged"}
+		}
+		if err := h.db().Exec(`DELETE FROM employee_group_members
+			WHERE employee_id = ? AND employee_group_master_id IN ?`, employeeID, masterIDs).Error; err != nil {
+			return httpx.H{"employee_id": employeeID, "status": "failed", "message": "Gagal menghapus keanggotaan group."}
+		}
 		return httpx.H{"employee_id": employeeID, "status": "removed"}
 	}
 
-	var existingID int64
-	var existingWB sql.NullInt64
-	var row struct {
-		ID         int64         `gorm:"column:id"`
-		WorkBaseID sql.NullInt64 `gorm:"column:work_base_id"`
+	var samePeriod *labelRow
+	var latest *labelRow
+	for i := range existing {
+		row := &existing[i]
+		sd := row.StartDate.String
+		if sd == "" {
+			continue
+		}
+		if sd == startDate && (samePeriod == nil || row.ID > samePeriod.ID) {
+			samePeriod = row
+		}
+		if sd <= startDate &&
+			(latest == nil || sd > latest.StartDate.String ||
+				(sd == latest.StartDate.String && row.ID > latest.ID)) {
+			latest = row
+		}
 	}
-	h.db().Table("employee_group_members").Select("id, work_base_id").
-		Where("employee_id = ? AND employee_group_master_id = ?", employeeID, *groupID).Take(&row)
-	existingID, existingWB = row.ID, row.WorkBaseID
 
-	if existingID > 0 {
-		updates := map[string]any{"deleted_at": nil, "updated_by": actorID, "updated_at": nowTS()}
+	// Perpindahan masih di start_date periode yang sama: update record itu.
+	if samePeriod != nil {
+		if samePeriod.Master == *groupID {
+			return httpx.H{"employee_id": employeeID, "status": "unchanged", "group_id": *groupID}
+		}
+		updates := map[string]any{
+			"employee_group_master_id": *groupID,
+			"updated_by":               actorID,
+			"updated_at":               nowTS(),
+		}
 		if wbID != nil {
 			updates["work_base_id"] = *wbID
-		} else if existingWB.Valid {
-			updates["work_base_id"] = existingWB.Int64
 		}
-		h.db().Table("employee_group_members").Where("id = ?", existingID).Updates(updates)
+		if err := h.db().Table("employee_group_members").Where("id = ?", samePeriod.ID).Updates(updates).Error; err != nil {
+			return httpx.H{"employee_id": employeeID, "status": "failed", "message": "Gagal memindahkan keanggotaan group."}
+		}
 		return httpx.H{"employee_id": employeeID, "status": "updated", "group_id": *groupID}
 	}
 
+	// Sudah berada di grup tujuan sejak periode sebelumnya.
+	if latest != nil && latest.Master == *groupID {
+		return httpx.H{"employee_id": employeeID, "status": "unchanged", "group_id": *groupID}
+	}
+
+	// Buat record event baru yang mulai berlaku di awal periode terpilih.
 	var wb any
 	if wbID != nil {
 		wb = *wbID
 	}
-	h.db().Exec(`INSERT INTO employee_group_members
-		(uuid, employee_id, employee_group_master_id, work_base_id, created_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		uuid4(), employeeID, *groupID, wb, actorID, nowTS(), nowTS())
+	if err := h.db().Exec(`INSERT INTO employee_group_members
+		(uuid, employee_id, employee_group_master_id, work_base_id, start_date, end_date, created_by, updated_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)`,
+		uuid4(), employeeID, *groupID, wb, startDate, actorID, actorID, nowTS(), nowTS()).Error; err != nil {
+		return httpx.H{"employee_id": employeeID, "status": "failed", "message": "Gagal menyimpan keanggotaan group baru."}
+	}
 	return httpx.H{"employee_id": employeeID, "status": "updated", "group_id": *groupID}
 }
 

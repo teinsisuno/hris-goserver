@@ -76,19 +76,32 @@ func TestRefreshSnapshotsForRows(t *testing.T) {
 		return id
 	}
 	g1 := masterID("1", "POLA KERJA")
-	// id sengaja lebih kecil = master pertama; dedupe label memilih id terkecil.
 	g2 := masterID("2", "POLA KERJA")
 	g3 := masterID("3", "KELOMPOK PENGGAJIAN")
-	if g2 < g1 {
-		g1, g2 = g2, g1
-	}
-	for _, mid := range []int64{g1, g2, g3} {
+	g4 := masterID("4", "KELOMPOK PENGGAJIAN")
+	g5 := masterID("5", "SHIFT")
+	g6 := masterID("6", "SHIFT")
+	g7 := masterID("7", "SHIFT")
+	periodStart := fmt.Sprintf("%04d-%02d-01", year, month)
+	prevStart := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC).
+		AddDate(0, -1, 0).Format("2006-01-02")
+	nextStart := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC).
+		AddDate(0, 1, 0).Format("2006-01-02")
+	mkMember := func(mid int64, startDate any) {
 		if err := gdb.Exec(`INSERT INTO employee_group_members
-			(uuid, employee_id, employee_group_master_id, work_base_id, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?)`, uuid4(), empID, mid, wbID, now, now).Error; err != nil {
+			(uuid, employee_id, employee_group_master_id, work_base_id, start_date, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`, uuid4(), empID, mid, wbID, startDate, now, now).Error; err != nil {
 			t.Fatalf("insert group member %d: %v", mid, err)
 		}
 	}
+	// Aturan kanban: ambil start_date terbesar yang <= periodStart.
+	mkMember(g1, prevStart)   // POLA KERJA: lebih tua, kalah dari g2 walau id lebih kecil
+	mkMember(g2, periodStart) // POLA KERJA: terdekat periode
+	mkMember(g3, periodStart) // KELOMPOK PENGGAJIAN: berlaku
+	mkMember(g4, nextStart)   // KELOMPOK PENGGAJIAN: setelah periode → diabaikan
+	mkMember(g5, periodStart) // SHIFT: tie-break id terbesar → g6
+	mkMember(g6, periodStart)
+	mkMember(g7, nil) // SHIFT: start_date NULL → diabaikan
 
 	compCode := fmt.Sprintf("ZZ_SNAP_COMP_%d", suffix)
 	if err := gdb.Exec(`INSERT INTO salary_components
@@ -126,7 +139,7 @@ func TestRefreshSnapshotsForRows(t *testing.T) {
 		gdb.Exec(`DELETE FROM salary_components WHERE id = ?`, compID)
 		gdb.Exec(`DELETE FROM employee_salaries WHERE employee_id = ?`, empID)
 		gdb.Exec(`DELETE FROM employee_group_members WHERE employee_id = ?`, empID)
-		gdb.Exec(`DELETE FROM employee_group_masters WHERE id IN ?`, []int64{g1, g2, g3})
+		gdb.Exec(`DELETE FROM employee_group_masters WHERE id IN ?`, []int64{g1, g2, g3, g4, g5, g6, g7})
 		gdb.Exec(`DELETE FROM employee_period_members WHERE employee_id = ?`, empID)
 		gdb.Exec(`DELETE FROM employees WHERE id = ?`, empID)
 		gdb.Exec(`DELETE FROM pay_periods WHERE id = ?`, periodID)
@@ -157,18 +170,21 @@ func TestRefreshSnapshotsForRows(t *testing.T) {
 	if err := json.Unmarshal(stored.Groups, &groups); err != nil {
 		t.Fatalf("decode groups %q: %v", string(stored.Groups), err)
 	}
-	if len(groups) != 2 {
-		t.Fatalf("groups len = %d, want 2 (dedupe per label): %+v", len(groups), groups)
+	if len(groups) != 3 {
+		t.Fatalf("groups len = %d, want 3 (dedupe per label): %+v", len(groups), groups)
 	}
 	byLabel := map[string]periodGroupSnapshot{}
 	for _, g := range groups {
 		byLabel[g.Label] = g
 	}
-	if g := byLabel["POLA KERJA"]; g.MasterID != g1 || g.Code == "" || g.Name == "" {
-		t.Errorf("POLA KERJA snapshot = %+v, want master_id %d (terkecil)", g, g1)
+	if g := byLabel["POLA KERJA"]; g.MasterID != g2 || g.Code == "" || g.Name == "" {
+		t.Errorf("POLA KERJA snapshot = %+v, want master_id %d (start_date terdekat)", g, g2)
 	}
 	if g := byLabel["KELOMPOK PENGGAJIAN"]; g.MasterID != g3 {
-		t.Errorf("KELOMPOK PENGGAJIAN snapshot = %+v, want master_id %d", g, g3)
+		t.Errorf("KELOMPOK PENGGAJIAN snapshot = %+v, want master_id %d (yang masa depan diabaikan)", g, g3)
+	}
+	if g := byLabel["SHIFT"]; g.MasterID != g6 {
+		t.Errorf("SHIFT snapshot = %+v, want master_id %d (tie-break id terbesar, NULL diabaikan)", g, g6)
 	}
 
 	var sal salarySnapshot
@@ -257,17 +273,17 @@ func TestApplyMembershipWritesSnapshots(t *testing.T) {
 	}
 	oldMaster := mkMaster("1", "POLA KERJA")
 	newMaster := mkMaster("2", "POLA KERJA")
-	mkMembership := func(masterID int64) int64 {
+	mkMembership := func(masterID int64, startDate string) int64 {
 		if err := gdb.Exec(`INSERT INTO employee_group_members
-			(uuid, employee_id, employee_group_master_id, work_base_id, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?)`, uuid4(), empID, masterID, wbID, now, now).Error; err != nil {
+			(uuid, employee_id, employee_group_master_id, work_base_id, start_date, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`, uuid4(), empID, masterID, wbID, startDate, now, now).Error; err != nil {
 			t.Fatalf("insert membership: %v", err)
 		}
 		var id int64
 		gdb.Raw(`SELECT id FROM employee_group_members WHERE employee_id = ? AND employee_group_master_id = ?`, empID, masterID).Scan(&id)
 		return id
 	}
-	oldMembership := mkMembership(oldMaster)
+	oldMembership := mkMembership(oldMaster, fmt.Sprintf("%04d-%02d-01", year, month))
 
 	compCode := fmt.Sprintf("ZZ_CARRY_COMP_%d", suffix)
 	if err := gdb.Exec(`INSERT INTO salary_components
@@ -325,7 +341,7 @@ func TestApplyMembershipWritesSnapshots(t *testing.T) {
 
 	// Pindah group: tutup keanggotaan lama, buka yang baru, lalu tambah ke periode 2.
 	gdb.Exec(`UPDATE employee_group_members SET deleted_at = ? WHERE id = ?`, now, oldMembership)
-	newMembershipID = mkMembership(newMaster)
+	newMembershipID = mkMembership(newMaster, fmt.Sprintf("%04d-%02d-01", nextYear, nextMonth))
 	p2 := &payPeriod{ID: period2, PeriodYear: nextYear, PeriodMonth: nextMonth,
 		StartDate: fmt.Sprintf("%04d-%02d-01", nextYear, nextMonth), EndDate: fmt.Sprintf("%04d-%02d-28", nextYear, nextMonth)}
 	res = h.applyMembership(p2, empID, true, wbID, nil)
@@ -399,8 +415,9 @@ func TestPeriodUpdateDataRefreshesSnapshots(t *testing.T) {
 	var masterID int64
 	gdb.Raw(`SELECT id FROM employee_group_masters WHERE code = ?`, groupCode).Scan(&masterID)
 	if err := gdb.Exec(`INSERT INTO employee_group_members
-		(uuid, employee_id, employee_group_master_id, work_base_id, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?)`, uuid4(), empID, masterID, wbID, now, now).Error; err != nil {
+		(uuid, employee_id, employee_group_master_id, work_base_id, start_date, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, uuid4(), empID, masterID, wbID,
+		fmt.Sprintf("%04d-%02d-01", year, month), now, now).Error; err != nil {
 		t.Fatalf("insert group member: %v", err)
 	}
 	compCode := fmt.Sprintf("ZZ_UPDATE_COMP_%d", suffix)
@@ -473,6 +490,10 @@ func TestPeriodUpdateDataRefreshesSnapshots(t *testing.T) {
 		WHERE employee_id = ? AND pay_period_id = ?`, empID, periodID).Scan(&stored)
 	if len(stored.Groups) == 0 || len(stored.Salary) == 0 {
 		t.Fatalf("snapshot kosong setelah update data: groups=%q salary=%q", stored.Groups, stored.Salary)
+	}
+	var snapGroups []periodGroupSnapshot
+	if err := json.Unmarshal(stored.Groups, &snapGroups); err != nil || len(snapGroups) != 1 || snapGroups[0].MasterID != masterID {
+		t.Fatalf("groups snapshot = %s, want master %d", string(stored.Groups), masterID)
 	}
 	var manual struct {
 		ManualInsentif float64 `gorm:"column:manual_insentif"`

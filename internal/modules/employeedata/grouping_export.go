@@ -25,10 +25,10 @@ type groupingExportRow struct {
 	EndDate    sql.NullString `gorm:"column:end_date"`
 }
 
-// groupingExport exports all employees whose latest placement is in the
-// selected work base — including inactive/resigned employees — with their
-// group memberships (one row per active membership). Employees without any
-// membership still get one row with blank group columns.
+// groupingExport exports the active memberships in employee_group_members for
+// employees whose latest placement is in the selected work base — one row per
+// membership. Employees without a membership row are not added to the export.
+// Keanggotaan group_label "POLA KERJA" milik modul Jadwal tidak ikut diekspor.
 func (h *handler) groupingExport(w http.ResponseWriter, r *http.Request) {
 	wbID, ok := inputInt64(r.URL.Query().Get("work_base_id"))
 	if !ok || wbID <= 0 {
@@ -53,20 +53,16 @@ func (h *handler) groupingExport(w http.ResponseWriter, r *http.Request) {
 
 	var rows []groupingExportRow
 	err := h.db().Raw(`SELECT e.nip, e.name,
-		g.group_label AS label_group, g.group_name, g.group_code,
-		DATE_FORMAT(g.start_date, '%Y-%m-%d') AS start_date,
-		DATE_FORMAT(g.end_date, '%Y-%m-%d') AS end_date
-		FROM employees e
-		LEFT JOIN (
-			SELECT gm.employee_id, gm.id AS member_id, gm.start_date, gm.end_date,
-				m.group_label, m.name AS group_name, m.code AS group_code
-			FROM employee_group_members gm
-			JOIN employee_group_masters m ON m.id = gm.employee_group_master_id
-				AND m.deleted_at IS NULL
-				AND (m.work_base_id IS NULL OR m.work_base_id = ?)
-			WHERE gm.deleted_at IS NULL
-		) g ON g.employee_id = e.id
-		WHERE e.deleted_at IS NULL AND EXISTS (
+		m.group_label AS label_group, m.name AS group_name, m.code AS group_code,
+		DATE_FORMAT(gm.start_date, '%Y-%m-%d') AS start_date,
+		DATE_FORMAT(gm.end_date, '%Y-%m-%d') AS end_date
+		FROM employee_group_members gm
+		JOIN employee_group_masters m ON m.id = gm.employee_group_master_id
+			AND m.deleted_at IS NULL
+			AND m.group_label <> ?
+			AND (m.work_base_id IS NULL OR m.work_base_id = ?)
+		JOIN employees e ON e.id = gm.employee_id AND e.deleted_at IS NULL
+		WHERE gm.deleted_at IS NULL AND EXISTS (
 			SELECT 1 FROM employee_work_histories wh
 			WHERE wh.employee_id = e.id AND wh.deleted_at IS NULL AND wh.work_base_id = ?
 			  AND NOT EXISTS (
@@ -76,8 +72,8 @@ func (h *handler) groupingExport(w http.ResponseWriter, r *http.Request) {
 					OR (newer.start_date = wh.start_date AND newer.id > wh.id))
 			  )
 		)
-		ORDER BY e.no_urut, e.name, e.id, g.group_label, g.group_name, g.member_id`,
-		wbID, wbID).Scan(&rows).Error
+		ORDER BY e.no_urut, e.name, e.id, m.group_label, m.name, gm.id`,
+		payrollPatternLabel, wbID, wbID).Scan(&rows).Error
 	if err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menyusun ekspor.")
 		return

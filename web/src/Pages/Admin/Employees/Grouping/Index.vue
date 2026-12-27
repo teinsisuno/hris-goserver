@@ -94,6 +94,28 @@ const tabSettings = ref([]);
 const groupsMaster = ref([]);
 const activeTab = ref(null);
 
+// ── Periode payroll ──────────────────────────────────────────────────────
+
+const periods = ref([]);
+const period = ref(null);
+const selectedPeriod = ref(null);
+let normalizingPeriod = false;
+
+const periodOptions = computed(() =>
+    periods.value.map((item) => ({
+        value: item.code,
+        label: `${item.code} · ${item.name}`,
+    }))
+);
+
+const periodRange = computed(() => {
+    const item = period.value;
+
+    return item?.start_date && item?.end_date
+        ? `${item.start_date} – ${item.end_date}`
+        : '';
+});
+
 /** Nama ikon Boxicon tanpa awalan `bx` — kolom kanban menambahkannya sendiri. */
 const iconName = (icon) => (icon || 'bx-folder').trim().replace(/^bx\s+/, '');
 
@@ -150,13 +172,25 @@ const fetchBoard = async () => {
         // Buku yang sedang dipegang ikut dikirim: pindah tab = pindah isi papan.
         // Tanpa pita (hanya satu work base aktif), `work_base_id` tidak dikirim
         // sama sekali sehingga perilaku halaman tidak berubah.
-        const workBaseParam = activeWorkBaseId.value ? `?work_base_id=${activeWorkBaseId.value}` : '';
-        const response = await get(`${ENDPOINT}${workBaseParam}`);
+        const params = new URLSearchParams();
+
+        if (activeWorkBaseId.value) params.set('work_base_id', activeWorkBaseId.value);
+        if (selectedPeriod.value) params.set('period', selectedPeriod.value);
+
+        const query = params.toString();
+        const response = await get(`${ENDPOINT}${query ? `?${query}` : ''}`);
         const data = response.data ?? {};
 
         employees.value = data.employees ?? [];
         groupsMaster.value = data.groups_master ?? [];
         tabSettings.value = data.tab_settings ?? [];
+        periods.value = data.periods ?? [];
+        period.value = data.period ?? null;
+
+        if (data.period?.code && data.period.code !== selectedPeriod.value) {
+            normalizingPeriod = true;
+            selectedPeriod.value = data.period.code;
+        }
 
         localEmployees.value = JSON.parse(JSON.stringify(employees.value));
         hasChanges.value = false;
@@ -181,6 +215,19 @@ onMounted(async () => {
 // URL saat pemuatan pertama, bukan pergantian tab.
 watch(activeWorkBaseId, (val, old) => {
     if (!ready.value || old === null) return;
+    fetchBoard();
+});
+
+watch(selectedPeriod, (val, old) => {
+    if (val === old) return;
+
+    if (normalizingPeriod) {
+        normalizingPeriod = false;
+
+        return;
+    }
+
+    if (!ready.value) return;
     fetchBoard();
 });
 
@@ -298,6 +345,7 @@ const saveChanges = async () => {
         const response = await post(`${ENDPOINT}/bulk-update`, {
             tab: activeTab.value,
             work_base_id: activeWorkBaseId.value,
+            period: selectedPeriod.value,
             changes,
         });
 
@@ -518,6 +566,37 @@ const submitBatch = () => {
                         </p>
 
                         <div class="flex flex-wrap items-center gap-3">
+                            <div class="flex items-center gap-2">
+                                <label
+                                    for="grouping-period"
+                                    class="text-xs font-medium text-(--text-muted) whitespace-nowrap"
+                                >
+                                    Periode
+                                </label>
+                                <select
+                                    id="grouping-period"
+                                    v-model="selectedPeriod"
+                                    class="ui-select w-52"
+                                >
+                                    <option v-if="periodOptions.length === 0" :value="null" disabled>
+                                        Belum ada periode
+                                    </option>
+                                    <option
+                                        v-for="item in periodOptions"
+                                        :key="item.value"
+                                        :value="item.value"
+                                    >
+                                        {{ item.label }}
+                                    </option>
+                                </select>
+                                <span
+                                    v-if="periodRange"
+                                    class="text-xs text-(--text-muted) whitespace-nowrap hidden lg:inline"
+                                >
+                                    {{ periodRange }}
+                                </span>
+                            </div>
+
                             <label class="flex items-center gap-2 text-xs font-medium text-(--text-muted) whitespace-nowrap cursor-pointer">
                                 <input v-model="showInactive" type="checkbox" class="ui-checkbox" />
                                 Tampilkan resign/non-aktif
