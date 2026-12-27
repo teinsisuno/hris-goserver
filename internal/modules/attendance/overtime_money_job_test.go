@@ -409,6 +409,105 @@ func TestHitungUangJobAtomic(t *testing.T) {
 	t.Logf("real employee_overtime rows for period %d stayed at %d", periodID, realAfter)
 }
 
+// HRIS_ATT_IT=1 go test ./internal/modules/attendance -run TestHitungUangJobExcludedEmployee -v
+func TestHitungUangJobExcludedEmployee(t *testing.T) {
+	gdb, h := jobTestDB(t)
+	h = newHandler(h.deps)
+
+	const (
+		periodID    = 11
+		pageUmOv    = "hitung-lembur-um-ov"
+		pageGeneral = "hitung-lembur-general"
+		pageRate    = "hitung-lembur-rate-um"
+	)
+	pages := []string{pageUmOv, pageGeneral, pageRate}
+	backup := backupAttendanceConfigs(t, gdb, pages...)
+	t.Cleanup(func() { restoreAttendanceConfigs(t, gdb, pages, backup) })
+
+	s := seedHitungUangBase(t, gdb)
+	t.Cleanup(func() { cleanHitungUangScratch(t, gdb, s) })
+
+	pb := h.periodBounds(periodID)
+	if pb == nil {
+		t.Fatalf("period %d bounds missing", periodID)
+	}
+	effectiveEnd := pb.End
+	if todayStr := today(); todayStr < effectiveEnd {
+		effectiveEnd = todayStr
+	}
+
+	empID, code := addHitungUangEmployee(t, gdb, s, periodID)
+
+	holidays := h.holidaySet(pb.Start, effectiveEnd)
+	startT, _ := parseDate(pb.Start)
+	endT, _ := parseDate(effectiveEnd)
+	workDate := ""
+	for d := startT; !d.After(endT); d = d.AddDate(0, 0, 1) {
+		if d.Weekday() != time.Monday {
+			continue
+		}
+		if candidate := d.Format(dateLayout); !holidays[candidate] {
+			workDate = candidate
+			break
+		}
+	}
+	if workDate == "" {
+		t.Fatalf("no non-holiday Monday in %s..%s", pb.Start, effectiveEnd)
+	}
+	insertHitungUangPrepare(t, gdb, empID, workDate, 125, 90)
+
+	umOvJSON := fmt.Sprintf(`{"source_group_label":"PERHITUNGAN","excluded_employee_ids":[%d],
+		"by_label":{"PERHITUNGAN":[
+		{"code":%q,"template":"umakan_general","days":{"workday":true,"saturday":true,"sunday_holiday":true}}
+	]}}`, empID, code)
+	generalJSON := `{"late_tolerance_minutes":0,
+		"max_overtime_minutes":{"workday":0,"saturday":0,"sunday_holiday":0},
+		"incentive_group_label":"PERHITUNGAN","incentive_by_label":{}}`
+	rateJSON := `{"rates":{"ALLIN":{"weekday":15000,"sabtu_dua":50000,"sabtu_full":100000,
+		"minggu_half":100000,"minggu_full":200000}},
+		"technician_rates":{"work_day":15000,"sabtu":100000,"minggu":200000},
+		"bucket_members":{"KABAG":[],"KASHIFT":[]}}`
+	replaceHitungUangConfigs(t, gdb, map[string]string{
+		pageUmOv: umOvJSON, pageGeneral: generalJSON, pageRate: rateJSON,
+	})
+
+	if err := gdb.Exec(`DELETE FROM attendance_jobs WHERE work_base_id = ?`, s.workBaseID).Error; err != nil {
+		t.Fatalf("clean scratch jobs: %v", err)
+	}
+	members := h.employeeIDsInPeriodMembership(periodID, s.workBaseID)
+	if len(members) != 1 {
+		t.Fatalf("scratch members = %d, want 1 (%v)", len(members), members)
+	}
+	jobID, err := h.startJob(jobTypeHitungUang, s.workBaseID, periodID, pb.Start, pb.End, len(members))
+	if err != nil {
+		t.Fatalf("startJob: %v", err)
+	}
+	h.runHitungUangJob(jobID, periodID, s.workBaseID, 0, pb.Start, effectiveEnd, pb.End)
+	if job := readHitungJob(t, gdb, jobID); job.Status != "done" {
+		t.Fatalf("job status = %q, want done (message %q)", job.Status, job.Message.String)
+	}
+
+	rows := readHitungUangRows(t, gdb, s.employeeIDs, periodID)
+	daily, ok := rows[fmt.Sprintf("%d|%s", empID, workDate)]
+	if !ok {
+		t.Fatalf("daily row on %s missing; rows=%v", workDate, rows)
+	}
+	if !moneyClose(daily.Nominal, 0) || !moneyClose(daily.Lembur, 0) || !moneyClose(daily.LemburHitung, 0) {
+		t.Errorf("excluded daily row = %+v, want zero nominal/lembur", daily)
+	}
+	if daily.UMCode.Valid {
+		t.Errorf("excluded um_code = %q, want NULL", daily.UMCode.String)
+	}
+	// Insentif remains on its own period-end row.
+	if workDate != pb.End {
+		if ins, ok := rows[fmt.Sprintf("%d|%s", empID, pb.End)]; !ok {
+			t.Errorf("insentif row on %s missing", pb.End)
+		} else if !moneyClose(ins.Nominal, 0) || !moneyClose(ins.Lembur, 0) {
+			t.Errorf("insentif row = %+v, want zero daily values", ins)
+		}
+	}
+}
+
 // HRIS_ATT_IT=1 go test ./internal/modules/attendance -run TestHitungUangJobRollback -v
 func TestHitungUangJobRollback(t *testing.T) {
 	gdb, h := jobTestDB(t)

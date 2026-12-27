@@ -270,6 +270,51 @@ func TestHitungLemburJobAtomic(t *testing.T) {
 	}
 }
 
+// HRIS_ATT_IT=1 go test ./internal/modules/attendance -run TestHitungLemburJobExcludedEmployee -v
+func TestHitungLemburJobExcludedEmployee(t *testing.T) {
+	gdb, h := jobTestDB(t)
+	h = newHandler(h.deps)
+	const (
+		date     = "2099-01-26" // Monday
+		pageUmOv = "hitung-lembur-um-ov"
+	)
+
+	s := seedHitungLemburScratch(t, gdb, date)
+	cleanHitungLemburJobs(t, gdb, s.workBaseID, date, date)
+	t.Cleanup(func() { cleanHitungLemburJobs(t, gdb, s.workBaseID, date, date) })
+
+	backup := backupAttendanceConfigs(t, gdb, pageUmOv)
+	t.Cleanup(func() { restoreAttendanceConfigs(t, gdb, []string{pageUmOv}, backup) })
+	payload := fmt.Sprintf(`{"source_group_label":"PERHITUNGAN","excluded_employee_ids":[%d],"by_label":{}}`, s.employeeID)
+	if err := gdb.Exec(`DELETE FROM attendance_configs WHERE page = ?`, pageUmOv).Error; err != nil {
+		t.Fatalf("delete um-ov config: %v", err)
+	}
+	if err := gdb.Exec(`INSERT INTO attendance_configs
+		(uuid, scope_type, version, page, config, created_at, updated_at)
+		VALUES (?, 'instance', 1, ?, ?, NOW(), NOW())`, randomUUID(), pageUmOv, payload).Error; err != nil {
+		t.Fatalf("insert um-ov config: %v", err)
+	}
+
+	ids := h.employeeIDsInWorkBasePeriod(s.workBaseID, date, date)
+	total := h.countHitungLemburPrepares(ids, date, date)
+	if total != 1 {
+		t.Fatalf("count in scope = %d, want 1", total)
+	}
+	jobID, err := h.startJob(jobTypeHitungLembur, s.workBaseID, 0, date, date, total)
+	if err != nil {
+		t.Fatalf("startJob: %v", err)
+	}
+	h.runHitungLemburJob(jobID, date, date, s.workBaseID, 0)
+
+	if job := readHitungJob(t, gdb, jobID); job.Status != "done" {
+		t.Fatalf("job status = %q, want done (message %q)", job.Status, job.Message.String)
+	}
+	p := readHitungPrepare(t, gdb, s.prepareID)
+	if p.Overtime != 0 || p.LM != 0 || p.OvertimeCount != 0 || p.LMCount != 0 || p.LateMinutes != 0 {
+		t.Fatalf("excluded prepare = %+v, want all zeros", p)
+	}
+}
+
 // HRIS_ATT_IT=1 go test ./internal/modules/attendance -run TestHitungLemburJobRollback -v
 func TestHitungLemburJobRollback(t *testing.T) {
 	gdb, h := jobTestDB(t)

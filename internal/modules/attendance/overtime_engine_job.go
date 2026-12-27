@@ -187,6 +187,13 @@ func (h *handler) runHitungLemburJob(jobID, startDate, endDate string, workBaseI
 		if (i+1)%25 == 0 {
 			h.updateJob(jobID, i+1, total, "Menghitung lembur...")
 		}
+		if rc.ExcludedEmployees[p.EmployeeID] {
+			// Karyawan yang dikecualikan di UM-OV tidak dapat UM maupun
+			// lembur: seluruh nilai waktu lembur/LM dinolkan.
+			updates = append(updates, prepareUpdate{ID: p.ID})
+			skipped++
+			continue
+		}
 
 		isOff := p.Status == "libur" || p.Status == "off"
 		if !isOff && (leaveCodes[strings.ToLower(p.Status)] ||
@@ -507,6 +514,9 @@ func (h *handler) runHitungUangJob(jobID string, periodID, workBaseID, uid int64
 	rows := []*hitungUangRow{}
 	byKey := map[string]*hitungUangRow{}
 	templateFor := func(employeeID int64) string {
+		if rc.ExcludedEmployees[employeeID] {
+			return moneyTemplateTidakDihitung
+		}
 		if row, ok := rc.UmOv[groupCodes[employeeID]]; ok {
 			return row.Template
 		}
@@ -530,6 +540,9 @@ func (h *handler) runHitungUangJob(jobID string, periodID, workBaseID, uid int64
 			switch day {
 			case daySunday, dayHoliday:
 				rawMinutes = p.LM
+			}
+			if rc.ExcludedEmployees[employeeID] {
+				rawMinutes = 0
 			}
 			// rule_shift stores Sunday work in the overtime column. When lm is
 			// empty, the workday meal entitlement and raw hours are used instead.

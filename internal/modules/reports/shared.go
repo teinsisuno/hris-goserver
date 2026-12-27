@@ -1,6 +1,7 @@
 package reports
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
@@ -459,6 +460,70 @@ func groupItemCode(info *employeeInfo) string {
 		return ungrouped
 	}
 	return info.GroupCode
+}
+
+// ───────────────────────── Karyawan Periode group snapshot ─────────────────────────
+
+type periodGroupEntry struct {
+	Label string `json:"label"`
+	Code  string `json:"code"`
+	Name  string `json:"name"`
+}
+
+// periodGroupFromSnapshot reads the group code/name for one label from the
+// JSON snapshot stored in employee_period_members.groups. Missing, empty, or
+// invalid snapshots yield empty values (pure snapshot, no live fallback).
+func periodGroupFromSnapshot(raw []byte, label string) (string, string) {
+	if len(raw) == 0 || strings.TrimSpace(label) == "" {
+		return "", ""
+	}
+	var entries []periodGroupEntry
+	if err := json.Unmarshal(raw, &entries); err != nil {
+		return "", ""
+	}
+	label = strings.TrimSpace(label)
+	for _, entry := range entries {
+		if strings.TrimSpace(entry.Label) != label {
+			continue
+		}
+		code := strings.TrimSpace(entry.Code)
+		if code == "" {
+			continue
+		}
+		return code, strings.TrimSpace(entry.Name)
+	}
+	return "", ""
+}
+
+// applyPeriodGroupSnapshot replaces each employee's group with the snapshot
+// saved on that employee's Karyawan Periode membership row for the period and
+// work base. Employees without a matching snapshot entry are ungrouped.
+func (h *handler) applyPeriodGroupSnapshot(employees []employeeInfo, periodID, workBaseID int64, groupLabel string) {
+	if len(employees) == 0 || periodID <= 0 {
+		return
+	}
+	var rows []struct {
+		EmployeeID int64  `gorm:"column:employee_id"`
+		Groups     []byte `gorm:"column:groups"`
+	}
+	q := "SELECT employee_id, `groups` FROM employee_period_members WHERE pay_period_id = ?"
+	args := []any{periodID}
+	if workBaseID > 0 {
+		q += " AND work_base_id = ?"
+		args = append(args, workBaseID)
+	}
+	if err := h.d.DB.Raw(q, args...).Scan(&rows).Error; err != nil {
+		return
+	}
+	snapshots := make(map[int64][]byte, len(rows))
+	for _, row := range rows {
+		snapshots[row.EmployeeID] = row.Groups
+	}
+	for i := range employees {
+		code, name := periodGroupFromSnapshot(snapshots[employees[i].ID], groupLabel)
+		employees[i].GroupCode = code
+		employees[i].GroupName = name
+	}
 }
 
 // ───────────────────────── misc ─────────────────────────

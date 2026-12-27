@@ -8,13 +8,31 @@
  * perubahan pertama lewat `upsertRow`.
  */
 import { computed } from 'vue'
+import SearchableMultiSelect from '@/Components/SearchableMultiSelect.vue'
 import { UM_OV_DAYS, UM_OV_TEMPLATE_LABELS, UM_OV_TEMPLATES } from '../composables/settingsDefaults.js'
 
 const props = defineProps({
   draft: { type: Object, required: true },
   groupLabels: { type: Array, default: () => [] },
   groupMasters: { type: Array, default: () => [] },
+  employees: { type: Array, default: () => [] },
+  loading: { type: Boolean, default: false },
+  error: { type: String, default: '' },
   disabled: { type: Boolean, default: false },
+})
+
+const employeeOptions = computed(() =>
+  props.employees.map((employee) => ({
+    value: employee.id,
+    label: `${employee.employee_code} · ${employee.name}`,
+  })),
+)
+
+const excludedIds = computed({
+  get: () => props.draft.excluded_employee_ids || [],
+  set: (value) => {
+    props.draft.excluded_employee_ids = value
+  },
 })
 
 const DAY_LABELS = {
@@ -133,5 +151,23 @@ function setDay(code, day, checked) {
     <p class="ui-help">
       Pilihan disimpan per label; mengganti label tidak menghapus pilihan label lain.
     </p>
+
+    <div class="space-y-1 border-t border-(--border-soft) pt-3">
+      <label class="ui-label">Karyawan dikecualikan — tidak dapat UM &amp; uang lembur</label>
+      <SearchableMultiSelect
+        v-model="excludedIds"
+        :options="employeeOptions"
+        placeholder="Cari nama atau kode…"
+        :disabled="disabled"
+      />
+      <div v-if="loading" class="text-xs text-(--text-muted)">Memuat daftar karyawan…</div>
+      <div v-else-if="error" class="rounded-md bg-(--accent-soft) p-2 text-xs text-(--accent)">
+        {{ error }}
+      </div>
+      <p v-else class="ui-help">
+        Karyawan terpilih tidak mendapat uang makan maupun uang lembur; nilai lembur/LM-nya
+        dinolkan saat Hitung Lembur dan Hitung Uang Makan &amp; Lembur.
+      </p>
+    </div>
   </div>
 </template>

@@ -50,6 +50,24 @@ func TestSectionPlansFallbackPerGroup(t *testing.T) {
 	}
 }
 
+func TestSectionHidesJam(t *testing.T) {
+	cases := []struct {
+		name string
+		plan sectionPlan
+		want bool
+	}{
+		{"label jakarta", sectionPlan{Label: "Group Jakarta", Buckets: []groupBucket{{Code: "JAKARTA"}}}, true},
+		{"bucket jakarta", sectionPlan{Label: "A", Buckets: []groupBucket{{Code: "JAKARTA"}}}, true},
+		{"section campuran", sectionPlan{Label: "A. SEMUA", Buckets: []groupBucket{{Code: "JAKARTA"}, {Code: "ALL IN"}}}, false},
+		{"bukan jakarta", sectionPlan{Label: "A. PRODUKSI", Buckets: []groupBucket{{Code: "PRODUKSI"}}}, false},
+	}
+	for _, tc := range cases {
+		if got := sectionHidesJam(tc.plan); got != tc.want {
+			t.Errorf("%s: sectionHidesJam = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestSectionPlansCustomAndUnplaced(t *testing.T) {
 	buckets := []groupBucket{
 		{Code: "ALL IN", Label: "ALL IN", Order: 1},

@@ -109,7 +109,7 @@
             <span class="font-bold text-sm text-(--text-main) uppercase">{{ section.label }}</span>
             <span class="ui-badge ui-badge-neutral">{{ section.totals.count }} karyawan</span>
             <span class="text-xs text-(--text-soft)">
-              {{ formatNumber(section.totals.total_jam) }} jam ·
+              <template v-if="section.show_jam !== false">{{ formatNumber(section.totals.total_jam) }} jam ·</template>
               uang makan {{ formatNumber(section.totals.total_uang_makan) }}
               <template v-if="section.totals.total_insentif > 0"> · insentif {{ formatNumber(section.totals.total_insentif) }}</template>
             </span>
@@ -120,21 +120,22 @@
               <tr>
                 <th rowspan="2" class="sticky-col-left">NIP</th>
                 <th rowspan="2" class="sticky-col-left-2">Nama</th>
-                <th v-for="date in dates" :key="'h-' + section.key + '-' + date.date" :colspan="2"
+                <th v-for="date in dates" :key="'h-' + section.key + '-' + date.date"
+                  :colspan="section.show_jam !== false ? 2 : 1"
                   class="text-center"
                   :class="date.is_weekend ? 'bg-(--danger)/10 text-(--danger)' : ''"
                   :title="date.day_name + ', ' + date.date">
                   {{ date.day }}
                   <div class="text-[8px] font-normal leading-none">{{ date.day_name }}</div>
                 </th>
-                <th rowspan="2" class="ui-table-num">Total<br>Jam</th>
+                <th v-if="section.show_jam !== false" rowspan="2" class="ui-table-num">Total<br>Jam</th>
                 <th rowspan="2" class="ui-table-num">Uang<br>Makan</th>
                 <th v-if="section.show_insentif" rowspan="2" class="ui-table-num">Insentif</th>
               </tr>
               <tr>
                 <template v-for="date in dates" :key="'sh-' + section.key + '-' + date.date">
                   <th class="text-center" :class="date.is_weekend ? 'bg-(--danger)/10' : ''">St</th>
-                  <th class="ui-table-num" :class="date.is_weekend ? 'bg-(--danger)/10' : ''">
+                  <th v-if="section.show_jam !== false" class="ui-table-num" :class="date.is_weekend ? 'bg-(--danger)/10' : ''">
                     {{ date.is_weekend ? 'LM' : 'OT' }}
                   </th>
                 </template>
@@ -152,13 +153,13 @@
                     :title="date.day_name + ', ' + date.date + (row.attendance[date.date]?.holiday_name ? ' — ' + row.attendance[date.date].holiday_name : '')">
                     {{ row.attendance[date.date]?.status || '-' }}
                   </td>
-                  <td class="ui-table-num"
+                  <td v-if="section.show_jam !== false" class="ui-table-num"
                     :class="row.attendance[date.date]?.is_holiday ? 'bg-(--danger)/10' : ''">
                     {{ row.attendance[date.date]?.jam ?? '-' }}
                   </td>
                 </template>
 
-                <td class="ui-table-num font-semibold">{{ formatNumber(row.total_jam) }}</td>
+                <td v-if="section.show_jam !== false" class="ui-table-num font-semibold">{{ formatNumber(row.total_jam) }}</td>
                 <td class="ui-table-num font-semibold">{{ formatNumber(row.total_uang_makan) }}</td>
                 <td v-if="section.show_insentif" class="ui-table-num font-semibold">{{ formatNumber(row.total_insentif) }}</td>
               </tr>
@@ -167,8 +168,8 @@
             <tfoot>
               <tr class="font-bold bg-(--bg-elevated)">
                 <td :colspan="2" class="sticky-col-left text-right uppercase text-xs">Total {{ section.label }}</td>
-                <td v-for="date in dates" :key="'t-' + section.key + '-' + date.date" colspan="2"></td>
-                <td class="ui-table-num">{{ formatNumber(section.totals.total_jam) }}</td>
+                <td v-for="date in dates" :key="'t-' + section.key + '-' + date.date" :colspan="section.show_jam !== false ? 2 : 1"></td>
+                <td v-if="section.show_jam !== false" class="ui-table-num">{{ formatNumber(section.totals.total_jam) }}</td>
                 <td class="ui-table-num">{{ formatNumber(section.totals.total_uang_makan) }}</td>
                 <td v-if="section.show_insentif" class="ui-table-num">{{ formatNumber(section.totals.total_insentif) }}</td>
               </tr>

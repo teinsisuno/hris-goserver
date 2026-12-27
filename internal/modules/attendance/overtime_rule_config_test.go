@@ -175,6 +175,7 @@ func TestLoadRuleConfig(t *testing.T) {
 	}`
 	umOvJSON := `{
 		"source_group_label": "PERHITUNGAN",
+		"excluded_employee_ids": [4, "7", 0, "x"],
 		"by_label": {
 			"PERHITUNGAN": [
 				{"code": "UM",  "template": "umakan_general", "days": {"workday": true, "saturday": false, "sunday_holiday": true}},
@@ -227,6 +228,10 @@ func TestLoadRuleConfig(t *testing.T) {
 	}
 	if len(got.UmOv) != 6 {
 		t.Errorf("len(UmOv) = %d, want 6 (only the selected label's rows)", len(got.UmOv))
+	}
+	if !got.ExcludedEmployees[4] || !got.ExcludedEmployees[7] ||
+		len(got.ExcludedEmployees) != 2 {
+		t.Errorf("ExcludedEmployees = %v, want {4, 7}", got.ExcludedEmployees)
 	}
 
 	umCases := []struct {
@@ -293,5 +298,8 @@ func TestLoadRuleConfig(t *testing.T) {
 	}
 	if bad.UmOvLabel != "" {
 		t.Errorf("malformed UmOvLabel = %q, want empty", bad.UmOvLabel)
+	}
+	if len(bad.ExcludedEmployees) != 0 {
+		t.Errorf("malformed ExcludedEmployees = %v, want empty", bad.ExcludedEmployees)
 	}
 }

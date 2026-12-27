@@ -436,7 +436,11 @@ func defaultsFor(page string) map[string]any {
 	case "hitung-lembur-group":
 		return map[string]any{"source_group_label": "MANAJEMEN GAJI", "by_label": map[string]any{}}
 	case "hitung-lembur-um-ov":
-		return map[string]any{"source_group_label": "PERHITUNGAN", "by_label": map[string]any{}}
+		return map[string]any{
+			"source_group_label":    "PERHITUNGAN",
+			"by_label":              map[string]any{},
+			"excluded_employee_ids": []any{},
+		}
 	case "hitung-lembur-kalkulasi-ov":
 		return map[string]any{"rules": map[string]any{}}
 	case "hitung-lembur-rate-um":

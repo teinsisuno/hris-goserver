@@ -474,23 +474,37 @@ func (h *handler) writeKehadiranWorkbook(w http.ResponseWriter, sections []httpx
 		label, _ := section["label"].(string)
 		sheet := "Kehadiran " + sectionLetter(idx)
 		showInsentif, _ := section["show_insentif"].(bool)
-		perDay := 2
-		if showInsentif {
-			perDay = 3
+		showJam := true
+		if value, ok := section["show_jam"].(bool); ok {
+			showJam = value
 		}
-		lastCol := 3 + len(dates)*perDay + 3
+		perDay := 1
+		if showJam {
+			perDay++
+		}
+		if showInsentif {
+			perDay++
+		}
+		tailCount := 2
+		if showJam {
+			tailCount++
+		}
+		lastCol := 3 + len(dates)*perDay + tailCount
 		row := prepareSheet(f, s, sheet, []string{"LAPORAN KEHADIRAN", label, periodName}, lastCol)
 
 		headers := []string{"No", "Kode", "Nama"}
 		for _, d := range dates {
 			dayName, _ := d["day_name"].(string)
 			dayNum, _ := d["day"].(string)
-			headers = append(headers, dayName+" "+dayNum, "", "")
-			if !showInsentif {
-				headers = headers[:len(headers)-1]
+			headers = append(headers, dayName+" "+dayNum)
+			for col := 1; col < perDay; col++ {
+				headers = append(headers, "")
 			}
 		}
-		headers = append(headers, "Total Jam", "Total UM", "Total Insentif")
+		if showJam {
+			headers = append(headers, "Total Jam")
+		}
+		headers = append(headers, "Total UM", "Total Insentif")
 		writeHeader(f, s, sheet, row, headers)
 		for i := range dates {
 			start := 4 + i*perDay
@@ -498,43 +512,66 @@ func (h *handler) writeKehadiranWorkbook(w http.ResponseWriter, sections []httpx
 		}
 		sub := []string{"", "", ""}
 		for range dates {
-			sub = append(sub, "Status", "Jam")
+			sub = append(sub, "Status")
+			if showJam {
+				sub = append(sub, "Jam")
+			}
 			if showInsentif {
 				sub = append(sub, "Uang Makan")
 			}
 		}
-		sub = append(sub, "", "", "")
+		for col := 0; col < tailCount; col++ {
+			sub = append(sub, "")
+		}
 		writeHeader(f, s, sheet, row+1, sub)
 
 		data, _ := section["data"].([]httpx.H)
 		dataStart := row + 2
-		money := map[int]bool{lastCol - 2: true, lastCol - 1: true, lastCol: true}
+		money := map[int]bool{}
+		for col := lastCol - tailCount + 1; col <= lastCol; col++ {
+			money[col] = true
+		}
 		for i, emp := range data {
 			values := []any{i + 1, emp["employee_code"], emp["name"]}
 			attendance, _ := emp["attendance"].(map[string]httpx.H)
 			for _, d := range dates {
 				date, _ := d["date"].(string)
 				cell := attendance[date]
-				values = append(values, cell["status"], cell["jam"])
+				values = append(values, cell["status"])
+				if showJam {
+					values = append(values, cell["jam"])
+				}
 				if showInsentif {
 					values = append(values, cell["uang_makan"])
 				}
 			}
-			values = append(values, emp["total_jam"], emp["total_uang_makan"], emp["total_insentif"])
+			if showJam {
+				values = append(values, emp["total_jam"])
+			}
+			values = append(values, emp["total_uang_makan"], emp["total_insentif"])
 			writeRow(f, s, sheet, dataStart+i, values, money)
 		}
 		if len(data) > 0 {
-			sumCols := []int{lastCol - 2, lastCol - 1, lastCol}
+			sumCols := []int{}
+			for col := lastCol - tailCount + 1; col <= lastCol; col++ {
+				sumCols = append(sumCols, col)
+			}
 			addTotalRow(f, s, sheet, dataStart+len(data), dataStart, dataStart+len(data)-1, 2, sumCols)
 		}
 		widths := []float64{5, 12, 26}
 		for range dates {
-			widths = append(widths, 7, 6)
+			widths = append(widths, 7)
+			if showJam {
+				widths = append(widths, 6)
+			}
 			if showInsentif {
 				widths = append(widths, 10)
 			}
 		}
-		widths = append(widths, 10, 12, 12)
+		if showJam {
+			widths = append(widths, 10)
+		}
+		widths = append(widths, 12, 12)
 		writeWidths(f, sheet, widths)
 		freezeAt(f, sheet, fmt.Sprintf("D%d", dataStart))
 	}

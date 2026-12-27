@@ -49,6 +49,9 @@ func (h *handler) buildKehadiran(f *filters) httpx.H {
 	}
 
 	employees := h.loadEmployees(p, f.WorkBaseID)
+	// The Group Karyawan filter, section placement, and group buckets follow
+	// the snapshot saved on Karyawan Periode, not the live group membership.
+	h.applyPeriodGroupSnapshot(employees, p.ID, f.WorkBaseID, h.payrollGroupLabel())
 	ids := employeeIDs(employees)
 
 	prepares := map[int64]map[string]prepareRow{}
@@ -210,7 +213,7 @@ func (h *handler) buildKehadiran(f *filters) httpx.H {
 			"label":            plan.Label,
 			"data":             rows,
 			"show_status_only": false,
-			"show_jam":         true,
+			"show_jam":         !sectionHidesJam(plan),
 			"show_uang_makan":  true,
 			"show_insentif":    showInsentif,
 			"totals": httpx.H{
@@ -232,7 +235,26 @@ func (h *handler) buildKehadiran(f *filters) httpx.H {
 	}
 }
 
+// sectionHidesJam reports whether a kehadiran section should omit the per-day
+// OT/LM and Total Jam columns. The Jakarta section tracks attendance status and
+// uang makan only, so its jam columns are hidden in both UI and Excel export.
+func sectionHidesJam(plan sectionPlan) bool {
+	if strings.Contains(strings.ToUpper(plan.Label), "JAKARTA") {
+		return true
+	}
+	if len(plan.Buckets) == 0 {
+		return false
+	}
+	for _, bucket := range plan.Buckets {
+		if !strings.Contains(strings.ToUpper(bucket.Code), "JAKARTA") {
+			return false
+		}
+	}
+	return true
+}
+
 func mapAttendanceStatus(status string, isHoliday bool) string {
+	status = strings.ToLower(strings.TrimSpace(status))
 	switch {
 	case (status == "hadir" || status == "lembur") && isHoliday:
 		return "L"
@@ -242,7 +264,7 @@ func mapAttendanceStatus(status string, isHoliday bool) string {
 		return "A"
 	case status == "libur" || status == "off":
 		return "Off"
-	case status == "skt":
+	case status == "skt" || status == "sakit":
 		return "S"
 	case strings.HasPrefix(status, "c"):
 		return "C"

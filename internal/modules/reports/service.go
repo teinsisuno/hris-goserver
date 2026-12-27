@@ -105,12 +105,42 @@ func (s *service) loadPayRecords(periodID int64, employeeIDs []int64) map[int64]
 	return out
 }
 
-func (s *service) loadSalaryFallback(employeeIDs []int64, monthEnd string) map[int64]salaryFallback {
+func (s *service) loadSalaryFallback(periodID int64, employeeIDs []int64, monthEnd string) map[int64]salaryFallback {
 	out := map[int64]salaryFallback{}
 	if len(employeeIDs) == 0 {
 		return out
 	}
-	rows, err := employeesmodule.NewReadService(s.h.d.DB).EffectiveSalaries(employeeIDs, monthEnd)
+	// Resolve the period's salary components the same way payroll does
+	// (konektor/hitungan/tenure), so computed columns such as Tunjangan Masa
+	// Kerja are not read as zero from legacy employee_salaries columns.
+	read := payrollread.NewReadService(s.h.d.DB)
+	values, err := read.SalaryValuesBatch(employeeIDs, periodID)
+	if err == nil {
+		meta, _ := read.ComponentMeta(employeeIDs, periodID)
+		for id, comps := range values {
+			if len(comps) == 0 {
+				continue
+			}
+			amounts := payrollread.PayrollAmounts(comps, meta[id])
+			out[id] = salaryFallback{
+				GajiPokok: amounts.GajiPokok,
+				TJMK:      amounts.TJMasaKerja,
+				Tunjangan: amounts.Tunjangan,
+			}
+		}
+	}
+	missing := make([]int64, 0)
+	for _, id := range employeeIDs {
+		if _, ok := out[id]; !ok {
+			missing = append(missing, id)
+		}
+	}
+	if len(missing) == 0 {
+		return out
+	}
+	// Employees with no salary components on this period keep the legacy
+	// employee_salaries fallback.
+	rows, err := employeesmodule.NewReadService(s.h.d.DB).EffectiveSalaries(missing, monthEnd)
 	if err != nil {
 		return out
 	}
@@ -151,7 +181,7 @@ func (s *service) rows(p *period, workBaseID int64, selectedCodes []string, only
 
 	overtimes := s.loadOvertime(p.ID, ids, firstOr(dates, p.StartDate), lastOr(dates, p.EndDate))
 	payRecords := s.loadPayRecords(p.ID, ids)
-	salaries := s.loadSalaryFallback(ids, p.EndDate)
+	salaries := s.loadSalaryFallback(p.ID, ids, p.EndDate)
 	paid := s.paidLeaveMap(p)
 	rules := s.h.groupRules()
 	masters := s.h.groupMasters()
@@ -334,7 +364,7 @@ func (s *service) buildItem(
 			ha = "A"
 		case status == "libur" || status == "off":
 			ha = "OFF"
-		case status == "skt":
+		case status == "skt" || status == "sakit":
 			ha = "S"
 		case strings.HasPrefix(status, "c"):
 			ha = "C"

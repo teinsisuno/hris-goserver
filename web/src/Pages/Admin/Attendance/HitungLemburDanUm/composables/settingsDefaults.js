@@ -47,6 +47,7 @@ export const SETTINGS_DEFAULTS = {
   'hitung-lembur-um-ov': {
     source_group_label: 'PERHITUNGAN',
     by_label: {},
+    excluded_employee_ids: [],
   },
   'hitung-lembur-kalkulasi-ov': {
     rules: {},
@@ -234,7 +235,11 @@ export function prepareForSave(page, draft, ctx = {}) {
           .filter((row) => row.code)
       }
     }
-    return { source_group_label: String(d.source_group_label ?? ''), by_label: byLabel }
+    return {
+      source_group_label: String(d.source_group_label ?? ''),
+      by_label: byLabel,
+      excluded_employee_ids: uniqueIds(d.excluded_employee_ids),
+    }
   }
 
   if (page === SETTINGS_PAGES.kalkulasiOv) {
