@@ -509,7 +509,7 @@ func (h *handler) autoSyncPreview(w http.ResponseWriter, r *http.Request) {
 		hariKerja = toFloat(raw)
 	}
 	if !allowedHariKerja(hariKerja) {
-		errs["hari_kerja"] = []string{"The hari kerja must be one of 1, 0.75, 0.5."}
+		errs["hari_kerja"] = []string{"The hari kerja must be one of -1, 0, 0.5, 0.75, 1."}
 	}
 	ot, okOT := autoSyncOptionalMinutes(body, "overtime")
 	if !okOT {
@@ -632,7 +632,7 @@ func (h *handler) autoSyncSave(w http.ResponseWriter, r *http.Request) {
 		hariKerja = toFloat(raw)
 	}
 	if !allowedHariKerja(hariKerja) {
-		errs["hari_kerja"] = []string{"The hari kerja must be one of 1, 0.75, 0.5."}
+		errs["hari_kerja"] = []string{"The hari kerja must be one of -1, 0, 0.5, 0.75, 1."}
 	}
 	ot, okOT := autoSyncOptionalMinutes(body, "overtime")
 	if !okOT {

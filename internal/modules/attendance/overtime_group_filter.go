@@ -13,6 +13,22 @@ func overtimeGroupParams(r *http.Request) (label string, codes []string) {
 	return strings.TrimSpace(q.Get("group_label")), q["group_codes[]"]
 }
 
+// applyOvertimeGroupFilter narrows employeeIDs using the period group snapshot
+// when a payroll period is selected. Without a period the legacy live
+// employee_group_members clause is returned for the caller's query instead
+// (the list ids stay unchanged).
+func (h *handler) applyOvertimeGroupFilter(employeeIDs []int64, periodID, workBaseID int64, label string, codes []string) ([]int64, string, []any) {
+	if periodID > 0 {
+		if strings.TrimSpace(label) == "" || len(codes) == 0 {
+			return employeeIDs, "", nil
+		}
+		entries := h.periodGroupEntriesByEmployee(periodID, workBaseID)
+		return filterEmployeeIDsByGroupSnapshot(employeeIDs, entries, label, codes), "", nil
+	}
+	clause, args := overtimeGroupFilter("e.id", label, codes)
+	return employeeIDs, clause, args
+}
+
 // overtimeGroupFilter builds an EXISTS clause that keeps employees belonging
 // to any of the given master-group codes under `label`. An empty label or no
 // usable codes means "no filter" — the caller's query stays as it was.

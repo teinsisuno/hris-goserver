@@ -2,6 +2,19 @@ package attendance
 
 import "testing"
 
+func TestAllowedHariKerja(t *testing.T) {
+	for _, v := range []float64{-1, 0, 0.5, 0.75, 1} {
+		if !allowedHariKerja(v) {
+			t.Errorf("allowedHariKerja(%v) = false, want true", v)
+		}
+	}
+	for _, v := range []float64{-2, -0.5, 0.25, 0.4, 1.5, 2} {
+		if allowedHariKerja(v) {
+			t.Errorf("allowedHariKerja(%v) = true, want false", v)
+		}
+	}
+}
+
 func TestAutoSyncConfigDefaults(t *testing.T) {
 	if !allowedConfigPages["auto-sync"] {
 		t.Fatal("allowedConfigPages tidak memuat auto-sync")

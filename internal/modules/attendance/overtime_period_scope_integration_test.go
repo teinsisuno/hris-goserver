@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/xuri/excelize/v2"
 	"gorm.io/gorm"
 )
 
@@ -153,6 +154,69 @@ func TestOvertimePeriodMemberScope(t *testing.T) {
 	code, _ = postJSON(t, h.prepareHitungLembur, badBody)
 	if code != http.StatusUnprocessableEntity {
 		t.Errorf("hitung-lembur period_id=abc -> %d; want 422", code)
+	}
+}
+
+// TestOvertimeGroupFilterUsesPeriodSnapshot memastikan tab group di halaman
+// Hitung Lembur dan UM membaca snapshot employee_period_members.groups, bukan
+// keanggotaan live employee_group_members.
+func TestOvertimeGroupFilterUsesPeriodSnapshot(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	f := seedPushPrepareFixture(t, gdb)
+
+	var masterID int64
+	gdb.Raw(`SELECT id FROM employee_group_masters WHERE code = ?`, f.groupCode).Scan(&masterID)
+	// groupMember hanya cocok lewat snapshot: hapus keanggotaan live-nya.
+	gdb.Exec(`DELETE FROM employee_group_members WHERE employee_group_master_id = ? AND employee_id = ?`,
+		masterID, f.groupMember)
+	// selected punya keanggotaan live tetapi snapshot-nya kosong: tidak boleh cocok.
+	gdb.Exec(`INSERT INTO employee_group_members
+		(uuid, employee_id, employee_group_master_id, work_base_id, created_at, updated_at)
+		VALUES (UUID(), ?, ?, ?, NOW(), NOW())`, f.selected, masterID, f.workBaseID)
+	gdb.Exec("UPDATE employee_period_members SET `groups` = NULL WHERE employee_id = ? AND pay_period_id = ?",
+		f.selected, f.periodID)
+
+	base := fmt.Sprintf("work_base_id=%d&start_date=2099-04-01&end_date=2099-04-30&period_id=%d",
+		f.workBaseID, f.periodID)
+	matched := overtimeSummaryFor(t, h, base+fmt.Sprintf("&group_label=IT&group_codes[]=%s", f.groupCode))
+	if matched.Total != 1 || len(matched.IDs) != 1 || matched.IDs[0] != f.groupMember {
+		t.Errorf("summary snapshot group = %+v; want [%d]", matched, f.groupMember)
+	}
+	wrongLabel := overtimeSummaryFor(t, h, base+fmt.Sprintf("&group_label=LAIN&group_codes[]=%s", f.groupCode))
+	if wrongLabel.Total != 0 {
+		t.Errorf("summary label beda total = %d; want 0", wrongLabel.Total)
+	}
+
+	// Kedua export memakai snapshot yang sama.
+	for _, tc := range []struct {
+		path      string
+		headerRow int
+	}{
+		{"overtime-summary/export", 3},
+		{"overtime-roster/export", 4},
+	} {
+		req := httptest.NewRequest(http.MethodGet,
+			fmt.Sprintf("/api/v1/attendance/prepare/%s?%s&group_label=IT&group_codes[]=%s", tc.path, base, f.groupCode), nil)
+		rec := httptest.NewRecorder()
+		handlerForPath(t, h, tc.path)(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s -> %d %s", tc.path, rec.Code, rec.Body.String())
+			continue
+		}
+		fx, err := excelize.OpenReader(bytes.NewReader(rec.Body.Bytes()))
+		if err != nil {
+			t.Errorf("%s buka xlsx: %v", tc.path, err)
+			continue
+		}
+		rows, err := fx.GetRows(fx.GetSheetName(0))
+		fx.Close()
+		if err != nil {
+			t.Errorf("%s baca xlsx: %v", tc.path, err)
+			continue
+		}
+		if len(rows) != tc.headerRow+1 {
+			t.Errorf("%s rows = %d; want %d (header + 1 karyawan)", tc.path, len(rows), tc.headerRow+1)
+		}
 	}
 }
 

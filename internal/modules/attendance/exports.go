@@ -147,22 +147,23 @@ func (h *handler) prepareOvertimeSummaryExport(w http.ResponseWriter, r *http.Re
 		})
 		return
 	}
+	label, groupCodes := overtimeGroupParams(r)
+	listIDs, groupClause, groupArgs := h.applyOvertimeGroupFilter(ids, periodID, wb, label, groupCodes)
 	where := []string{"e.deleted_at IS NULL"}
 	args := []any{}
-	if len(ids) == 0 {
+	if len(listIDs) == 0 {
 		where = append(where, "1=0")
 	} else {
 		where = append(where, "e.id IN ?")
-		args = append(args, ids)
+		args = append(args, listIDs)
 	}
 	if search != "" {
 		where = append(where, "(e.name LIKE ? OR e.employee_code LIKE ? OR e.nip LIKE ? OR e.nik LIKE ?)")
 		s := "%" + search + "%"
 		args = append(args, s, s, s, s)
 	}
-	label, groupCodes := overtimeGroupParams(r)
-	if clause, groupArgs := overtimeGroupFilter("e.id", label, groupCodes); clause != "" {
-		where = append(where, clause)
+	if groupClause != "" {
+		where = append(where, groupClause)
 		args = append(args, groupArgs...)
 	}
 	var employees []employeeRow
@@ -354,22 +355,23 @@ func (h *handler) prepareRosterExport(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	label, groupCodes := overtimeGroupParams(r)
+	listIDs, groupClause, groupArgs := h.applyOvertimeGroupFilter(ids, periodID, wb, label, groupCodes)
 	where := []string{"e.deleted_at IS NULL"}
 	args := []any{}
-	if len(ids) == 0 {
+	if len(listIDs) == 0 {
 		where = append(where, "1=0")
 	} else {
 		where = append(where, "e.id IN ?")
-		args = append(args, ids)
+		args = append(args, listIDs)
 	}
 	if search != "" {
 		where = append(where, "(e.name LIKE ? OR e.employee_code LIKE ? OR e.nip LIKE ? OR e.nik LIKE ?)")
 		s := "%" + search + "%"
 		args = append(args, s, s, s, s)
 	}
-	label, groupCodes := overtimeGroupParams(r)
-	if clause, groupArgs := overtimeGroupFilter("e.id", label, groupCodes); clause != "" {
-		where = append(where, clause)
+	if groupClause != "" {
+		where = append(where, groupClause)
 		args = append(args, groupArgs...)
 	}
 	var employees []employeeRow

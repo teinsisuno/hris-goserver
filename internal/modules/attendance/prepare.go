@@ -82,9 +82,10 @@ func prepareSelectColumns() string {
 		status, review_status, is_locked, locked_at, locked_by, notes, created_at, updated_at`
 }
 
-// allowedHariKerja are the only work-day portions a prepare row may carry.
+// allowedHariKerja are the only work-day portions a prepare row may carry:
+// 1/0.75/0.5 = hadir penuh/tiga perempat/setengah, 0 = off/lembur, -1 = absen/izin.
 func allowedHariKerja(v float64) bool {
-	return v == 1 || v == 0.75 || v == 0.5
+	return v == 1 || v == 0.75 || v == 0.5 || v == 0 || v == -1
 }
 
 func statusLabelFor(h *handler, status string) string {
@@ -466,7 +467,7 @@ func (h *handler) prepareLengkapi(w http.ResponseWriter, r *http.Request) {
 		}
 		if !allowedHariKerja(toFloat(v)) {
 			validationErrors[fmt.Sprintf("records.%d.hari_kerja", i)] =
-				[]string{"The hari kerja must be one of 1, 0.75, 0.5."}
+				[]string{"The hari kerja must be one of -1, 0, 0.5, 0.75, 1."}
 		}
 	}
 	if len(validationErrors) > 0 {

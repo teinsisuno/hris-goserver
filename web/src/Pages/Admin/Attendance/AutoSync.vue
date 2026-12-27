@@ -285,6 +285,8 @@
                         class="ui-select text-xs py-1 px-1.5 w-full"
                         @change="onHariKerjaChanged"
                       >
+                        <option :value="-1">-1</option>
+                        <option :value="0">0</option>
                         <option :value="1">1</option>
                         <option :value="0.75">0.75</option>
                         <option :value="0.5">0.5</option>
@@ -1009,7 +1011,7 @@ let previewTimer = null
 let previewSeq = 0
 
 function allowedHariKerjaValue(v) {
-  return [1, 0.75, 0.5].some((x) => Math.abs(x - Number(v)) < 1e-6)
+  return [-1, 0, 0.5, 0.75, 1].some((x) => Math.abs(x - Number(v)) < 1e-6)
 }
 function isEditingCell(empId, d) {
   return !!editing.value && editing.value.employeeId === empId && editing.value.date === d.date
