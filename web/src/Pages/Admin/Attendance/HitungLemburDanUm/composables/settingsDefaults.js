@@ -48,6 +48,7 @@ export const SETTINGS_DEFAULTS = {
     source_group_label: 'PERHITUNGAN',
     by_label: {},
     excluded_employee_ids: [],
+    excluded_weekend_meal_employee_ids: [],
   },
   'hitung-lembur-kalkulasi-ov': {
     rules: {},
@@ -239,6 +240,7 @@ export function prepareForSave(page, draft, ctx = {}) {
       source_group_label: String(d.source_group_label ?? ''),
       by_label: byLabel,
       excluded_employee_ids: uniqueIds(d.excluded_employee_ids),
+      excluded_weekend_meal_employee_ids: uniqueIds(d.excluded_weekend_meal_employee_ids),
     }
   }
 

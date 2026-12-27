@@ -35,6 +35,13 @@ const excludedIds = computed({
   },
 })
 
+const excludedWeekendMealIds = computed({
+  get: () => props.draft.excluded_weekend_meal_employee_ids || [],
+  set: (value) => {
+    props.draft.excluded_weekend_meal_employee_ids = value
+  },
+})
+
 const DAY_LABELS = {
   workday: 'WORKDAY',
   saturday: 'SABTU',
@@ -167,6 +174,24 @@ function setDay(code, day, checked) {
       <p v-else class="ui-help">
         Karyawan terpilih tidak mendapat uang makan maupun uang lembur; nilai lembur/LM-nya
         dinolkan saat Hitung Lembur dan Hitung Uang Makan &amp; Lembur.
+      </p>
+    </div>
+
+    <div class="space-y-1 border-t border-(--border-soft) pt-3">
+      <label class="ui-label">Karyawan dikecualikan — uang makan Sabtu &amp; Minggu/Libur</label>
+      <SearchableMultiSelect
+        v-model="excludedWeekendMealIds"
+        :options="employeeOptions"
+        placeholder="Cari nama atau kode…"
+        :disabled="disabled"
+      />
+      <div v-if="loading" class="text-xs text-(--text-muted)">Memuat daftar karyawan…</div>
+      <div v-else-if="error" class="rounded-md bg-(--accent-soft) p-2 text-xs text-(--accent)">
+        {{ error }}
+      </div>
+      <p v-else class="ui-help">
+        Karyawan terpilih tidak mendapat uang makan pada hari Sabtu dan Minggu/libur.
+        Uang makan hari kerja dan uang lembur tetap dihitung.
       </p>
     </div>
   </div>

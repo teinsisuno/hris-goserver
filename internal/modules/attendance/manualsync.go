@@ -1351,19 +1351,22 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 			}
 		}
 
-		// Overtime goes to att_prepares.lm on Sunday/holiday and to
-		// att_prepares.overtime otherwise (including Saturday).
+		// Overtime hasil analisis manual diklasifikasikan dengan aturan yang sama
+		// seperti Auto Sync: hari Minggu/libur → LM, hari kerja/Sabtu → overtime,
+		// termasuk multiplier-nya (lm_count / overtime_count).
 		overtimeValue := 0
 		if rec.Overtime.Valid {
 			overtimeValue = int(rec.Overtime.Int64)
 		}
-		lmValue := 0
-		overtimeValueFinal := 0
-		if isSundayStr(rec.Date) || holidays[rec.Date] {
-			lmValue = overtimeValue
-		} else {
-			overtimeValueFinal = overtimeValue
+		var wpID *int64
+		if rec.WorkPatternID.Valid {
+			id := rec.WorkPatternID.Int64
+			wpID = &id
 		}
+		calc := h.calculateManual(overtimeValue, wpID,
+			holidays[rec.Date], isSundayStr(rec.Date), isSaturdayStr(rec.Date), pattern)
+		lmValue, lmCountValue := calc.LM, calc.LMCount
+		overtimeValueFinal, overtimeCountValue := calc.Overtime, calc.OvertimeCount
 
 		var scheduleIn, scheduleOut any
 		if rec.ShiftID.Valid {
@@ -1379,7 +1382,7 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 				"schedule_in": scheduleIn, "schedule_out": scheduleOut,
 				"status": attStatus, "review_status": review,
 				"periode_start": periodStart, "periode_end": periodEnd,
-				"lm": lmValue, "lm_count": 0, "overtime": overtimeValueFinal, "overtime_count": 0,
+				"lm": lmValue, "lm_count": lmCountValue, "overtime": overtimeValueFinal, "overtime_count": overtimeCountValue,
 			}
 			// Hari kerja hasil analisis manual disalin apa adanya, termasuk
 			// 0 (off/lembur) dan -1 (absen/izin) — jangan sampai tertimpa 1.
@@ -1396,9 +1399,10 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 				(uuid, employee_id, date, periode_start, periode_end, check_in, check_out,
 				 schedule_in, schedule_out, status, review_status, hari_kerja, lm, lm_count, overtime, overtime_count,
 				 created_at, updated_at)
-				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,0,NOW(),NOW())`,
+				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())`,
 				randomUUID(), rec.EmployeeID, rec.Date, periodStart, periodEnd, ci, co,
-				scheduleIn, scheduleOut, attStatus, review, hariKerja, lmValue, overtimeValueFinal)
+				scheduleIn, scheduleOut, attStatus, review, hariKerja,
+				lmValue, lmCountValue, overtimeValueFinal, overtimeCountValue)
 		}
 		pushed++
 	}

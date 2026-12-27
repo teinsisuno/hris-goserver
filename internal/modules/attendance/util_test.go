@@ -68,6 +68,20 @@ func TestDefaultsForUnknownPage(t *testing.T) {
 	}
 }
 
+func TestDefaultsForRecapDisplayTabs(t *testing.T) {
+	cfg := defaultsFor("recap")
+
+	if got := cfg["display_group_label"]; got != "MANAJEMEN GAJI" {
+		t.Errorf("display_group_label = %v, want MANAJEMEN GAJI", got)
+	}
+	if tabs, ok := cfg["display_tabs"].([]any); !ok || len(tabs) != 0 {
+		t.Errorf("display_tabs = %#v, want empty []any", cfg["display_tabs"])
+	}
+	if _, ok := cfg["auto_generate_on_approve"]; !ok {
+		t.Error("missing auto_generate_on_approve")
+	}
+}
+
 func TestDefaultsForAutoSyncAuditMaxWorkHours(t *testing.T) {
 	cfg := defaultsFor("auto-sync")
 

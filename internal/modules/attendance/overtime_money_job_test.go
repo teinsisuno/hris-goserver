@@ -508,6 +508,114 @@ func TestHitungUangJobExcludedEmployee(t *testing.T) {
 	}
 }
 
+// HRIS_ATT_IT=1 go test ./internal/modules/attendance -run TestHitungUangJobWeekendMealExcludedEmployee -v
+func TestHitungUangJobWeekendMealExcludedEmployee(t *testing.T) {
+	gdb, h := jobTestDB(t)
+	h = newHandler(h.deps)
+
+	const (
+		periodID    = 11
+		pageUmOv    = "hitung-lembur-um-ov"
+		pageGeneral = "hitung-lembur-general"
+		pageRate    = "hitung-lembur-rate-um"
+	)
+	pages := []string{pageUmOv, pageGeneral, pageRate}
+	backup := backupAttendanceConfigs(t, gdb, pages...)
+	t.Cleanup(func() { restoreAttendanceConfigs(t, gdb, pages, backup) })
+
+	s := seedHitungUangBase(t, gdb)
+	t.Cleanup(func() { cleanHitungUangScratch(t, gdb, s) })
+
+	pb := h.periodBounds(periodID)
+	if pb == nil {
+		t.Fatalf("period %d bounds missing", periodID)
+	}
+	effectiveEnd := pb.End
+	if todayStr := today(); todayStr < effectiveEnd {
+		effectiveEnd = todayStr
+	}
+
+	empID, code := addHitungUangEmployee(t, gdb, s, periodID)
+	holidays := h.holidaySet(pb.Start, effectiveEnd)
+	startT, _ := parseDate(pb.Start)
+	endT, _ := parseDate(effectiveEnd)
+	monday, saturday := "", ""
+	for d := startT; !d.After(endT); d = d.AddDate(0, 0, 1) {
+		candidate := d.Format(dateLayout)
+		if holidays[candidate] {
+			continue
+		}
+		if monday == "" && d.Weekday() == time.Monday {
+			monday = candidate
+		}
+		if saturday == "" && d.Weekday() == time.Saturday {
+			saturday = candidate
+		}
+		if monday != "" && saturday != "" {
+			break
+		}
+	}
+	if monday == "" || saturday == "" {
+		t.Fatalf("no workday/weekend in %s..%s", pb.Start, effectiveEnd)
+	}
+	insertHitungUangPrepare(t, gdb, empID, monday, 125, 90)
+	insertHitungUangPrepare(t, gdb, empID, saturday, 125, 90)
+
+	umOvJSON := fmt.Sprintf(`{"source_group_label":"PERHITUNGAN",
+		"excluded_weekend_meal_employee_ids":[%d],
+		"by_label":{"PERHITUNGAN":[
+		{"code":%q,"template":"umakan_general","days":{"workday":true,"saturday":true,"sunday_holiday":true}}
+	]}}`, empID, code)
+	generalJSON := `{"late_tolerance_minutes":0,
+		"max_overtime_minutes":{"workday":0,"saturday":0,"sunday_holiday":0},
+		"incentive_group_label":"PERHITUNGAN","incentive_by_label":{}}`
+	rateJSON := `{"rates":{"ALLIN":{"weekday":15000,"sabtu_dua":50000,"sabtu_full":100000,
+		"minggu_half":100000,"minggu_full":200000}},
+		"technician_rates":{"work_day":15000,"sabtu":100000,"minggu":200000},
+		"bucket_members":{"KABAG":[],"KASHIFT":[]}}`
+	replaceHitungUangConfigs(t, gdb, map[string]string{
+		pageUmOv: umOvJSON, pageGeneral: generalJSON, pageRate: rateJSON,
+	})
+
+	if err := gdb.Exec(`DELETE FROM attendance_jobs WHERE work_base_id = ?`, s.workBaseID).Error; err != nil {
+		t.Fatalf("clean scratch jobs: %v", err)
+	}
+	members := h.employeeIDsInPeriodMembership(periodID, s.workBaseID)
+	if len(members) != 1 {
+		t.Fatalf("scratch members = %d, want 1 (%v)", len(members), members)
+	}
+	jobID, err := h.startJob(jobTypeHitungUang, s.workBaseID, periodID, pb.Start, pb.End, len(members))
+	if err != nil {
+		t.Fatalf("startJob: %v", err)
+	}
+	h.runHitungUangJob(jobID, periodID, s.workBaseID, 0, pb.Start, effectiveEnd, pb.End)
+	if job := readHitungJob(t, gdb, jobID); job.Status != "done" {
+		t.Fatalf("job status = %q, want done (message %q)", job.Status, job.Message.String)
+	}
+
+	rows := readHitungUangRows(t, gdb, s.employeeIDs, periodID)
+	sat, ok := rows[fmt.Sprintf("%d|%s", empID, saturday)]
+	if !ok {
+		t.Fatalf("Saturday row %s missing; rows=%v", saturday, rows)
+	}
+	if !moneyClose(sat.Nominal, 0) {
+		t.Errorf("Saturday nominal = %v, want 0", sat.Nominal)
+	}
+	if sat.UMCode.Valid {
+		t.Errorf("Saturday um_code = %q, want NULL", sat.UMCode.String)
+	}
+	if sat.Lembur <= 0 || sat.LemburHitung <= 0 {
+		t.Errorf("Saturday hours should stay: lembur=%v hitung=%v", sat.Lembur, sat.LemburHitung)
+	}
+	mon, ok := rows[fmt.Sprintf("%d|%s", empID, monday)]
+	if !ok {
+		t.Fatalf("Monday row %s missing; rows=%v", monday, rows)
+	}
+	if mon.UMCode.String != "DUA" || !moneyClose(mon.Nominal, 15000) {
+		t.Errorf("Monday meal = %q/%v, want DUA/15000", mon.UMCode.String, mon.Nominal)
+	}
+}
+
 // HRIS_ATT_IT=1 go test ./internal/modules/attendance -run TestHitungUangJobRollback -v
 func TestHitungUangJobRollback(t *testing.T) {
 	gdb, h := jobTestDB(t)

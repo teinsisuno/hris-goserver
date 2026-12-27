@@ -249,6 +249,18 @@ func computeWorktime(in worktimeInput, cfg worktimeConfig) worktimeResult {
 	if lemburDay {
 		if hasIn && hasOut {
 			raw, overtime, _, _ := worktimeScanResult(in, cfg, day)
+			// rule_1/rule_2: seluruh jam di Minggu/libur dihitung lembur (LM)
+			// dari check_in sampai check_out, bukan hanya kelebihan jam kerja.
+			rule := selectWorktimeRule(cfg, in.EmployeeType, in.Family)
+			if rule == "rule_1" || rule == "rule_2" {
+				overtime = int(in.CheckOut.Sub(*in.CheckIn).Minutes())
+				if overtime < 0 {
+					overtime = 0
+				}
+				if cfg.RoundingTolerance > 0 {
+					overtime = roundUpInterval(overtime, 30, cfg.RoundingTolerance-1)
+				}
+			}
 			res.Status, res.HariKerja = "lembur", 0
 			res.WaktuKerja, res.Overtime = raw, overtime
 			// Semua jam di hari Minggu/libur dihitung lembur, sehingga tidak

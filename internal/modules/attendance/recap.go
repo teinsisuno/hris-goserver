@@ -17,8 +17,9 @@ import (
 type recapRow struct {
 	ID        string
 	Employee  map[string]any
-	HariKerja int
+	HariKerja float64
 	HKBase    int
+	HKMode    string
 	DeductDay int
 	DeductAbs int
 	DeductIzn int
@@ -37,8 +38,9 @@ func (r recapRow) toJSON(started bool) map[string]any {
 	return map[string]any{
 		"id":             r.ID,
 		"employee":       r.Employee,
-		"hari_kerja":     r.HariKerja,
+		"hari_kerja":     math.Round(r.HariKerja*100) / 100,
 		"hk_base":        r.HKBase,
+		"hk_mode":        r.HKMode,
 		"deduct_day":     r.DeductDay,
 		"deduct_absen":   r.DeductAbs,
 		"deduct_izin":    r.DeductIzn,
@@ -74,7 +76,7 @@ type recapEmployee struct {
 	NoUrut       sql.NullInt64  `gorm:"column:no_urut"`
 }
 
-func (h *handler) recapRows(periodID int64, periodStart, periodEnd string, workBaseID int64, search string, departmentID int64) []recapRow {
+func (h *handler) recapRows(periodID int64, periodStart, periodEnd string, workBaseID int64, search string, departmentID int64, groupCodes []string) []recapRow {
 	holidays := h.holidaySet(periodStart, periodEnd)
 
 	var employees []recapEmployee
@@ -83,6 +85,28 @@ func (h *handler) recapRows(periodID int64, periodStart, periodEnd string, workB
 		JOIN employee_period_members m ON m.employee_id = e.id
 		WHERE m.pay_period_id = ? AND m.work_base_id = ? AND e.deleted_at IS NULL
 		ORDER BY COALESCE(e.no_urut, 0), e.nip`, periodID, workBaseID).Scan(&employees)
+
+	if len(groupCodes) > 0 {
+		ids := make([]int64, 0, len(employees))
+		for _, e := range employees {
+			ids = append(ids, e.ID)
+		}
+		keep := map[int64]bool{}
+		for _, id := range filterEmployeeIDsByGroupCodes(ids,
+			h.periodGroupCodesByEmployee(periodID, workBaseID), groupCodes) {
+			keep[id] = true
+		}
+		filtered := employees[:0]
+		for _, e := range employees {
+			if keep[e.ID] {
+				filtered = append(filtered, e)
+			}
+		}
+		employees = filtered
+		if len(employees) == 0 {
+			return []recapRow{}
+		}
+	}
 
 	if needle := strings.ToLower(strings.TrimSpace(search)); needle != "" {
 		filtered := employees[:0]
@@ -204,7 +228,13 @@ func (h *handler) recapRows(periodID int64, periodStart, periodEnd string, workB
 
 	unpaidCodes := h.unpaidLeaveCodes()
 	fixedDays := h.fixedWorkingDay()
-	todayT, _ := parseDate(today())
+	todayStr := today()
+	todayT, _ := parseDate(todayStr)
+	pb := h.periodBounds(periodID)
+	if pb == nil {
+		pb = &periodBound{Start: periodStart, End: periodEnd}
+	}
+	splitDays := payrollread.SplitDays(h.deps.DB)
 
 	rows := []recapRow{}
 	for _, emp := range employees {
@@ -295,10 +325,12 @@ func (h *handler) recapRows(periodID int64, periodStart, periodEnd string, workB
 		}
 
 		late, lm, lmCount, lembur, lemburCount := 0, 0, 0, 0, 0
+		var hkSums overtimeHadirSums
 		for _, p := range prepares {
 			if p.EmployeeID != emp.ID || p.Date < windowStartStr || p.Date > windowEndStr {
 				continue
 			}
+			hkSums.add(p.HariKerja)
 			late += p.LateMinutes
 			lm += p.LM
 			lmCount += p.LMCount
@@ -307,10 +339,13 @@ func (h *handler) recapRows(periodID int64, periodStart, periodEnd string, workB
 		}
 
 		deduct := absen + unpaid
-		hariKerja := base - deduct
-		if hariKerja < 0 {
-			hariKerja = 0
+		var hkBaseOverride *int
+		if joinTail || resignHead {
+			b := base
+			hkBaseOverride = &b
 		}
+		hariKerja, hkBase, hkMode := computeRecapHariKerja(pb, todayStr, fixedDays, splitDays,
+			windowStartStr, windowEndStr, hkBaseOverride, hkSums)
 		var dept any
 		var deptID any
 		if ph := periodHistory(emp.ID); ph != nil {
@@ -327,13 +362,42 @@ func (h *handler) recapRows(periodID int64, periodStart, periodEnd string, workB
 				"id": emp.ID, "name": emp.Name, "employee_code": emp.EmployeeCode,
 				"department_id": deptID, "department": dept,
 			},
-			HariKerja: hariKerja, HKBase: base, DeductDay: deduct,
+			HariKerja: hariKerja, HKBase: hkBase, HKMode: hkMode, DeductDay: deduct,
 			DeductAbs: absen, DeductIzn: unpaid,
 			Cuti: cuti, Izin: izin, Sakit: sakit, Absen: absen,
 			Late: late, LM: lm, LMCount: lmCount, Lembur: lembur, LemburCnt: lemburCount,
 		})
 	}
 	return rows
+}
+
+// computeRecapHariKerja applies the Total Hadir rule to one employee's recap
+// window: sum every att_prepares.hari_kerja while the period is still active
+// (today <= end_date), otherwise base working days - sum(0.5) + sum(-1).
+func computeRecapHariKerja(period *periodBound, todayStr string, fixedWorkingDay int, splitDays map[string]int,
+	windowStart, windowEnd string, baseOverride *int, sums overtimeHadirSums) (hariKerja float64, base int, mode string) {
+	if period == nil {
+		return 0, fixedWorkingDay, "sum"
+	}
+	if todayStr <= period.End {
+		hk := computeTotalHariKerja(period, todayStr, fixedWorkingDay, splitDays,
+			windowStart, windowEnd, baseOverride, sums, 0)
+		if hk < 0 {
+			hk = 0
+		}
+		return hk, fixedWorkingDay, "sum"
+	}
+	start, end := clampDateRange(windowStart, windowEnd, period.Start, period.End)
+	if start == "" {
+		return 0, fixedWorkingDay, "base"
+	}
+	base = int(math.Round(hariKerjaBase(period, fixedWorkingDay, splitDays, start, end, baseOverride)))
+	hk := computeTotalHariKerja(period, todayStr, fixedWorkingDay, splitDays,
+		windowStart, windowEnd, baseOverride, sums, 0)
+	if hk < 0 {
+		hk = 0
+	}
+	return hk, base, "base"
 }
 
 type timeValue struct {
@@ -454,7 +518,7 @@ func (h *handler) recapList(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("department_id"); v != "" {
 		departmentID, _ = strconv.ParseInt(v, 10, 64)
 	}
-	rows := h.recapRows(periodID, pb.Start, pb.End, workBaseID, search, departmentID)
+	rows := h.recapRows(periodID, pb.Start, pb.End, workBaseID, search, departmentID, q["group_codes[]"])
 
 	perPage := intQuery(r, "per_page", 50)
 	if perPage < 1 {
@@ -511,7 +575,7 @@ func (h *handler) recapSave(w http.ResponseWriter, r *http.Request) {
 	if h.rejectPayrollLocked(w, periodID, workBaseID, nil) {
 		return
 	}
-	rows := h.recapRows(periodID, pb.Start, pb.End, workBaseID, "", 0)
+	rows := h.recapRows(periodID, pb.Start, pb.End, workBaseID, "", 0, nil)
 	uid := currentUserID(r)
 	saved := 0
 	err := h.deps.DB.Transaction(func(tx *gorm.DB) error {

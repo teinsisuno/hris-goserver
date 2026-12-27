@@ -328,6 +328,14 @@ type hitungUangRow struct {
 	Komponen     map[string]any
 }
 
+func isWeekendMealDay(day timeDayKind) bool {
+	return day == daySaturday || day == daySunday || day == dayHoliday
+}
+
+func isMealMoneyTemplate(template string) bool {
+	return template == moneyTemplateUmakanGeneral || template == moneyTemplateUmakanTeknisi
+}
+
 // hitungUangSalary is the employee_salaries slice the money job needs.
 type hitungUangSalary struct {
 	GajiPokok   float64
@@ -536,6 +544,7 @@ func (h *handler) runHitungUangJob(jobID string, periodID, workBaseID, uid int64
 			}
 			roster := pickRoster(rosterMap[key])
 			day := hitungLemburDayKind(p.Date, roster, holidays)
+			calendarDay := day
 			rawMinutes := p.Overtime
 			switch day {
 			case daySunday, dayHoliday:
@@ -564,6 +573,11 @@ func (h *handler) runHitungUangJob(jobID string, periodID, workBaseID, uid int64
 				TechnicianRates: technicianRates,
 				Day:             day,
 			})
+			if rc.WeekendMealExcludedEmployees[employeeID] &&
+				isWeekendMealDay(calendarDay) && isMealMoneyTemplate(template) {
+				res.Nominal = 0
+				res.UMCode = ""
+			}
 
 			row := &hitungUangRow{
 				EmployeeID:   employeeID,

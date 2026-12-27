@@ -259,7 +259,7 @@ CREATE TABLE `att_records` (
   `employee_id` bigint unsigned NOT NULL,
   `pay_period_id` bigint unsigned NOT NULL,
   `segment` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'A/B/null — penanda split',
-  `hari_kerja` int NOT NULL DEFAULT '0',
+  `hari_kerja` decimal(5,2) NOT NULL DEFAULT '0.00',
   `cuti` decimal(8,2) NOT NULL DEFAULT '0.00',
   `izin` decimal(8,2) NOT NULL DEFAULT '0.00',
   `sakit` decimal(8,2) NOT NULL DEFAULT '0.00',

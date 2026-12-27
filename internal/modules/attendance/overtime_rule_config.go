@@ -12,10 +12,11 @@ type umOvRow struct {
 
 // ruleConfig is the rule selection and UM-OV gating read from attendance_configs.
 type ruleConfig struct {
-	Rules             map[string]map[string]timeRule
-	UmOvLabel         string
-	UmOv              map[string]umOvRow
-	ExcludedEmployees map[int64]bool
+	Rules                        map[string]map[string]timeRule
+	UmOvLabel                    string
+	UmOv                         map[string]umOvRow
+	ExcludedEmployees            map[int64]bool
+	WeekendMealExcludedEmployees map[int64]bool
 }
 
 // loadRuleConfig reads the Kalkulasi OV and UM-OV tabs. Legacy values saved
@@ -31,9 +32,10 @@ func (h *handler) loadRuleConfig() ruleConfig {
 // destructive jobs can abort before touching data.
 func (h *handler) loadRuleConfigStrict() (ruleConfig, error) {
 	cfg := ruleConfig{
-		Rules:             map[string]map[string]timeRule{},
-		UmOv:              map[string]umOvRow{},
-		ExcludedEmployees: map[int64]bool{},
+		Rules:                        map[string]map[string]timeRule{},
+		UmOv:                         map[string]umOvRow{},
+		ExcludedEmployees:            map[int64]bool{},
+		WeekendMealExcludedEmployees: map[int64]bool{},
 	}
 
 	kalkulasi, err := h.pageConfigStrict("hitung-lembur-kalkulasi-ov")
@@ -56,6 +58,11 @@ func (h *handler) loadRuleConfigStrict() (ruleConfig, error) {
 	for _, id := range toIntSlice(umOv["excluded_employee_ids"]) {
 		if id > 0 {
 			cfg.ExcludedEmployees[id] = true
+		}
+	}
+	for _, id := range toIntSlice(umOv["excluded_weekend_meal_employee_ids"]) {
+		if id > 0 {
+			cfg.WeekendMealExcludedEmployees[id] = true
 		}
 	}
 	rows, _ := configMap(umOv["by_label"])[cfg.UmOvLabel].([]any)

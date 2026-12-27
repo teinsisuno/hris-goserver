@@ -415,19 +415,21 @@ func TestManualSyncPushPrepareMapsAnalysis(t *testing.T) {
 		t.Fatalf("weekday push -> %d %v", code, res)
 	}
 	status, review, lm, lmCount, overtime, overtimeCount := preparedAnalysis(t, gdb, f.selected, f.date)
+	wantWeekday := h.calculateManual(90, nil, false, false, false, "")
 	if status != "lembur" || review != "over_hour" {
 		t.Errorf("weekday status/review = %q/%q, want lembur/over_hour", status, review)
 	}
-	if overtime != 90 || overtimeCount != 0 || lm != 0 || lmCount != 0 {
-		t.Errorf("weekday overtime=%d count=%d lm=%d lmCount=%d, want 90/0/0/0",
-			overtime, overtimeCount, lm, lmCount)
+	if overtime != 90 || overtimeCount != wantWeekday.OvertimeCount || overtimeCount == 0 || lm != 0 || lmCount != 0 {
+		t.Errorf("weekday overtime=%d count=%d lm=%d lmCount=%d, want 90/%d/0/0",
+			overtime, overtimeCount, lm, lmCount, wantWeekday.OvertimeCount)
 	}
 
 	// Sunday row: analysis overtime goes to att_prepares.lm.
+	// LM 8 jam = 480 menit → lm_count (480−60)×2 = 840 menit (14 jam).
 	sunday := "2099-04-05"
 	if err := gdb.Exec(`INSERT INTO att_manual_detect
 		(uuid, employee_id, date, status, review_status, overtime, check_in, check_out, time_scan_result, created_at, updated_at)
-		VALUES (UUID(), ?, ?, 'lembur', 'lengkap', 120, '2099-04-05 08:00:00', '2099-04-05 17:00:00', '{}', NOW(), NOW())`,
+		VALUES (UUID(), ?, ?, 'lembur', 'lengkap', 480, '2099-04-05 08:00:00', '2099-04-05 16:00:00', '{}', NOW(), NOW())`,
 		f.other, sunday).Error; err != nil {
 		t.Fatalf("insert sunday row: %v", err)
 	}
@@ -440,8 +442,8 @@ func TestManualSyncPushPrepareMapsAnalysis(t *testing.T) {
 	if status != "lembur" {
 		t.Errorf("sunday status = %q, want lembur", status)
 	}
-	if lm != 120 || lmCount != 0 || overtime != 0 || overtimeCount != 0 {
-		t.Errorf("sunday lm=%d count=%d overtime=%d count=%d, want 120/0/0/0",
+	if lm != 480 || lmCount != 840 || overtime != 0 || overtimeCount != 0 {
+		t.Errorf("sunday lm=%d count=%d overtime=%d count=%d, want 480/840/0/0",
 			lm, lmCount, overtime, overtimeCount)
 	}
 }

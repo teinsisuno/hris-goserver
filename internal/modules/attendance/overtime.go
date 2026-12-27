@@ -593,41 +593,18 @@ func (e *overtimeEngine) multiplyFromRule(minutes int, isHoliday bool, maxHours 
 
 // calculateManual mirrors AttendanceCalculatorService::calculateManual.
 func (h *handler) calculateManual(minutes int, wpID *int64, isHoliday, isSunday, isSaturday bool, patternType string) calcResult {
-	e := h.newOvertimeEngine()
-	cfg := e.config(wpID)
 	isLmDay := false
 	if patternType == "SHIFT" {
 		isLmDay = isHoliday
 	} else {
 		isLmDay = isHoliday || isSunday
 	}
-	if isLmDay && patternType == "SHIFT" {
-		hours := float64(minutes) / 60
-		remaining := hours - 1
-		if remaining < 0 {
-			remaining = 0
-		}
-		lmCount := 0.0
-		if isSaturday {
-			for i := 1; i <= int(math.Ceil(remaining)); i++ {
-				seg := math.Min(1, math.Max(0, remaining-float64(i-1)))
-				mult := 4.0
-				if i <= 5 {
-					mult = 2
-				} else if i == 6 {
-					mult = 3
-				}
-				lmCount += seg * mult
-			}
-			lmCount = math.Round(lmCount * 60)
-		} else {
-			lmCount = math.Round(remaining * 2 * 60)
-		}
-		return calcResult{LM: minutes, LMCount: int(lmCount)}
-	}
 	if isLmDay {
-		return calcResult{LM: minutes, LMCount: e.lmMultiplier(minutes, wpID, isSaturday, cfg)}
+		// LM count = (LM − 1 jam) × 2, dalam menit berbobot
+		// (contoh: LM 8 jam → 480 menit → (480−60)×2 = 840 menit = 14 jam).
+		return calcResult{LM: minutes, LMCount: sundayMultiplier(minutes)}
 	}
+	e := h.newOvertimeEngine()
 	return calcResult{Overtime: minutes, OvertimeCount: e.overtimeMultiplier(minutes, wpID)}
 }
 

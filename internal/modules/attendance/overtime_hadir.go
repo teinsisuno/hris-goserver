@@ -72,6 +72,16 @@ func (c *overtimeHadirCalc) total(sums overtimeHadirSums, legacyHadir int) float
 //     split segment days when pay_periods.is_split) minus the sum of 0.5
 //     rows plus the sum of -1 rows.
 func computeOvertimeTotalHadir(period *periodBound, todayStr string, fixedWorkingDay int, splitDays map[string]int, startDate, endDate string, sums overtimeHadirSums, legacyHadir int) float64 {
+	return computeTotalHariKerja(period, todayStr, fixedWorkingDay, splitDays, startDate, endDate, nil, sums, legacyHadir)
+}
+
+// computeTotalHariKerja is the shared rule for Total Hadir (Hitung Lembur) and
+// H. Kerja (Resume Kehadiran). While the period has not ended (today <=
+// end_date) it sums every hari_kerja in range. Once it ended, it starts from
+// the working-day base (baseOverride when supplied, otherwise split segment
+// days for split periods or fixed_working_day) and subtracts half days /
+// absent (-1) rows.
+func computeTotalHariKerja(period *periodBound, todayStr string, fixedWorkingDay int, splitDays map[string]int, startDate, endDate string, baseOverride *int, sums overtimeHadirSums, legacyHadir int) float64 {
 	if period == nil {
 		return float64(legacyHadir)
 	}
@@ -82,11 +92,21 @@ func computeOvertimeTotalHadir(period *periodBound, todayStr string, fixedWorkin
 	if todayStr <= period.End {
 		return roundHadir(sums.hariKerjaSum)
 	}
-	base := float64(fixedWorkingDay)
-	if period.IsSplit {
-		base = splitWorkingDaysForRange(period, fixedWorkingDay, splitDays, start, end)
-	}
+	base := hariKerjaBase(period, fixedWorkingDay, splitDays, start, end, baseOverride)
 	return roundHadir(base - sums.halfDaySum + sums.absentSum)
+}
+
+// hariKerjaBase returns the working-day base used once a period has ended:
+// an explicit override (employee joined/resigned near the period edge), the
+// split segment days for split periods, or fixed_working_day.
+func hariKerjaBase(period *periodBound, fixedWorkingDay int, splitDays map[string]int, startDate, endDate string, baseOverride *int) float64 {
+	if baseOverride != nil {
+		return float64(*baseOverride)
+	}
+	if period.IsSplit {
+		return splitWorkingDaysForRange(period, fixedWorkingDay, splitDays, startDate, endDate)
+	}
+	return float64(fixedWorkingDay)
 }
 
 func roundHadir(v float64) float64 {

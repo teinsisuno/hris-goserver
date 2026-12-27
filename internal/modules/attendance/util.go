@@ -421,7 +421,11 @@ func defaultsFor(page string) map[string]any {
 			"header_rows": map[string]any{"raw": 0, "pivoted": 0, "finger_daily": 0},
 		}
 	case "recap":
-		return map[string]any{"auto_generate_on_approve": false}
+		return map[string]any{
+			"auto_generate_on_approve": false,
+			"display_group_label":      "MANAJEMEN GAJI",
+			"display_tabs":             []any{},
+		}
 	case "consecutive":
 		return map[string]any{"max_days_threshold": 7, "auto_approve": false}
 	case "hitung-lembur-general":
@@ -437,9 +441,10 @@ func defaultsFor(page string) map[string]any {
 		return map[string]any{"source_group_label": "MANAJEMEN GAJI", "by_label": map[string]any{}}
 	case "hitung-lembur-um-ov":
 		return map[string]any{
-			"source_group_label":    "PERHITUNGAN",
-			"by_label":              map[string]any{},
-			"excluded_employee_ids": []any{},
+			"source_group_label":                 "PERHITUNGAN",
+			"by_label":                           map[string]any{},
+			"excluded_employee_ids":              []any{},
+			"excluded_weekend_meal_employee_ids": []any{},
 		}
 	case "hitung-lembur-kalkulasi-ov":
 		return map[string]any{"rules": map[string]any{}}

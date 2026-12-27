@@ -7,8 +7,10 @@
       <div>
         <h1 class="ui-page-title">Resume Kehadiran</h1>
         <p class="ui-page-sub">
-          HK = dasar {{ baseDays }} hari − (absen + izin tidak dibayar), dihitung langsung
-          (on-the-fly) dari absensi &amp; pengajuan cuti.
+          H. Kerja dihitung langsung (on-the-fly) dari data Auto Sync: sebelum periode berakhir =
+          jumlah <code>hari_kerja</code> (nilai −1 mengurangi); setelah periode berakhir = dasar
+          hari kerja ({{ baseDays }} hari, atau hari kerja segmen split) − Σ HK 0,5 + Σ HK −1.
+          Deduct = absen + izin tidak dibayar.
           <template v-if="activeWorkBase"> · {{ activeWorkBase.code }} — {{ activeWorkBase.name }}</template>
         </p>
         <p class="text-xs text-(--text-soft)">
@@ -17,6 +19,10 @@
       </div>
 
       <div class="ui-toolbar">
+        <BaseButton variant="secondary" title="Pengaturan tab group" @click="isSettingsOpen = true">
+          <template #icon-left><i class="bx bx-cog text-lg"></i></template>
+          Pengaturan
+        </BaseButton>
         <BaseButton
           variant="primary"
           :disabled="!canLoad || !auth.canUpdate('attendances')"
@@ -102,6 +108,14 @@
       </div>
     </div>
 
+    <!-- Tab group karyawan dari Pengaturan -->
+    <PageTabs
+      v-if="displayTabs.length > 0"
+      v-model="activeViewTab"
+      :tabs="viewTabItems"
+      aria-label="Tab group karyawan"
+    />
+
     <!-- Tabel -->
     <div class="ui-card ui-card-flush">
       <div class="overflow-x-auto">
@@ -109,7 +123,7 @@
           <thead>
             <tr>
               <th>Karyawan</th>
-              <th class="ui-table-num" :title="`Dasar ${baseDays} hari dikurangi absen & izin tidak dibayar`">H. Kerja</th>
+              <th class="ui-table-num" title="Sebelum periode berakhir = jumlah hari_kerja Auto Sync; setelah berakhir = dasar hari kerja − Σ HK 0,5 + Σ HK −1">H. Kerja</th>
               <th class="ui-table-num" title="Absen + izin tidak dibayar">Deduct</th>
               <th class="ui-table-num">Cuti</th>
               <th class="ui-table-num">Izin</th>
@@ -132,7 +146,7 @@
               </td>
               <td class="ui-table-num font-medium">
                 <template v-if="r.period_started">
-                  <span :title="`Dasar ${r.hk_base} hari − deduct ${r.deduct_day}`">{{ r.hari_kerja }}</span>
+                  <span :title="hkTitle(r)">{{ fmtHK(r.hari_kerja) }}</span>
                 </template>
                 <span v-else class="text-(--text-soft)">—</span>
               </td>
@@ -163,13 +177,19 @@
                 <div v-if="!ready">Memuat work base...</div>
                 <div v-else-if="workBaseTabs.length === 0">Belum ada work base aktif.</div>
                 <div v-else-if="!selectedPeriod">Silakan pilih periode untuk melihat data.</div>
-                <div v-else>Belum ada karyawan di Karyawan Periode untuk buku ini.</div>
+                <div v-else>Belum ada karyawan di Karyawan Periode untuk buku ini / tab group ini.</div>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
+
+    <RecapSettingsOffcanvas
+      :show="isSettingsOpen"
+      @close="isSettingsOpen = false"
+      @saved="onSettingsSaved"
+    />
 
     <!-- Pagination -->
     <div v-if="pagination.last_page > 1" class="flex items-center justify-between gap-3">
@@ -204,6 +224,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import BaseButton from '@/Components/BaseButton.vue'
 import PageTabs from '@/Components/PageTabs.vue'
+import RecapSettingsOffcanvas from '../Components/RecapSettingsOffcanvas.vue'
 import { useApi } from '@/composables/useApi'
 import { useAuth } from '@/composables/useAuth'
 import { useNotification } from '@/composables/useNotification'
@@ -241,6 +262,60 @@ const filterSearch = ref('')
 const perPage = ref(50)
 const baseDays = ref(25)
 
+// ── Tab group dari config `recap` ───────────────────────────────────────
+const displayTabs = ref([])
+const activeViewTab = ref(null)
+const isSettingsOpen = ref(false)
+
+const viewTabItems = computed(() =>
+  displayTabs.value.map((t) => ({
+    key: String(t.id),
+    label: t.name || 'Tanpa nama',
+    icon: 'bx bx-group',
+  })),
+)
+const activeViewTabObj = computed(() =>
+  displayTabs.value.find((t) => String(t.id) === String(activeViewTab.value)) || null,
+)
+const activeTabCodes = computed(() => {
+  const codes = activeViewTabObj.value?.codes
+  return Array.isArray(codes) ? codes : []
+})
+const activeViewTabKey = computed(() =>
+  activeViewTab.value == null ? '' : String(activeViewTab.value),
+)
+
+function applyDisplayConfig(cfg) {
+  displayTabs.value = Array.isArray(cfg?.display_tabs)
+    ? cfg.display_tabs.map((t) => ({
+        id: String(t.id),
+        name: String(t.name || ''),
+        codes: Array.isArray(t.codes) ? t.codes.map(String) : [],
+      }))
+    : []
+  if (!displayTabs.value.some((t) => String(t.id) === String(activeViewTab.value))) {
+    activeViewTab.value = displayTabs.value[0] ? String(displayTabs.value[0].id) : null
+  }
+}
+
+async function loadDisplayConfig() {
+  try {
+    const res = await get('/api/v1/attendance/configs/recap')
+    applyDisplayConfig(res.data?.config || res.config || {})
+  } catch {
+    displayTabs.value = []
+  }
+}
+
+function onSettingsSaved(cfg) {
+  applyDisplayConfig(cfg)
+  fetchList(1)
+}
+
+function appendGroupParams(params) {
+  activeTabCodes.value.forEach((code) => params.append('group_codes[]', code))
+}
+
 // ── Pita work base ───────────────────────────────────────────────────────
 const workBaseTabs = computed(() => {
   if (!ready.value) return []
@@ -267,7 +342,7 @@ const canLoad = computed(() => Boolean(activeWorkBase.value?.id && selectedPerio
 
 // ── Muat awal ────────────────────────────────────────────────────────────
 onMounted(async () => {
-  await Promise.all([workBase.fetch(), loadPeriods(), loadDepartments()])
+  await Promise.all([workBase.fetch(), loadPeriods(), loadDepartments(), loadDisplayConfig()])
   // Pita tab baru tampil setelah `ready`; perubahan tab pertama itulah yang
   // memicu `fetchList()` lewat `watch(activeKey)` — tidak perlu dobel di sini.
   ready.value = true
@@ -324,6 +399,7 @@ async function fetchList(page = 1) {
 
     if (filterSearch.value) params.set('search', filterSearch.value)
     if (filterDepartment.value) params.set('department_id', filterDepartment.value)
+    appendGroupParams(params)
 
     const response = await get(`/api/v1/attendance/recap?${params}`)
 
@@ -355,6 +431,10 @@ watch(activeKey, () => {
 
 watch(selectedPeriod, () => {
   if (ready.value) fetchList()
+})
+
+watch(activeViewTabKey, () => {
+  if (ready.value) fetchList(1)
 })
 
 // ── Save Resume (snapshot hasil on-the-fly ke att_records) ────────────────
@@ -393,6 +473,7 @@ async function handleExport() {
 
     if (filterSearch.value) params.set('search', filterSearch.value)
     if (filterDepartment.value) params.set('department_id', filterDepartment.value)
+    appendGroupParams(params)
 
     const response = await fetch(`/api/v1/attendance/recap/export?${params}`, {
       headers: {
@@ -432,6 +513,23 @@ function fmtInt(value) {
   const number = Number(value)
 
   return number % 1 === 0 ? number : number.toFixed(1)
+}
+
+function fmtHK(value) {
+  if (value === null || value === undefined || value === '') return '-'
+
+  const number = Number(value)
+  if (!Number.isFinite(number)) return '-'
+
+  return Number(number.toFixed(2))
+}
+
+function hkTitle(r) {
+  if (r.hk_mode === 'base') {
+    return `Dasar ${r.hk_base} hari kerja − Σ HK 0,5 + Σ HK −1 (periode sudah berakhir)`
+  }
+
+  return 'Jumlah hari_kerja dari data Auto Sync (periode masih berjalan)'
 }
 
 function formatMinutes(minutes) {

@@ -66,7 +66,7 @@ func (h *handler) recapExport(w http.ResponseWriter, r *http.Request) {
 	if v := q.Get("department_id"); v != "" {
 		departmentID, _ = strconv.ParseInt(v, 10, 64)
 	}
-	rows := h.recapRows(periodID, pb.Start, pb.End, workBaseID, q.Get("search"), departmentID)
+	rows := h.recapRows(periodID, pb.Start, pb.End, workBaseID, q.Get("search"), departmentID, q["group_codes[]"])
 
 	f := excelize.NewFile()
 	defer f.Close()

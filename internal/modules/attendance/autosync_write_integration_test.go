@@ -446,13 +446,13 @@ func TestAutoSyncWorktimeSundayBecomesLM(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("worktime -> %d %v", code, body)
 	}
-	wantCalc := h.calculateManual(60, &f.patID, false, true, false, "FIXED")
+	wantCalc := h.calculateManual(540, &f.patID, false, true, false, "FIXED")
 	row, _ := h.prepareByEmployeeDate(f.empGroup, f.sunday)
 	if row.Status != "lembur" || row.ReviewStatus != "lengkap" {
 		t.Errorf("status/review = %s/%s, want lembur/lengkap", row.Status, row.ReviewStatus)
 	}
-	if row.LM != 60 || row.LMCount != wantCalc.LMCount || row.Overtime != 0 || row.OvertimeCount != 0 {
-		t.Errorf("lm = %d/%d ot = %d/%d, want lm=60/%d ot=0/0",
+	if row.LM != 540 || row.LMCount != wantCalc.LMCount || row.Overtime != 0 || row.OvertimeCount != 0 {
+		t.Errorf("lm = %d/%d ot = %d/%d, want lm=540/%d ot=0/0",
 			row.LM, row.LMCount, row.Overtime, row.OvertimeCount, wantCalc.LMCount)
 	}
 }
@@ -538,15 +538,15 @@ func TestAutoSyncPreviewComputesWithoutWriting(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("preview sunday -> %d %v", code, body)
 	}
-	wantSunday := h.calculateManual(60, &f.patID, false, true, false, "FIXED")
+	wantSunday := h.calculateManual(540, &f.patID, false, true, false, "FIXED")
 	if body["is_lm_day"] != true {
 		t.Errorf("is_lm_day = %v, want true untuk Minggu", body["is_lm_day"])
 	}
 	if body["status"] != "lembur" {
 		t.Errorf("sunday status = %v, want lembur", body["status"])
 	}
-	if checkedInt(body["lm"]) != 60 || checkedInt(body["lm_count"]) != wantSunday.LMCount || checkedInt(body["overtime"]) != 0 {
-		t.Errorf("sunday lm = %v/%v ot=%v, want 60/%d ot=0", body["lm"], body["lm_count"], body["overtime"], wantSunday.LMCount)
+	if checkedInt(body["lm"]) != 540 || checkedInt(body["lm_count"]) != wantSunday.LMCount || checkedInt(body["overtime"]) != 0 {
+		t.Errorf("sunday lm = %v/%v ot=%v, want 540/%d ot=0", body["lm"], body["lm_count"], body["overtime"], wantSunday.LMCount)
 	}
 }
 

@@ -65,6 +65,26 @@ func TestComputeOvertimeTotalHadirEndedSplitUsesSegmentDays(t *testing.T) {
 	}
 }
 
+func TestComputeTotalHariKerjaWithBaseOverride(t *testing.T) {
+	pb := &periodBound{Start: "2020-04-01", End: "2020-04-30"}
+	sums := overtimeHadirSums{hariKerjaSum: 20, halfDaySum: 1.5, absentSum: -2}
+	override := 10
+
+	// After the period ended, a non-nil override replaces the fixed/split base.
+	got := computeTotalHariKerja(pb, "2020-05-01", 25, map[string]int{"A": 5, "B": 20},
+		"2020-04-01", "2020-04-30", &override, sums, 99)
+	if got != 6.5 {
+		t.Fatalf("ended override total = %v, want 6.5", got)
+	}
+
+	// Before/on end_date the sum of hari_kerja is used even with an override.
+	got = computeTotalHariKerja(pb, "2020-04-30", 25, nil,
+		"2020-04-01", "2020-04-30", &override, sums, 99)
+	if got != 20 {
+		t.Fatalf("active override total = %v, want 20", got)
+	}
+}
+
 func TestComputeOvertimeTotalHadirWithoutPeriodKeepsLegacy(t *testing.T) {
 	if got := computeOvertimeTotalHadir(nil, "2026-12-27", 25, nil,
 		"2026-12-01", "2026-12-31", overtimeHadirSums{}, 7); got != 7 {

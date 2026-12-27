@@ -84,7 +84,7 @@ func TestComputeWorktime(t *testing.T) {
 		{
 			name:       "non-SHIFT Minggu lengkap",
 			in:         day(func(i *worktimeInput) { i.IsSunday = true }),
-			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 60,
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 540,
 		},
 		{
 			name:       "SHIFT Minggu non-holiday",
@@ -94,7 +94,7 @@ func TestComputeWorktime(t *testing.T) {
 		{
 			name:       "SHIFT holiday",
 			in:         day(func(i *worktimeInput) { i.EmployeeType = "SHIFT"; i.IsHoliday = true }),
-			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 60,
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 540,
 		},
 		{
 			name:       "hanya IN",
@@ -390,17 +390,18 @@ func TestComputeWorktime(t *testing.T) {
 		{
 			name:       "non-SHIFT Minggu ada scan lembur",
 			in:         day(func(i *worktimeInput) { i.IsSunday = true }),
-			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 60,
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 540,
 		},
 		{
 			// Semua jam hari Minggu/libur dihitung lembur: durasi di bawah jam
-			// kerja standar tetap lengkap, bukan under_hour.
+			// kerja standar tetap lengkap, bukan under_hour, dan seluruh jamnya
+			// menjadi overtime/LM.
 			name: "Minggu scan kurang jam tetap lengkap",
 			in: day(func(i *worktimeInput) {
 				i.IsSunday = true
 				i.CheckOut = wtTime(t, date+" 10:00:00")
 			}),
-			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 120, wantOvertime: 0,
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 120, wantOvertime: 120,
 		},
 		{
 			name: "Minggu scan lebih dari 15 jam tetap lengkap",
@@ -409,7 +410,7 @@ func TestComputeWorktime(t *testing.T) {
 				i.CheckIn = wtTime(t, date+" 06:00:00")
 				i.CheckOut = wtTime(t, date+" 22:30:00")
 			}),
-			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 990, wantOvertime: 510,
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 990, wantOvertime: 990,
 		},
 		{
 			name: "SHIFT holiday scan kurang jam tetap lengkap",
@@ -418,7 +419,7 @@ func TestComputeWorktime(t *testing.T) {
 				i.IsHoliday = true
 				i.CheckOut = wtTime(t, date+" 10:00:00")
 			}),
-			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 120, wantOvertime: 0,
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 120, wantOvertime: 120,
 		},
 	}
 
