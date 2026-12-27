@@ -423,3 +423,34 @@ func TestManualSyncWorktimeSaturdayHalfDay(t *testing.T) {
 		t.Fatalf("saturday overtime = %v, want 0", overtime)
 	}
 }
+
+func TestManualSyncWorktimeHadirShortStaysHK1(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	f := seedWorktimeFixture(t, gdb)
+
+	// Pola 8 jam (480) → ambang atas 480-120 = 360. Scan 08:00–15:50 = 470
+	// menit: kurang 10 menit dari work_day_hours, tetap HK 1.
+	gdb.Exec(`UPDATE att_manual_detect SET check_in = ?, check_out = ?
+		WHERE employee_id = ? AND date = ?`,
+		f.date+" 08:00:00", f.date+" 15:50:00", f.selected, f.date)
+
+	body := worktimeBody(f)
+	body["employee_ids"] = []int64{f.selected}
+	if code, res := postWorktime(t, h, body); code != http.StatusOK || res["success"] != true {
+		t.Fatalf("worktime -> %d %v", code, res)
+	}
+
+	status, review, hari, waktu, overtime := worktimeRow(t, gdb, f.selected, f.date)
+	if !status.Valid || status.String != "hadir" || !review.Valid || review.String != "under_hour" {
+		t.Fatalf("status/review = %v/%v, want hadir/under_hour", status, review)
+	}
+	if !hari.Valid || hari.Float64 != 1 {
+		t.Fatalf("hari_kerja = %v, want 1", hari)
+	}
+	if !waktu.Valid || waktu.Int64 != 470 {
+		t.Fatalf("waktu_kerja = %v, want 470", waktu)
+	}
+	if !overtime.Valid || overtime.Int64 != 0 {
+		t.Fatalf("overtime = %v, want 0", overtime)
+	}
+}

@@ -335,6 +335,73 @@ func preparedAnalysis(t *testing.T, gdb *gorm.DB, empID int64, date string) (sta
 	return
 }
 
+func preparedHariKerja(t *testing.T, gdb *gorm.DB, empID int64, date string) float64 {
+	t.Helper()
+	var hari sql.NullFloat64
+	_ = gdb.Raw(`SELECT hari_kerja FROM att_prepares
+		WHERE employee_id = ? AND date = ? AND deleted_at IS NULL LIMIT 1`, empID, date).
+		Row().Scan(&hari)
+	if !hari.Valid {
+		t.Fatalf("hari_kerja prepare %d/%s NULL", empID, date)
+	}
+	return hari.Float64
+}
+
+// Push Prepare menyalin hari_kerja hasil analisis manual apa adanya, termasuk
+// 0 (off/lembur) dan -1 (absen/izin), ke baris yang sudah ada maupun baris baru.
+func TestManualSyncPushPrepareKeepsHariKerja(t *testing.T) {
+	gdb, h := manualSyncTestHandler(t)
+	f := seedPushPrepareFixture(t, gdb)
+
+	// Update baris lama: -1 dan 0 tidak boleh jatuh ke 1.
+	gdb.Exec(`UPDATE att_manual_detect SET hari_kerja = -1 WHERE employee_id = ? AND date = ?`, f.selected, f.date)
+	gdb.Exec(`UPDATE att_manual_detect SET hari_kerja = 0 WHERE employee_id = ? AND date = ?`, f.other, f.date)
+	// Insert baris baru: nilai 0 dipakai, bukan default tabel 1.00.
+	gdb.Exec(`UPDATE att_manual_detect SET hari_kerja = 0 WHERE employee_id = ? AND date = ?`, f.groupMember, f.date)
+	body := pushBody(f)
+	body["employee_ids"] = []int64{f.selected, f.other}
+	if code, res := postPushPrepare(t, h, body); code != http.StatusOK || res["success"] != true {
+		t.Fatalf("update push -> %d %v", code, res)
+	}
+	if got := preparedHariKerja(t, gdb, f.selected, f.date); got != -1 {
+		t.Errorf("update hari_kerja = %v, want -1", got)
+	}
+	if got := preparedHariKerja(t, gdb, f.other, f.date); got != 0 {
+		t.Errorf("update hari_kerja = %v, want 0", got)
+	}
+
+	body = pushBody(f)
+	body["employee_ids"] = []int64{f.groupMember}
+	if code, res := postPushPrepare(t, h, body); code != http.StatusOK || res["success"] != true {
+		t.Fatalf("insert push -> %d %v", code, res)
+	}
+	if got := preparedHariKerja(t, gdb, f.groupMember, f.date); got != 0 {
+		t.Errorf("insert hari_kerja = %v, want 0", got)
+	}
+
+	// Baris baru kedua dengan -1.
+	if err := gdb.Exec(`INSERT INTO att_manual_detect
+		(uuid, employee_id, date, review_status, hari_kerja, time_scan_result, created_at, updated_at)
+		VALUES (UUID(), ?, ?, 'perhatian', -1, '{}', NOW(), NOW())`,
+		f.groupMember, "2099-04-11").Error; err != nil {
+		t.Fatalf("insert manual row: %v", err)
+	}
+	t.Cleanup(func() {
+		gdb.Exec(`DELETE FROM att_manual_detect WHERE employee_id = ? AND date = ?`, f.groupMember, "2099-04-11")
+		gdb.Exec(`DELETE FROM att_prepares WHERE employee_id = ? AND date = ?`, f.groupMember, "2099-04-11")
+	})
+	body = pushBody(f)
+	body["employee_ids"] = []int64{f.groupMember}
+	body["start_date"] = "2099-04-11"
+	body["end_date"] = "2099-04-11"
+	if code, res := postPushPrepare(t, h, body); code != http.StatusOK || res["success"] != true {
+		t.Fatalf("insert -1 push -> %d %v", code, res)
+	}
+	if got := preparedHariKerja(t, gdb, f.groupMember, "2099-04-11"); got != -1 {
+		t.Errorf("insert hari_kerja = %v, want -1", got)
+	}
+}
+
 func TestManualSyncPushPrepareMapsAnalysis(t *testing.T) {
 	gdb, h := manualSyncTestHandler(t)
 	f := seedPushPrepareFixture(t, gdb)

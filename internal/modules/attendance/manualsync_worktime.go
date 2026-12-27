@@ -170,24 +170,19 @@ func overtimeMinutes(rule string, raw, workHour, late int, day worktimeDayKind) 
 	return 0
 }
 
-// hariKerjaForHadir applies worktime_tolerance_minutes to the day-fraction
-// thresholds: a shortfall within tolerance still counts as that fraction.
-func hariKerjaForHadir(raw, workHour int, halfDay bool, tolerance int) float64 {
+// hariKerjaForHadir maps a hadir row's work minutes to its day fraction:
+// below half the work day is 0, within two hours of the work day is 0.5, and
+// the rest is 1. The worktime_half_day/worktime_tolerance_minutes settings no
+// longer affect HK.
+func hariKerjaForHadir(raw, workHour int) float64 {
 	if workHour <= 0 {
 		workHour = defaultWorkHourMinutes
 	}
-	effective := raw + tolerance
-	if halfDay {
-		if effective < workHour/2 {
-			return -1
-		}
-		if effective < workHour {
-			return 0.5
-		}
-		return 1
+	if raw < workHour/2 {
+		return 0
 	}
-	if effective < workHour {
-		return -1
+	if raw < workHour-120 {
+		return 0.5
 	}
 	return 1
 }
@@ -211,12 +206,70 @@ func maxInt(a, b int) int {
 	return b
 }
 
-// computeWorktime applies the leave, status, hari_kerja, waktu_kerja,
-// overtime, and review rules from the design. It is pure: the caller supplies
-// every derived value.
+// worktimeScanResult computes raw work minutes, overtime, effective work
+// hours, and review status for a row with both scans present.
+func worktimeScanResult(in worktimeInput, cfg worktimeConfig, day worktimeDayKind) (raw, overtime, workHour int, review string) {
+	workHour = in.WorkHourMinutes
+	if workHour <= 0 {
+		workHour = defaultWorkHourMinutes
+	}
+	late := lateMinutes(in.CheckIn, in.ScheduleIn, cfg.LateTolerance)
+	rule := selectWorktimeRule(cfg, in.EmployeeType, in.Family)
+	raw = rawWorkMinutes(rule, in.CheckIn, in.CheckOut, in.ScheduleIn, late)
+	overtime = overtimeMinutes(rule, raw, workHour, late, day)
+	if cfg.RoundingTolerance > 0 {
+		overtime = roundUpInterval(overtime, 30, cfg.RoundingTolerance-1)
+	}
+	review = reviewStatusForComplete(raw, workHour)
+	return raw, overtime, workHour, review
+}
+
+// computeWorktime applies the day-type, leave, scan, hari_kerja,
+// waktu_kerja, overtime, and review rules from the design. It is pure: the
+// caller supplies every derived value.
 func computeWorktime(in worktimeInput, cfg worktimeConfig) worktimeResult {
 	res := worktimeResult{}
 
+	shift := strings.EqualFold(strings.TrimSpace(in.EmployeeType), "SHIFT")
+	hasIn, hasOut := in.CheckIn != nil, in.CheckOut != nil
+	day := worktimeDayKindFor(in.Date, in.IsSunday, in.IsHoliday)
+
+	// 1. Hari off / dayoff.
+	if in.IsDayoff {
+		res.Status, res.HariKerja = "off", 0
+		res.ReviewStatus = "lengkap"
+		if hasIn || hasOut {
+			res.ReviewStatus = "perhatian"
+		}
+		return res
+	}
+
+	// 2. Minggu / hari libur.
+	lemburDay := (shift && in.IsHoliday) || (!shift && (in.IsHoliday || in.IsSunday))
+	if lemburDay {
+		if hasIn && hasOut {
+			raw, overtime, _, review := worktimeScanResult(in, cfg, day)
+			res.Status, res.HariKerja = "lembur", 0
+			res.WaktuKerja, res.Overtime, res.ReviewStatus = raw, overtime, review
+			return res
+		}
+		if !shift {
+			res.Status, res.HariKerja = "off", 0
+			res.ReviewStatus = "lengkap"
+			if hasIn || hasOut {
+				res.ReviewStatus = "perhatian"
+			}
+			return res
+		}
+		if hasIn || hasOut {
+			res.Status, res.HariKerja, res.ReviewStatus = "off", 0, "perhatian"
+			return res
+		}
+		res.Status, res.HariKerja, res.ReviewStatus = "absent", -1, "perhatian"
+		return res
+	}
+
+	// 3. Status cuti / izin / sakit (pengajuan cuti approved).
 	leave := strings.ToUpper(strings.TrimSpace(in.LeaveCode))
 	if leave != "" {
 		switch leave {
@@ -233,39 +286,18 @@ func computeWorktime(in worktimeInput, cfg worktimeConfig) worktimeResult {
 		return res
 	}
 
-	shift := strings.EqualFold(strings.TrimSpace(in.EmployeeType), "SHIFT")
-	hasIn, hasOut := in.CheckIn != nil, in.CheckOut != nil
-	day := worktimeDayKindFor(in.Date, in.IsSunday, in.IsHoliday)
-
-	switch {
-	case hasIn && hasOut:
-		lembur := (shift && in.IsHoliday) || (!shift && (in.IsHoliday || in.IsSunday))
-		workHour := in.WorkHourMinutes
-		if workHour <= 0 {
-			workHour = defaultWorkHourMinutes
-		}
-		late := lateMinutes(in.CheckIn, in.ScheduleIn, cfg.LateTolerance)
-		rule := selectWorktimeRule(cfg, in.EmployeeType, in.Family)
-		raw := rawWorkMinutes(rule, in.CheckIn, in.CheckOut, in.ScheduleIn, late)
-		res.WaktuKerja = raw
-		res.Overtime = overtimeMinutes(rule, raw, workHour, late, day)
-		if cfg.RoundingTolerance > 0 {
-			res.Overtime = roundUpInterval(res.Overtime, 30, cfg.RoundingTolerance-1)
-		}
-		res.ReviewStatus = reviewStatusForComplete(raw, workHour)
-		if lembur {
-			res.Status, res.HariKerja = "lembur", 0
-		} else {
-			res.Status, res.HariKerja = "hadir", hariKerjaForHadir(raw, workHour, cfg.HalfDay, cfg.WorktimeTolerance)
-		}
-	case hasIn || hasOut:
-		res.Status, res.HariKerja, res.ReviewStatus = "off", 0, "perhatian"
-	default:
-		if in.IsDayoff || (!shift && (in.IsSunday || in.IsHoliday)) {
-			res.Status, res.HariKerja, res.ReviewStatus = "off", 0, "lengkap"
-		} else {
-			res.Status, res.HariKerja, res.ReviewStatus = "absent", -1, "perhatian"
-		}
+	// 4. Jam scan.
+	if hasIn && hasOut {
+		raw, overtime, workHour, review := worktimeScanResult(in, cfg, day)
+		res.Status = "hadir"
+		res.HariKerja = hariKerjaForHadir(raw, workHour)
+		res.WaktuKerja, res.Overtime, res.ReviewStatus = raw, overtime, review
+		return res
 	}
+	if hasIn || hasOut {
+		res.Status, res.HariKerja, res.ReviewStatus = "off", 0, "perhatian"
+		return res
+	}
+	res.Status, res.HariKerja, res.ReviewStatus = "absent", -1, "perhatian"
 	return res
 }

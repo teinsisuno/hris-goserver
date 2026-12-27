@@ -126,7 +126,7 @@ func TestComputeWorktime(t *testing.T) {
 			name:       "half day 239",
 			in:         day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 11:59:00") }),
 			cfg:        worktimeConfig{HalfDay: true},
-			wantStatus: "hadir", wantHari: -1, wantReview: "under_hour", wantWaktu: 239, wantOvertime: 0,
+			wantStatus: "hadir", wantHari: 0, wantReview: "under_hour", wantWaktu: 239, wantOvertime: 0,
 		},
 		{
 			name:       "half day 480",
@@ -137,7 +137,7 @@ func TestComputeWorktime(t *testing.T) {
 		{
 			name:       "non half day 479",
 			in:         day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 15:59:00") }),
-			wantStatus: "hadir", wantHari: -1, wantReview: "under_hour", wantWaktu: 479, wantOvertime: 0,
+			wantStatus: "hadir", wantHari: 1, wantReview: "under_hour", wantWaktu: 479, wantOvertime: 0,
 		},
 		{
 			name:       "over hour",
@@ -147,7 +147,7 @@ func TestComputeWorktime(t *testing.T) {
 		{
 			name:       "under hour",
 			in:         day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 15:50:00") }),
-			wantStatus: "hadir", wantHari: -1, wantReview: "under_hour", wantWaktu: 470, wantOvertime: 0,
+			wantStatus: "hadir", wantHari: 1, wantReview: "under_hour", wantWaktu: 470, wantOvertime: 0,
 		},
 		{
 			name: "toleransi under",
@@ -168,8 +168,8 @@ func TestComputeWorktime(t *testing.T) {
 			name: "toleransi setengah hari",
 			in:   day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 11:50:00") }),
 			cfg:  worktimeConfig{WorktimeTolerance: 20, HalfDay: true},
-			// 230 + 20 = 250 >= 240: half day instead of -1.
-			wantStatus: "hadir", wantHari: 0.5, wantReview: "under_hour", wantWaktu: 230, wantOvertime: 0,
+			// 230 < work_hour/2 (240): HK 0; toleransi lama tidak dipakai lagi.
+			wantStatus: "hadir", wantHari: 0, wantReview: "under_hour", wantWaktu: 230, wantOvertime: 0,
 		},
 		{
 			// NIP 3139, 2026-11-04: shift 08:00-17:00, pattern 9 jam (540),
@@ -200,7 +200,7 @@ func TestComputeWorktime(t *testing.T) {
 				LateTolerance: 10,
 				Templates:     map[string]map[string]string{"FIXED": {"P": "rule_1"}},
 			},
-			wantStatus: "hadir", wantHari: -1, wantReview: "under_hour", wantWaktu: 535, wantOvertime: 0,
+			wantStatus: "hadir", wantHari: 1, wantReview: "under_hour", wantWaktu: 535, wantOvertime: 0,
 		},
 		{
 			// Exactly at the tolerance boundary: no deduction.
@@ -285,7 +285,7 @@ func TestComputeWorktime(t *testing.T) {
 				LateTolerance: 10,
 				Templates:     map[string]map[string]string{"FIXED": {"P": "rule_2"}},
 			},
-			wantStatus: "hadir", wantHari: -1, wantReview: "under_hour", wantWaktu: 525, wantOvertime: 0,
+			wantStatus: "hadir", wantHari: 1, wantReview: "under_hour", wantWaktu: 525, wantOvertime: 0,
 		},
 		{
 			// Overtime is rounded to 30-minute multiples with T=6:
@@ -326,6 +326,71 @@ func TestComputeWorktime(t *testing.T) {
 			in:   day(func(i *worktimeInput) { i.CheckOut = wtTime(t, date+" 16:57:00") }),
 			cfg:  worktimeConfig{},
 			wantStatus: "hadir", wantHari: 1, wantReview: "lengkap", wantWaktu: 537, wantOvertime: 57,
+		},
+		{
+			name: "hadir 537 dari 540 tetap HK 1",
+			in:   day(func(i *worktimeInput) { i.WorkHourMinutes = 540; i.CheckOut = wtTime(t, date+" 16:57:00") }),
+			wantStatus: "hadir", wantHari: 1, wantReview: "under_hour", wantWaktu: 537, wantOvertime: 0,
+		},
+		{
+			name: "ambang bawah 269 dari 540 HK 0",
+			in:   day(func(i *worktimeInput) { i.WorkHourMinutes = 540; i.CheckOut = wtTime(t, date+" 12:29:00") }),
+			wantStatus: "hadir", wantHari: 0, wantReview: "under_hour", wantWaktu: 269, wantOvertime: 0,
+		},
+		{
+			name: "ambang setengah 270 dari 540 HK 0.5",
+			in:   day(func(i *worktimeInput) { i.WorkHourMinutes = 540; i.CheckOut = wtTime(t, date+" 12:30:00") }),
+			wantStatus: "hadir", wantHari: 0.5, wantReview: "under_hour", wantWaktu: 270, wantOvertime: 0,
+		},
+		{
+			name: "ambang atas 419 dari 540 HK 0.5",
+			in:   day(func(i *worktimeInput) { i.WorkHourMinutes = 540; i.CheckOut = wtTime(t, date+" 14:59:00") }),
+			wantStatus: "hadir", wantHari: 0.5, wantReview: "under_hour", wantWaktu: 419, wantOvertime: 0,
+		},
+		{
+			name: "ambang atas 420 dari 540 HK 1",
+			in:   day(func(i *worktimeInput) { i.WorkHourMinutes = 540; i.CheckOut = wtTime(t, date+" 15:00:00") }),
+			wantStatus: "hadir", wantHari: 1, wantReview: "under_hour", wantWaktu: 420, wantOvertime: 0,
+		},
+		{
+			name: "Sabtu 179 dari 360 HK 0",
+			in:   day(func(i *worktimeInput) { i.WorkHourMinutes = 360; i.CheckOut = wtTime(t, date+" 10:59:00") }),
+			wantStatus: "hadir", wantHari: 0, wantReview: "under_hour", wantWaktu: 179, wantOvertime: 0,
+		},
+		{
+			name: "Sabtu 180 dari 360 HK 0.5",
+			in:   day(func(i *worktimeInput) { i.WorkHourMinutes = 360; i.CheckOut = wtTime(t, date+" 11:00:00") }),
+			wantStatus: "hadir", wantHari: 0.5, wantReview: "under_hour", wantWaktu: 180, wantOvertime: 0,
+		},
+		{
+			name: "Sabtu 240 dari 360 HK 1",
+			in:   day(func(i *worktimeInput) { i.WorkHourMinutes = 360; i.CheckOut = wtTime(t, date+" 12:00:00") }),
+			wantStatus: "hadir", wantHari: 1, wantReview: "under_hour", wantWaktu: 240, wantOvertime: 0,
+		},
+		{
+			name:       "dayoff dengan scan",
+			in:         day(func(i *worktimeInput) { i.IsDayoff = true }),
+			wantStatus: "off", wantHari: 0, wantReview: "perhatian", wantWaktu: 0, wantOvertime: 0,
+		},
+		{
+			name:       "non-SHIFT Minggu hanya satu scan",
+			in:         day(func(i *worktimeInput) { i.IsSunday = true; i.CheckOut = nil }),
+			wantStatus: "off", wantHari: 0, wantReview: "perhatian",
+		},
+		{
+			name:       "SHIFT holiday tanpa scan",
+			in:         worktimeInput{Date: date, EmployeeType: "SHIFT", IsHoliday: true},
+			wantStatus: "absent", wantHari: -1, wantReview: "perhatian",
+		},
+		{
+			name:       "leave ITM ada scan",
+			in:         day(func(i *worktimeInput) { i.LeaveCode = "ITM" }),
+			wantStatus: "izin", wantHari: -1, wantReview: "lengkap",
+		},
+		{
+			name:       "non-SHIFT Minggu ada scan lembur",
+			in:         day(func(i *worktimeInput) { i.IsSunday = true }),
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 540, wantOvertime: 60,
 		},
 	}
 

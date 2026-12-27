@@ -1345,21 +1345,31 @@ func (h *handler) manualSyncPushPrepare(w http.ResponseWriter, r *http.Request) 
 		}
 		periodStart, periodEnd := h.periodBoundsFor(rec.Date)
 		if existing.ID > 0 {
-			h.updatePreparedRow(existing.ID, map[string]any{
+			sets := map[string]any{
 				"check_in": ci, "check_out": co,
 				"schedule_in": scheduleIn, "schedule_out": scheduleOut,
 				"status": attStatus, "review_status": review,
 				"periode_start": periodStart, "periode_end": periodEnd,
 				"lm": lmValue, "lm_count": 0, "overtime": overtimeValueFinal, "overtime_count": 0,
-			})
+			}
+			// Hari kerja hasil analisis manual disalin apa adanya, termasuk
+			// 0 (off/lembur) dan -1 (absen/izin) — jangan sampai tertimpa 1.
+			if rec.HariKerja.Valid {
+				sets["hari_kerja"] = rec.HariKerja.Float64
+			}
+			h.updatePreparedRow(existing.ID, sets)
 		} else {
+			hariKerja := 1.0
+			if rec.HariKerja.Valid {
+				hariKerja = rec.HariKerja.Float64
+			}
 			h.deps.DB.Exec(`INSERT INTO att_prepares
 				(uuid, employee_id, date, periode_start, periode_end, check_in, check_out,
-				 schedule_in, schedule_out, status, review_status, lm, lm_count, overtime, overtime_count,
+				 schedule_in, schedule_out, status, review_status, hari_kerja, lm, lm_count, overtime, overtime_count,
 				 created_at, updated_at)
-				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,0,?,0,NOW(),NOW())`,
+				VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,0,NOW(),NOW())`,
 				randomUUID(), rec.EmployeeID, rec.Date, periodStart, periodEnd, ci, co,
-				scheduleIn, scheduleOut, attStatus, review, lmValue, overtimeValueFinal)
+				scheduleIn, scheduleOut, attStatus, review, hariKerja, lmValue, overtimeValueFinal)
 		}
 		pushed++
 	}
