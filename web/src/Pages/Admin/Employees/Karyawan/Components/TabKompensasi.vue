@@ -6,8 +6,10 @@ import { useCurrency } from '../../../../../composables/useCurrency'
 import { usePermissionStore } from '../../../../../Stores/permission'
 import { useNotificationStore } from '../../../../../Stores/notification'
 import BaseCard from '../../../../../Components/BaseCard.vue'
+import BaseButton from '../../../../../Components/BaseButton.vue'
 import DataTable from '../../../../../Components/Table/DataTable.vue'
 import Badge from '../../../../../Components/Badge.vue'
+import BankImportModal from './BankImportModal.vue'
 
 /**
  * Tab **Kompensasi** — uang kompensasi PKWT per kontrak (keputusan K4/K8).
@@ -25,6 +27,8 @@ const props = defineProps({
   employeeId: { type: [Number, String], required: true },
 })
 
+const emit = defineEmits(['bank-updated'])
+
 const { get, patch } = useApi()
 const { format: formatDate } = useDate()
 const { format: formatRupiah } = useCurrency()
@@ -34,6 +38,7 @@ const notification = useNotificationStore()
 const items = ref([])
 const loading = ref(true)
 const busyId = ref(null)
+const showBankImport = ref(false)
 
 const canManage = computed(() => permission.canUpdate('employee_compensations'))
 
@@ -89,6 +94,11 @@ async function markUnpaid(row) {
   }
 }
 
+async function onBankImported() {
+  await fetchItems()
+  emit('bank-updated')
+}
+
 onMounted(fetchItems)
 
 defineExpose({ refresh: fetchItems })
@@ -103,6 +113,16 @@ defineExpose({ refresh: fetchItems })
           {{ paidCount }} dari {{ items.length }} kontrak sudah dibayar
         </p>
       </div>
+
+      <BaseButton
+        v-if="canManage"
+        variant="secondary"
+        size="sm"
+        @click="showBankImport = true"
+      >
+        <template #icon-left><i class="bx bx-upload text-base"></i></template>
+        Upload Data Bank
+      </BaseButton>
     </div>
 
     <p v-if="!canManage" class="p-3 text-sm text-(--text-muted) border-b border-(--border-soft)">
@@ -172,5 +192,11 @@ defineExpose({ refresh: fetchItems })
         </div>
       </template>
     </DataTable>
+
+    <BankImportModal
+      :show="showBankImport"
+      @close="showBankImport = false"
+      @imported="onBankImported"
+    />
   </BaseCard>
 </template>

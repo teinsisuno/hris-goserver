@@ -160,11 +160,13 @@ func (h *handler) runHitungLemburJob(jobID, startDate, endDate string, workBaseI
 		h.finishJob(jobID, "failed", err.Error())
 		return
 	}
-	general, err := h.pageConfigStrict("hitung-lembur-general")
+	// Aturan waktu & pembulatan mengikuti Manual Sync (Hitung Waktu Kerja).
+	manualCfg, err := h.pageConfigStrict("manual-sync")
 	if err != nil {
 		h.finishJob(jobID, "failed", err.Error())
 		return
 	}
+	worktimeCfg := worktimeConfigFromPage(manualCfg)
 	groupCodes, err := h.groupCodesForLabelStrict(ids, rc.UmOvLabel)
 	if err != nil {
 		h.finishJob(jobID, "failed", err.Error())
@@ -173,12 +175,6 @@ func (h *handler) runHitungLemburJob(jobID, startDate, endDate string, workBaseI
 	leaveCodes := h.leaveCodeSet()
 	engine := h.newOvertimeEngine()
 
-	generalTolerance := toInt(general["late_tolerance_minutes"])
-	maxByDay := configMap(general["max_overtime_minutes"])
-	sundayHolidayExempt := map[int64]bool{}
-	for _, id := range toIntSlice(general["sunday_holiday_exempt_employee_ids"]) {
-		sundayHolidayExempt[id] = true
-	}
 	familyCache := map[string]string{}
 
 	updates := make([]prepareUpdate, 0, total)
@@ -212,10 +208,6 @@ func (h *handler) runHitungLemburJob(jobID, startDate, endDate string, workBaseI
 			continue
 		}
 		scheduleIn := hitungLemburScheduleIn(roster, p.Date)
-		if scheduleIn == nil {
-			skipped++
-			continue
-		}
 
 		day := hitungLemburDayKind(p.Date, roster, holidays)
 		var wpID *int64
@@ -223,52 +215,61 @@ func (h *handler) runHitungLemburJob(jobID, startDate, endDate string, workBaseI
 			v := roster.WorkPatternID.Int64
 			wpID = &v
 		}
-		patternCode := ""
-		if wp := engine.workPattern(wpID); wp != nil && wp.Code.Valid {
-			patternCode = wp.Code.String
-		}
+		patternType := roster.pattern()
 		external := roster.external()
 		family, ok := familyCache[external]
 		if !ok {
 			family = h.shiftFamily(external)
 			familyCache[external] = family
 		}
-		rule := pickRule(rc.Rules, patternCode, family)
 
-		workDayMinutes, halfDayMinutes := hitungLemburMinutes(engine, wpID)
-		cfg := engine.config(wpID)
-		roundingInterval, roundingThreshold := overtimeRounding(general, engine.setting, cfg)
-		tolerance := generalTolerance
-		if tolerance <= 0 {
-			tolerance = roster.Tolerance
+		// Jam kerja standar mengikuti Manual Sync: work_day_hours pola (default
+		// 480 menit), dan Sabtu memakai half_day_hours hanya bila sat_type half.
+		workHour := defaultWorkHourMinutes
+		if wp := engine.workPattern(wpID); wp != nil {
+			if wp.WorkDayHours.Valid && wp.WorkDayHours.Int64 > 0 {
+				workHour = int(wp.WorkDayHours.Int64) * 60
+			}
+			if isSaturdayStr(p.Date) && wp.SatType.Valid &&
+				strings.EqualFold(strings.TrimSpace(wp.SatType.String), "half") &&
+				wp.HalfDayHours.Valid && wp.HalfDayHours.Int64 > 0 {
+				workHour = int(wp.HalfDayHours.Int64) * 60
+			}
 		}
 
-		res := computeDayTime(timeInput{
-			CheckIn:           &p.CheckIn.Time,
-			CheckOut:          &p.CheckOut.Time,
-			ScheduleIn:        scheduleIn,
-			WorkDayMinutes:    workDayMinutes,
-			HalfDayMinutes:    halfDayMinutes,
-			LateTolerance:     tolerance,
-			MaxMinutes:        hitungLemburEffectiveMax(maxByDay, day, sundayHolidayExempt[p.EmployeeID]),
-			RoundingInterval:  roundingInterval,
-			RoundingThreshold: roundingThreshold,
-			Rule:              rule,
-			Day:               day,
-		})
+		isSundayDate := isSundayStr(p.Date)
+		isHolidayDate := holidays[p.Date]
+		isDayoff := patternType == "OFF" || patternType == "LIBUR"
+		if roster.IsDayoff {
+			isDayoff = true
+		}
+
+		// Waktu lembur dihitung dengan engine Manual Sync (Hitung Waktu Kerja).
+		res := computeWorktime(worktimeInput{
+			Date:            p.Date,
+			CheckIn:         &p.CheckIn.Time,
+			CheckOut:        &p.CheckOut.Time,
+			ScheduleIn:      scheduleIn,
+			WorkHourMinutes: workHour,
+			EmployeeType:    patternType,
+			Family:          family,
+			IsDayoff:        isDayoff,
+			IsSunday:        isSundayDate || roster.IsSun,
+			IsHoliday:       isHolidayDate || roster.IsHoliday,
+		}, worktimeCfg)
+
+		// Pemetaan LM/overtime dan multiplier mengikuti Push Prepare Manual Sync.
+		calc := calculateManualWithEngine(engine, res.Overtime, wpID,
+			isHolidayDate, isSundayDate, isSaturdayStr(p.Date), patternType)
 
 		update := prepareUpdate{ID: p.ID}
 		row, exists := rc.UmOv[groupCodes[p.EmployeeID]]
 		if dayAllowed(row, exists, day) {
-			update.LateMinutes = res.LateMinutes
-			update.LM = res.LM
-			update.Overtime = res.Overtime
-			if res.Overtime > 0 {
-				update.OvertimeCount = engine.workdayMultiplier(res.Overtime, wpID, day == daySaturday)
-			}
-			if res.LM > 0 {
-				update.LMCount = sundayMultiplier(res.LM)
-			}
+			update.LateMinutes = lateMinutes(&p.CheckIn.Time, scheduleIn, worktimeCfg.LateTolerance)
+			update.LM = calc.LM
+			update.LMCount = calc.LMCount
+			update.Overtime = calc.Overtime
+			update.OvertimeCount = calc.OvertimeCount
 		}
 		updates = append(updates, update)
 	}

@@ -2,6 +2,13 @@ package attendance
 
 import "testing"
 
+func TestCalculateManualWithEngineSundayLM(t *testing.T) {
+	got := calculateManualWithEngine(nil, 480, nil, false, true, false, "FIXED")
+	if got.LM != 480 || got.LMCount != 840 || got.Overtime != 0 || got.OvertimeCount != 0 {
+		t.Fatalf("calculateManualWithEngine(480 Sunday FIXED) = %+v, want LM=480 LMCount=840", got)
+	}
+}
+
 func TestSundayMultiplier(t *testing.T) {
 	cases := []struct {
 		name      string

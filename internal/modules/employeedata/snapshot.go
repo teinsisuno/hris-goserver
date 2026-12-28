@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"math"
+	"strings"
 
 	"gorm.io/gorm"
 )
@@ -27,6 +28,15 @@ type salarySnapshot struct {
 	SalaryRecordID int64                     `json:"salary_record_id,omitempty"`
 	Components     []salarySnapshotComponent `json:"components"`
 	Total          float64                   `json:"total"`
+}
+
+func (s salarySnapshot) componentValue(code string) (float64, bool) {
+	for _, c := range s.Components {
+		if strings.EqualFold(c.Code, code) {
+			return c.Nominal, true
+		}
+	}
+	return 0, false
 }
 
 type periodMemberRef struct {

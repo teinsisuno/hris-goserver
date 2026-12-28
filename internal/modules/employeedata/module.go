@@ -100,6 +100,8 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.Get("/api/v1/employees/compensation/periods", h.compPeriods)
 			r.Get("/api/v1/employees/compensation/export", h.compExport)
 			r.Get("/api/v1/employees/compensation/print", h.compPrint)
+			r.Get("/api/v1/employees/compensation/settings", h.compSettingsGet)
+			r.Get("/api/v1/employees/compensation/bank/template", h.bankImportTemplate)
 			r.Get("/api/v1/employees/{employee}/compensations", h.compForEmployee)
 		})
 		r.With(auth.RequireCreate("employee_compensations")).
@@ -108,6 +110,9 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.Put("/api/v1/employees/compensation/groups", h.compGroupsUpdate)
 			r.Patch("/api/v1/employees/compensation/{contract}/mark-paid", h.compMarkPaid)
 			r.Patch("/api/v1/employees/compensation/{contract}/mark-unpaid", h.compMarkUnpaid)
+			r.Put("/api/v1/employees/compensation/settings", h.compSettingsPut)
+			r.Post("/api/v1/employees/compensation/bank/import/preview", h.bankImportPreview)
+			r.Post("/api/v1/employees/compensation/bank/import", h.bankImportStore)
 		})
 		r.With(auth.RequireDelete("employee_compensations")).
 			Delete("/api/v1/employees/compensation/groups", h.compGroupsDestroy)

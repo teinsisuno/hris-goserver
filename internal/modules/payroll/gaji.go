@@ -137,25 +137,46 @@ func (h *handler) preparesBetween(empID int64, start, end string) ([]prepareRow,
 	return rows, nil
 }
 
-// memberRevisiByPeriod loads the manual revisi column of employee period
-// members for one pay period. Employees without a member row default to 0.
-func memberRevisiByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) (map[int64]float64, error) {
-	out := map[int64]float64{}
+type memberManualFields struct {
+	Revisi  float64
+	PotBank float64
+}
+
+// memberManualByPeriod loads the manual revisi and pot_bank columns of
+// employee period members for one pay period. Employees without a member row
+// default to 0.
+func memberManualByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) (map[int64]memberManualFields, error) {
+	out := map[int64]memberManualFields{}
 	if periodID <= 0 || len(employeeIDs) == 0 {
 		return out, nil
 	}
 	var rows []struct {
 		EmployeeID int64   `gorm:"column:employee_id"`
 		Revisi     float64 `gorm:"column:revisi"`
+		PotBank    float64 `gorm:"column:pot_bank"`
 	}
 	if err := db.Table("employee_period_members").
-		Select("employee_id, revisi").
+		Select("employee_id, revisi, pot_bank").
 		Where("pay_period_id = ? AND employee_id IN ?", periodID, employeeIDs).
 		Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	for _, row := range rows {
-		out[row.EmployeeID] = row.Revisi
+		out[row.EmployeeID] = memberManualFields{Revisi: row.Revisi, PotBank: row.PotBank}
+	}
+	return out, nil
+}
+
+// memberRevisiByPeriod loads the manual revisi column of employee period
+// members for one pay period. Employees without a member row default to 0.
+func memberRevisiByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) (map[int64]float64, error) {
+	manual, err := memberManualByPeriod(db, periodID, employeeIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64]float64, len(manual))
+	for id, m := range manual {
+		out[id] = m.Revisi
 	}
 	return out, nil
 }
@@ -165,6 +186,23 @@ func segmentDeductions(isPart1 bool, pph, potongan float64) (float64, float64) {
 		return 0, 0
 	}
 	return pph, potongan
+}
+
+// manualPayrollColumns applies the manual member columns of the selected
+// period to a payroll row. Normal periods take revisi and pot_bank directly;
+// split period segment A uses the same manual values with PPh/potongan lainnya
+// zeroed (same as before), while segment B keeps the computed component
+// deduction.
+func manualPayrollColumns(isSplit bool, segKey string, pphValue, computedPotongan, manualRevisi, manualPotBank float64) (revisi, pph, potonganLain float64) {
+	if !isSplit {
+		return manualRevisi, pphValue, manualPotBank
+	}
+	isPart1 := segKey == "A"
+	pph, potonganLain = segmentDeductions(isPart1, pphValue, computedPotongan)
+	if isPart1 {
+		return manualRevisi, pph, manualPotBank
+	}
+	return 0, pph, potonganLain
 }
 
 func pphSnapshot(rows map[int64]pphreadservice.EmployeePPh, employeeID int64) map[string]any {
@@ -236,7 +274,7 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 	pphMethodCache := map[int64]string{}
 	salaryCache := map[int64]map[int64]map[string]float64{}
 	metaCache := map[int64]map[int64]map[string]payrollread.ComponentMeta{}
-	revisiByEmp, err := memberRevisiByPeriod(h.deps.DB, p.ID, memberIDs)
+	manualByEmp, err := memberManualByPeriod(h.deps.DB, p.ID, memberIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -328,26 +366,27 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 			}
 
 			isPart1 := seg.Key != nil && *seg.Key == "A"
-			revisi := 0.0
-			if isPart1 {
-				revisi = revisiByEmp[empID]
-			}
 			bpjsTk, bpjsKs, bpjsPen := 0.0, 0.0, 0.0
 			if !isPart1 {
 				b := bpjsRows[empID]
 				bpjsTk, bpjsKs, bpjsPen = b.EmployeeJHT, b.EmployeeKesehatan, b.EmployeeJP
 			}
 
-			gajiKotor := round2(gaji + tunjangan + upahLembur + premiHadir + revisi + tjMasaKerja)
+			m := manualByEmp[empID]
+			segKey := ""
+			if seg.Key != nil {
+				segKey = *seg.Key
+			}
 			pphRow, hasPph := pphRows[empID]
 			pphValue := 0.0
 			if hasPph {
 				pphValue = pphRow.PPhDeducted
-				if !isPart1 && pphMethodFor(pphSvc, pphRow, pphConfig, pphMethodCache) == "gross_up" && !pphRow.IsDTP {
-					gajiKotor = round2(gajiKotor + pphRow.PPhAmount)
-				}
 			}
-			pph, potonganLain := segmentDeductions(isPart1, pphValue, amounts.PotonganLain)
+			revisi, pph, potonganLain := manualPayrollColumns(p.IsSplit, segKey, pphValue, amounts.PotonganLain, m.Revisi, m.PotBank)
+			gajiKotor := round2(gaji + tunjangan + upahLembur + premiHadir + revisi + tjMasaKerja)
+			if hasPph && !isPart1 && pphMethodFor(pphSvc, pphRow, pphConfig, pphMethodCache) == "gross_up" && !pphRow.IsDTP {
+				gajiKotor = round2(gajiKotor + pphRow.PPhAmount)
+			}
 			cashbon := kasbon[empID]
 			beforeRounding := gajiKotor - (bpjsTk + bpjsKs + bpjsPen + pph + cashbon + potonganLain)
 			rounded := ceil100(beforeRounding)
@@ -1148,9 +1187,9 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	revisiByEmp, err := memberRevisiByPeriod(h.deps.DB, p.ID, empIDs)
+	manualByEmp, err := memberManualByPeriod(h.deps.DB, p.ID, empIDs)
 	if err != nil {
-		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat revisi karyawan: "+err.Error())
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data manual karyawan: "+err.Error())
 		return
 	}
 	salaryCache := map[int64]map[int64]map[string]float64{}
@@ -1274,22 +1313,19 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 			}
 			premiHadir := round2((premi / float64(fixedDays)) * float64(hariKerja))
 
-			revisi := 0.0
-			if isPart1 {
-				revisi = revisiByEmp[rec.EmployeeID]
-			}
 			bpjsTk, bpjsKs, bpjsPen := 0.0, 0.0, 0.0
 			if !isPart1 {
 				b := bpjsRows[rec.EmployeeID]
 				bpjsTk, bpjsKs, bpjsPen = b.EmployeeJHT, b.EmployeeKesehatan, b.EmployeeJP
 			}
-			gajiKotor := round2(gaji + tunjangan + upahLembur + premiHadir + revisi + tjMasaKerja)
+			m := manualByEmp[rec.EmployeeID]
 			pphRow := pphRows[rec.EmployeeID]
 			pphValue := pphRow.PPhDeducted
+			revisi, pph, potonganLain := manualPayrollColumns(p.IsSplit, rec.Segment, pphValue, amounts.PotonganLain, m.Revisi, m.PotBank)
+			gajiKotor := round2(gaji + tunjangan + upahLembur + premiHadir + revisi + tjMasaKerja)
 			if !isPart1 && pphMethodFor(pphSvc, pphRow, pphConfig, pphMethodCache) == "gross_up" && !pphRow.IsDTP {
 				gajiKotor = round2(gajiKotor + pphRow.PPhAmount)
 			}
-			pph, potonganLain := segmentDeductions(isPart1, pphValue, amounts.PotonganLain)
 			cashbon := kasbon[rec.EmployeeID]
 			potKehadiran := round2(float64(deductDay) * (gajiPokok / float64(fixedDays)))
 			beforeRounding := gajiKotor - (bpjsTk + bpjsKs + bpjsPen + pph + cashbon + potonganLain)

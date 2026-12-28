@@ -593,6 +593,12 @@ func (e *overtimeEngine) multiplyFromRule(minutes int, isHoliday bool, maxHours 
 
 // calculateManual mirrors AttendanceCalculatorService::calculateManual.
 func (h *handler) calculateManual(minutes int, wpID *int64, isHoliday, isSunday, isSaturday bool, patternType string) calcResult {
+	return calculateManualWithEngine(h.newOvertimeEngine(), minutes, wpID, isHoliday, isSunday, isSaturday, patternType)
+}
+
+// calculateManualWithEngine is calculateManual with a caller-owned engine so
+// batch jobs do not load the engine config for every row.
+func calculateManualWithEngine(e *overtimeEngine, minutes int, wpID *int64, isHoliday, isSunday, isSaturday bool, patternType string) calcResult {
 	isLmDay := false
 	if patternType == "SHIFT" {
 		isLmDay = isHoliday
@@ -604,7 +610,6 @@ func (h *handler) calculateManual(minutes int, wpID *int64, isHoliday, isSunday,
 		// (contoh: LM 8 jam → 480 menit → (480−60)×2 = 840 menit = 14 jam).
 		return calcResult{LM: minutes, LMCount: sundayMultiplier(minutes)}
 	}
-	e := h.newOvertimeEngine()
 	return calcResult{Overtime: minutes, OvertimeCount: e.overtimeMultiplier(minutes, wpID)}
 }
 

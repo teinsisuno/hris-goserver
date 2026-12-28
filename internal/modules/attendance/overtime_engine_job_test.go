@@ -382,32 +382,33 @@ func TestShiftFamily(t *testing.T) {
 func TestHitungLemburJobRuleSelection(t *testing.T) {
 	gdb, h := jobTestDB(t)
 	const (
-		date          = "2099-01-19" // Monday, distinct from the other job tests
-		pageKalkulasi = "hitung-lembur-kalkulasi-ov"
-		pageGeneral   = "hitung-lembur-general"
+		date        = "2099-01-19" // Monday, distinct from the other job tests
+		pageGeneral = "hitung-lembur-general"
+		pageManual  = "manual-sync"
 	)
 
 	// Never leave the development configs altered.
-	backup := backupAttendanceConfigs(t, gdb, pageKalkulasi, pageGeneral)
+	backup := backupAttendanceConfigs(t, gdb, pageGeneral, pageManual)
 	t.Cleanup(func() {
-		restoreAttendanceConfigs(t, gdb, []string{pageKalkulasi, pageGeneral}, backup)
+		restoreAttendanceConfigs(t, gdb, []string{pageGeneral, pageManual}, backup)
 	})
 
-	// 08:15 check-in vs 08:00 schedule: rule_1 lateness depends on the shift
-	// tolerance, while rule_2 would ignore it entirely.
+	// 08:15 check-in vs 08:00 schedule: rule_1 lateness depends on the Manual
+	// Sync tolerance, while rule_2 would ignore it entirely.
 	s := seedHitungLemburScratchWith(t, gdb, date, "08:15:00")
 	cleanHitungLemburJobs(t, gdb, s.workBaseID, date, date)
 	t.Cleanup(func() { cleanHitungLemburJobs(t, gdb, s.workBaseID, date, date) })
 
-	kalkulasiJSON := fmt.Sprintf(`{"rules": {"%s": {"P": "rule_1"}}}`, s.patternCode)
+	manualJSON := `{"late_tolerance_minutes": 10, "rounding_tolerance_minutes": 6,
+		"worktime_templates": {"FIXED": {"P": "rule_1"}}}`
 	generalJSON := `{"late_tolerance_minutes": 0,
 		"max_overtime_minutes": {"workday": 0, "saturday": 0, "sunday_holiday": 0},
 		"incentive_group_label": "MANAJEMEN GAJI", "incentive_by_label": {}}`
 	if err := gdb.Exec(`DELETE FROM attendance_configs WHERE page IN (?, ?)`,
-		pageKalkulasi, pageGeneral).Error; err != nil {
+		pageManual, pageGeneral).Error; err != nil {
 		t.Fatalf("delete existing configs: %v", err)
 	}
-	for page, payload := range map[string]string{pageKalkulasi: kalkulasiJSON, pageGeneral: generalJSON} {
+	for page, payload := range map[string]string{pageManual: manualJSON, pageGeneral: generalJSON} {
 		if err := gdb.Exec(`INSERT INTO attendance_configs
 			(uuid, scope_type, version, page, config, created_at, updated_at)
 			VALUES (?, 'instance', 1, ?, ?, NOW(), NOW())`,
@@ -416,23 +417,12 @@ func TestHitungLemburJobRuleSelection(t *testing.T) {
 		}
 	}
 
-	var shiftTolerance int
-	if err := gdb.Raw(`SELECT s.tolerance_minutes FROM sch_employee_shift_rosters r
-		JOIN sch_shifts s ON s.id = r.shift_id WHERE r.id = ?`, s.rosterID).
-		Scan(&shiftTolerance).Error; err != nil {
-		t.Fatalf("read shift tolerance: %v", err)
-	}
-
-	late := 15 - shiftTolerance
+	late := 15 - 10
 	if late < 0 {
 		late = 0
 	}
-	wpID := s.patternID
-	calcCfg := h.calculatorConfig(&wpID)
-	overtimeSetting := h.settingConfig("attendance_overtime_setting")
-	interval := roundingValue(overtimeSetting, calcCfg, "rounding_interval", 30)
-	threshold := roundingValue(overtimeSetting, calcCfg, "rounding_threshold", 5)
-	// rule_1: total = (schedule_in -> check_out) - late = 600 - late.
+	interval, threshold := 30, 6-1
+	// Manual Sync rule_1: total = (schedule_in -> check_out) - late = 600 - late.
 	wantOvertime := roundUpInterval((600-late)-540, interval, threshold)
 	// rule_2 would ignore lateness and use check_in -> check_out = 585.
 	rule2Overtime := roundUpInterval(585-540, interval, threshold)
@@ -457,7 +447,7 @@ func TestHitungLemburJobRuleSelection(t *testing.T) {
 
 	p := readHitungPrepare(t, gdb, s.prepareID)
 	if p.LateMinutes != late {
-		t.Errorf("late_minutes = %d, want %d (rule_1, shift tolerance %d)", p.LateMinutes, late, shiftTolerance)
+		t.Errorf("late_minutes = %d, want %d (rule_1, Manual Sync tolerance 10)", p.LateMinutes, late)
 	}
 	if p.Overtime != wantOvertime {
 		t.Errorf("overtime = %d, want %d (rule_1: 600 - %d lateness - 540)", p.Overtime, wantOvertime, late)

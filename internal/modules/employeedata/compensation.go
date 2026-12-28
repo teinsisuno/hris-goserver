@@ -2,11 +2,13 @@ package employeedata
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"math"
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"hris/internal/auth"
 	"hris/internal/httpx"
@@ -35,7 +37,42 @@ func (h *handler) compResolvePeriod(w http.ResponseWriter, r *http.Request) (*pa
 	return nil, false
 }
 
+func compContractEndRange(p *payPeriod) (string, string) {
+	start, errStart := time.Parse("2006-01-02", p.StartDate)
+	end, errEnd := time.Parse("2006-01-02", p.EndDate)
+	if errStart != nil || errEnd != nil {
+		return p.StartDate, p.EndDate
+	}
+	return start.AddDate(0, 0, -7).Format("2006-01-02"),
+		end.AddDate(0, 0, 7).Format("2006-01-02")
+}
+
+// compPeriodForEnd resolves the period a contract belongs to when no period is
+// selected. Strict containment wins; otherwise the period whose expanded ±7
+// window covers the end date is used, so contracts admitted only through the
+// range still resolve to a period instead of valuing at zero.
+func compPeriodForEnd(periods []payPeriod, end string) *payPeriod {
+	if end == "" {
+		return nil
+	}
+	for i := len(periods) - 1; i >= 0; i-- {
+		p := &periods[i]
+		if p.StartDate <= end && p.EndDate >= end {
+			return p
+		}
+	}
+	for i := len(periods) - 1; i >= 0; i-- {
+		p := &periods[i]
+		from, to := compContractEndRange(p)
+		if end >= from && end <= to {
+			return p
+		}
+	}
+	return nil
+}
+
 func (h *handler) compScopeWhere(workBaseID int64, p *payPeriod) (string, []any) {
+	from, to := compContractEndRange(p)
 	where := `c.deleted_at IS NULL AND c.contract_type = 'pkwt' AND c.end_date IS NOT NULL
 		AND c.end_date >= ? AND c.end_date <= ?
 		AND EXISTS (SELECT 1 FROM employee_work_histories wh
@@ -43,7 +80,7 @@ func (h *handler) compScopeWhere(workBaseID int64, p *payPeriod) (string, []any)
 			  AND wh.start_date <= ?
 			  AND ((wh.actual_end IS NOT NULL AND wh.actual_end >= ?)
 			       OR (wh.actual_end IS NULL AND (wh.end_date IS NULL OR wh.end_date >= ?))))`
-	return where, []any{p.StartDate, p.EndDate, workBaseID, p.StartDate, p.StartDate, p.StartDate}
+	return where, []any{from, to, workBaseID, p.StartDate, p.StartDate, p.StartDate}
 }
 
 func (h *handler) compContracts(workBaseID int64, p *payPeriod, contractIDs []int64) []contractRow {
@@ -73,13 +110,99 @@ func (h *handler) compensationsFor(contractIDs []int64) map[int64]compensationRo
 	return out
 }
 
+type compSalaryContext struct {
+	period    *payPeriod
+	settings  compSalarySettings
+	snapshots map[int64]salarySnapshot
+}
+
+func resolveCompGajiPokok(p *payPeriod, settings compSalarySettings, snap *salarySnapshot, live float64) float64 {
+	if p != nil && p.PeriodMonth == 12 {
+		if v, ok := settings.nominalFor(p.PeriodYear + 1); ok {
+			return v
+		}
+	}
+	if snap != nil {
+		if v, ok := snap.componentValue("GAJI_POKOK"); ok {
+			return v
+		}
+	}
+	return live
+}
+
+func (h *handler) compPeriodSnapshots(p *payPeriod, wbID int64, employeeIDs []int64) map[int64]salarySnapshot {
+	out := map[int64]salarySnapshot{}
+	if p == nil || wbID <= 0 || len(employeeIDs) == 0 {
+		return out
+	}
+	var rows []struct {
+		EmployeeID int64  `gorm:"column:employee_id"`
+		Raw        []byte `gorm:"column:salary_snapshot"`
+	}
+	h.db().Raw(`SELECT employee_id, salary_snapshot FROM employee_period_members
+		WHERE pay_period_id = ? AND work_base_id = ? AND employee_id IN ?`,
+		p.ID, wbID, employeeIDs).Scan(&rows)
+	for _, row := range rows {
+		if len(row.Raw) == 0 {
+			continue
+		}
+		var snap salarySnapshot
+		if json.Unmarshal(row.Raw, &snap) == nil {
+			out[row.EmployeeID] = snap
+		}
+	}
+	return out
+}
+
+func (h *handler) compSalaryContext(p *payPeriod, wbID int64, employeeIDs []int64) *compSalaryContext {
+	if p == nil && wbID <= 0 {
+		return nil
+	}
+	ctx := &compSalaryContext{
+		period:    p,
+		settings:  h.loadCompSalarySettings(),
+		snapshots: map[int64]salarySnapshot{},
+	}
+	if p != nil && wbID > 0 {
+		ctx.snapshots = h.compPeriodSnapshots(p, wbID, employeeIDs)
+	}
+	return ctx
+}
+
 func roundUp100(v float64) float64 {
 	return math.Ceil(v/100) * 100
 }
 
-func (h *handler) compNominal(c contractRow) httpx.H {
+func (h *handler) compContextForContract(c contractRow) *compSalaryContext {
 	end := c.EndDate.String
-	gaji := h.salaryNominalAt(c.EmployeeID, end, "GAJI_POKOK")
+	if end == "" {
+		return nil
+	}
+	p := compPeriodForEnd(h.allPeriods(), end)
+	if p == nil {
+		return nil
+	}
+	wbID := int64(0)
+	if hist := h.historiesFor([]int64{c.EmployeeID})[c.EmployeeID].effective(p.StartDate); hist != nil && hist.WorkBaseID.Valid {
+		wbID = hist.WorkBaseID.Int64
+	}
+	return h.compSalaryContext(p, wbID, []int64{c.EmployeeID})
+}
+
+func (h *handler) compNominal(c contractRow, ctx *compSalaryContext) httpx.H {
+	end := c.EndDate.String
+	live := h.salaryNominalAt(c.EmployeeID, end, "GAJI_POKOK")
+	var period *payPeriod
+	var settings compSalarySettings
+	var snapPtr *salarySnapshot
+	if ctx != nil {
+		period = ctx.period
+		settings = ctx.settings
+		if snap, ok := ctx.snapshots[c.EmployeeID]; ok {
+			snapPtr = &snap
+		}
+	}
+	gaji := resolveCompGajiPokok(period, settings, snapPtr, live)
 	tj := h.salaryNominalAt(c.EmployeeID, end, "TUNJANGAN_MASA_KERJA")
 	duration := 0
 	if c.DurationMonths.Valid {
@@ -102,8 +225,8 @@ func (h *handler) compNominal(c contractRow) httpx.H {
 	}
 }
 
-func (h *handler) compRow(c contractRow, comp *compensationRow, hist *historyRow, emp *employeeLite, bank any, cs *constantSet) httpx.H {
-	nominal := h.compNominal(c)
+func (h *handler) compRow(c contractRow, comp *compensationRow, hist *historyRow, emp *employeeLite, bank any, cs *constantSet, ctx *compSalaryContext) httpx.H {
+	nominal := h.compNominal(c, ctx)
 	paid := comp != nil && comp.PaidAt.Valid && comp.PaidAt.String != ""
 	var paidAt, group, notes, potongan, amount any
 	potongan = 0.0
@@ -182,6 +305,7 @@ func (h *handler) compIndex(w http.ResponseWriter, r *http.Request) {
 	}
 	comps := h.compensationsFor(ids)
 	cs := h.loadConstants("contract_type", "employment_status")
+	ctx := h.compSalaryContext(p, wbID, contractEmployeeIDs(contracts))
 	histories := h.historiesFor(contractEmployeeIDs(contracts))
 
 	rows := make([]httpx.H, 0, len(contracts))
@@ -201,7 +325,7 @@ func (h *handler) compIndex(w http.ResponseWriter, r *http.Request) {
 		if emp != nil {
 			bank = h.bankAccount(emp.ID)
 		}
-		rows = append(rows, h.compRow(c, compPtr, hist, emp, bank, cs))
+		rows = append(rows, h.compRow(c, compPtr, hist, emp, bank, cs, ctx))
 	}
 
 	// Statistics: "employees" is the population of this work base, not the
@@ -228,7 +352,7 @@ func (h *handler) compIndex(w http.ResponseWriter, r *http.Request) {
 			"ungrouped": len(contracts) - grouped,
 		},
 		"contracts": rows,
-		"groups":    h.compGroups(contracts, comps),
+		"groups":    h.compGroups(contracts, comps, ctx),
 	})
 }
 
@@ -251,7 +375,7 @@ func (h *handler) bankAccount(empID int64) any {
 	return nullableNS(v)
 }
 
-func (h *handler) compGroups(contracts []contractRow, comps map[int64]compensationRow) []httpx.H {
+func (h *handler) compGroups(contracts []contractRow, comps map[int64]compensationRow, ctx *compSalaryContext) []httpx.H {
 	type agg struct {
 		name      string
 		payment   string
@@ -279,7 +403,7 @@ func (h *handler) compGroups(contracts []contractRow, comps map[int64]compensati
 		if comp.Amount.Valid {
 			a.total += comp.Amount.Float64
 		} else {
-			a.total += toFloat(h.compNominal(c)["total_rounded"])
+			a.total += toFloat(h.compNominal(c, ctx)["total_rounded"])
 		}
 		a.contracts = append(a.contracts, c.ID)
 	}
@@ -336,7 +460,8 @@ func (h *handler) compForEmployee(w http.ResponseWriter, r *http.Request) {
 		if comp, ok := comps[c.ID]; ok {
 			compPtr = &comp
 		}
-		out = append(out, h.compRow(c, compPtr, hist, emp, bank, cs))
+		ctx := h.compContextForContract(c)
+		out = append(out, h.compRow(c, compPtr, hist, emp, bank, cs, ctx))
 	}
 	httpx.JSON(w, http.StatusOK, httpx.H{"data": out})
 }
@@ -372,7 +497,8 @@ func (h *handler) compMarkPaid(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Kompensasi hanya untuk kontrak PKWT yang sudah punya tanggal berakhir.")
 		return
 	}
-	nominal := h.compNominal(*c)
+	ctx := h.compContextForContract(*c)
+	nominal := h.compNominal(*c, ctx)
 	comp := h.compRecordFor(cid)
 	amount := comp.Amount
 	if !amount.Valid {
@@ -392,7 +518,7 @@ func (h *handler) compMarkPaid(w http.ResponseWriter, r *http.Request) {
 	cs := h.loadConstants("contract_type")
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"message": "Kompensasi kontrak " + c.ContractNumber + " ditandai sudah dibayar.",
-		"data":    h.compRow(*c, &fresh, hist, emp, bank, cs),
+		"data":    h.compRow(*c, &fresh, hist, emp, bank, cs, ctx),
 	})
 }
 
@@ -423,9 +549,10 @@ func (h *handler) compMarkUnpaid(w http.ResponseWriter, r *http.Request) {
 		bank = h.bankAccount(emp.ID)
 	}
 	cs := h.loadConstants("contract_type")
+	ctx := h.compContextForContract(*c)
 	httpx.JSON(w, http.StatusOK, httpx.H{
 		"message": "Status kompensasi dikembalikan ke belum dibayar.",
-		"data":    h.compRow(*c, &fresh, hist, emp, bank, cs),
+		"data":    h.compRow(*c, &fresh, hist, emp, bank, cs, ctx),
 	})
 }
 
@@ -532,11 +659,12 @@ func (h *handler) compGroupsStore(w http.ResponseWriter, r *http.Request) {
 	}
 
 	paidAt := body.PaymentDate
+	ctx := h.compSalaryContext(p, wbID, contractEmployeeIDs(contracts))
 	for _, c := range contracts {
 		comp := h.compRecordFor(c.ID)
 		amount := comp.Amount
 		if !amount.Valid {
-			amount = sql.NullFloat64{Float64: toFloat(h.compNominal(c)["total_rounded"]), Valid: true}
+			amount = sql.NullFloat64{Float64: toFloat(h.compNominal(c, ctx)["total_rounded"]), Valid: true}
 		}
 		h.db().Table("employee_compensations").Where("id = ?", comp.ID).Updates(map[string]any{
 			"comp_group": name, "paid_at": paidAt, "amount": amount.Float64, "updated_at": nowTS(),
@@ -669,11 +797,12 @@ func (h *handler) compGroupsUpdate(w http.ResponseWriter, r *http.Request) {
 	for _, id := range removed {
 		h.db().Exec("DELETE FROM employee_compensations WHERE employee_contract_id = ? AND comp_group = ?", id, original)
 	}
+	ctx := h.compSalaryContext(p, wbID, contractEmployeeIDs(contracts))
 	for _, c := range contracts {
 		comp := h.compRecordFor(c.ID)
 		amount := comp.Amount
 		if !amount.Valid {
-			amount = sql.NullFloat64{Float64: toFloat(h.compNominal(c)["total_rounded"]), Valid: true}
+			amount = sql.NullFloat64{Float64: toFloat(h.compNominal(c, ctx)["total_rounded"]), Valid: true}
 		}
 		h.db().Table("employee_compensations").Where("id = ?", comp.ID).Updates(map[string]any{
 			"comp_group": name, "paid_at": body.PaymentDate, "amount": amount.Float64, "updated_at": nowTS(),
@@ -796,12 +925,13 @@ func (h *handler) compExport(w http.ResponseWriter, r *http.Request) {
 	})
 
 	comps := h.compensationsFor(contractIDsOf(contracts))
+	ctx := h.compSalaryContext(p, wbID, contractEmployeeIDs(contracts))
 	employees := h.compExportEmployees(contractEmployeeIDs(contracts))
 	histories := h.historiesFor(contractEmployeeIDs(contracts))
 
 	rows := make([]compExportRow, 0, len(contracts))
 	for _, c := range contracts {
-		nominal := h.compNominal(c)
+		nominal := h.compNominal(c, ctx)
 		amount := toFloat(nominal["total_rounded"])
 		potongan := 0.0
 		paidAt := ""
@@ -919,8 +1049,9 @@ func (h *handler) compPrint(w http.ResponseWriter, r *http.Request) {
 	h.db().Table("companies").Select("name, address, phone, email, website, logo_path").Order("id").Take(&company)
 
 	slips := []httpx.H{}
+	ctx := h.compSalaryContext(p, wbID, contractEmployeeIDs(contracts))
 	for _, c := range contracts {
-		nominal := h.compNominal(c)
+		nominal := h.compNominal(c, ctx)
 		emp := h.employeeByID(c.EmployeeID)
 		bank := "-"
 		name := ""

@@ -12,6 +12,7 @@ import BaseModal from '../../../../Components/BaseModal.vue'
 import Badge from '../../../../Components/Badge.vue'
 import DataTable from '../../../../Components/Table/DataTable.vue'
 import GroupModal from './Components/GroupModal.vue'
+import KompensasiSettingsOffcanvas from './Components/KompensasiSettingsOffcanvas.vue'
 
 /**
  * Halaman **Kompensasi Kontrak PKWT** — satu buku kerja per halaman.
@@ -51,6 +52,7 @@ const selectedIds = ref([])
 
 const groupModal = ref({ show: false, mode: 'create', group: null })
 const groupSaving = ref(false)
+const showSettings = ref(false)
 
 const picker = ref({ show: false, mode: 'export', selected: [] })
 const pickerLoading = ref(false)
@@ -460,6 +462,15 @@ onMounted(async () => {
         </p>
       </div>
       <div class="ui-toolbar">
+        <BaseButton
+          v-if="permission.canUpdate('employee_compensations')"
+          variant="secondary"
+          title="Pengaturan gaji pokok tahun berikutnya untuk periode Desember"
+          @click="showSettings = true"
+        >
+          <template #icon-left><i class="bx bx-cog"></i></template>
+          Pengaturan
+        </BaseButton>
         <BaseButton variant="secondary" :disabled="pickerLoading" @click="openPicker('print')">
           <template #icon-left><i class="bx bx-printer"></i></template>
           Cetak Massal
@@ -666,6 +677,12 @@ onMounted(async () => {
       :saving="groupSaving"
       @close="closeGroupModal"
       @save="saveGroup"
+    />
+
+    <KompensasiSettingsOffcanvas
+      :show="showSettings"
+      @close="showSettings = false"
+      @saved="reload"
     />
 
     <!-- Modal pilih kelompok untuk cetak / export -->

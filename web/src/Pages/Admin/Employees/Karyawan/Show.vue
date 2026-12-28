@@ -726,7 +726,11 @@ watch(employeeId, () => {
       />
       <TabGaji v-else-if="activeKey === 'gaji'" :employee-id="employee.id" :employee="employee" />
       <TabKontrak v-else-if="activeKey === 'kontrak'" :employee-id="employee.id" :employee="employee" />
-      <TabKompensasi v-else-if="activeKey === 'kompensasi'" :employee-id="employee.id" />
+      <TabKompensasi
+        v-else-if="activeKey === 'kompensasi'"
+        :employee-id="employee.id"
+        @bank-updated="refreshEmployee"
+      />
       <TabKeluarga v-else-if="activeKey === 'keluarga'" :employee-id="employee.id" />
       <TabDokumen v-else-if="activeKey === 'dokumen'" :employee-id="employee.id" />
     </template>
