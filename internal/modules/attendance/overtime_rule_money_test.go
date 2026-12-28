@@ -213,6 +213,46 @@ func TestUlemburTemplatesUseHours(t *testing.T) {
 	}
 }
 
+// TestApplyLemburCeil100 pins the employee-level upah lembur rounding: the
+// total is rounded up to the next 100 rupiah like Payroll, and the adjustment
+// is carried by the last day.
+func TestApplyLemburCeil100(t *testing.T) {
+	rate := 2_596_368.0 / 173 // gaji pokok + tunjangan masa kerja
+	mk := func(hours float64) *hitungUangRow {
+		return &hitungUangRow{Nominal: hours * rate}
+	}
+	rows := make([]*hitungUangRow, 0, 20)
+	for i := 0; i < 19; i++ {
+		rows = append(rows, mk(3.5))
+	}
+	rows = append(rows, mk(14))
+	applyLemburCeil100(rows)
+
+	total := 0.0
+	for _, row := range rows {
+		total += row.Nominal
+	}
+	if !moneyClose(total, 1_208_200) {
+		t.Errorf("total = %v, want 1,208,200", total)
+	}
+	// The delta lands on the last positive day only.
+	if !moneyClose(rows[19].Nominal, 210_110.71+(1_208_200-1_208_136.63)) {
+		t.Errorf("last row = %v, want adjusted last day", rows[19].Nominal)
+	}
+	if !moneyClose(rows[0].Nominal, 52_527.68) {
+		t.Errorf("first row = %v, want 52527.68", rows[0].Nominal)
+	}
+
+	single := []*hitungUangRow{{Nominal: 31_300.58}}
+	applyLemburCeil100(single)
+	if !moneyClose(single[0].Nominal, 31_400) {
+		t.Errorf("single row = %v, want 31400", single[0].Nominal)
+	}
+
+	empty := []*hitungUangRow{}
+	applyLemburCeil100(empty) // must not panic
+}
+
 func ratesFixture() map[string]float64 {
 	return map[string]float64{
 		"weekday":     25_000,

@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"gorm.io/gorm"
+
+	payrollread "hris/internal/modules/payroll/readservice"
 )
 
 // hitungLemburBeforeCommit is a test seam. In production it is nil. When set,
@@ -354,38 +356,74 @@ func toFloatMap(in map[string]any) map[string]float64 {
 	return out
 }
 
-// loadHitungUangSalaries reads, in one query, each employee's salary row in
-// effect at periodEnd (the latest effective_date at or before it).
+// loadHitungUangSalaries resolves each employee's salary for the period.
+// Employees with active salary components use the same component resolution as
+// Payroll (SalaryValuesBatch + PayrollAmounts), so computed components such as
+// tunjangan_masa_kerja are included even when employee_salaries stores 0.
+// Employees without components fall back to the latest salary row effective at
+// periodEnd.
 func (h *handler) loadHitungUangSalaries(employeeIDs []int64, periodID int64, periodEnd string) (map[int64]hitungUangSalary, error) {
 	out := map[int64]hitungUangSalary{}
 	if len(employeeIDs) == 0 {
 		return out, nil
 	}
-	var rows []struct {
-		EmployeeID  int64   `gorm:"column:employee_id"`
-		GajiPokok   float64 `gorm:"column:gaji_pokok"`
-		Tunjangan   float64 `gorm:"column:tunjangan"`
-		TJMasaKerja float64 `gorm:"column:tunjangan_masa_kerja"`
-		Insentif    float64 `gorm:"column:insentif"`
+	if periodID > 0 {
+		svc := payrollread.NewReadService(h.deps.DB)
+		values, err := svc.SalaryValuesBatch(employeeIDs, periodID)
+		if err != nil {
+			return nil, err
+		}
+		meta, err := svc.ComponentMeta(employeeIDs, periodID)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range employeeIDs {
+			vals := values[id]
+			if len(vals) == 0 {
+				continue
+			}
+			amounts := payrollread.PayrollAmounts(vals, meta[id])
+			out[id] = hitungUangSalary{
+				GajiPokok:   amounts.GajiPokok,
+				Tunjangan:   amounts.Tunjangan,
+				TJMasaKerja: amounts.TJMasaKerja,
+				Insentif:    resolvedInsentif(vals),
+			}
+		}
 	}
-	if err := h.deps.DB.Raw(`SELECT s.employee_id, s.gaji_pokok, s.tunjangan,
-			s.tunjangan_masa_kerja, s.insentif
-		FROM employee_salaries s
-		WHERE s.employee_id IN ? AND s.deleted_at IS NULL AND s.effective_date <= ?
-		  AND s.id = (
-			SELECT s2.id FROM employee_salaries s2
-			WHERE s2.employee_id = s.employee_id AND s2.deleted_at IS NULL
-			  AND s2.effective_date <= ?
-			ORDER BY s2.effective_date DESC, s2.id DESC LIMIT 1
-		  )`, employeeIDs, periodEnd, periodEnd).Scan(&rows).Error; err != nil {
-		return nil, err
+	missing := make([]int64, 0, len(employeeIDs))
+	for _, id := range employeeIDs {
+		if _, ok := out[id]; !ok {
+			missing = append(missing, id)
+		}
 	}
-	for _, row := range rows {
-		out[row.EmployeeID] = hitungUangSalary{
-			GajiPokok:   row.GajiPokok,
-			Tunjangan:   row.Tunjangan,
-			TJMasaKerja: row.TJMasaKerja,
-			Insentif:    row.Insentif,
+	if len(missing) > 0 {
+		var rows []struct {
+			EmployeeID  int64   `gorm:"column:employee_id"`
+			GajiPokok   float64 `gorm:"column:gaji_pokok"`
+			Tunjangan   float64 `gorm:"column:tunjangan"`
+			TJMasaKerja float64 `gorm:"column:tunjangan_masa_kerja"`
+			Insentif    float64 `gorm:"column:insentif"`
+		}
+		if err := h.deps.DB.Raw(`SELECT s.employee_id, s.gaji_pokok, s.tunjangan,
+				s.tunjangan_masa_kerja, s.insentif
+			FROM employee_salaries s
+			WHERE s.employee_id IN ? AND s.deleted_at IS NULL AND s.effective_date <= ?
+			  AND s.id = (
+				SELECT s2.id FROM employee_salaries s2
+				WHERE s2.employee_id = s.employee_id AND s2.deleted_at IS NULL
+				  AND s2.effective_date <= ?
+				ORDER BY s2.effective_date DESC, s2.id DESC LIMIT 1
+			  )`, missing, periodEnd, periodEnd).Scan(&rows).Error; err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			out[row.EmployeeID] = hitungUangSalary{
+				GajiPokok:   row.GajiPokok,
+				Tunjangan:   row.Tunjangan,
+				TJMasaKerja: row.TJMasaKerja,
+				Insentif:    row.Insentif,
+			}
 		}
 	}
 	if periodID > 0 {
@@ -405,6 +443,16 @@ func (h *handler) loadHitungUangSalaries(employeeIDs []int64, periodID int64, pe
 		}
 	}
 	return out, nil
+}
+
+// resolvedInsentif reads the INSENTIF component value resolved by Payroll.
+func resolvedInsentif(vals map[string]float64) float64 {
+	for k, v := range vals {
+		if strings.EqualFold(strings.TrimSpace(k), "INSENTIF") {
+			return v
+		}
+	}
+	return 0
 }
 
 // runHitungUangJob computes every employee_overtime row in memory and replaces
@@ -537,6 +585,7 @@ func (h *handler) runHitungUangJob(jobID string, periodID, workBaseID, uid int64
 		bucket := bucketFor(employeeID)
 		rates := ratesByBucket[bucket]
 		sal := salaries[employeeID]
+		var lemburRows []*hitungUangRow
 
 		for _, p := range preparesByEmployee[employeeID] {
 			key := strconv.FormatInt(employeeID, 10) + "|" + p.Date
@@ -596,7 +645,13 @@ func (h *handler) runHitungUangJob(jobID string, periodID, workBaseID, uid int64
 			}
 			rows = append(rows, row)
 			byKey[key] = row
+			if (template == moneyTemplateUlemburGeneral || template == moneyTemplateUlemburSpesifik) && row.Nominal > 0 {
+				lemburRows = append(lemburRows, row)
+			}
 		}
+		// Upah lembur per karyawan dibulatkan ke atas ke 100, sama seperti
+		// Payroll (ceil100 pada total lembur karyawan).
+		applyLemburCeil100(lemburRows)
 
 		if (i+1)%10 == 0 || i+1 == total {
 			h.updateJob(jobID, i+1, total, "Menghitung uang makan & lembur...")

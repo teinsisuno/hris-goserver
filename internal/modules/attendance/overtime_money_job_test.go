@@ -350,8 +350,9 @@ func TestHitungUangJobAtomic(t *testing.T) {
 	if !moneyClose(rowA.LemburHitung, 1.5) {
 		t.Errorf("A lembur_hitung = %v, want 1.5", rowA.LemburHitung)
 	}
-	if !moneyClose(rowA.Nominal, 1.5*rate) {
-		t.Errorf("A nominal = %v, want %v", rowA.Nominal, 1.5*rate)
+	wantNominalA := math.Ceil(1.5*rate/100) * 100 // upah lembur dibulatkan ke atas ke 100
+	if !moneyClose(rowA.Nominal, wantNominalA) {
+		t.Errorf("A nominal = %v, want %v", rowA.Nominal, wantNominalA)
 	}
 	if rowA.UMCode.Valid {
 		t.Errorf("A um_code = %q, want NULL", rowA.UMCode.String)
@@ -880,7 +881,7 @@ func TestHitungUangJobPeriodEndInsentif(t *testing.T) {
 	// The daily nominal proves the salary cutoff is the period end: the later
 	// salary row is only in effect at periodEnd, not at effectiveEnd.
 	rate := (4000000.0 + 200000 + 60000) / 173
-	wantDaily := 1.0 * rate
+	wantDaily := math.Ceil(1.0*rate/100) * 100 // upah lembur dibulatkan ke atas ke 100
 	if !moneyClose(daily.Nominal, wantDaily) {
 		t.Errorf("daily nominal = %v, want %v (later salary effective at period end)", daily.Nominal, wantDaily)
 	}
@@ -893,6 +894,80 @@ func TestHitungUangJobPeriodEndInsentif(t *testing.T) {
 	}
 	t.Logf("period %d effectiveEnd=%s periodEnd=%s daily nominal=%v insentif=%v; real rows stayed at %d",
 		periodID, effectiveEnd, pb.End, daily.Nominal, ins.Insentif, realAfter)
+}
+
+// HRIS_ATT_IT=1 go test ./internal/modules/attendance -run TestLoadHitungUangSalariesUsesSalaryComponents -v
+func TestLoadHitungUangSalariesUsesSalaryComponents(t *testing.T) {
+	gdb, h := jobTestDB(t)
+	now := time.Now().Format("2006-01-02 15:04:05")
+	suffix := time.Now().UnixNano()
+	tag := fmt.Sprintf("%06d", suffix%1000000)
+	year := 2031 + int(suffix%40)
+	month := int(suffix%12) + 1
+	startDate := fmt.Sprintf("%04d-%02d-01", year, month)
+	endDate := fmt.Sprintf("%04d-%02d-28", year, month)
+	if err := gdb.Exec(`INSERT INTO pay_periods
+		(uuid, name, period_year, period_month, status, start_date, end_date, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+		randomUUID(), fmt.Sprintf("ZZ UM SC %d-%d", year, month), year, month, startDate, endDate, now, now).Error; err != nil {
+		t.Fatalf("insert period: %v", err)
+	}
+	var periodID int64
+	gdb.Raw(`SELECT id FROM pay_periods WHERE period_year = ? AND period_month = ?`, year, month).Scan(&periodID)
+
+	empCode := "ZUMSC" + tag
+	if err := gdb.Exec(`INSERT INTO employees (uuid, employee_code, name, is_active, created_at, updated_at)
+		VALUES (?, ?, 'ZZ UM Salary Component', 1, ?, ?)`, randomUUID(), empCode, now, now).Error; err != nil {
+		t.Fatalf("insert employee: %v", err)
+	}
+	var empID int64
+	gdb.Raw(`SELECT id FROM employees WHERE employee_code = ?`, empCode).Scan(&empID)
+
+	// Stored salary has tunjangan_masa_kerja = 0; the component should supply it.
+	if err := gdb.Exec(`INSERT INTO employee_salaries
+		(uuid, employee_id, gaji_pokok, tunjangan, tunjangan_masa_kerja, insentif, effective_date, created_at, updated_at)
+		VALUES (?, ?, 2595368, 0, 0, 0, ?, ?, ?)`,
+		randomUUID(), empID, startDate, now, now).Error; err != nil {
+		t.Fatalf("insert salary: %v", err)
+	}
+	tenureStart := fmt.Sprintf("%04d-%02d-01", year-1, month)
+	if err := gdb.Exec(`INSERT INTO employee_work_histories
+		(uuid, employee_id, start_date, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?)`, randomUUID(), empID, tenureStart, now, now).Error; err != nil {
+		t.Fatalf("insert work history: %v", err)
+	}
+	var gajiComp, tmkComp int64
+	gdb.Raw(`SELECT id FROM salary_components WHERE code = ? AND deleted_at IS NULL LIMIT 1`, "GAJI_POKOK").Scan(&gajiComp)
+	gdb.Raw(`SELECT id FROM salary_components WHERE code = ? AND deleted_at IS NULL LIMIT 1`, "TUNJANGAN_MASA_KERJA").Scan(&tmkComp)
+	if gajiComp == 0 || tmkComp == 0 {
+		t.Skip("salary_components GAJI_POKOK/TUNJANGAN_MASA_KERJA missing")
+	}
+	for _, compID := range []int64{gajiComp, tmkComp} {
+		if err := gdb.Exec(`INSERT INTO employee_salary_components
+			(uuid, employee_id, salary_component_id, pay_period_id, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?)`, randomUUID(), empID, compID, periodID, now, now).Error; err != nil {
+			t.Fatalf("insert salary component %d: %v", compID, err)
+		}
+	}
+	t.Cleanup(func() {
+		gdb.Exec(`DELETE FROM employee_salary_components WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employee_work_histories WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employee_salaries WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employees WHERE id = ?`, empID)
+		gdb.Exec(`DELETE FROM pay_periods WHERE id = ?`, periodID)
+	})
+
+	salaries, err := h.loadHitungUangSalaries([]int64{empID}, periodID, endDate)
+	if err != nil {
+		t.Fatalf("loadHitungUangSalaries: %v", err)
+	}
+	sal := salaries[empID]
+	if !moneyClose(sal.GajiPokok, 2595368) {
+		t.Errorf("gaji_pokok = %v, want 2595368", sal.GajiPokok)
+	}
+	if sal.TJMasaKerja <= 0 {
+		t.Errorf("tunjangan_masa_kerja = %v, want resolved component (> 0)", sal.TJMasaKerja)
+	}
 }
 
 // HRIS_ATT_IT=1 go test ./internal/modules/attendance -run TestLoadHitungUangSalariesManualInsentif -v

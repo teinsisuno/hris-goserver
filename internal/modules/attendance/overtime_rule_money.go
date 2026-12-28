@@ -73,6 +73,31 @@ func computeUlemburMoney(in moneyInput, rate float64) moneyResult {
 	}
 }
 
+// applyLemburCeil100 rounds an employee's total overtime pay up to the next
+// 100 rupiah, matching Payroll's upah lembur rounding. Daily nominal keeps 2
+// decimals; the difference is carried by the last positive day so the stored
+// sum equals the rounded total.
+func applyLemburCeil100(rows []*hitungUangRow) {
+	if len(rows) == 0 {
+		return
+	}
+	rawTotal := 0.0
+	for _, row := range rows {
+		rawTotal += row.Nominal
+		row.Nominal = math.Round(row.Nominal*100) / 100
+	}
+	target := math.Ceil(rawTotal/100) * 100
+	sum := 0.0
+	for _, row := range rows {
+		sum += row.Nominal
+	}
+	delta := math.Round((target-sum)*100) / 100
+	if delta != 0 {
+		last := rows[len(rows)-1]
+		last.Nominal = math.Round((last.Nominal+delta)*100) / 100
+	}
+}
+
 // computeUmakanGeneral applies the umakan_general thresholds. Workday and
 // Saturday use OvertimeMinutes; Sunday and holiday use LMMinutes.
 func computeUmakanGeneral(in moneyInput) moneyResult {

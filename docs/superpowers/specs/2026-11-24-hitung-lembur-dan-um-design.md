@@ -357,7 +357,9 @@ Setelah hasil rule dihitung:
 
 ### 15.2 Template uang
 
-Waktu yang dipakai adalah `overtime`/`lm` mentah (belum dimultiplier). Uang memakai jam (`menit / 60`). Nominal uang lembur harian **tidak dibulatkan** ke rupiah penuh (disimpan dengan desimal) agar jumlah sebulan sama dengan total jam × rate; uang makan mengikuti aturan tarifnya sendiri.
+Waktu yang dipakai adalah `overtime`/`lm` mentah (belum dimultiplier). Uang memakai jam (`menit / 60`). Nominal uang lembur harian **tidak dibulatkan** ke rupiah penuh (disimpan dengan desimal); total upah lembur per karyawan **dibulatkan ke atas ke 100** (`ceil100`), sama seperti Payroll, dan selisih pembulatan dibebankan ke hari lembur terakhir. Uang makan mengikuti aturan tarifnya sendiri.
+
+Komponen gaji (`gaji_pokok`, `tunjangan`, `tunjangan_masa_kerja`) diresolusikan dari salary component periode yang sama seperti Payroll (`SalaryValuesBatch` + `PayrollAmounts`), sehingga komponen hitungan seperti `tunjangan_masa_kerja` ikut terpakai; karyawan tanpa salary component memakai baris `employee_salaries` terakhir yang efektif sampai akhir periode.
 
 - **ulembur_general**: rate/jam = `(gaji_pokok + tunjangan + tunjangan_masa_kerja) / 173`; uang/hari = `(count menit / 60) × rate`; count = `overtime_count` atau `lm_count` sesuai kolom hari.
 - **ulembur_spesifik**: rate/jam = `gaji_pokok / 173`; sisanya sama.

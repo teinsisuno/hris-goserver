@@ -36,7 +36,7 @@ func jobTestDB(t *testing.T) (*gorm.DB, *handler) {
 	if err != nil {
 		t.Fatalf("db: %v", err)
 	}
-	h := &handler{deps: &core.Deps{DB: gdb, Cfg: cfg}}
+	h := newHandler(&core.Deps{DB: gdb, Cfg: cfg})
 	if err := h.ensureJobsTable(); err != nil {
 		t.Fatalf("ensure jobs table: %v", err)
 	}
