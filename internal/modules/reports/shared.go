@@ -86,7 +86,6 @@ type filters struct {
 	PeriodID     int64
 	GroupCodes   []string
 	OnlyWithData bool
-	WithRevisi   bool
 	Period       *period
 	WorkBase     *workBase
 }
@@ -122,14 +121,12 @@ func (h *handler) parseFilters(w http.ResponseWriter, r *http.Request, reportNou
 
 	codes := groupCodesFromQuery(r)
 	only := httpx.BoolParam(r, "only_with_data")
-	withRevisi := httpx.BoolParam(r, "with_revisi")
 
 	return &filters{
 		WorkBaseID:   wbID,
 		PeriodID:     pid,
 		GroupCodes:   codes,
 		OnlyWithData: only,
-		WithRevisi:   withRevisi,
 		Period:       p,
 		WorkBase:     workBaseByID(h, wbID),
 	}, true

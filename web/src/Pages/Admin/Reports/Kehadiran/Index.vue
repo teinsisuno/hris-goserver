@@ -17,15 +17,6 @@
 
       <div class="ui-toolbar print-hide">
         <SectionSettingsButton report-type="kehadiran" report-label="Laporan Kehadiran" @saved="loadData" />
-        <BaseButton
-          variant="secondary"
-          :loading="loading"
-          title="Tambahkan revisi Karyawan Periode ke uang makan section A. GROUP JAKARTA"
-          @click="updateRevisi"
-        >
-          <template #icon-left><i class="bx bx-refresh text-lg"></i></template>
-          Update Revisi
-        </BaseButton>
         <BaseButton variant="secondary" @click="$router.push('/admin/employees/karyawan-titipan')">
           <template #icon-left><i class="bx bx-group text-lg"></i></template>
           Karyawan Titipan
@@ -225,7 +216,6 @@ const selectedCodes = ref([])
 const dates = ref([])
 const sections = ref([])
 const summary = ref({})
-const revisiApplied = ref(false)
 
 const hasData = computed(() => sections.value.some((section) => (section.data || []).length > 0))
 
@@ -256,7 +246,6 @@ function params() {
   const search = new URLSearchParams()
   search.set('work_base_id', activeWorkBase.value?.id ?? '')
   search.set('period_id', periodId.value ?? '')
-  if (revisiApplied.value) search.set('with_revisi', '1')
 
   if (selectedCodes.value.length > 0) {
     selectedCodes.value.forEach((code) => search.append('group_codes[]', code))
@@ -323,14 +312,6 @@ async function loadData() {
     sections.value = []
   } finally {
     loading.value = false
-  }
-}
-
-async function updateRevisi() {
-  revisiApplied.value = true
-  await loadData()
-  if (hasData.value) {
-    notification.success('Revisi Karyawan Periode ditambahkan ke uang makan section A. GROUP JAKARTA.')
   }
 }
 
@@ -408,13 +389,11 @@ function statusClass(status) {
 // ── Siklus hidup ─────────────────────────────────────────────────────────
 watch([periodId], () => {
   if (!ready.value) return
-  revisiApplied.value = false
   loadData()
 })
 
 watch(() => activeWorkBase.value?.id, () => {
   if (!ready.value) return
-  revisiApplied.value = false
   selectedCodes.value = []
   filterInitialized = false
   loadData()

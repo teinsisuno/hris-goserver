@@ -83,10 +83,7 @@ func (h *handler) buildKehadiran(f *filters) httpx.H {
 		}
 	}
 
-	revisi := map[int64]float64{}
-	if f.WithRevisi {
-		revisi = h.loadPeriodMemberRevisi(p.ID, f.WorkBaseID)
-	}
+	revisi := h.loadPeriodMemberRevisi(p.ID, f.WorkBaseID)
 
 	masters := h.groupMasters()
 	byGroup := map[string][]httpx.H{}
