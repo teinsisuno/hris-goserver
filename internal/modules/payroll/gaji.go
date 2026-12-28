@@ -798,12 +798,14 @@ func (h *handler) appendExtraEmployees(data []map[string]any, periodID int64, se
 		Kode         string `gorm:"column:kode"`
 		Account      string `gorm:"column:account"`
 		Gender       string `gorm:"column:gender"`
+		StatusPtkp   string `gorm:"column:status_ptkp"`
 		KomponenGaji string `gorm:"column:komponen_gaji"`
 		CreatedDate  string `gorm:"column:created_date"`
 	}
 	h.deps.DB.Table("extra_employees").
 		Select(`id, nama, COALESCE(kode,'') AS kode, COALESCE(account,'') AS account,
-			COALESCE(gender,'') AS gender, COALESCE(komponen_gaji,'{}') AS komponen_gaji,
+			COALESCE(gender,'') AS gender, COALESCE(status_ptkp,'') AS status_ptkp,
+			COALESCE(komponen_gaji,'{}') AS komponen_gaji,
 			COALESCE(DATE_FORMAT(created_at,'%Y-%m-%d'),'') AS created_date`).
 		Order("id").Scan(&rows)
 	period, _ := LoadPeriod(h.deps.DB, periodID)
@@ -827,7 +829,9 @@ func (h *handler) appendExtraEmployees(data []map[string]any, periodID int64, se
 			"department":          "-",
 			"position":            "-",
 			"gender":              strOrDash(row.Gender),
+			"status_ptkp":         strOrDash(row.StatusPtkp),
 			"join_year":           "-",
+			"is_extra":            true,
 			"groups":              []string{"ALL IN"},
 			"bank_name":           "-",
 			"bank_account_number": strOrDash(row.Account),

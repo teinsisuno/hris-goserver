@@ -3,12 +3,11 @@ package payroll
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"hris/internal/httpx"
-	payrollread "hris/internal/modules/payroll/readservice"
+	reporting "hris/internal/modules/reports"
 )
 
 func (h *handler) gajiExport(w http.ResponseWriter, r *http.Request) {
@@ -33,43 +32,31 @@ func (h *handler) gajiExport(w http.ResponseWriter, r *http.Request) {
 	infos := loadEmployees(h.deps.DB, memberIDs)
 	groups := groupCodesFor(h.deps.DB, memberIDs)
 
-	header := []any{"NIP", "Nama", "Group", "Gaji Pokok", "Premi", "Tj Masa Kerja", "Tunjangan",
-		"Hari Kerja", "Gaji", "Upah Lembur", "Premi Hadir", "Revisi", "Gaji Kotor",
-		"BPJS TK", "BPJS KS", "BPJS Pen", "PPh", "Kasbon", "Potongan Lain", "PBLT", "Gaji Bersih", "Status"}
-	rows := [][]any{header}
-
-	records, err := payrollread.NewReadService(h.deps.DB).Records(p.ID, workBaseID, memberIDs)
-	if err != nil {
-		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data payroll.")
-		return
-	}
-	if len(records) > 0 {
-		status := "generated"
-		for _, rec := range records {
-			if rec.Status == "locked" {
-				status = "locked"
-				break
+	data := []map[string]any{}
+	status, _ := h.recordStatus(p, segment, workBaseID).(string)
+	if status == "draft" || status == "generated" || status == "locked" {
+		records := []payRecordRow{}
+		if len(memberIDs) > 0 {
+			q := h.deps.DB.Table("pay_records pr").
+				Select(`pr.id, pr.employee_id, COALESCE(pr.segment,'') AS segment,
+					pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
+					pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur, pr.premi_hadir,
+					pr.revisi, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen, pr.pph,
+					pr.cashbon, pr.pot_kehadiran, pr.potongan_lain, pr.pblt, pr.gaji_bersih,
+					COALESCE(pr.notes,'') AS notes, pr.status`).
+				Joins("JOIN employees e ON e.id = pr.employee_id").
+				Where("pr.pay_period_id = ? AND pr.deleted_at IS NULL AND pr.employee_id IN ?", p.ID, memberIDs)
+			if p.IsSplit && segment != nil {
+				q = q.Where("pr.segment = ?", *segment)
 			}
-			if rec.Status == "draft" {
-				status = "draft"
+			if err := q.Order("(e.no_urut IS NULL), e.no_urut ASC, e.nip ASC, pr.id ASC").
+				Scan(&records).Error; err != nil {
+				httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data payroll: "+err.Error())
+				return
 			}
 		}
-		for _, empID := range memberIDs {
-			rec, ok := records[empID]
-			if !ok {
-				continue
-			}
-			info := infos[empID]
-			if p.IsSplit && segment != nil && rec.Segment != *segment {
-				continue
-			}
-			rows = append(rows, []any{
-				employeeCodeOf(info), infoName(info), groups[rec.EmployeeID],
-				rec.GajiPokok, rec.Premi, rec.TJMasaKerja, rec.Tunjangan, rec.HariKerja,
-				rec.Gaji, rec.UpahLembur, rec.PremiHadir, rec.Revisi, rec.GajiKotor,
-				rec.BpjsTK, rec.BpjsKs, rec.BpjsPen, rec.PPh, rec.Cashbon, rec.PotonganLain,
-				rec.Pblt, rec.GajiBersih, status,
-			})
+		for _, rec := range records {
+			data = append(data, h.mapOnRecordRow(rec, infos[rec.EmployeeID], groups[rec.EmployeeID]))
 		}
 	} else {
 		computed, err := h.computeOnTheFly(p, segment, workBaseID)
@@ -78,19 +65,71 @@ func (h *handler) gajiExport(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		for _, row := range computed {
-			info := infos[row.EmpID]
-			rows = append(rows, []any{
-				employeeCodeOf(info), infoName(info), groups[row.EmpID],
-				row.GajiPokok, row.Premi, row.TJMasaKerja, row.Tunjangan, row.HariKerja,
-				row.Gaji, row.UpahLembur, row.PremiHadir, row.Revisi, row.GajiKotor,
-				row.BpjsTk, row.BpjsKs, row.BpjsPen, row.Pph, row.Cashbon, row.PotonganLain,
-				row.Pblt, row.GajiBersih, "estimasi",
-			})
+			data = append(data, h.mapOnTheFlyRow(row, infos[row.EmpID], groups[row.EmpID]))
 		}
 	}
+	data = h.appendExtraEmployees(data, p.ID, segment, workBaseID)
+	if len(data) == 0 {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Tidak ada data payroll untuk diekspor pada periode & buku ini.")
+		return
+	}
 
-	filename := fmt.Sprintf("Payroll_%s_%s.xlsx", strings.ReplaceAll(p.Name, " ", "_"), strconv.FormatInt(workBaseID, 10))
-	writeXLSX(w, filename, "Payroll", rows)
+	rows := make([]httpx.H, 0, len(data))
+	for _, m := range data {
+		row := httpx.H{}
+		for k, v := range m {
+			row[k] = v
+		}
+		empID := int64(0)
+		if v, ok := m["employee_id"].(int64); ok {
+			empID = v
+		}
+		info := infos[empID]
+		isExtra, _ := m["is_extra"].(bool)
+		masaKerja := 0
+		statusPtkp := "-"
+		if info != nil && !isExtra {
+			masaKerja = payrollReportMasaKerja(info.JoinDate, p.EndDate)
+			if v := strings.TrimSpace(info.Ptkp); v != "" {
+				statusPtkp = v
+			}
+		} else if v, _ := m["status_ptkp"].(string); strings.TrimSpace(v) != "" {
+			statusPtkp = strings.TrimSpace(v)
+		}
+		row["masa_kerja"] = masaKerja
+		row["status_ptkp"] = statusPtkp
+		row["is_extra"] = isExtra
+		rows = append(rows, row)
+	}
+
+	secs := gajiSections(h.deps.DB)
+	outSections := make([]reporting.PayrollExportSection, 0, len(secs))
+	for _, sec := range secs {
+		outSections = append(outSections, reporting.PayrollExportSection{
+			Key: sec.Key, Label: sec.Label, Codes: sec.Codes,
+		})
+	}
+	filename := "Laporan_Gaji_Karyawan_" + strings.ReplaceAll(p.Name, " ", "_") + ".xlsx"
+	reporting.WritePayrollDetailWorkbookReport(w, rows, outSections, filename)
+}
+
+func payrollReportMasaKerja(joinDate, endDate string) int {
+	from, err := time.Parse("2006-01-02", joinDate)
+	if err != nil {
+		return 0
+	}
+	to, err := time.Parse("2006-01-02", endDate)
+	if err != nil || from.After(to) {
+		return 0
+	}
+	months := (to.Year()-from.Year())*12 + int(to.Month()) - int(from.Month())
+	if to.Day() < from.Day() {
+		months--
+	}
+	if months < 0 {
+		return 0
+	}
+	return months
 }
 
 func (h *handler) thrExport(w http.ResponseWriter, r *http.Request) {

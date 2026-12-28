@@ -168,8 +168,9 @@ func (h *handler) sendWorkbook(w http.ResponseWriter, f *excelize.File, filename
 	}
 }
 
-func strPtr(v string) *string { return &v }
-func intPtr(v int) *int       { return &v }
+func strPtr(v string) *string     { return &v }
+func intPtr(v int) *int           { return &v }
+func floatPtr(v float64) *float64 { return &v }
 
 // freezeAt freezes rows/columns above and to the left of cell.
 func freezeAt(f *excelize.File, sheet, cell string) {
@@ -647,69 +648,82 @@ type payrollSheetStyles struct {
 	sepMoney       int
 	sepMoneyCenter int
 	sepDecimal     int
+	grand          int
+}
+
+func payrollBorders() []excelize.Border {
+	return []excelize.Border{
+		{Type: "left", Color: "000000", Style: 1},
+		{Type: "right", Color: "000000", Style: 1},
+		{Type: "top", Color: "000000", Style: 1},
+		{Type: "bottom", Color: "000000", Style: 1},
+	}
 }
 
 func newPayrollSheetStyles(f *excelize.File) *payrollSheetStyles {
 	s := &payrollSheetStyles{}
-	baseFont := &excelize.Font{Size: 10}
+	font := func(size float64, bold bool) *excelize.Font {
+		return &excelize.Font{Family: "Calibri", Size: size, Bold: bold, Color: "000000"}
+	}
+	baseFont := font(10, false)
 	makeStyle := func(style *excelize.Style) int {
 		id, _ := f.NewStyle(style)
 		return id
 	}
 	s.title = makeStyle(&excelize.Style{
-		Font:      &excelize.Font{Bold: true, Size: 14},
+		Font:      font(14, true),
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 	})
 	s.header = makeStyle(&excelize.Style{
-		Font:      &excelize.Font{Bold: true, Size: 9},
+		Font:      font(9, true),
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
 		Fill:      excelize.Fill{Type: "pattern", Color: []string{"D9E2F3"}, Pattern: 1},
-		Border:    thinBorders(),
+		Border:    payrollBorders(),
 	})
 	s.section = makeStyle(&excelize.Style{
-		Font:      &excelize.Font{Bold: true, Size: 10},
+		Font:      font(10, true),
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
 		Fill:      excelize.Fill{Type: "pattern", Color: []string{"D9E2F3"}, Pattern: 1},
-		Border:    thinBorders(),
+		Border:    payrollBorders(),
 	})
 	s.sectionLeft = makeStyle(&excelize.Style{
-		Font:      &excelize.Font{Bold: true, Size: 10},
+		Font:      font(10, true),
 		Alignment: &excelize.Alignment{Vertical: "center"},
 		Fill:      excelize.Fill{Type: "pattern", Color: []string{"D9E2F3"}, Pattern: 1},
-		Border:    thinBorders(),
+		Border:    payrollBorders(),
 	})
 	s.center = makeStyle(&excelize.Style{
 		Font:      baseFont,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
-		Border:    thinBorders(),
+		Border:    payrollBorders(),
 	})
 	s.left = makeStyle(&excelize.Style{
 		Font:      baseFont,
-		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center"},
-		Border:    thinBorders(),
+		Alignment: &excelize.Alignment{Vertical: "center"},
+		Border:    payrollBorders(),
 	})
 	s.money = makeStyle(&excelize.Style{
 		Font:      baseFont,
 		NumFmt:    3, // #,##0
 		Alignment: &excelize.Alignment{Horizontal: "right", Vertical: "center"},
-		Border:    thinBorders(),
+		Border:    payrollBorders(),
 	})
 	s.moneyCenter = makeStyle(&excelize.Style{
 		Font:      baseFont,
 		NumFmt:    3,
 		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
-		Border:    thinBorders(),
+		Border:    payrollBorders(),
 	})
 	s.decimalCenter = makeStyle(&excelize.Style{
 		Font:         baseFont,
 		CustomNumFmt: strPtr("#,##0.0"),
 		Alignment:    &excelize.Alignment{Horizontal: "center", Vertical: "center"},
-		Border:       thinBorders(),
+		Border:       payrollBorders(),
 	})
 	totalBase := excelize.Style{
-		Font:   &excelize.Font{Bold: true, Size: 10},
+		Font:   font(10, true),
 		Fill:   excelize.Fill{Type: "pattern", Color: []string{"D9E2F3"}, Pattern: 1},
-		Border: thinBorders(),
+		Border: payrollBorders(),
 	}
 	totalLabel := totalBase
 	totalLabel.Alignment = &excelize.Alignment{Horizontal: "right", Vertical: "center"}
@@ -728,9 +742,9 @@ func newPayrollSheetStyles(f *excelize.File) *payrollSheetStyles {
 	s.totalDecimal = makeStyle(&totalDecimal)
 
 	sepBase := excelize.Style{
-		Font:   &excelize.Font{Bold: true, Size: 11},
+		Font:   font(11, true),
 		Fill:   excelize.Fill{Type: "pattern", Color: []string{"B4C6E7"}, Pattern: 1},
-		Border: thinBorders(),
+		Border: payrollBorders(),
 	}
 	sepCenter := sepBase
 	sepCenter.Alignment = &excelize.Alignment{Horizontal: "center", Vertical: "center"}
@@ -750,6 +764,7 @@ func newPayrollSheetStyles(f *excelize.File) *payrollSheetStyles {
 	sepDecimal.CustomNumFmt = strPtr("#,##0.0")
 	sepDecimal.Alignment = &excelize.Alignment{Horizontal: "center", Vertical: "center"}
 	s.sepDecimal = makeStyle(&sepDecimal)
+	s.grand = makeStyle(&excelize.Style{Font: baseFont})
 	return s
 }
 
@@ -898,7 +913,15 @@ func (h *handler) writePayrollDetailWorkbook(w http.ResponseWriter, rows []httpx
 	s := newPayrollSheetStyles(f)
 	const sheet = "Gaji Karyawan"
 	_ = f.SetSheetName("Sheet1", sheet)
-	_ = f.SetPageLayout(sheet, &excelize.PageLayoutOptions{Orientation: strPtr("landscape"), FitToWidth: intPtr(1)})
+	_ = f.SetPageLayout(sheet, &excelize.PageLayoutOptions{
+		Orientation: strPtr("landscape"),
+		FitToWidth:  intPtr(1),
+		FitToHeight: intPtr(1),
+	})
+	_ = f.SetPageMargins(sheet, &excelize.PageLayoutMarginsOptions{
+		Left: floatPtr(0.7), Right: floatPtr(0.7), Top: floatPtr(0.75),
+		Bottom: floatPtr(0.75), Header: floatPtr(0.3), Footer: floatPtr(0.3),
+	})
 	lastCol := len(payrollHeaders)
 
 	_ = f.SetCellValue(sheet, "A1", "LAPORAN GAJI KARYAWAN")
@@ -966,11 +989,33 @@ func (h *handler) writePayrollDetailWorkbook(w http.ResponseWriter, rows []httpx
 			_ = f.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(col), rowNum), round2(grand[col]))
 		}
 	}
+	for col := 1; col <= lastCol; col++ {
+		cell := fmt.Sprintf("%s%d", colName(col), rowNum)
+		_ = f.SetCellStyle(sheet, cell, cell, s.grand)
+	}
 
 	widths := []float64{5, 8, 28, 5, 9, 18, 18, 14, 9, 14, 14, 10, 6, 6, 8, 14, 12, 10, 14, 12, 8, 14, 12, 12, 12, 12, 10, 14}
 	writeWidths(f, sheet, widths)
 	freezeAt(f, sheet, "C3")
 	h.sendWorkbook(w, f, filename)
+}
+
+// PayrollExportSection describes one section of the professional payroll
+// workbook so other modules can reuse the same layout.
+type PayrollExportSection struct {
+	Key   string
+	Label string
+	Codes []string
+}
+
+// WritePayrollDetailWorkbookReport writes the professional payroll report
+// workbook (same layout as the Laporan Payroll export).
+func WritePayrollDetailWorkbookReport(w http.ResponseWriter, rows []httpx.H, sections []PayrollExportSection, filename string) {
+	secs := make([]payrollSection, 0, len(sections))
+	for _, sec := range sections {
+		secs = append(secs, payrollSection{Key: sec.Key, Label: sec.Label, Codes: sec.Codes})
+	}
+	(&handler{}).writePayrollDetailWorkbook(w, rows, secs, filename)
 }
 
 var resumeHeaders = []string{

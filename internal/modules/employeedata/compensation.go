@@ -116,9 +116,12 @@ type compSalaryContext struct {
 	snapshots map[int64]salarySnapshot
 }
 
-func resolveCompGajiPokok(p *payPeriod, settings compSalarySettings, snap *salarySnapshot, live float64) float64 {
-	if p != nil && p.PeriodMonth == 12 {
-		if v, ok := settings.nominalFor(p.PeriodYear + 1); ok {
+// resolveCompGajiPokok memakai nominal pengaturan untuk tahun tanggal akhir
+// kontrak (mulai 1 Januari tahun tersebut), lalu snapshot GAJI_POKOK, lalu
+// gaji pokok live.
+func resolveCompGajiPokok(endDate string, settings compSalarySettings, snap *salarySnapshot, live float64) float64 {
+	if end, err := time.Parse("2006-01-02", endDate); err == nil {
+		if v, ok := settings.nominalFor(end.Year()); ok {
 			return v
 		}
 	}
@@ -192,17 +195,15 @@ func (h *handler) compContextForContract(c contractRow) *compSalaryContext {
 func (h *handler) compNominal(c contractRow, ctx *compSalaryContext) httpx.H {
 	end := c.EndDate.String
 	live := h.salaryNominalAt(c.EmployeeID, end, "GAJI_POKOK")
-	var period *payPeriod
 	var settings compSalarySettings
 	var snapPtr *salarySnapshot
 	if ctx != nil {
-		period = ctx.period
 		settings = ctx.settings
 		if snap, ok := ctx.snapshots[c.EmployeeID]; ok {
 			snapPtr = &snap
 		}
 	}
-	gaji := resolveCompGajiPokok(period, settings, snapPtr, live)
+	gaji := resolveCompGajiPokok(end, settings, snapPtr, live)
 	tj := h.salaryNominalAt(c.EmployeeID, end, "TUNJANGAN_MASA_KERJA")
 	duration := 0
 	if c.DurationMonths.Valid {

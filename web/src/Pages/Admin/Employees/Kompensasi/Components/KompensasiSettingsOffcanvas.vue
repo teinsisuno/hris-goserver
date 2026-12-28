@@ -1,9 +1,9 @@
 <script setup>
 /**
  * Pengaturan Kompensasi — daftar pasangan tahun + nominal gaji pokok yang
- * dipakai periode Desember (tahun periode + 1) untuk semua kontrak di periode
- * itu. Bila nominal tahun berikutnya belum diatur, kompensasi memakai snapshot
- * gaji pokok periode/work base atau gaji pokok tahun berjalan.
+ * dipakai kontrak yang end_date-nya mulai 1 Januari tahun tersebut. Bila
+ * nominal tahun itu belum diatur, kompensasi memakai snapshot gaji pokok
+ * periode/work base atau gaji pokok tahun berjalan.
  */
 import { computed, ref, watch } from 'vue'
 import Offcanvas from '../../../../../Components/Offcanvas.vue'
@@ -136,7 +136,7 @@ watch(
   <Offcanvas
     :show="show"
     title="Pengaturan Kompensasi"
-    subtitle="Gaji pokok tahun berikutnya untuk periode Desember"
+    subtitle="Gaji pokok baru per tahun untuk kontrak yang berakhir mulai 1 Januari"
     size="md"
     @close="emit('close')"
   >
@@ -153,9 +153,10 @@ watch(
 
     <template v-else>
       <p class="text-xs text-(--text-muted)">
-        Pada periode Desember, gaji pokok semua kontrak di periode itu memakai nominal
-        tahun berikutnya (tahun periode + 1). Bila tahun tersebut belum diatur, dipakai
-        snapshot gaji pokok periode/work base atau gaji pokok tahun berjalan.
+        Kontrak yang tanggal berakhirnya (end_date) mulai 1 Januari tahun tersebut memakai
+        nominal gaji pokok tahun itu — misalnya kontrak dengan end_date 1 Januari 2027 atau
+        setelahnya memakai nominal 2027. Bila tahun tersebut belum diatur, dipakai snapshot
+        gaji pokok periode/work base atau gaji pokok tahun berjalan.
       </p>
 
       <div

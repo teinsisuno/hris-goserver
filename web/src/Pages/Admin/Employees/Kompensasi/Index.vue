@@ -465,7 +465,7 @@ onMounted(async () => {
         <BaseButton
           v-if="permission.canUpdate('employee_compensations')"
           variant="secondary"
-          title="Pengaturan gaji pokok tahun berikutnya untuk periode Desember"
+          title="Pengaturan gaji pokok baru per tahun untuk kontrak yang berakhir mulai 1 Januari"
           @click="showSettings = true"
         >
           <template #icon-left><i class="bx bx-cog"></i></template>

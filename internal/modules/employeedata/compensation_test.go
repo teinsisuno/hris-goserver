@@ -73,32 +73,36 @@ func TestSalarySnapshotComponentValue(t *testing.T) {
 }
 
 func TestResolveCompGajiPokok(t *testing.T) {
-	dec := &payPeriod{PeriodYear: 2026, PeriodMonth: 12}
-	nov := &payPeriod{PeriodYear: 2026, PeriodMonth: 11}
 	settings := compSalarySettings{SalaryByYear: []compSalaryByYear{{Year: 2027, Nominal: 4000000}}}
 	snap := &salarySnapshot{Components: []salarySnapshotComponent{{Code: "GAJI_POKOK", Nominal: 3000000}}}
-
-	if got := resolveCompGajiPokok(dec, settings, snap, 2000000); got != 4000000 {
-		t.Fatalf("December with 2027 setting = %v, want 4000000", got)
-	}
 	empty := compSalarySettings{}
-	if got := resolveCompGajiPokok(dec, empty, snap, 2000000); got != 3000000 {
-		t.Fatalf("December without setting snapshot fallback = %v, want 3000000", got)
+
+	if got := resolveCompGajiPokok("2027-01-01", settings, snap, 2000000); got != 4000000 {
+		t.Fatalf("end_date 1 Jan 2027 with 2027 setting = %v, want 4000000", got)
 	}
-	if got := resolveCompGajiPokok(dec, empty, nil, 2000000); got != 2000000 {
-		t.Fatalf("December without setting/snapshot live fallback = %v, want 2000000", got)
+	if got := resolveCompGajiPokok("2027-01-05", settings, nil, 2000000); got != 4000000 {
+		t.Fatalf("end_date in 2027 with 2027 setting = %v, want 4000000", got)
+	}
+	if got := resolveCompGajiPokok("2026-12-31", settings, snap, 2000000); got != 3000000 {
+		t.Fatalf("end_date before 2027 ignores 2027 setting, snapshot fallback = %v, want 3000000", got)
+	}
+	if got := resolveCompGajiPokok("2026-12-31", settings, nil, 2000000); got != 2000000 {
+		t.Fatalf("end_date before 2027 without snapshot = %v, want live 2000000", got)
+	}
+	if got := resolveCompGajiPokok("2027-02-01", empty, snap, 2000000); got != 3000000 {
+		t.Fatalf("2027 without setting snapshot fallback = %v, want 3000000", got)
+	}
+	if got := resolveCompGajiPokok("2027-02-01", empty, nil, 2000000); got != 2000000 {
+		t.Fatalf("2027 without setting/snapshot live fallback = %v, want 2000000", got)
 	}
 	noGaji := &salarySnapshot{Components: []salarySnapshotComponent{{Code: "INSENTIF", Nominal: 50}}}
-	if got := resolveCompGajiPokok(dec, empty, noGaji, 2000000); got != 2000000 {
+	if got := resolveCompGajiPokok("2027-02-01", empty, noGaji, 2000000); got != 2000000 {
 		t.Fatalf("snapshot without GAJI_POKOK = %v, want live 2000000", got)
 	}
-	if got := resolveCompGajiPokok(nov, settings, nil, 2000000); got != 2000000 {
-		t.Fatalf("November ignores next-year setting = %v, want live 2000000", got)
+	if got := resolveCompGajiPokok("", settings, snap, 2000000); got != 3000000 {
+		t.Fatalf("empty end_date ignores setting, snapshot fallback = %v, want 3000000", got)
 	}
-	if got := resolveCompGajiPokok(nov, empty, snap, 2000000); got != 3000000 {
-		t.Fatalf("November uses snapshot when present = %v, want 3000000", got)
-	}
-	if got := resolveCompGajiPokok(dec, compSalarySettings{SalaryByYear: []compSalaryByYear{{Year: 2027, Nominal: 0}}}, snap, 2000000); got != 0 {
+	if got := resolveCompGajiPokok("2027-01-01", compSalarySettings{SalaryByYear: []compSalaryByYear{{Year: 2027, Nominal: 0}}}, snap, 2000000); got != 0 {
 		t.Fatalf("configured zero nominal = %v, want 0", got)
 	}
 }
