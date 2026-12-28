@@ -161,18 +161,29 @@ func (h *handler) buildRekapPph(f *filters) (httpx.H, error) {
 
 	sort.SliceStable(pphData, func(a, b int) bool { return pphData[a]["name"].(string) < pphData[b]["name"].(string) })
 
-	kompensasi := h.loadKompensasi(p, startDate, groupOfEmployee, employees)
+	kompensasi, kompensasiGroups := h.loadKompensasi(p, startDate, groupOfEmployee, employees)
+	if len(f.CompGroups) > 0 {
+		filtered := make([]httpx.H, 0, len(kompensasi))
+		for _, row := range kompensasi {
+			group, _ := row["comp_group"].(string)
+			if compGroupSelected(f.CompGroups, group) {
+				filtered = append(filtered, row)
+			}
+		}
+		kompensasi = filtered
+	}
 	return httpx.H{
-		"period":      h.periodPayload(p),
-		"work_base":   h.workBasePayload(f.WorkBase),
-		"groups":      groups,
-		"sections":    sections,
-		"pph":         pphData,
-		"kompensasi":  kompensasi,
-		"totals":      totals,
-		"period_name": p.Name,
-		"date_start":  startDate,
-		"date_end":    endDate,
+		"period":             h.periodPayload(p),
+		"work_base":          h.workBasePayload(f.WorkBase),
+		"groups":             groups,
+		"sections":           sections,
+		"pph":                pphData,
+		"kompensasi":         kompensasi,
+		"kompensasi_groups":  kompensasiGroups,
+		"totals":             totals,
+		"period_name":        p.Name,
+		"date_start":         startDate,
+		"date_end":           endDate,
 	}, nil
 }
 
@@ -192,10 +203,10 @@ func (h *handler) loadPph(periodID, workBaseID int64, employeeIDs []int64) (map[
 	return out, nil
 }
 
-func (h *handler) loadKompensasi(p *period, startDate string, groupOf map[int64]string, employees []employeeInfo) []httpx.H {
+func (h *handler) loadKompensasi(p *period, startDate string, groupOf map[int64]string, employees []employeeInfo) ([]httpx.H, []httpx.H) {
 	end, err := time.Parse("2006-01-02", p.EndDate)
 	if err != nil {
-		return []httpx.H{}
+		return []httpx.H{}, []httpx.H{}
 	}
 	windowEnd := time.Date(end.Year(), end.Month()+1, 0, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
 
@@ -205,7 +216,7 @@ func (h *handler) loadKompensasi(p *period, startDate string, groupOf map[int64]
 	}
 	rows, err := employeesmodule.NewReadService(h.d.DB).Compensations(ids, startDate, windowEnd)
 	if err != nil {
-		return []httpx.H{}
+		return []httpx.H{}, []httpx.H{}
 	}
 
 	infoByID := map[int64]*employeeInfo{}
@@ -244,7 +255,7 @@ func (h *handler) loadKompensasi(p *period, startDate string, groupOf map[int64]
 			groupCode = code
 		}
 		out = append(out, httpx.H{
-			"id":               int64String(emp.ID) + "-" + r.PaidAt,
+			"id":               int64String(emp.ID) + "-" + r.PaidAt + "-" + r.CompGroup,
 			"employee_id":      emp.ID,
 			"name":             emp.Name,
 			"nik":              nik,
@@ -252,6 +263,7 @@ func (h *handler) loadKompensasi(p *period, startDate string, groupOf map[int64]
 			"gender":           gender,
 			"status_label":     status,
 			"group_code":       groupCode,
+			"comp_group":       r.CompGroup,
 			"paid_at":          r.PaidAt,
 			"total_kompensasi": round2(r.Total),
 		})
@@ -263,9 +275,59 @@ func (h *handler) loadKompensasi(p *period, startDate string, groupOf map[int64]
 		if da != db {
 			return da < db
 		}
+		ga, _ := out[a]["comp_group"].(string)
+		gb, _ := out[b]["comp_group"].(string)
+		if ga != gb {
+			return ga < gb
+		}
 		return out[a]["name"].(string) < out[b]["name"].(string)
 	})
-	return out
+
+	// Payment groups (comp_group) available across the whole window, so the
+	// page keeps every option even while a subset is displayed.
+	type groupAgg struct {
+		count int
+		total float64
+	}
+	byGroup := map[string]*groupAgg{}
+	for _, row := range out {
+		name, _ := row["comp_group"].(string)
+		agg := byGroup[name]
+		if agg == nil {
+			agg = &groupAgg{}
+			byGroup[name] = agg
+		}
+		agg.count++
+		agg.total += num(row["total_kompensasi"])
+	}
+	names := make([]string, 0, len(byGroup))
+	for name := range byGroup {
+		names = append(names, name)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if names[i] == "" {
+			return false
+		}
+		if names[j] == "" {
+			return true
+		}
+		return names[i] < names[j]
+	})
+	groups := make([]httpx.H, 0, len(names))
+	for _, name := range names {
+		agg := byGroup[name]
+		label := name
+		if label == "" {
+			label = "Tanpa Kelompok"
+		}
+		groups = append(groups, httpx.H{
+			"name":  name,
+			"label": label,
+			"count": agg.count,
+			"total": round2(agg.total),
+		})
+	}
+	return out, groups
 }
 
 func int64String(v int64) string {

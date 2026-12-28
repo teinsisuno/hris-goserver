@@ -332,45 +332,62 @@ func (h *handler) primaryWorkBaseID() int64 {
 	return id
 }
 
-// appendLaporanPayrollExtras mirrors the extra-employee rules on the Gaji
-// Karyawan page: they belong to the primary work base, to the section that
-// holds ALL IN, and only to periods that have already started for them.
-func (h *handler) appendLaporanPayrollExtras(data []httpx.H, f *filters, segment string, sections []payrollSection, included map[string]bool) []httpx.H {
+// extraSectionKey returns the section that holds extra employees (the section
+// containing ALL IN) and whether they belong to this report run: primary work
+// base only, and on split periods only the segment whose section holds ALL IN.
+func (h *handler) extraSectionKey(f *filters, segment string, sections []payrollSection, included map[string]bool) (string, bool) {
 	if !included["ALL IN"] {
-		return data
+		return "", false
 	}
 	if primary := h.primaryWorkBaseID(); primary > 0 && f.WorkBaseID != primary {
-		return data
+		return "", false
 	}
-	if f.Period.IsSplit {
-		seg := segment
-		if seg == "" {
-			seg = "A"
-		}
-		allowed := false
-		for _, section := range sections {
-			if section.Key == seg && contains(section.Codes, "ALL IN") {
-				allowed = true
-				break
-			}
-		}
-		if !allowed {
-			return data
-		}
+	seg := segment
+	if f.Period.IsSplit && seg == "" {
+		seg = "A"
 	}
+	for _, section := range sections {
+		if !contains(section.Codes, "ALL IN") {
+			continue
+		}
+		if f.Period.IsSplit && section.Key != seg {
+			continue
+		}
+		return section.Key, true
+	}
+	return "", false
+}
 
+// loadExtraEmployees reads extra employees that already existed at the end of
+// the period (same created_date filter as the Payroll tab).
+func (h *handler) loadExtraEmployees(f *filters) []laporanExtraEmployee {
 	var rows []laporanExtraEmployee
 	if err := h.d.DB.Table("extra_employees").
 		Select(`id, nama, COALESCE(kode,'') AS kode, COALESCE(gender,'') AS gender,
 			COALESCE(status_ptkp,'') AS status_ptkp, COALESCE(komponen_gaji,'{}') AS komponen_gaji,
 			COALESCE(DATE_FORMAT(created_at,'%Y-%m-%d'),'') AS created_date`).
 		Order("id").Scan(&rows).Error; err != nil {
-		return data
+		return nil
 	}
+	out := make([]laporanExtraEmployee, 0, len(rows))
 	for _, row := range rows {
 		if f.Period.EndDate != "" && row.CreatedDate != "" && row.CreatedDate > f.Period.EndDate {
 			continue
 		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// appendLaporanPayrollExtras mirrors the extra-employee rules on the Gaji
+// Karyawan page: they belong to the primary work base, to the section that
+// holds ALL IN, and only to periods that have already started for them.
+func (h *handler) appendLaporanPayrollExtras(data []httpx.H, f *filters, segment string, sections []payrollSection, included map[string]bool) []httpx.H {
+	if _, ok := h.extraSectionKey(f, segment, sections, included); !ok {
+		return data
+	}
+	rows := h.loadExtraEmployees(f)
+	for _, row := range rows {
 		var g map[string]any
 		_ = json.Unmarshal([]byte(row.KomponenGaji), &g)
 		if g == nil {
@@ -480,19 +497,26 @@ func (h *handler) exportPayrollDetail(w http.ResponseWriter, r *http.Request) {
 
 // ───────────────────────── resume ─────────────────────────
 
+// extraEmployeeResumeLabel is the row label for extra employees in the resume
+// table (mirrors ExtraEmployee::RESUME_LABEL in the reference app).
+const extraEmployeeResumeLabel = "UMUM 2"
+
 func (h *handler) payrollResume(w http.ResponseWriter, r *http.Request) {
 	f, ok := h.parseFilters(w, r, "laporan payroll")
 	if !ok {
 		return
 	}
-	httpx.JSON(w, http.StatusOK, h.buildPayrollResume(f, r.URL.Query().Get("section"), r.URL.Query().Get("segment")))
+	httpx.JSON(w, http.StatusOK, h.buildPayrollResume(f, r.URL.Query().Get("segment")))
 }
 
-func (h *handler) buildPayrollResume(f *filters, wantedSection, segment string) httpx.H {
+// buildPayrollResume aggregates saved pay_records by position inside each
+// configured payroll section (the same section/group layout as the Payroll
+// tab). Extra employees are added to the section holding ALL IN as row "UMUM 2".
+func (h *handler) buildPayrollResume(f *filters, segment string) httpx.H {
 	rows := h.loadPayrollRows(f, segment)
 	emps := h.payrollEmployeeMap(f)
 	sections := h.payrollSections()
-	wantedSection = strings.ToUpper(strings.TrimSpace(wantedSection))
+	included := h.payrollIncluded()
 
 	type agg struct {
 		Position   string
@@ -504,7 +528,8 @@ func (h *handler) buildPayrollResume(f *filters, wantedSection, segment string) 
 		Tunjangan  float64
 		PremiHadir float64
 		Pblt       float64
-		Total      float64
+		Total      float64 // gaji kotor di luar lembur
+		TotalPlus  float64 // gaji kotor termasuk lembur
 		BpjsTk     float64
 		BpjsKs     float64
 		BpjsPen    float64
@@ -512,34 +537,34 @@ func (h *handler) buildPayrollResume(f *filters, wantedSection, segment string) 
 		Pph        float64
 		Terima     float64
 	}
-	aggs := map[string]*agg{}
+
+	bySection := make(map[string]map[string]*agg, len(sections))
+	for _, section := range sections {
+		bySection[section.Key] = map[string]*agg{}
+	}
+
 	for _, row := range rows {
 		emp := emps[row.EmployeeID]
 		if emp == nil {
 			continue
 		}
-		groups := groupCodesOf(emp)
-		match := sectionForGroups(groups, sections)
+		match := sectionForGroups(groupCodesOf(emp), sections)
 		if match == nil {
 			continue // group not placed in any section => not payroll
-		}
-		reportSection := "B"
-		if match.Key == "A" {
-			reportSection = "A"
-		}
-		if wantedSection == "A" || wantedSection == "B" {
-			if reportSection != wantedSection {
-				continue
-			}
 		}
 		position := emp.Position
 		if position == "" {
 			position = "TANPA BAGIAN"
 		}
-		a := aggs[position]
+		bucket := bySection[match.Key]
+		if bucket == nil {
+			bucket = map[string]*agg{}
+			bySection[match.Key] = bucket
+		}
+		a := bucket[position]
 		if a == nil {
 			a = &agg{Position: position}
-			aggs[position] = a
+			bucket[position] = a
 		}
 		if emp.Gender == "L" {
 			a.L++
@@ -553,7 +578,8 @@ func (h *handler) buildPayrollResume(f *filters, wantedSection, segment string) 
 		a.Tunjangan += row.Tunjangan
 		a.PremiHadir += row.PremiHadir
 		a.Pblt += row.Pblt
-		a.Total += row.GajiKotor
+		a.Total += row.GajiKotor - row.UpahLembur
+		a.TotalPlus += row.GajiKotor
 		a.BpjsTk += row.BpjsTk
 		a.BpjsKs += row.BpjsKs
 		a.BpjsPen += row.BpjsPen
@@ -562,45 +588,84 @@ func (h *handler) buildPayrollResume(f *filters, wantedSection, segment string) 
 		a.Terima += row.GajiBersih
 	}
 
-	data := make([]httpx.H, 0, len(aggs))
-	for _, a := range aggs {
-		data = append(data, httpx.H{
-			"bagian":             a.Position,
-			"jml_karyawan_l":     a.L,
-			"jml_karyawan_p":     a.P,
-			"jml_karyawan_total": a.L + a.P,
-			"gaji":               round2(a.Gaji),
-			"lembur":             round2(a.Lembur),
-			"revisi":             round2(a.Revisi),
-			"tj_masa_kerja":      round2(a.TJMK),
-			"tunjangan":          round2(a.Tunjangan),
-			"premi_hadir":        round2(a.PremiHadir),
-			"pblt":               round2(a.Pblt),
-			"total":              round2(a.Total),
-			"bpjs_tk":            round2(a.BpjsTk),
-			"bpjs_ks":            round2(a.BpjsKs),
-			"bpjs_pen":           round2(a.BpjsPen),
-			"cashbon":            round2(a.Cashbon),
-			"revisi_pph":         round2(a.Pph),
-			"total_terima":       round2(a.Terima),
+	if key, ok := h.extraSectionKey(f, segment, sections, included); ok {
+		extras := h.loadExtraEmployees(f)
+		if len(extras) > 0 {
+			bucket := bySection[key]
+			if bucket == nil {
+				bucket = map[string]*agg{}
+				bySection[key] = bucket
+			}
+			a := &agg{Position: extraEmployeeResumeLabel}
+			for _, row := range extras {
+				var g map[string]any
+				_ = json.Unmarshal([]byte(row.KomponenGaji), &g)
+				if g == nil {
+					g = map[string]any{}
+				}
+				gender := strings.ToLower(strings.TrimSpace(row.Gender))
+				if gender == "male" || gender == "l" {
+					a.L++
+				} else {
+					a.P++
+				}
+				a.TJMK += num(g["tj_mk"])
+				a.Tunjangan += num(g["tunjangan"])
+				a.Total += num(g["total_gaji"])
+				a.TotalPlus += num(g["total_gaji"])
+				a.Cashbon += num(g["cashbon"])
+				a.Pph += num(g["ttl_pph"])
+				a.Terima += num(g["total_terima"])
+			}
+			bucket[a.Position] = a
+		}
+	}
+
+	outSections := make([]httpx.H, 0, len(sections))
+	for _, section := range sections {
+		bucket := bySection[section.Key]
+		data := make([]httpx.H, 0, len(bucket))
+		for _, a := range bucket {
+			data = append(data, httpx.H{
+				"bagian":             a.Position,
+				"jml_karyawan_l":     a.L,
+				"jml_karyawan_p":     a.P,
+				"jml_karyawan_total": a.L + a.P,
+				"gaji":               round2(a.Gaji),
+				"lembur":             round2(a.Lembur),
+				"revisi":             round2(a.Revisi),
+				"tj_masa_kerja":      round2(a.TJMK),
+				"tunjangan":          round2(a.Tunjangan),
+				"premi_hadir":        round2(a.PremiHadir),
+				"pblt":               round2(a.Pblt),
+				"total":              round2(a.Total),
+				"total_plus_lembur":  round2(a.TotalPlus),
+				"bpjs_tk":            round2(a.BpjsTk),
+				"bpjs_ks":            round2(a.BpjsKs),
+				"bpjs_pen":           round2(a.BpjsPen),
+				"cashbon":            round2(a.Cashbon),
+				"revisi_pph":         round2(a.Pph),
+				"total_terima":       round2(a.Terima),
+			})
+		}
+		sort.SliceStable(data, func(i, j int) bool {
+			return data[i]["bagian"].(string) < data[j]["bagian"].(string)
+		})
+		outSections = append(outSections, httpx.H{
+			"key":   section.Key,
+			"label": section.Label,
+			"data":  data,
 		})
 	}
-	sort.SliceStable(data, func(i, j int) bool {
-		return data[i]["bagian"].(string) < data[j]["bagian"].(string)
-	})
 
 	periodName := f.Period.Name
 	if f.Period.IsSplit && segment != "" {
 		periodName += " (Segmen " + segment + ")"
 	}
-	var section any
-	if wantedSection == "A" || wantedSection == "B" {
-		section = wantedSection
-	}
 	return httpx.H{
-		"data":        data,
+		"period":      h.payrollPeriodPayload(f.Period, segment),
 		"period_name": periodName,
-		"section":     section,
+		"sections":    outSections,
 	}
 }
 
@@ -609,17 +674,22 @@ func (h *handler) exportPayrollResume(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	segment := r.URL.Query().Get("segment")
-	a := h.buildPayrollResume(f, "A", segment)
-	b := h.buildPayrollResume(f, "B", segment)
-	rowsA, _ := a["data"].([]httpx.H)
-	rowsB, _ := b["data"].([]httpx.H)
-	if len(rowsA) == 0 && len(rowsB) == 0 {
+	out := h.buildPayrollResume(f, r.URL.Query().Get("segment"))
+	sections, _ := out["sections"].([]httpx.H)
+	hasData := false
+	for _, section := range sections {
+		if rows, _ := section["data"].([]httpx.H); len(rows) > 0 {
+			hasData = true
+			break
+		}
+	}
+	if !hasData {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Tidak ada data resume payroll untuk diekspor pada periode & buku ini.")
 		return
 	}
-	filename := "Laporan_Resume_" + safeFile(f.Period.Name) + ".xlsx"
-	h.writePayrollResumeWorkbook(w, rowsA, rowsB, f.Period.Name, filename)
+	periodName, _ := out["period_name"].(string)
+	filename := "Laporan_Resume_" + safeFile(periodName) + ".xlsx"
+	h.writePayrollResumeWorkbook(w, sections, periodName, filename)
 }
 
 // ───────────────────────── kirim all ─────────────────────────

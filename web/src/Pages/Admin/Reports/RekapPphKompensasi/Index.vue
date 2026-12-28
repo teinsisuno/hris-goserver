@@ -22,7 +22,7 @@
           Export PPh
         </BaseButton>
 
-        <BaseButton variant="secondary" :loading="exporting === 'kompensasi'" :disabled="!kompensasi.length" @click="exportKompensasi">
+        <BaseButton variant="secondary" :loading="exporting === 'kompensasi'" :disabled="!filteredKompensasi.length" @click="exportKompensasi">
           <template #icon-left><i class="bx bx-download text-lg"></i></template>
           Export Kompensasi
         </BaseButton>
@@ -66,7 +66,7 @@
         <span>·</span>
         <span>PPh {{ formatNumber(totals.pph) }}</span>
         <span>·</span>
-        <span>{{ kompensasi.length }} baris kompensasi</span>
+        <span>{{ filteredKompensasi.length }} baris kompensasi</span>
       </div>
 
       <p v-if="groups.length > 0 && selectedCodes.length === 0" class="mt-2 text-xs text-(--warning)">
@@ -145,11 +145,28 @@
       <BaseCard padding="p-0">
         <div class="px-4 py-2 bg-(--bg-soft) border-b border-(--border-soft) flex flex-wrap items-center gap-2">
           <span class="font-bold text-sm text-(--text-main) uppercase">Kompensasi</span>
-          <span class="ui-badge ui-badge-neutral">{{ kompensasi.length }} pembayaran</span>
+          <span class="ui-badge ui-badge-neutral">{{ filteredKompensasi.length }} pembayaran</span>
           <span class="text-xs text-(--text-soft)">total {{ formatNumber(totalKompensasi) }}</span>
+
+          <div v-if="kompensasiGroups.length > 0" class="print-hide ml-auto flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="text-xs font-medium text-(--text-muted)">Group pembayaran:</span>
+            <label v-for="group in kompensasiGroups" :key="'cg-' + group.name"
+              class="flex items-center gap-1.5 select-none cursor-pointer text-xs"
+              :class="{ 'opacity-50': !selectedCompGroups.includes(group.name) }">
+              <input type="checkbox" class="ui-checkbox" :checked="selectedCompGroups.includes(group.name)"
+                @change="toggleCompGroup(group.name, $event)" />
+              <span class="font-medium text-(--text-main)">{{ group.label }}</span>
+              <span class="text-(--text-muted)">{{ group.count }}</span>
+            </label>
+          </div>
         </div>
 
-        <div v-if="kompensasi.length === 0" class="ui-empty">
+        <div v-if="kompensasiGroups.length > 0 && selectedCompGroups.length === 0" class="ui-empty">
+          <i class="bx bx-filter"></i>
+          <p>Semua group pembayaran dilepas. Centang minimal satu group untuk menampilkan kompensasi.</p>
+        </div>
+
+        <div v-else-if="filteredKompensasi.length === 0" class="ui-empty">
           <i class="bx bx-wallet"></i>
           <p>Tidak ada kompensasi yang dibayar pada jendela periode ini.</p>
         </div>
@@ -164,19 +181,21 @@
                 <th>NIK TKU</th>
                 <th class="text-center">L/P</th>
                 <th class="text-center">Status</th>
+                <th>Group Pembayaran</th>
                 <th class="text-center">Tanggal Bayar</th>
                 <th class="ui-table-num">Total Kompensasi</th>
               </tr>
             </thead>
 
             <tbody>
-              <tr v-for="(row, index) in kompensasi" :key="row.id">
+              <tr v-for="(row, index) in filteredKompensasi" :key="row.id">
                 <td class="sticky-col-left text-center text-(--text-muted)">{{ index + 1 }}</td>
                 <td class="sticky-col-left-2 font-medium text-(--text-main)">{{ row.name }}</td>
                 <td class="font-mono text-(--text-muted)">{{ row.nik }}</td>
                 <td class="font-mono text-(--text-muted)">{{ row.nik_tku }}</td>
                 <td class="text-center">{{ row.gender }}</td>
                 <td class="text-center text-(--text-muted)">{{ row.status_label }}</td>
+                <td>{{ row.comp_group || 'Tanpa Kelompok' }}</td>
                 <td class="text-center">{{ formatDate(row.paid_at) }}</td>
                 <td class="ui-table-num font-semibold">{{ formatNumber(row.total_kompensasi) }}</td>
               </tr>
@@ -184,7 +203,7 @@
 
             <tfoot>
               <tr class="font-bold bg-(--bg-elevated)">
-                <td :colspan="7" class="sticky-col-left text-right uppercase text-xs">Total Kompensasi</td>
+                <td :colspan="8" class="sticky-col-left text-right uppercase text-xs">Total Kompensasi</td>
                 <td class="ui-table-num text-(--primary)">{{ formatNumber(totalKompensasi) }}</td>
               </tr>
             </tfoot>
@@ -229,9 +248,20 @@ const selectedCodes = ref([])
 const sections = ref([])
 const pph = ref([])
 const kompensasi = ref([])
+const kompensasiGroups = ref([])
+const selectedCompGroups = ref([])
+const compFilterInitialized = ref(false)
 const totals = ref({})
 
-const totalKompensasi = computed(() => kompensasi.value.reduce((sum, row) => sum + Number(row.total_kompensasi || 0), 0))
+// Group pembayaran (comp_group) dipilih di sisi klien seperti referensi Laravel
+// (checkbox tanggal bayar); export mengirim pilihan yang sama ke backend.
+const filteredKompensasi = computed(() => {
+  if (!compFilterInitialized.value || selectedCompGroups.value.length === 0) return []
+
+  return kompensasi.value.filter((row) => selectedCompGroups.value.includes(row.comp_group || ''))
+})
+
+const totalKompensasi = computed(() => filteredKompensasi.value.reduce((sum, row) => sum + Number(row.total_kompensasi || 0), 0))
 
 // ── Pita work base ───────────────────────────────────────────────────────
 const workBaseTabs = computed(() => {
@@ -300,6 +330,8 @@ async function loadData() {
     sections.value = []
     pph.value = []
     kompensasi.value = []
+    kompensasiGroups.value = []
+    selectedCompGroups.value = []
     return
   }
 
@@ -313,6 +345,18 @@ async function loadData() {
     kompensasi.value = response.kompensasi || []
     totals.value = response.totals || {}
     groups.value = response.groups || []
+
+    const nextCompGroups = response.kompensasi_groups || []
+    const availableComp = nextCompGroups.map((group) => group.name)
+    if (!compFilterInitialized.value || (kompensasiGroups.value.length === 0 && selectedCompGroups.value.length === 0)) {
+      selectedCompGroups.value = [...availableComp]
+      compFilterInitialized.value = true
+    } else if (kompensasiGroups.value.every((group) => selectedCompGroups.value.includes(group.name))) {
+      selectedCompGroups.value = [...availableComp]
+    } else {
+      selectedCompGroups.value = selectedCompGroups.value.filter((name) => availableComp.includes(name))
+    }
+    kompensasiGroups.value = nextCompGroups
 
     const codes = groups.value.map((group) => group.code)
     const next = filterInitialized ? selectedCodes.value.filter((code) => codes.includes(code)) : codes
@@ -328,8 +372,18 @@ async function loadData() {
     sections.value = []
     pph.value = []
     kompensasi.value = []
+    kompensasiGroups.value = []
+    selectedCompGroups.value = []
   } finally {
     loading.value = false
+  }
+}
+
+function toggleCompGroup(name, event) {
+  if (event.target.checked) {
+    if (!selectedCompGroups.value.includes(name)) selectedCompGroups.value = [...selectedCompGroups.value, name]
+  } else {
+    selectedCompGroups.value = selectedCompGroups.value.filter((item) => item !== name)
   }
 }
 
@@ -348,7 +402,12 @@ async function download(endpoint, filename) {
   exporting.value = endpoint
 
   try {
-    const response = await fetch(`/api/v1/reports/rekap-pph-kompensasi/${endpoint}?${params()}`, {
+    const query = params()
+    if (endpoint === 'export-kompensasi') {
+      selectedCompGroups.value.forEach((name) => query.append('comp_groups[]', name))
+    }
+
+    const response = await fetch(`/api/v1/reports/rekap-pph-kompensasi/${endpoint}?${query}`, {
       headers: {
         Authorization: `Bearer ${localStorage.getItem('token')}`,
         Accept: 'application/json',
@@ -404,6 +463,9 @@ function formatDate(value) {
 // ── Siklus hidup ─────────────────────────────────────────────────────────
 watch([periodId], () => {
   if (!ready.value) return
+  compFilterInitialized.value = false
+  selectedCompGroups.value = []
+  kompensasiGroups.value = []
   loadData()
 })
 
@@ -412,6 +474,9 @@ watch(() => activeWorkBase.value?.id, () => {
   selectedCodes.value = []
   filterInitialized = false
   groups.value = []
+  compFilterInitialized.value = false
+  selectedCompGroups.value = []
+  kompensasiGroups.value = []
   loadData()
 })
 

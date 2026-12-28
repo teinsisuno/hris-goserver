@@ -22,7 +22,7 @@ func TestWritePayrollDetailWorkbookReferenceLayout(t *testing.T) {
 			"gaji": 200.0, "upah_lembur": 10.0, "tunjangan": 50.0,
 			"premi_hadir": 100.0, "pblt": 3.5, "total": 365.0,
 			"bpjs_tk": 1.0, "bpjs_ks": 2.0, "bpjs_pen": 3.0,
-			"gaji_bersih": 359.0,
+			"pot_bank": 4.0, "gaji_bersih": 355.0,
 		},
 		{
 			"employee_code": "-", "name": "BUDI", "gender": "L",
@@ -68,7 +68,8 @@ func TestWritePayrollDetailWorkbookReferenceLayout(t *testing.T) {
 	checks := map[string]string{
 		"A1":  "LAPORAN GAJI KARYAWAN",
 		"A2":  "No",
-		"AB2": "TRIMA",
+		"AB2": "POT BANK",
+		"AC2": "TRIMA",
 		"E2":  "MASA KERJA",
 		"A3":  "A. KARYAWAN ALL IN (2 Karyawan)",
 		"A4":  "1",
@@ -87,7 +88,8 @@ func TestWritePayrollDetailWorkbookReferenceLayout(t *testing.T) {
 		"K5":  "500",
 		"V5":  "500",
 		"Z5":  "2",
-		"AB5": "498",
+		"AB4": "4",
+		"AC5": "498",
 		"G6":  "TOTAL A. KARYAWAN ALL IN",
 		"K6":  "700",
 		"V6":  "865",
@@ -100,6 +102,73 @@ func TestWritePayrollDetailWorkbookReferenceLayout(t *testing.T) {
 	for cell, want := range checks {
 		if got := raw(cell); got != want {
 			t.Errorf("%s = %q, want %q", cell, got, want)
+		}
+	}
+}
+
+func TestWritePayrollResumeWorkbook(t *testing.T) {
+	sections := []httpx.H{
+		{
+			"key": "A", "label": "A. KARYAWAN ALL IN (TETAP)",
+			"data": []httpx.H{
+				{
+					"bagian": "OPERATOR", "jml_karyawan_l": 1, "jml_karyawan_p": 1, "jml_karyawan_total": 2,
+					"gaji": 200.0, "lembur": 10.0, "revisi": 5.0, "tj_masa_kerja": 20.0,
+					"tunjangan": 30.0, "premi_hadir": 40.0, "pblt": 50.0,
+					"total": 500.0, "total_plus_lembur": 510.0,
+					"bpjs_tk": 1.0, "bpjs_ks": 2.0, "bpjs_pen": 3.0,
+					"cashbon": 4.0, "revisi_pph": 6.0, "total_terima": 1000.0,
+				},
+			},
+		},
+		{
+			"key": "C", "label": "C. KARYAWAN (KONTRAK)",
+			"data": []httpx.H{
+				{"bagian": "UMUM 2", "jml_karyawan_l": 1, "jml_karyawan_p": 0, "jml_karyawan_total": 1, "total": 500.0, "total_plus_lembur": 500.0, "total_terima": 498.0},
+			},
+		},
+		{"key": "B", "label": "B. KOSONG", "data": []httpx.H{}},
+	}
+
+	h := &handler{}
+	rec := httptest.NewRecorder()
+	h.writePayrollResumeWorkbook(rec, sections, "Desember 2026", "Laporan_Resume.xlsx")
+	if rec.Code != 200 {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+
+	f, err := excelize.OpenReader(bytes.NewReader(rec.Body.Bytes()))
+	if err != nil {
+		t.Fatalf("open workbook: %v", err)
+	}
+	defer f.Close()
+
+	if sheets := f.GetSheetList(); len(sheets) != 2 || sheets[0] != "Resume A" || sheets[1] != "Resume C" {
+		t.Fatalf("sheets = %v, want [Resume A Resume C]", sheets)
+	}
+	const sheet = "Resume A"
+	raw := func(cell string) string {
+		v, _ := f.GetCellValue(sheet, cell, excelize.Options{RawCellValue: true})
+		return v
+	}
+	checks := map[string]string{
+		"A2": "A. KARYAWAN ALL IN (TETAP)",
+		"A3": "Desember 2026",
+		"A4": "No", "B4": "Bagian", "F4": "Gaji", "M4": "Total",
+		"N4": "Lembur", "O4": "Total + Lembur", "U4": "Total Terima",
+		"A5": "1", "B5": "OPERATOR", "C5": "1", "D5": "1", "E5": "2",
+		"F5": "200", "G5": "10", "M5": "500", "N5": "10", "O5": "510",
+		"U5": "1000",
+		"A6": "TOTAL",
+	}
+	for cell, want := range checks {
+		if got := raw(cell); got != want {
+			t.Errorf("%s = %q, want %q", cell, got, want)
+		}
+	}
+	for cell, want := range map[string]string{"O6": "SUM(O5:O5)", "U6": "SUM(U5:U5)"} {
+		if got, _ := f.GetCellFormula(sheet, cell); got != want {
+			t.Errorf("%s formula = %q, want %q", cell, got, want)
 		}
 	}
 }

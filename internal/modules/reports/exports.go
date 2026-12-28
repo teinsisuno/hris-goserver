@@ -626,7 +626,7 @@ var payrollHeaders = []string{
 	"No", "ID No", "NAMA KARYAWAN", "L/P", "MASA KERJA", "BAGIAN", "JABATAN", "THN MSK", "STATUS",
 	"PREMI", "GAJI POKOK", "TJ. MK", "HK", "L/M", "LBR JAM", "GAJI", "LEMBUR", "REVISI",
 	"TUNJANGAN", "PR. HADIR", "PBLT", "TOTAL", "BPJS TK", "BPJS KES", "BPJS PEN",
-	"CASH BON", "PPH", "TRIMA",
+	"CASH BON", "PPH", "POT BANK", "TRIMA",
 }
 
 type payrollSheetStyles struct {
@@ -829,7 +829,7 @@ func payrollColumnValue(r httpx.H, col int) float64 {
 		16: "gaji", 17: "upah_lembur", 18: "revisi",
 		19: "tunjangan", 20: "premi_hadir", 21: "pblt", 22: "total",
 		23: "bpjs_tk", 24: "bpjs_ks", 25: "bpjs_pen", 26: "cashbon", 27: "pph",
-		28: "gaji_bersih",
+		28: "pot_bank", 29: "gaji_bersih",
 	}[col]
 	if key == "" {
 		return 0
@@ -994,7 +994,7 @@ func (h *handler) writePayrollDetailWorkbook(w http.ResponseWriter, rows []httpx
 		_ = f.SetCellStyle(sheet, cell, cell, s.grand)
 	}
 
-	widths := []float64{5, 8, 28, 5, 9, 18, 18, 14, 9, 14, 14, 10, 6, 6, 8, 14, 12, 10, 14, 12, 8, 14, 12, 12, 12, 12, 10, 14}
+	widths := []float64{5, 8, 28, 5, 9, 18, 18, 14, 9, 14, 14, 10, 6, 6, 8, 14, 12, 10, 14, 12, 8, 14, 12, 12, 12, 12, 10, 12, 14}
 	writeWidths(f, sheet, widths)
 	freezeAt(f, sheet, "C3")
 	h.sendWorkbook(w, f, filename)
@@ -1020,40 +1020,42 @@ func WritePayrollDetailWorkbookReport(w http.ResponseWriter, rows []httpx.H, sec
 
 var resumeHeaders = []string{
 	"No", "Bagian", "L", "P", "Total", "Gaji", "Lembur", "Revisi", "Tj. MK",
-	"Tunjangan", "Premi Hadir", "PBLT", "Total Kotor", "BPJS TK", "BPJS KS",
-	"BPJS PEN", "Kasbon", "PPh", "Total Terima",
+	"Tunjangan", "Premi Hadir", "PBLT", "Total", "Lembur", "Total + Lembur",
+	"BPJS TK", "BPJS KS", "BPJS PEN", "Kasbon", "PPh", "Total Terima",
 }
 
-func (h *handler) writePayrollResumeWorkbook(w http.ResponseWriter, rowsA, rowsB []httpx.H, periodName, filename string) {
+// writePayrollResumeWorkbook writes one sheet per configured payroll section,
+// matching the Resume tab layout (including the reference's Total + Lembur).
+func (h *handler) writePayrollResumeWorkbook(w http.ResponseWriter, sections []httpx.H, periodName, filename string) {
 	f, s := newWorkbook()
-	write := func(sheet, label string, rows []httpx.H) {
+	money := map[int]bool{}
+	for i := 6; i <= 21; i++ {
+		money[i] = true
+	}
+	for _, section := range sections {
+		rows, _ := section["data"].([]httpx.H)
 		if len(rows) == 0 {
-			return
+			continue
 		}
+		key, _ := section["key"].(string)
+		label, _ := section["label"].(string)
+		sheet := "Resume " + key
 		row := prepareSheet(f, s, sheet, []string{"RESUME PAYROLL", label, periodName}, len(resumeHeaders))
 		writeHeader(f, s, sheet, row, resumeHeaders)
 		dataStart := row + 1
-		money := map[int]bool{}
-		for i := 6; i <= 19; i++ {
-			money[i] = true
-		}
 		for i, r := range rows {
 			writeRow(f, s, sheet, dataStart+i, []any{
 				i + 1, r["bagian"], r["jml_karyawan_l"], r["jml_karyawan_p"], r["jml_karyawan_total"],
 				r["gaji"], r["lembur"], r["revisi"], r["tj_masa_kerja"], r["tunjangan"],
-				r["premi_hadir"], r["pblt"], r["total"], r["bpjs_tk"], r["bpjs_ks"],
-				r["bpjs_pen"], r["cashbon"], r["revisi_pph"], r["total_terima"],
+				r["premi_hadir"], r["pblt"], r["total"], r["lembur"], r["total_plus_lembur"],
+				r["bpjs_tk"], r["bpjs_ks"], r["bpjs_pen"], r["cashbon"], r["revisi_pph"], r["total_terima"],
 			}, money)
 		}
-		if len(rows) > 0 {
-			addTotalRow(f, s, sheet, dataStart+len(rows), dataStart, dataStart+len(rows)-1, 5,
-				[]int{6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19})
-		}
-		writeWidths(f, sheet, []float64{5, 28, 5, 5, 6, 14, 14, 12, 12, 12, 12, 12, 15, 12, 12, 12, 12, 12, 15})
+		addTotalRow(f, s, sheet, dataStart+len(rows), dataStart, dataStart+len(rows)-1, 5,
+			[]int{6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21})
+		writeWidths(f, sheet, []float64{5, 28, 5, 5, 6, 14, 14, 12, 12, 12, 12, 12, 14, 14, 15, 12, 12, 12, 12, 12, 15})
 		freezeAt(f, sheet, fmt.Sprintf("C%d", dataStart))
 	}
-	write("Resume A", "A. KARYAWAN ALL IN", rowsA)
-	write("Resume B", "B. KARYAWAN BULANAN PRINT", rowsB)
 	_ = f.DeleteSheet("Sheet1")
 	h.sendWorkbook(w, f, filename)
 }

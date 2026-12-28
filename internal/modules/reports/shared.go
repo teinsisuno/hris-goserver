@@ -85,6 +85,7 @@ type filters struct {
 	WorkBaseID   int64
 	PeriodID     int64
 	GroupCodes   []string
+	CompGroups   []string
 	OnlyWithData bool
 	Period       *period
 	WorkBase     *workBase
@@ -126,10 +127,45 @@ func (h *handler) parseFilters(w http.ResponseWriter, r *http.Request, reportNou
 		WorkBaseID:   wbID,
 		PeriodID:     pid,
 		GroupCodes:   codes,
+		CompGroups:   compGroupsFromQuery(r),
 		OnlyWithData: only,
 		Period:       p,
 		WorkBase:     workBaseByID(h, wbID),
 	}, true
+}
+
+// compGroupsFromQuery reads the compensation payment group filter
+// (`comp_groups[]` or comma-separated `comp_groups`). An empty string is kept
+// on purpose: it means the ungrouped payments (comp_group NULL).
+func compGroupsFromQuery(r *http.Request) []string {
+	q := r.URL.Query()
+	raw := append([]string{}, q["comp_groups[]"]...)
+	for _, part := range q["comp_groups"] {
+		raw = append(raw, strings.Split(part, ",")...)
+	}
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(raw))
+	seen := map[string]bool{}
+	for _, name := range raw {
+		name = strings.TrimSpace(name)
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	return out
+}
+
+func compGroupSelected(names []string, group string) bool {
+	for _, name := range names {
+		if name == group {
+			return true
+		}
+	}
+	return false
 }
 
 func workBaseByID(h *handler, id int64) *workBase {

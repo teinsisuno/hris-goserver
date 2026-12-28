@@ -297,10 +297,12 @@ func (s *ReadService) EmployeesByIDs(ids []int64) ([]EmployeeRef, error) {
 type Compensation struct {
 	EmployeeID int64
 	PaidAt     string
+	CompGroup  string
 	Total      float64
 }
 
-// Compensations sums compensation payments per employee and paid date.
+// Compensations sums compensation payments per employee, paid date and
+// payment group (comp_group; empty when paid outside a group).
 func (s *ReadService) Compensations(ids []int64, start, end string) ([]Compensation, error) {
 	out := []Compensation{}
 	if len(ids) == 0 {
@@ -309,20 +311,22 @@ func (s *ReadService) Compensations(ids []int64, start, end string) ([]Compensat
 	var rows []struct {
 		EmployeeID int64   `gorm:"column:employee_id"`
 		PaidAt     string  `gorm:"column:paid_at"`
+		CompGroup  string  `gorm:"column:comp_group"`
 		Total      float64 `gorm:"column:total"`
 	}
 	err := s.db.Raw(`SELECT c.employee_id,
 			DATE_FORMAT(k.paid_at,'%Y-%m-%d') AS paid_at,
+			COALESCE(k.comp_group,'') AS comp_group,
 			COALESCE(SUM(k.amount),0) AS total
 		FROM employee_compensations k
 		JOIN employee_contracts c ON c.id = k.employee_contract_id
 		WHERE k.paid_at >= ? AND k.paid_at <= ? AND c.employee_id IN ?
-		GROUP BY c.employee_id, DATE_FORMAT(k.paid_at,'%Y-%m-%d')`, start, end, ids).Scan(&rows).Error
+		GROUP BY c.employee_id, DATE_FORMAT(k.paid_at,'%Y-%m-%d'), COALESCE(k.comp_group,'')`, start, end, ids).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}
 	for _, r := range rows {
-		out = append(out, Compensation{EmployeeID: r.EmployeeID, PaidAt: r.PaidAt, Total: r.Total})
+		out = append(out, Compensation{EmployeeID: r.EmployeeID, PaidAt: r.PaidAt, CompGroup: r.CompGroup, Total: r.Total})
 	}
 	return out, nil
 }

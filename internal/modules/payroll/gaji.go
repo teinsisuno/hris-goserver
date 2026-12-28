@@ -491,6 +491,7 @@ func (h *handler) mapOnTheFlyRow(row payRow, info *EmployeeInfo, groupCode strin
 		"bpjs_pen":            row.BpjsPen,
 		"cashbon":             row.Cashbon,
 		"potongan_lain":       row.PotonganLain,
+		"pot_bank":            row.PotonganLain,
 		"pph":                 row.Pph,
 		"gaji_bersih":         row.GajiBersih,
 	}
@@ -726,6 +727,7 @@ func (h *handler) mapOnRecordRow(rec payRecordRow, info *EmployeeInfo, groupCode
 		"bpjs_pen":            rec.BpjsPen,
 		"cashbon":             rec.Cashbon,
 		"potongan_lain":       rec.PotonganLain,
+		"pot_bank":            rec.PotonganLain,
 		"pph":                 rec.Pph,
 		"gaji_bersih":         rec.GajiBersih,
 	}
@@ -856,6 +858,7 @@ func (h *handler) appendExtraEmployees(data []map[string]any, periodID int64, se
 			"bpjs_ks":             0,
 			"bpjs_pen":            0,
 			"cashbon":             num("cashbon"),
+			"pot_bank":            0,
 			"pph":                 0,
 			"gaji_bersih":         num("total_terima"),
 		})

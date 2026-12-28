@@ -4,29 +4,36 @@
     <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
       <div>
         <h1 class="text-2xl font-bold text-(--text-main)">Resume Laporan Payroll</h1>
-        <p class="text-sm text-(--text-muted) mt-1">Laporan rekap penggajian karyawan per departemen</p>
+        <p class="text-sm text-(--text-muted) mt-1">Laporan rekap penggajian karyawan per bagian — dikelompokkan sesuai section pada tab Payroll</p>
       </div>
 
       <!-- Actions Toolbar -->
       <div class="flex flex-wrap items-center gap-3">
-        <select v-model="selectedPeriod" class="h-10 px-3 rounded-md border border-(--border-soft) bg-(--bg-card) text-(--text-main) text-sm focus:ring-2 focus:ring-(--primary) focus:border-transparent outline-none transition-all cursor-pointer">
-          <option value="">Periode Terakhir</option>
+        <select
+          v-model="selectedPeriod"
+          @change="onPeriodChange"
+          class="h-10 px-3 rounded-md border border-(--border-soft) bg-(--bg-card) text-(--text-main) text-sm focus:ring-2 focus:ring-(--primary) focus:border-transparent outline-none transition-all cursor-pointer"
+        >
+          <option v-if="periods.length === 0" :value="null">Belum ada periode</option>
           <option v-for="period in periods" :key="period.id" :value="period.id">{{ period.name }}</option>
         </select>
 
         <template v-if="isSplitPeriod">
-          <select v-model="selectedSegment" class="h-10 px-3 rounded-md border border-(--border-soft) bg-(--bg-card) text-(--text-main) text-sm focus:ring-2 focus:ring-(--primary) focus:border-transparent outline-none transition-all cursor-pointer">
-            <option value="">Semua Segment</option>
-            <option value="1">Segment 1</option>
-            <option value="2">Segment 2</option>
+          <select
+            v-model="selectedSegment"
+            @change="fetchData"
+            class="h-10 px-3 rounded-md border border-(--border-soft) bg-(--bg-card) text-(--text-main) text-sm focus:ring-2 focus:ring-(--primary) focus:border-transparent outline-none transition-all cursor-pointer"
+          >
+            <option value="A">Segmen 1</option>
+            <option value="B">Segmen 2</option>
           </select>
         </template>
 
-        <BaseButton variant="primary" size="sm" @click="fetchData" :disabled="loading">
+        <BaseButton variant="primary" size="sm" @click="fetchData" :disabled="loading || !selectedPeriod">
           Terapkan
         </BaseButton>
 
-        <BaseButton variant="secondary" size="sm" @click="exportExcel()" :disabled="loading || sections.length === 0">
+        <BaseButton variant="secondary" size="sm" @click="exportExcel" :disabled="loading || !hasData">
           Export Excel
         </BaseButton>
       </div>
@@ -39,15 +46,19 @@
         <p class="text-(--text-muted)">Memuat data...</p>
       </div>
 
-      <div v-else-if="sections.length === 0" class="p-12 text-center text-(--text-muted)">
+      <div v-else-if="!periods.length" class="p-12 text-center text-(--text-muted)">
+        Belum ada periode payroll.
+      </div>
+
+      <div v-else-if="!hasData" class="p-12 text-center text-(--text-muted)">
         Tidak ada data resume untuk pilihan tersebut.
       </div>
 
       <div v-else class="overflow-x-auto max-h-[65vh]">
-        <template v-for="section in sections" :key="section.label">
+        <template v-for="section in sections" :key="section.key">
           <div class="px-4 py-3 bg-(--primary)/5 border-y border-(--border-soft) font-bold text-sm text-(--text-main) uppercase flex items-center justify-between">
             <span>{{ section.label }}</span>
-            <span class="text-xs font-normal text-(--text-muted)">{{ section.data.length }} Departemen</span>
+            <span class="text-xs font-normal text-(--text-muted)">{{ section.data.length }} Bagian</span>
           </div>
 
           <table class="min-w-full divide-y divide-(--border-soft) text-xs whitespace-nowrap mb-4">
@@ -64,6 +75,8 @@
                 <th rowspan="2" class="px-4 py-3 text-right font-bold text-(--text-muted) uppercase border-r border-(--border-soft)">Premi Hadir</th>
                 <th rowspan="2" class="px-4 py-3 text-right font-bold text-(--text-muted) uppercase border-r border-(--border-soft)">PBLT</th>
                 <th rowspan="2" class="px-4 py-3 text-right font-bold text-(--text-muted) uppercase border-r border-(--border-soft)">Total</th>
+                <th rowspan="2" class="px-4 py-3 text-right font-bold text-(--text-muted) uppercase border-r border-(--border-soft)">Lembur</th>
+                <th rowspan="2" class="px-4 py-3 text-right font-bold text-(--text-muted) uppercase border-r border-(--border-soft)">Total + Lembur</th>
                 <th rowspan="2" class="px-4 py-3 text-right font-bold text-(--text-muted) uppercase border-r border-(--border-soft)">BPJS Tenaga Kerja</th>
                 <th rowspan="2" class="px-4 py-3 text-right font-bold text-(--text-muted) uppercase border-r border-(--border-soft)">BPJS Kesehatan</th>
                 <th rowspan="2" class="px-4 py-3 text-right font-bold text-(--text-muted) uppercase border-r border-(--border-soft)">BPJS Pensiun</th>
@@ -79,7 +92,7 @@
             </thead>
             <tbody class="divide-y divide-(--border-soft)">
               <tr v-if="section.data.length === 0">
-                <td colspan="19" class="px-4 py-8 text-center text-(--text-muted)">
+                <td colspan="21" class="px-4 py-8 text-center text-(--text-muted)">
                   Tidak ada data untuk bagian ini.
                 </td>
               </tr>
@@ -97,6 +110,8 @@
                 <td class="px-4 py-2 text-right font-medium text-(--text-main) border-r border-(--border-soft)">{{ formatNumber(item.premi_hadir) }}</td>
                 <td class="px-4 py-2 text-right font-medium text-(--text-main) border-r border-(--border-soft)">{{ formatNumber(item.pblt) }}</td>
                 <td class="px-4 py-2 text-right font-bold text-blue-600 border-r border-(--border-soft)">{{ formatNumber(item.total) }}</td>
+                <td class="px-4 py-2 text-right font-medium text-(--text-main) border-r border-(--border-soft)">{{ formatNumber(item.lembur) }}</td>
+                <td class="px-4 py-2 text-right font-bold text-blue-600 border-r border-(--border-soft)">{{ formatNumber(item.total_plus_lembur) }}</td>
                 <td class="px-4 py-2 text-right font-medium text-red-600 border-r border-(--border-soft)">{{ formatNumber(item.bpjs_tk) }}</td>
                 <td class="px-4 py-2 text-right font-medium text-red-600 border-r border-(--border-soft)">{{ formatNumber(item.bpjs_ks) }}</td>
                 <td class="px-4 py-2 text-right font-medium text-red-600 border-r border-(--border-soft)">{{ formatNumber(item.bpjs_pen) }}</td>
@@ -120,6 +135,8 @@
                 <td class="px-4 py-3 text-right font-medium">{{ formatNumber(calculateTotal(section.data, 'premi_hadir')) }}</td>
                 <td class="px-4 py-3 text-right font-medium">{{ formatNumber(calculateTotal(section.data, 'pblt')) }}</td>
                 <td class="px-4 py-3 text-right font-bold text-blue-600">{{ formatNumber(calculateTotal(section.data, 'total')) }}</td>
+                <td class="px-4 py-3 text-right font-medium">{{ formatNumber(calculateTotal(section.data, 'lembur')) }}</td>
+                <td class="px-4 py-3 text-right font-bold text-blue-600">{{ formatNumber(calculateTotal(section.data, 'total_plus_lembur')) }}</td>
                 <td class="px-4 py-3 text-right font-medium text-red-600">{{ formatNumber(calculateTotal(section.data, 'bpjs_tk')) }}</td>
                 <td class="px-4 py-3 text-right font-medium text-red-600">{{ formatNumber(calculateTotal(section.data, 'bpjs_ks')) }}</td>
                 <td class="px-4 py-3 text-right font-medium text-red-600">{{ formatNumber(calculateTotal(section.data, 'bpjs_pen')) }}</td>
@@ -136,7 +153,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
 import { useApi } from '../../../../composables/useApi'
 import { useNotificationStore } from '../../../../Stores/notification'
 import BaseCard from '../../../../Components/BaseCard.vue'
@@ -151,8 +168,8 @@ const props = defineProps({
 })
 
 const periods = ref([])
-const selectedPeriod = ref('')
-const selectedSegment = ref('')
+const selectedPeriod = ref(null)
+const selectedSegment = ref('A')
 const sections = ref([])
 const loading = ref(false)
 
@@ -161,6 +178,8 @@ const isSplitPeriod = computed(() => {
   const p = periods.value.find(x => x.id === selectedPeriod.value)
   return p ? p.is_split : false
 })
+
+const hasData = computed(() => sections.value.some(section => (section.data || []).length > 0))
 
 function formatNumber(num) {
   if (!num) return '-'
@@ -171,76 +190,99 @@ function calculateTotal(data, key) {
   return data.reduce((sum, item) => sum + (parseFloat(item[key]) || 0), 0)
 }
 
+function defaultPeriod() {
+  const today = new Date().toISOString().slice(0, 10)
+
+  return periods.value.find((period) => period.start_date <= today && period.end_date >= today)
+    ?? periods.value.find((period) => period.start_date <= today)
+    ?? periods.value[0]
+    ?? null
+}
+
 async function fetchPeriods() {
   try {
     const res = await get('/api/v1/reports/options?scope=payroll')
     periods.value = res.payroll_periods || []
+
+    if (!selectedPeriod.value && periods.value.length) {
+      selectedPeriod.value = defaultPeriod()?.id ?? periods.value[0].id
+    }
   } catch (err) {
     notification.error('Gagal mengambil data periode')
   }
 }
 
 async function fetchData() {
-  if (!props.workBaseId) return
+  if (!props.workBaseId || !selectedPeriod.value) {
+    sections.value = []
+    return
+  }
   loading.value = true
-  sections.value = []
   try {
     const params = new URLSearchParams()
-    if (props.workBaseId) params.append('work_base_id', props.workBaseId)
-    if (selectedPeriod.value) params.append('period_id', selectedPeriod.value)
-    if (isSplitPeriod.value && selectedSegment.value) params.append('segment', selectedSegment.value)
-
-    const paramsAllIn = new URLSearchParams(params)
-    paramsAllIn.append('section', 'A')
-    
-    const paramsPrint = new URLSearchParams(params)
-    paramsPrint.append('section', 'B')
-
-    const [resAllIn, resPrint] = await Promise.all([
-      get(`/api/v1/laporan/payroll/resume?${paramsAllIn.toString()}`),
-      get(`/api/v1/laporan/payroll/resume?${paramsPrint.toString()}`)
-    ])
-
-    if ((resAllIn.data && resAllIn.data.length > 0) || (resPrint.data && resPrint.data.length > 0)) {
-        sections.value = [
-          { label: 'A. Karyawan All In', data: resAllIn.data || [] },
-          { label: 'B. Karyawan Bulanan Print', data: resPrint.data || [] }
-        ]
+    params.append('work_base_id', props.workBaseId)
+    params.append('period_id', selectedPeriod.value)
+    if (isSplitPeriod.value) {
+      params.append('segment', selectedSegment.value || 'A')
     }
+
+    const res = await get(`/api/v1/laporan/payroll/resume?${params.toString()}`)
+    sections.value = res.sections || []
   } catch (err) {
     notification.error('Gagal mengambil data resume payroll')
+    sections.value = []
   } finally {
     loading.value = false
   }
 }
 
+function onPeriodChange() {
+  if (isSplitPeriod.value && !selectedSegment.value) selectedSegment.value = 'A'
+  fetchData()
+}
+
 function exportExcel() {
+  if (!props.workBaseId || !selectedPeriod.value) return
+
   const token = localStorage.getItem('token')
   const params = new URLSearchParams()
-  if (props.workBaseId) params.append('work_base_id', props.workBaseId)
-  if (selectedPeriod.value) params.append('period_id', selectedPeriod.value)
-  if (isSplitPeriod.value && selectedSegment.value) params.append('segment', selectedSegment.value)
+  params.append('work_base_id', props.workBaseId)
+  params.append('period_id', selectedPeriod.value)
+  if (isSplitPeriod.value) {
+    params.append('segment', selectedSegment.value || 'A')
+  }
 
   const url = `/api/v1/laporan/payroll/resume/export?${params.toString()}`
 
+  notification.info('Sedang menyiapkan file Excel...')
+
   fetch(url, { headers: { 'Authorization': `Bearer ${token}` } })
-    .then(r => r.blob())
-    .then(blob => {
+    .then(async (r) => {
+      if (!r.ok) {
+        const payload = await r.json().catch(() => ({}))
+        throw new Error(payload.message || 'Gagal export Excel')
+      }
+      const disposition = r.headers.get('Content-Disposition') || ''
+      const match = disposition.match(/filename="?([^";]+)"?/i)
+      const blob = await r.blob()
       const downloadUrl = URL.createObjectURL(blob)
       const link = document.createElement('a')
       link.href = downloadUrl
-      link.setAttribute('download', 'Laporan_Resume.xlsx')
+      link.setAttribute('download', match?.[1] || 'Laporan_Resume.xlsx')
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
       URL.revokeObjectURL(downloadUrl)
     })
-    .catch(err => notification.error('Gagal export Excel'))
+    .catch(err => notification.error(err.message || 'Gagal export Excel'))
 }
+
+watch(() => props.workBaseId, () => {
+  fetchData()
+})
 
 onMounted(async () => {
   await fetchPeriods()
-  fetchData()
+  await fetchData()
 })
 </script>
-
