@@ -562,6 +562,135 @@ func loadEmployees(db *gorm.DB, ids []int64) map[int64]*EmployeeInfo {
 	return out
 }
 
+// overtimePayByEmployee returns upah lembur per employee for the period from
+// employee_overtime: the sum of nominal on rows classified as lembur
+// (template ulembur_* or the legacy helper keys). Uang makan rows are excluded.
+func overtimePayByEmployee(db *gorm.DB, periodID int64, employeeIDs []int64) (map[int64]float64, error) {
+	out := map[int64]float64{}
+	if periodID <= 0 || len(employeeIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		EmployeeID int64   `gorm:"column:employee_id"`
+		Nominal    float64 `gorm:"column:nominal"`
+		Komponen   []byte  `gorm:"column:komponen"`
+	}
+	if err := db.Table("employee_overtime").
+		Select("employee_id, nominal, komponen").
+		Where("pay_periode_id = ? AND deleted_at IS NULL AND employee_id IN ?", periodID, employeeIDs).
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if overtimeRowIsLembur(row.Komponen) {
+			out[row.EmployeeID] += row.Nominal
+		}
+	}
+	for id, v := range out {
+		out[id] = math.Round(v*100) / 100
+	}
+	return out, nil
+}
+
+// mealTemplateEmployees returns employees whose UM-OV template is a uang makan
+// template (umakan_*). They receive uang makan only — uang makan is not payroll
+// — so Payroll must not pay them lembur or carry LM/LBR counts.
+func mealTemplateEmployees(db *gorm.DB, employeeIDs []int64) (map[int64]bool, error) {
+	out := map[int64]bool{}
+	if len(employeeIDs) == 0 {
+		return out, nil
+	}
+	var row struct {
+		Config []byte `gorm:"column:config"`
+	}
+	if err := db.Raw(`SELECT config FROM attendance_configs WHERE page = ? ORDER BY id LIMIT 1`,
+		"hitung-lembur-um-ov").Scan(&row).Error; err != nil {
+		return nil, err
+	}
+	if len(row.Config) == 0 {
+		return out, nil
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(row.Config, &cfg); err != nil {
+		return nil, err
+	}
+	label, _ := asString(cfg["source_group_label"])
+	label = strings.TrimSpace(label)
+	if label == "" {
+		return out, nil
+	}
+	mealCodes := map[string]bool{}
+	for _, raw := range asList(asMap(cfg["by_label"])[label]) {
+		m := asMap(raw)
+		code, _ := asString(m["code"])
+		code = strings.TrimSpace(code)
+		if code == "" {
+			continue
+		}
+		tmpl, _ := asString(m["template"])
+		tmpl = strings.TrimSpace(tmpl)
+		if tmpl == "" {
+			// Legacy entitlement rows: um -> umakan_general, um_khusus -> umakan_teknisi.
+			ent, _ := asString(m["entitlement"])
+			switch strings.TrimSpace(ent) {
+			case "um":
+				tmpl = "umakan_general"
+			case "um_khusus":
+				tmpl = "umakan_teknisi"
+			}
+		}
+		if strings.HasPrefix(tmpl, "umakan_") {
+			mealCodes[code] = true
+		}
+	}
+	if len(mealCodes) == 0 {
+		return out, nil
+	}
+	var members []struct {
+		EmployeeID int64  `gorm:"column:employee_id"`
+		Code       string `gorm:"column:code"`
+	}
+	if err := db.Table("employee_group_members gm").
+		Select("gm.employee_id, g.code").
+		Joins("JOIN employee_group_masters g ON g.id = gm.employee_group_master_id").
+		Where("gm.deleted_at IS NULL AND g.group_label = ? AND gm.employee_id IN ?", label, employeeIDs).
+		Order("gm.id").Scan(&members).Error; err != nil {
+		return nil, err
+	}
+	for _, m := range members {
+		if mealCodes[strings.TrimSpace(m.Code)] {
+			out[m.EmployeeID] = true
+		}
+	}
+	return out, nil
+}
+
+// overtimeRowIsLembur mirrors attendance.moneyClass: a template with the
+// ulembur_ prefix classifies as lembur; rows without a template fall back to
+// the legacy helper key.
+func overtimeRowIsLembur(komponen []byte) bool {
+	var komp map[string]any
+	if len(komponen) > 0 {
+		_ = json.Unmarshal(komponen, &komp)
+	}
+	template := ""
+	if v, ok := komp["template"].(string); ok {
+		template = strings.TrimSpace(v)
+	}
+	if template != "" {
+		return strings.HasPrefix(template, "ulembur_")
+	}
+	helper := ""
+	if v, ok := komp["helper"].(string); ok {
+		helper = strings.TrimSpace(v)
+	}
+	switch helper {
+	case "overtime_minutes", "overtime_minutes_fixed_rate", "overtime_sunday_only":
+		return true
+	}
+	return false
+}
+
 // ─── Kasbon / BPJS ────────────────────────────────────────────────────────
 
 func kasbonForPeriod(db *gorm.DB, periodID int64) (map[int64]float64, error) {

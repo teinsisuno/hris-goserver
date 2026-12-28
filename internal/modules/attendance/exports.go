@@ -174,73 +174,82 @@ func (h *handler) prepareOvertimeSummaryExport(w http.ResponseWriter, r *http.Re
 	for _, e := range employees {
 		empIDs = append(empIDs, e.ID)
 	}
-	histories := h.workHistoriesFor(empIDs, startDate, endDate)
-	hadirCalc := h.newOvertimeHadirCalc(periodID, startDate, endDate)
-	type agg struct {
-		hadir, lm, lmCount, overtime, overtimeCount int
-		hadirSums                                   overtimeHadirSums
-	}
-	aggs := map[int64]*agg{}
+
+	// TOTAL LEMBUR = total LM + total lembur HB dalam jam (sama dengan kolom
+	// Total Lembur di tabel: (lm_count + overtime_count) / 60).
+	agg := map[int64]int{}
 	if len(empIDs) > 0 {
 		var rows []struct {
-			EmployeeID    int64   `gorm:"column:employee_id"`
-			Date          string  `gorm:"column:date"`
-			Status        string  `gorm:"column:status"`
-			HariKerja     float64 `gorm:"column:hari_kerja"`
-			LM            int     `gorm:"column:lm"`
-			LMCount       int     `gorm:"column:lm_count"`
-			Overtime      int     `gorm:"column:overtime"`
-			OvertimeCount int     `gorm:"column:overtime_count"`
+			EmployeeID    int64 `gorm:"column:employee_id"`
+			LMCount       int   `gorm:"column:lm_count"`
+			OvertimeCount int   `gorm:"column:overtime_count"`
 		}
-		h.deps.DB.Raw(`SELECT employee_id, DATE_FORMAT(date,'%Y-%m-%d') AS date, status, hari_kerja,
-			lm, lm_count, overtime, overtime_count
+		h.deps.DB.Raw(`SELECT employee_id, lm_count, overtime_count
 			FROM att_prepares WHERE employee_id IN ? AND date >= ? AND date <= ? AND deleted_at IS NULL`,
 			empIDs, startDate, endDate).Scan(&rows)
 		for _, row := range rows {
-			if aggs[row.EmployeeID] == nil {
-				aggs[row.EmployeeID] = &agg{}
-			}
-			a := aggs[row.EmployeeID]
-			if row.Status == "hadir" || row.Status == "lembur" {
-				a.hadir++
-			}
-			if hadirCalc.inRange(row.Date) {
-				a.hadirSums.add(row.HariKerja)
-			}
-			a.lm += row.LM
-			a.lmCount += row.LMCount
-			a.overtime += row.Overtime
-			a.overtimeCount += row.OvertimeCount
+			agg[row.EmployeeID] += row.LMCount + row.OvertimeCount
 		}
 	}
+
+	uangMakanTotals := map[int64]float64{}
+	lemburNominalTotals := map[int64]float64{}
+	if periodID > 0 && len(empIDs) > 0 {
+		var rows []struct {
+			EmployeeID int64   `gorm:"column:employee_id"`
+			Nominal    float64 `gorm:"column:nominal"`
+			Komponen   []byte  `gorm:"column:komponen"`
+		}
+		h.deps.DB.Raw(`SELECT employee_id, nominal, komponen FROM employee_overtime
+			WHERE pay_periode_id = ? AND employee_id IN ? AND deleted_at IS NULL`,
+			periodID, empIDs).Scan(&rows)
+		for _, row := range rows {
+			komp := jsonBytesToMap(row.Komponen)
+			switch moneyClass(komp) {
+			case "uang_makan":
+				uangMakanTotals[row.EmployeeID] += row.Nominal
+			case "lembur":
+				lemburNominalTotals[row.EmployeeID] += row.Nominal
+			}
+		}
+	}
+
+	exportRows := make(map[int64]overtimeSummaryExportRow, len(employees))
+	for _, e := range employees {
+		exportRows[e.ID] = overtimeSummaryExportRow{
+			NIP:         e.nipOrCode(),
+			Name:        e.Name,
+			TotalLembur: overtimeMinutesToHours(agg[e.ID]),
+			UM:          roundTwo(uangMakanTotals[e.ID]),
+			OV:          roundTwo(lemburNominalTotals[e.ID]),
+		}
+	}
+
+	// Section laporan mengikuti tab Group di Pengaturan (hitung-lembur-group).
+	// Snapshot periode dipakai bila ada; tanpa periode jatuh ke keanggotaan live.
+	groupLabel, tabs := parseOvertimeGroupTabs(h.pageConfig("hitung-lembur-group"))
+	var codesByEmp map[int64][]string
+	if periodID > 0 {
+		codesByEmp = groupCodesForLabel(h.periodGroupEntriesByEmployee(periodID, wb), groupLabel)
+	} else {
+		codesByEmp = h.liveGroupCodesByEmployee(empIDs, groupLabel)
+	}
+	sections := buildOvertimeSummarySections(employees, exportRows, codesByEmp, tabs,
+		strings.TrimSpace(q.Get("group_tab_id")))
 
 	periodLabel := formatDateLabel(startDate) + " - " + formatDateLabel(endDate)
-	f := excelize.NewFile()
-	defer f.Close()
-	sheet := "Sheet1"
-	_ = f.SetSheetName(sheet, "Rekap Lembur")
-	sheet = "Rekap Lembur"
-	setRow(f, sheet, 1, []any{"REKAPITULASI LEMBUR — " + strings.ToUpper(periodLabel)})
-	f.MergeCell(sheet, "A1", "J1")
-	f.SetCellStyle(sheet, "A1", "A1", titleStyle(f))
-	setRow(f, sheet, 3, []any{"No", "NIK", "Nama", "Departemen", "Total Hadir",
-		"LM (Menit)", "Total L/M (Menit)", "Lembur HB (Menit)", "Total LHB (Menit)", "Total Lembur (Menit)"})
-	f.SetCellStyle(sheet, "A3", "J3", headerStyle(f))
-
-	for i, e := range employees {
-		a := aggs[e.ID]
-		if a == nil {
-			a = &agg{}
-		}
-		dept := ""
-		if wh, ok := histories[e.ID]; ok && wh.DepartmentName.Valid {
-			dept = wh.DepartmentName.String
-		}
-		setRow(f, sheet, i+4, []any{
-			i + 1, e.EmployeeCode, e.Name, dept, hadirCalc.total(a.hadirSums, a.hadir), a.lm, a.lmCount,
-			a.overtime, a.overtimeCount, a.lmCount + a.overtimeCount,
-		})
+	subtitle := "PERIODE: " + strings.ToUpper(periodLabel)
+	var workBase struct {
+		Code string `gorm:"column:code"`
+		Name string `gorm:"column:name"`
 	}
+	h.deps.DB.Raw(`SELECT code, name FROM work_bases WHERE id = ?`, wb).Scan(&workBase)
+	if wbLabel := strings.TrimSpace(strings.TrimSpace(workBase.Code+" — "+workBase.Name)); wbLabel != "" {
+		subtitle += " · " + wbLabel
+	}
+
+	f := buildOvertimeSummaryWorkbook("HITUNG LEMBUR & UANG MAKAN", subtitle, sections)
+	defer f.Close()
 	filename := "Rekap_Hitung_Lembur_" + strings.ReplaceAll(startDate, "-", "") + "_" +
 		strings.ReplaceAll(endDate, "-", "") + ".xlsx"
 	writeXLSX(w, f, filename)

@@ -278,6 +278,14 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 	if err != nil {
 		return nil, err
 	}
+	overtimePay, err := overtimePayByEmployee(h.deps.DB, p.ID, memberIDs)
+	if err != nil {
+		return nil, err
+	}
+	mealEmployees, err := mealTemplateEmployees(h.deps.DB, memberIDs)
+	if err != nil {
+		return nil, err
+	}
 
 	for _, empID := range memberIDs {
 		groupCode := groups[empID]
@@ -347,22 +355,19 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 			gaji := round2((gajiPokok / float64(FixedWorkingDay(h.deps.DB))) * float64(hariKerja))
 			premiHadir := round2((premi / float64(FixedWorkingDay(h.deps.DB))) * float64(hariKerja))
 
-			upahLembur := 0.0
 			lm, lmCount, lemburCount := lmSum, lmCountSum, lemburSum
 			if containsString(groupCodes, "ALL IN") {
 				lm, lmCount, lemburCount = 0, 0, 0
+			} else if containsString(groupCodes, "DRIVER") {
+				lemburCount = 0
+			}
+			// Upah lembur diambil dari hasil Hitung Uang Makan & Lembur
+			// (employee_overtime), bukan dihitung ulang di Payroll.
+			upahLembur := overtimePay[empID]
+			if mealEmployees[empID] {
+				// Penerima uang makan tidak dapat uang lembur dan LM/LBR = 0.
+				lm, lmCount, lemburCount = 0, 0, 0
 				upahLembur = 0
-			} else {
-				var totalJam float64
-				if containsString(groupCodes, "DRIVER") {
-					lemburCount = 0
-					totalJam = float64(lmCount) / 60
-				} else {
-					totalJam = float64(lmCount+lemburCount) / 60
-				}
-				if totalJam > 0 {
-					upahLembur = ceil100(((gajiPokok + tjMasaKerja + tunjangan) / 173) * totalJam)
-				}
 			}
 
 			isPart1 := seg.Key != nil && *seg.Key == "A"
@@ -1155,6 +1160,16 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 		empIDs = append(empIDs, rec.EmployeeID)
 	}
 	groups = groupCodesFor(h.deps.DB, empIDs)
+	overtimePay, err := overtimePayByEmployee(h.deps.DB, p.ID, empIDs)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data uang lembur: "+err.Error())
+		return
+	}
+	mealEmployees, err := mealTemplateEmployees(h.deps.DB, empIDs)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data uang makan: "+err.Error())
+		return
+	}
 	pphSvc := pphreadservice.NewReadService(h.deps.DB)
 	pphRows, err := pphSvc.ForPeriod(p.ID, workBaseID, empIDs)
 	if err != nil {
@@ -1296,20 +1311,18 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 				groupCodes = append(groupCodes, g)
 			}
 			lm, lmCount, lemburCount := lmSum, lmCountSum, lemburSum
-			upahLembur := 0.0
 			if containsString(groupCodes, "ALL IN") {
 				lm, lmCount, lemburCount = 0, 0, 0
-			} else {
-				var totalJam float64
-				if containsString(groupCodes, "DRIVER") {
-					lemburCount = 0
-					totalJam = float64(lmCount) / 60
-				} else {
-					totalJam = float64(lmCount+lemburCount) / 60
-				}
-				if totalJam > 0 {
-					upahLembur = ceil100(((gajiPokok + tjMasaKerja + tunjangan) / 173) * totalJam)
-				}
+			} else if containsString(groupCodes, "DRIVER") {
+				lemburCount = 0
+			}
+			// Upah lembur diambil dari hasil Hitung Uang Makan & Lembur
+			// (employee_overtime), bukan dihitung ulang di Payroll.
+			upahLembur := overtimePay[rec.EmployeeID]
+			if mealEmployees[rec.EmployeeID] {
+				// Penerima uang makan tidak dapat uang lembur dan LM/LBR = 0.
+				lm, lmCount, lemburCount = 0, 0, 0
+				upahLembur = 0
 			}
 			premiHadir := round2((premi / float64(fixedDays)) * float64(hariKerja))
 
@@ -1592,6 +1605,7 @@ func (h *handler) gajiUpahLembur(w http.ResponseWriter, r *http.Request) {
 	var rec struct {
 		ID           int64   `gorm:"column:id"`
 		EmployeeID   int64   `gorm:"column:employee_id"`
+		PayPeriodID  int64   `gorm:"column:pay_period_id"`
 		Status       string  `gorm:"column:status"`
 		GajiPokok    float64 `gorm:"column:gaji_pokok"`
 		TJMasaKerja  float64 `gorm:"column:tj_masa_kerja"`
@@ -1610,7 +1624,7 @@ func (h *handler) gajiUpahLembur(w http.ResponseWriter, r *http.Request) {
 		Pph          float64 `gorm:"column:pph"`
 	}
 	err := h.deps.DB.Table("pay_records").
-		Select(`id, employee_id, status, gaji_pokok, tj_masa_kerja, tunjangan, lm, lm_count,
+		Select(`id, employee_id, pay_period_id, status, gaji_pokok, tj_masa_kerja, tunjangan, lm, lm_count,
 			lembur_count, gaji, premi_hadir, revisi, bpjs_tk, bpjs_ks, bpjs_pen, cashbon, potongan_lain, pph`).
 		Where("id = ? AND deleted_at IS NULL", id).Take(&rec).Error
 	if err != nil {
@@ -1642,19 +1656,29 @@ func (h *handler) gajiUpahLembur(w http.ResponseWriter, r *http.Request) {
 	}
 
 	gc := h.employeeGroupCode(rec.EmployeeID)
-	upahLembur := 0.0
 	if gc == "ALL IN" {
 		rec.LemburCount = 0
 		rec.LmCount = 0
-	} else {
-		if gc == "DRIVER" {
-			rec.LemburCount = 0
-		}
-		totalJam := float64(rec.LmCount+rec.LemburCount) / 60
-		hourlyBase := rec.GajiPokok + rec.TJMasaKerja + rec.Tunjangan
-		if hourlyBase > 0 && totalJam > 0 {
-			upahLembur = ceil100((hourlyBase / 173) * totalJam)
-		}
+	} else if gc == "DRIVER" {
+		rec.LemburCount = 0
+	}
+	overtimePay, err := overtimePayByEmployee(h.deps.DB, rec.PayPeriodID, []int64{rec.EmployeeID})
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data uang lembur.")
+		return
+	}
+	mealEmployees, err := mealTemplateEmployees(h.deps.DB, []int64{rec.EmployeeID})
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data uang makan.")
+		return
+	}
+	upahLembur := overtimePay[rec.EmployeeID]
+	if mealEmployees[rec.EmployeeID] {
+		// Penerima uang makan tidak dapat uang lembur dan LM/LBR = 0.
+		rec.Lm = 0
+		rec.LmCount = 0
+		rec.LemburCount = 0
+		upahLembur = 0
 	}
 	gajiKotor := round2(rec.Gaji + rec.Tunjangan + upahLembur + rec.PremiHadir + rec.Revisi + rec.TJMasaKerja)
 	beforeRounding := gajiKotor - rec.BpjsTk - rec.BpjsKs - rec.BpjsPen - rec.Cashbon - rec.PotonganLain - rec.Pph

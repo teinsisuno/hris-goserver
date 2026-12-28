@@ -289,12 +289,14 @@ func TestOvertimeGroupFilterUsesPeriodSnapshot(t *testing.T) {
 	}
 
 	// Kedua export memakai snapshot yang sama.
+	// Summary kini berbentuk laporan: judul 1-2, kosong 3, section 4,
+	// header 5, data 6, TOTAL 7. Roster: judul 1-2, kosong 3, header 4, data 5.
 	for _, tc := range []struct {
-		path      string
-		headerRow int
+		path     string
+		wantRows int
 	}{
-		{"overtime-summary/export", 3},
-		{"overtime-roster/export", 4},
+		{"overtime-summary/export", 7},
+		{"overtime-roster/export", 5},
 	} {
 		req := httptest.NewRequest(http.MethodGet,
 			fmt.Sprintf("/api/v1/attendance/prepare/%s?%s&group_label=IT&group_codes[]=%s", tc.path, base, f.groupCode), nil)
@@ -315,8 +317,17 @@ func TestOvertimeGroupFilterUsesPeriodSnapshot(t *testing.T) {
 			t.Errorf("%s baca xlsx: %v", tc.path, err)
 			continue
 		}
-		if len(rows) != tc.headerRow+1 {
-			t.Errorf("%s rows = %d; want %d (header + 1 karyawan)", tc.path, len(rows), tc.headerRow+1)
+		if len(rows) != tc.wantRows {
+			t.Errorf("%s rows = %d; want %d (header + 1 karyawan)", tc.path, len(rows), tc.wantRows)
+		}
+		if tc.path == "overtime-summary/export" && len(rows) == 7 {
+			header := rows[4]
+			want := []string{"NIP", "NAMA", "TOTAL LEMBUR", "UM", "OV"}
+			for i, label := range want {
+				if i >= len(header) || header[i] != label {
+					t.Errorf("header kolom %d = %v; want %q (header=%v)", i, header, label, header)
+				}
+			}
 		}
 	}
 }

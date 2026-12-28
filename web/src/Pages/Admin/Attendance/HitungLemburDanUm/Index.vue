@@ -822,6 +822,8 @@ async function handleExport() {
     if (selectedPeriodId.value) params.set('period_id', selectedPeriodId.value)
 
     appendGroupParams(params)
+    // Tab group aktif → laporan hanya memuat section tab tersebut.
+    if (activeGroupTab.value !== 'all') params.set('group_tab_id', activeGroupTab.value)
 
     const response = await fetch(`/api/v1/attendance/prepare/overtime-summary/export?${params}`, {
       headers: { 'Authorization': `Bearer ${token}` },

@@ -621,7 +621,7 @@
         </div>
 
         <p class="text-xs text-(--text-muted) italic">
-          💡 Upah lembur akan dikalkulasi ulang: <code>(Gapok + TJ MK + Tunjangan) / 173 × ((LM Count + LBR Count) / 60)</code> dibulatkan 100.
+          💡 Upah lembur diambil dari hasil <strong>Hitung Uang Makan &amp; Lembur</strong> (menu Hitung Lembur dan UM).
         </p>
 
         <hr class="border-(--border-soft)" />
