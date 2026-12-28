@@ -35,6 +35,19 @@
           </template>
           Cetak Semua ({{ isSplit ? '4' : '6' }}/lembar)
         </BaseButton>
+
+        <!-- Setting Button — template slip diatur di panel samping -->
+        <button
+          @click="showSettings = true"
+          class="h-10 px-3 text-sm rounded-lg border border-(--border-soft) hover:bg-(--bg-hover) flex items-center gap-1.5 transition-colors"
+          title="Pengaturan Template Slip"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span class="hidden sm:inline">Pengaturan</span>
+        </button>
       </div>
     </div>
 
@@ -288,6 +301,16 @@
         </BaseButton>
       </template>
     </BaseModal>
+
+    <!-- Panel samping: pengaturan template slip gaji -->
+    <SlipSettingsOffcanvas
+      :show="showSettings"
+      :template="payslipTemplate"
+      :updated-by="templateUpdatedBy"
+      :updated-at="templateUpdatedAt"
+      @close="showSettings = false"
+      @saved="onSettingsSaved"
+    />
   </div>
 </template>
 
@@ -305,6 +328,7 @@ import { usePermissionStore } from '@/Stores/permission'
 import { buildDocumentHeader, renderDocumentHeader, escapeHtml, documentHeaderCss } from '@/composables/documentHeader'
 import { useNotificationStore } from '@/Stores/notification'
 import { useWorkBaseStore } from '@/Stores/workBase'
+import SlipSettingsOffcanvas from './Components/SlipSettingsOffcanvas.vue'
 
 // No inline templates allowed due to vue runtime compiler restriction
 const { get } = useApi()
@@ -356,6 +380,32 @@ const kopProfile = computed(() => buildDocumentHeader(company.value, branch.valu
 const showPrintModal = ref(false)
 const selectedGroups = ref([])
 const includeNoGroup = ref(false)
+
+// ── Pengaturan template slip (payroll_configs: payslip_template) ──
+const showSettings = ref(false)
+const payslipTemplate = ref('krj')
+const templateUpdatedBy = ref('')
+const templateUpdatedAt = ref('')
+
+async function fetchPayslipTemplateConfig() {
+  try {
+    const res = await get('/api/v1/payroll/configs/payslip_template')
+    const tpl = res.config?.template
+    payslipTemplate.value = tpl === 'maja' ? 'maja' : 'krj'
+    templateUpdatedBy.value = res.updated_by || ''
+    templateUpdatedAt.value = res.updated_at || ''
+  } catch (error) {
+    // Halaman slip tetap bisa dipakai walau pengaturan gagal dimuat.
+    console.error('Error fetching payslip template config', error)
+  }
+}
+
+async function onSettingsSaved(config) {
+  if (config?.template) {
+    payslipTemplate.value = config.template === 'maja' ? 'maja' : 'krj'
+  }
+  await fetchPayslipTemplateConfig()
+}
 
 const selectedPeriod = computed(() => {
   return periods.value.find(p => p.id === selectedPeriodId.value)
@@ -486,7 +536,7 @@ async function onPeriodChange() {
 
 function printSingle(record) {
   const slips = isSplit.value ? [buildSplitSlipData(record)] : [buildNormalSlipData(record)]
-  const html = generateBulkPrintHtml(slips, isSplit.value)
+  const html = generateBulkPrintHtml(slips, isSplit.value, payslipTemplate.value)
   openPrintWindow(html)
 }
 
@@ -524,7 +574,7 @@ function confirmBulkPrint() {
     slips = target.map(r => buildNormalSlipData(r)).filter(Boolean)
   }
 
-  const html = generateBulkPrintHtml(slips, isSplit.value)
+  const html = generateBulkPrintHtml(slips, isSplit.value, payslipTemplate.value)
   showPrintModal.value = false
   openPrintWindow(html)
 }
@@ -637,7 +687,7 @@ function buildSplitSlipData(r) {
   }
 }
 
-function generateBulkPrintHtml(slips, isSplitMode) {
+function generateBulkPrintHtml(slips, isSplitMode, template = 'krj') {
   const f = (v) => Number(Math.abs(v) || 0).toLocaleString('id-ID')
   const formatTgl = (d) => d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : new Date().toLocaleDateString('id-ID')
 
@@ -774,8 +824,11 @@ ${documentHeaderCss}
     .page:last-child{page-break-after:auto}
 }`
 
+  // Template Maja belum memiliki tampilan; sampai dibuat, slip tetap memakai
+  // renderer Template KRJ. Penanda template ikut ditulis di <body> untuk
+  // memudahkan pengecekan saat Template Maja ditambahkan nanti.
   const renderSlip = isSplitMode ? renderSplitSlip : renderNormalSlip
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Slip Gaji - ${esc(periodName)}</title><style>${css}</style></head><body>${pages.map((g) => `<div class="page">${g.map(renderSlip).join('')}</div>`).join('')}</body></html>`
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Slip Gaji - ${esc(periodName)}</title><style>${css}</style></head><body data-template="${esc(template)}">${pages.map((g) => `<div class="page">${g.map(renderSlip).join('')}</div>`).join('')}</body></html>`
 }
 
 // Ganti buku → muat ulang slip; jangan tinggalkan slip buku lain di layar.
@@ -792,6 +845,7 @@ onMounted(() => {
   workBase.fetch().then(() => {
     ready.value = true
     fetchPeriods()
+    fetchPayslipTemplateConfig()
   })
 })
 </script>

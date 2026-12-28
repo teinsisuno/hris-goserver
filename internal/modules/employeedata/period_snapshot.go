@@ -1,8 +1,10 @@
 package employeedata
 
 import (
+	"database/sql"
 	"errors"
 	"net/http"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -10,9 +12,64 @@ import (
 	"hris/internal/httpx"
 )
 
+const potBankOtherBankAmount = 2000.0
+
+// potBankForBankName returns 0 when the employee's bank name matches the
+// configured default bank (trimmed, case-insensitive) and the fixed charge
+// otherwise.
+func potBankForBankName(employeeBank, defaultBank string) float64 {
+	if strings.TrimSpace(defaultBank) == "" {
+		defaultBank = periodBoardDefaultBankName
+	}
+	if strings.EqualFold(strings.TrimSpace(employeeBank), strings.TrimSpace(defaultBank)) {
+		return 0
+	}
+	return potBankOtherBankAmount
+}
+
+// applyPotBankTx fills pot_bank on the given member rows from employee_profiles
+// bank_name compared against the board's default bank setting.
+func applyPotBankTx(tx *gorm.DB, rows []periodMemberRef) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	ids := make([]int64, 0, len(rows))
+	seen := map[int64]bool{}
+	for _, row := range rows {
+		if !seen[row.EmployeeID] {
+			seen[row.EmployeeID] = true
+			ids = append(ids, row.EmployeeID)
+		}
+	}
+	var profiles []struct {
+		EmployeeID int64          `gorm:"column:employee_id"`
+		BankName   sql.NullString `gorm:"column:bank_name"`
+	}
+	if err := tx.Raw(`SELECT employee_id, bank_name FROM employee_profiles
+		WHERE employee_id IN ? AND deleted_at IS NULL`, ids).Scan(&profiles).Error; err != nil {
+		return err
+	}
+	bankByEmp := make(map[int64]string, len(profiles))
+	for _, p := range profiles {
+		if p.BankName.Valid {
+			bankByEmp[p.EmployeeID] = p.BankName.String
+		}
+	}
+	defaultBank := loadPeriodBoardConfigDB(tx).DefaultBankName
+	for _, row := range rows {
+		potBank := potBankForBankName(bankByEmp[row.EmployeeID], defaultBank)
+		if err := tx.Exec(`UPDATE employee_period_members SET pot_bank = ? WHERE id = ?`,
+			potBank, row.ID).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // periodUpdateData refreshes the group and salary snapshots of every member
-// row in one pay period + work base from current master data. Manual columns
-// (manual_insentif, pot_bank, revisi) are left untouched.
+// row in one pay period + work base from current master data, and recalculates
+// pot_bank from the employee's bank name vs the configured default bank.
+// Manual columns manual_insentif and revisi are left untouched.
 func (h *handler) periodUpdateData(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		WorkBaseID any    `json:"work_base_id"`
@@ -52,6 +109,9 @@ func (h *handler) periodUpdateData(w http.ResponseWriter, r *http.Request) {
 		total = len(rows)
 		n, err := h.refreshSnapshotsForRows(tx, p, rows)
 		if err != nil {
+			return err
+		}
+		if err := applyPotBankTx(tx, rows); err != nil {
 			return err
 		}
 		updated = n

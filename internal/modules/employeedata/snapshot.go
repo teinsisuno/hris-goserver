@@ -44,11 +44,12 @@ type periodMemberRef struct {
 	EmployeeID int64
 }
 
-// buildGroupsSnapshots copies the employee's group memberships as of the
-// period start into a JSON array, using the same rule as the Group Karyawan
-// board: only records with start_date <= pay_periods.start_date count (rows
-// with NULL start_date are ignored), and per group_label the record with the
-// largest start_date (tie-break largest id) wins.
+// buildGroupsSnapshots copies the employee's active group memberships from
+// employee_group_members into a JSON array, without filtering by period start
+// date. Only labels that are configured as active tabs in
+// employee_group_settings are included (when any settings exist). If several
+// active rows exist for the same group_label, the record with the largest
+// start_date (tie-break largest id) wins.
 func (h *handler) buildGroupsSnapshots(db *gorm.DB, p *payPeriod, employeeIDs []int64) (map[int64][]byte, error) {
 	out := make(map[int64][]byte, len(employeeIDs))
 	for _, id := range employeeIDs {
@@ -71,8 +72,14 @@ func (h *handler) buildGroupsSnapshots(db *gorm.DB, p *payPeriod, employeeIDs []
 			DATE_FORMAT(gm.start_date,'%Y-%m-%d') AS start_date
 		FROM employee_group_members gm
 		JOIN employee_group_masters g ON g.id = gm.employee_group_master_id AND g.deleted_at IS NULL
-		WHERE gm.deleted_at IS NULL AND gm.start_date <= ? AND gm.employee_id IN ?
-		ORDER BY gm.employee_id, gm.id`, p.StartDate, employeeIDs).Scan(&rows).Error
+		WHERE gm.deleted_at IS NULL AND gm.employee_id IN ?
+		  AND (
+			NOT EXISTS (SELECT 1 FROM employee_group_settings s
+				WHERE s.deleted_at IS NULL AND s.group_label IS NOT NULL AND s.group_label <> '')
+			OR EXISTS (SELECT 1 FROM employee_group_settings s
+				WHERE s.deleted_at IS NULL AND s.group_label = g.group_label)
+		  )
+		ORDER BY gm.employee_id, gm.id`, employeeIDs).Scan(&rows).Error
 	if err != nil {
 		return nil, err
 	}

@@ -413,6 +413,38 @@ func TestComputeWorktime(t *testing.T) {
 			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 990, wantOvertime: 990,
 		},
 		{
+			// rule_longshift di hari Minggu tanpa batas 480-late: seluruh jam
+			// scan (check_out − check_in) dihitung lembur.
+			name: "rule_longshift Minggu tanpa batas 480",
+			in: day(func(i *worktimeInput) {
+				i.IsSunday = true
+				i.EmployeeType = "LONGSHIFT"
+				i.Family = "S"
+				i.CheckIn = wtTime(t, date+" 06:00:00")
+				i.CheckOut = wtTime(t, date+" 22:30:00")
+				i.ScheduleIn = wtTime(t, date+" 06:00:00")
+			}),
+			cfg: worktimeConfig{
+				Templates: map[string]map[string]string{"LONGSHIFT": {"S": "rule_longshift"}},
+			},
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 990, wantOvertime: 990,
+		},
+		{
+			name: "rule_longshift holiday tetap dibatasi 480",
+			in: day(func(i *worktimeInput) {
+				i.IsHoliday = true
+				i.EmployeeType = "LONGSHIFT"
+				i.Family = "S"
+				i.CheckIn = wtTime(t, date+" 06:00:00")
+				i.CheckOut = wtTime(t, date+" 22:30:00")
+				i.ScheduleIn = wtTime(t, date+" 06:00:00")
+			}),
+			cfg: worktimeConfig{
+				Templates: map[string]map[string]string{"LONGSHIFT": {"S": "rule_longshift"}},
+			},
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 990, wantOvertime: 480,
+		},
+		{
 			name: "SHIFT holiday scan kurang jam tetap lengkap",
 			in: day(func(i *worktimeInput) {
 				i.EmployeeType = "SHIFT"
@@ -517,36 +549,38 @@ func TestWorktimeRules(t *testing.T) {
 			raw  int
 			work int
 			late int
+			scan int
 			day  worktimeDayKind
 			want int
 		}{
-			{"rule_1", 530, 480, 0, worktimeWeekday, 50},
-			{"rule_1", 530, 480, 0, worktimeSaturday, 50},
-			{"rule_1", 530, 480, 0, worktimeSunday, 50},
-			{"rule_1", 530, 480, 0, worktimeHoliday, 50},
-			{"rule_2", 530, 480, 0, worktimeWeekday, 50},
-			{"rule_longshift", 0, 480, 0, worktimeWeekday, 180},
-			{"rule_longshift", 0, 480, 0, worktimeSaturday, 300},
-			{"rule_longshift", 0, 480, 0, worktimeSunday, 480},
-			{"rule_longshift", 0, 480, 0, worktimeHoliday, 480},
-			{"rule_longshift", 0, 480, 20, worktimeWeekday, 160},
-			{"rule_longshift", 0, 480, 20, worktimeSaturday, 280},
-			{"rule_longshift", 0, 480, 20, worktimeSunday, 460},
-			{"rule_longshift_nolate", 0, 480, 20, worktimeWeekday, 180},
-			{"rule_longshift_nolate", 0, 480, 20, worktimeSaturday, 300},
-			{"rule_longshift_nolate", 0, 480, 20, worktimeSunday, 480},
-			{"rule_shift", 0, 480, 0, worktimeWeekday, 0},
-			{"rule_shift", 0, 480, 0, worktimeSaturday, 120},
-			{"rule_shift", 0, 480, 0, worktimeSunday, 0},
-			{"rule_shift", 0, 480, 0, worktimeHoliday, 480},
-			{"rule_shift", 0, 480, 20, worktimeHoliday, 460},
-			{"rule_shift_nolate", 0, 480, 20, worktimeWeekday, 0},
-			{"rule_shift_nolate", 0, 480, 20, worktimeSaturday, 120},
-			{"rule_shift_nolate", 0, 480, 20, worktimeSunday, 0},
-			{"rule_shift_nolate", 0, 480, 20, worktimeHoliday, 480},
+			{"rule_1", 530, 480, 0, 0, worktimeWeekday, 50},
+			{"rule_1", 530, 480, 0, 0, worktimeSaturday, 50},
+			{"rule_1", 530, 480, 0, 0, worktimeSunday, 50},
+			{"rule_1", 530, 480, 0, 0, worktimeHoliday, 50},
+			{"rule_2", 530, 480, 0, 0, worktimeWeekday, 50},
+			{"rule_longshift", 0, 480, 0, 600, worktimeWeekday, 180},
+			{"rule_longshift", 0, 480, 0, 600, worktimeSaturday, 300},
+			{"rule_longshift", 0, 480, 0, 600, worktimeSunday, 600},
+			{"rule_longshift", 0, 480, 0, 600, worktimeHoliday, 480},
+			{"rule_longshift", 0, 480, 20, 600, worktimeWeekday, 160},
+			{"rule_longshift", 0, 480, 20, 600, worktimeSaturday, 280},
+			{"rule_longshift", 0, 480, 20, 600, worktimeSunday, 600},
+			{"rule_longshift", 0, 480, 20, 600, worktimeHoliday, 460},
+			{"rule_longshift_nolate", 0, 480, 20, 600, worktimeWeekday, 180},
+			{"rule_longshift_nolate", 0, 480, 20, 600, worktimeSaturday, 300},
+			{"rule_longshift_nolate", 0, 480, 20, 600, worktimeSunday, 480},
+			{"rule_shift", 0, 480, 0, 600, worktimeWeekday, 0},
+			{"rule_shift", 0, 480, 0, 600, worktimeSaturday, 120},
+			{"rule_shift", 0, 480, 0, 600, worktimeSunday, 0},
+			{"rule_shift", 0, 480, 0, 600, worktimeHoliday, 480},
+			{"rule_shift", 0, 480, 20, 600, worktimeHoliday, 460},
+			{"rule_shift_nolate", 0, 480, 20, 600, worktimeWeekday, 0},
+			{"rule_shift_nolate", 0, 480, 20, 600, worktimeSaturday, 120},
+			{"rule_shift_nolate", 0, 480, 20, 600, worktimeSunday, 0},
+			{"rule_shift_nolate", 0, 480, 20, 600, worktimeHoliday, 480},
 		}
 		for _, tc := range cases {
-			if got := overtimeMinutes(tc.rule, tc.raw, tc.work, tc.late, tc.day); got != tc.want {
+			if got := overtimeMinutes(tc.rule, tc.raw, tc.work, tc.late, tc.scan, tc.day); got != tc.want {
 				t.Fatalf("%s raw=%d late=%d day=%d = %d, want %d",
 					tc.rule, tc.raw, tc.late, tc.day, got, tc.want)
 			}

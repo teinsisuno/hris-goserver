@@ -203,7 +203,9 @@ func (h *handler) groupingIndex(w http.ResponseWriter, r *http.Request) {
 			Joins("JOIN employee_group_masters g ON g.id = gm.employee_group_master_id AND g.deleted_at IS NULL").
 			Where("gm.employee_id IN ? AND gm.deleted_at IS NULL", ids)
 		if p != nil {
-			mq = mq.Where("gm.start_date <= ?", p.StartDate)
+			// Baris lama dengan start_date NULL dianggap berlaku sejak awal
+			// (kalah oleh baris bertanggal pada label yang sama).
+			mq = mq.Where("(gm.start_date IS NULL OR gm.start_date <= ?)", p.StartDate)
 		}
 		mq.Scan(&rows)
 

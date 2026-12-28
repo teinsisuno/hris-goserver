@@ -50,6 +50,7 @@ func TestPeriodBoardSettings(t *testing.T) {
 		Data struct {
 			DisplayGroupLabel string           `json:"display_group_label"`
 			DisplayTabs       []map[string]any `json:"display_tabs"`
+			DefaultBankName   string           `json:"default_bank_name"`
 			Labels            []string         `json:"labels"`
 			Masters           []map[string]any `json:"masters"`
 		} `json:"data"`
@@ -60,8 +61,11 @@ func TestPeriodBoardSettings(t *testing.T) {
 	if resp.Data.DisplayGroupLabel != "MANAJEMEN GAJI" || resp.Data.DisplayTabs == nil || len(resp.Data.DisplayTabs) != 0 {
 		t.Fatalf("default settings = %+v", resp.Data)
 	}
+	if resp.Data.DefaultBankName != "UOB" {
+		t.Fatalf("default bank = %q, want UOB", resp.Data.DefaultBankName)
+	}
 
-	rec = put(`{"display_group_label":"MANAJEMEN GAJI","display_tabs":[{"id":"v1","name":"Harian","codes":["A"]}]}`)
+	rec = put(`{"display_group_label":"MANAJEMEN GAJI","default_bank_name":"BCA","display_tabs":[{"id":"v1","name":"Harian","codes":["A"]}]}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT status = %d body %s", rec.Code, rec.Body.String())
 	}
@@ -72,6 +76,9 @@ func TestPeriodBoardSettings(t *testing.T) {
 	}
 	if len(resp.Data.DisplayTabs) != 1 || resp.Data.DisplayTabs[0]["name"] != "Harian" {
 		t.Fatalf("saved tabs = %+v, want 1 tab Harian", resp.Data.DisplayTabs)
+	}
+	if resp.Data.DefaultBankName != "BCA" {
+		t.Fatalf("saved default bank = %q, want BCA", resp.Data.DefaultBankName)
 	}
 
 	rec = put(`{"display_group_label":"MANAJEMEN GAJI","display_tabs":"bukan-array"}`)

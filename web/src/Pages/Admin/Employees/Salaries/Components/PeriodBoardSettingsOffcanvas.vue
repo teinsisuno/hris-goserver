@@ -29,6 +29,7 @@ const saveMsg = ref(null)
 const groupLabels = ref([])
 const groupMasters = ref([])
 const displayGroupLabel = ref('MANAJEMEN GAJI')
+const defaultBankName = ref('UOB')
 const displayTabs = ref([])
 const activeDisplayTab = ref(null)
 const newTabName = ref('')
@@ -46,6 +47,7 @@ const activeDisplayTabObj = computed(
 function applyResponse(data) {
     const payload = data ?? {}
     displayGroupLabel.value = payload.display_group_label || 'MANAJEMEN GAJI'
+    defaultBankName.value = payload.default_bank_name || 'UOB'
     groupLabels.value = Array.isArray(payload.labels) ? payload.labels : []
     groupMasters.value = Array.isArray(payload.masters) ? payload.masters : []
     displayTabs.value = Array.isArray(payload.display_tabs)
@@ -109,6 +111,7 @@ async function saveSettings() {
     try {
         const res = await put(ENDPOINT, {
             display_group_label: displayGroupLabel.value,
+            default_bank_name: defaultBankName.value.trim() || 'UOB',
             display_tabs: displayTabs.value.map((t) => ({
                 id: String(t.id),
                 name: String(t.name || '').slice(0, 100),
@@ -173,6 +176,16 @@ watch(
                 <select id="pb-group-label" v-model="displayGroupLabel" class="ui-select" :disabled="!canEdit">
                     <option v-for="label in groupLabels" :key="label" :value="label">{{ label }}</option>
                 </select>
+            </div>
+
+            <div class="ui-field">
+                <label class="ui-label" for="pb-default-bank">Bank default (pot. bank Rp0)</label>
+                <input id="pb-default-bank" v-model="defaultBankName" type="text" maxlength="100"
+                    placeholder="UOB" class="ui-input" :disabled="!canEdit" />
+                <p class="text-xs text-(--text-muted) mt-1">
+                    Saat Update Data, karyawan dengan nama bank ini mendapat pot. bank Rp0;
+                    nama bank lain (atau kosong) mendapat pot. bank Rp2.000.
+                </p>
             </div>
 
             <div class="rounded-md border border-(--border-soft) p-3 space-y-2">

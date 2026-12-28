@@ -82,6 +82,22 @@ func TestRefreshSnapshotsForRows(t *testing.T) {
 	g5 := masterID("5", "SHIFT")
 	g6 := masterID("6", "SHIFT")
 	g7 := masterID("7", "SHIFT")
+	g8 := masterID("8", "LEGACY")
+	g9 := masterID("9", "TIDAK ADA TAB")
+	settingLabels := []string{"POLA KERJA", "KELOMPOK PENGGAJIAN", "SHIFT", "LEGACY"}
+	settingIDs := []int64{}
+	for i, label := range settingLabels {
+		tabID := fmt.Sprintf("ZZTAB%d%s", i, tag)
+		if err := gdb.Exec(`INSERT INTO employee_group_settings
+			(uuid, tab_id, tab_name, group_label, filters, is_active, sort_order, created_at, updated_at)
+			VALUES (?, ?, ?, ?, '[]', 1, ?, ?, ?)`,
+			uuid4(), tabID, label, label, i, now, now).Error; err != nil {
+			t.Fatalf("insert setting %s: %v", label, err)
+		}
+		var id int64
+		gdb.Raw(`SELECT id FROM employee_group_settings WHERE tab_id = ?`, tabID).Scan(&id)
+		settingIDs = append(settingIDs, id)
+	}
 	periodStart := fmt.Sprintf("%04d-%02d-01", year, month)
 	prevStart := time.Date(year, time.Month(month), 1, 0, 0, 0, 0, time.UTC).
 		AddDate(0, -1, 0).Format("2006-01-02")
@@ -94,14 +110,17 @@ func TestRefreshSnapshotsForRows(t *testing.T) {
 			t.Fatalf("insert group member %d: %v", mid, err)
 		}
 	}
-	// Aturan kanban: ambil start_date terbesar yang <= periodStart.
+	// Snapshot mengambil seluruh baris aktif employee_group_members; per label
+	// start_date terbesar (tie-break id terbesar) menang.
 	mkMember(g1, prevStart)   // POLA KERJA: lebih tua, kalah dari g2 walau id lebih kecil
 	mkMember(g2, periodStart) // POLA KERJA: terdekat periode
-	mkMember(g3, periodStart) // KELOMPOK PENGGAJIAN: berlaku
-	mkMember(g4, nextStart)   // KELOMPOK PENGGAJIAN: setelah periode → diabaikan
+	mkMember(g3, periodStart) // KELOMPOK PENGGAJIAN: kalah dari tanggal lebih baru
+	mkMember(g4, nextStart)   // KELOMPOK PENGGAJIAN: start_date terbesar menang
 	mkMember(g5, periodStart) // SHIFT: tie-break id terbesar → g6
 	mkMember(g6, periodStart)
-	mkMember(g7, nil) // SHIFT: start_date NULL → diabaikan
+	mkMember(g7, nil) // SHIFT: start_date NULL kalah dari tanggal terbaru → g6
+	mkMember(g8, nil) // LEGACY: satu-satunya baris ber-start_date NULL → tetap masuk
+	mkMember(g9, nil) // TIDAK ADA TAB: label tanpa setting tab → tidak masuk snapshot
 
 	compCode := fmt.Sprintf("ZZ_SNAP_COMP_%d", suffix)
 	if err := gdb.Exec(`INSERT INTO salary_components
@@ -139,7 +158,8 @@ func TestRefreshSnapshotsForRows(t *testing.T) {
 		gdb.Exec(`DELETE FROM salary_components WHERE id = ?`, compID)
 		gdb.Exec(`DELETE FROM employee_salaries WHERE employee_id = ?`, empID)
 		gdb.Exec(`DELETE FROM employee_group_members WHERE employee_id = ?`, empID)
-		gdb.Exec(`DELETE FROM employee_group_masters WHERE id IN ?`, []int64{g1, g2, g3, g4, g5, g6, g7})
+		gdb.Exec(`DELETE FROM employee_group_masters WHERE id IN ?`, []int64{g1, g2, g3, g4, g5, g6, g7, g8, g9})
+		gdb.Exec(`DELETE FROM employee_group_settings WHERE id IN ?`, settingIDs)
 		gdb.Exec(`DELETE FROM employee_period_members WHERE employee_id = ?`, empID)
 		gdb.Exec(`DELETE FROM employees WHERE id = ?`, empID)
 		gdb.Exec(`DELETE FROM pay_periods WHERE id = ?`, periodID)
@@ -170,8 +190,8 @@ func TestRefreshSnapshotsForRows(t *testing.T) {
 	if err := json.Unmarshal(stored.Groups, &groups); err != nil {
 		t.Fatalf("decode groups %q: %v", string(stored.Groups), err)
 	}
-	if len(groups) != 3 {
-		t.Fatalf("groups len = %d, want 3 (dedupe per label): %+v", len(groups), groups)
+	if len(groups) != 4 {
+		t.Fatalf("groups len = %d, want 4 (dedupe per label + baris NULL): %+v", len(groups), groups)
 	}
 	byLabel := map[string]periodGroupSnapshot{}
 	for _, g := range groups {
@@ -180,11 +200,17 @@ func TestRefreshSnapshotsForRows(t *testing.T) {
 	if g := byLabel["POLA KERJA"]; g.MasterID != g2 || g.Code == "" || g.Name == "" {
 		t.Errorf("POLA KERJA snapshot = %+v, want master_id %d (start_date terdekat)", g, g2)
 	}
-	if g := byLabel["KELOMPOK PENGGAJIAN"]; g.MasterID != g3 {
-		t.Errorf("KELOMPOK PENGGAJIAN snapshot = %+v, want master_id %d (yang masa depan diabaikan)", g, g3)
+	if g := byLabel["KELOMPOK PENGGAJIAN"]; g.MasterID != g4 {
+		t.Errorf("KELOMPOK PENGGAJIAN snapshot = %+v, want master_id %d (start_date terbesar menang)", g, g4)
 	}
 	if g := byLabel["SHIFT"]; g.MasterID != g6 {
-		t.Errorf("SHIFT snapshot = %+v, want master_id %d (tie-break id terbesar, NULL diabaikan)", g, g6)
+		t.Errorf("SHIFT snapshot = %+v, want master_id %d (tie-break id terbesar, baris NULL kalah oleh tanggal)", g, g6)
+	}
+	if g := byLabel["LEGACY"]; g.MasterID != g8 {
+		t.Errorf("LEGACY snapshot = %+v, want master_id %d (baris start_date NULL tetap masuk)", g, g8)
+	}
+	if _, ok := byLabel["TIDAK ADA TAB"]; ok {
+		t.Errorf("label tanpa setting tab tidak boleh masuk snapshot: %+v", groups)
 	}
 
 	var sal salarySnapshot
@@ -271,8 +297,8 @@ func TestApplyMembershipWritesSnapshots(t *testing.T) {
 		gdb.Raw(`SELECT id FROM employee_group_masters WHERE code = ?`, code).Scan(&id)
 		return id
 	}
-	oldMaster := mkMaster("1", "POLA KERJA")
-	newMaster := mkMaster("2", "POLA KERJA")
+	oldMaster := mkMaster("1", "BASE_GROUP")
+	newMaster := mkMaster("2", "BASE_GROUP")
 	mkMembership := func(masterID int64, startDate string) int64 {
 		if err := gdb.Exec(`INSERT INTO employee_group_members
 			(uuid, employee_id, employee_group_master_id, work_base_id, start_date, created_at, updated_at)
@@ -400,6 +426,11 @@ func TestPeriodUpdateDataRefreshesSnapshots(t *testing.T) {
 	}
 	var empID int64
 	gdb.Raw(`SELECT id FROM employees WHERE employee_code = ?`, empCode).Scan(&empID)
+	if err := gdb.Exec(`INSERT INTO employee_profiles
+		(uuid, employee_id, bank_name, created_at, updated_at)
+		VALUES (?, ?, 'BCA', ?, ?)`, uuid4(), empID, now, now).Error; err != nil {
+		t.Fatalf("insert profile: %v", err)
+	}
 	if err := gdb.Exec(`INSERT INTO employee_period_members
 		(uuid, employee_id, pay_period_id, work_base_id, created_at, updated_at)
 		VALUES (?, ?, ?, ?, ?, ?)`, uuid4(), empID, periodID, wbID, now, now).Error; err != nil {
@@ -408,7 +439,7 @@ func TestPeriodUpdateDataRefreshesSnapshots(t *testing.T) {
 	groupCode := "ZUG" + tag
 	if err := gdb.Exec(`INSERT INTO employee_group_masters
 		(uuid, work_base_id, group_label, name, code, is_active, created_at, updated_at)
-		VALUES (?, ?, 'POLA KERJA', ?, ?, 1, ?, ?)`,
+		VALUES (?, ?, 'BASE_GROUP', ?, ?, 1, ?, ?)`,
 		uuid4(), wbID, groupCode, groupCode, now, now).Error; err != nil {
 		t.Fatalf("insert master: %v", err)
 	}
@@ -450,6 +481,7 @@ func TestPeriodUpdateDataRefreshesSnapshots(t *testing.T) {
 		gdb.Exec(`DELETE FROM employee_group_members WHERE employee_id = ?`, empID)
 		gdb.Exec(`DELETE FROM employee_group_masters WHERE id = ?`, masterID)
 		gdb.Exec(`DELETE FROM employee_period_members WHERE employee_id = ?`, empID)
+		gdb.Exec(`DELETE FROM employee_profiles WHERE employee_id = ?`, empID)
 		gdb.Exec(`DELETE FROM employees WHERE id = ?`, empID)
 		gdb.Exec(`DELETE FROM pay_periods WHERE id = ?`, periodID)
 		gdb.Exec(`DELETE FROM work_bases WHERE id = ?`, wbID)
@@ -502,8 +534,20 @@ func TestPeriodUpdateDataRefreshesSnapshots(t *testing.T) {
 	}
 	gdb.Raw(`SELECT manual_insentif, pot_bank, revisi FROM employee_period_members
 		WHERE employee_id = ? AND pay_period_id = ?`, empID, periodID).Scan(&manual)
-	if manual.ManualInsentif != 111 || manual.PotBank != 222 || manual.Revisi != -333 {
-		t.Fatalf("update data menimpa kolom manual: %+v", manual)
+	if manual.ManualInsentif != 111 || manual.PotBank != 2000 || manual.Revisi != -333 {
+		t.Fatalf("pot_bank/manual setelah update data = %+v, want manual 111/2000/-333", manual)
+	}
+
+	// Bank sama dengan bank default (case-insensitive) → pot_bank 0.
+	gdb.Exec(`UPDATE employee_profiles SET bank_name = 'uob' WHERE employee_id = ?`, empID)
+	rec = callUpdate()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status update bank UOB = %d, body %s", rec.Code, rec.Body.String())
+	}
+	gdb.Raw(`SELECT manual_insentif, pot_bank, revisi FROM employee_period_members
+		WHERE employee_id = ? AND pay_period_id = ?`, empID, periodID).Scan(&manual)
+	if manual.PotBank != 0 || manual.ManualInsentif != 111 || manual.Revisi != -333 {
+		t.Fatalf("pot_bank bank default = %+v, want 0 dengan manual tetap", manual)
 	}
 
 	// Periode terkunci: update data ditolak dan snapshot tidak berubah.

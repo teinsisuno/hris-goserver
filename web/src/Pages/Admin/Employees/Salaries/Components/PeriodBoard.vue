@@ -309,7 +309,7 @@ async function commitEdit(item) {
 
 async function updateData() {
     if (!canManage.value || isUpdatingData.value) return
-    if (!confirm(`Ambil ulang snapshot group & komponen gaji untuk ${periodName.value}? Nilai manual tidak ditimpa.`)) return
+    if (!confirm(`Ambil ulang snapshot group, komponen gaji, & pot. bank untuk ${periodName.value}? Manual insentif dan revisi tidak ditimpa.`)) return
     isUpdatingData.value = true
     try {
         const response = await post('/api/v1/employees/grouping/period/update-data', {
@@ -522,7 +522,7 @@ async function carryForward() {
                             variant="ghost"
                             size="sm"
                             :loading="isUpdatingData"
-                            title="Ambil ulang snapshot group dan komponen gaji dari data terbaru"
+                            title="Ambil ulang snapshot group, komponen gaji, dan pot. bank dari data terbaru"
                             @click="updateData"
                         >
                             <template #icon-left><i class="bx bx-refresh text-base"></i></template>

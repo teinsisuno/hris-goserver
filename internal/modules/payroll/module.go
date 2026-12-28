@@ -53,6 +53,7 @@ func Mount(r chi.Router, d *core.Deps) {
 			r.With(auth.RequireAnyResourceScope(
 				auth.ResourceScope{Resource: "payroll_configs", Scope: auth.ScopeView},
 				auth.ResourceScope{Resource: "payroll_records", Scope: auth.ScopeView},
+				auth.ResourceScope{Resource: "payroll_payslips", Scope: auth.ScopeView},
 			)).Get("/configs/{type}", h.configShow)
 			r.With(auth.RequireUpdate("payroll_configs")).Put("/configs/{type}", h.configUpdate)
 

@@ -5,14 +5,17 @@ import (
 	"net/http"
 	"strings"
 
+	"gorm.io/gorm"
+
 	"hris/internal/auth"
 	"hris/internal/httpx"
 )
 
 const (
-	periodBoardSettingsGroup = "employees"
-	periodBoardSettingsKey   = "period_member_board"
-	periodBoardDefaultLabel  = "MANAJEMEN GAJI"
+	periodBoardSettingsGroup   = "employees"
+	periodBoardSettingsKey     = "period_member_board"
+	periodBoardDefaultLabel    = "MANAJEMEN GAJI"
+	periodBoardDefaultBankName = "UOB"
 )
 
 type periodBoardTab struct {
@@ -24,15 +27,21 @@ type periodBoardTab struct {
 type periodBoardConfig struct {
 	DisplayGroupLabel string           `json:"display_group_label"`
 	DisplayTabs       []periodBoardTab `json:"display_tabs"`
+	DefaultBankName   string           `json:"default_bank_name"`
 }
 
 func (h *handler) loadPeriodBoardConfig() periodBoardConfig {
+	return loadPeriodBoardConfigDB(h.db())
+}
+
+func loadPeriodBoardConfigDB(db *gorm.DB) periodBoardConfig {
 	cfg := periodBoardConfig{
 		DisplayGroupLabel: periodBoardDefaultLabel,
 		DisplayTabs:       []periodBoardTab{},
+		DefaultBankName:   periodBoardDefaultBankName,
 	}
 	var raw string
-	h.db().Table("system_settings").Select("value").
+	db.Table("system_settings").Select("value").
 		Where("`key` = ? AND deleted_at IS NULL", periodBoardSettingsKey).Limit(1).Scan(&raw)
 	if strings.TrimSpace(raw) == "" {
 		return cfg
@@ -46,6 +55,9 @@ func (h *handler) loadPeriodBoardConfig() periodBoardConfig {
 	}
 	if stored.DisplayTabs != nil {
 		cfg.DisplayTabs = stored.DisplayTabs
+	}
+	if strings.TrimSpace(stored.DefaultBankName) != "" {
+		cfg.DefaultBankName = strings.TrimSpace(stored.DefaultBankName)
 	}
 	for i := range cfg.DisplayTabs {
 		if cfg.DisplayTabs[i].Codes == nil {
@@ -79,6 +91,7 @@ func (h *handler) periodBoardPayload(cfg periodBoardConfig) httpx.H {
 	return httpx.H{
 		"display_group_label": cfg.DisplayGroupLabel,
 		"display_tabs":        cfg.DisplayTabs,
+		"default_bank_name":   cfg.DefaultBankName,
 		"labels":              labels,
 		"masters":             masterList,
 	}
@@ -93,6 +106,7 @@ func (h *handler) periodBoardSettingsPut(w http.ResponseWriter, r *http.Request)
 	var body struct {
 		DisplayGroupLabel string          `json:"display_group_label"`
 		DisplayTabs       json.RawMessage `json:"display_tabs"`
+		DefaultBankName   string          `json:"default_bank_name"`
 	}
 	if err := decodeJSON(r, &body); err != nil {
 		validationErr(w, "display_tabs", "Data tidak terbaca.")
@@ -118,9 +132,13 @@ func (h *handler) periodBoardSettingsPut(w http.ResponseWriter, r *http.Request)
 	cfg := periodBoardConfig{
 		DisplayGroupLabel: strings.TrimSpace(body.DisplayGroupLabel),
 		DisplayTabs:       tabs,
+		DefaultBankName:   strings.TrimSpace(body.DefaultBankName),
 	}
 	if cfg.DisplayGroupLabel == "" {
 		cfg.DisplayGroupLabel = periodBoardDefaultLabel
+	}
+	if cfg.DefaultBankName == "" {
+		cfg.DefaultBankName = periodBoardDefaultBankName
 	}
 	value, err := json.Marshal(cfg)
 	if err != nil {

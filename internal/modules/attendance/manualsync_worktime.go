@@ -124,15 +124,18 @@ func rawWorkMinutes(rule string, checkIn, checkOut, scheduleIn *time.Time, late 
 }
 
 // overtimeMinutes implements the §9.3 table. Holiday outranks Sunday, Sunday
-// outranks Saturday.
-func overtimeMinutes(rule string, raw, workHour, late int, day worktimeDayKind) int {
+// outranks Saturday. scan is the full check_out − check_in duration in minutes.
+func overtimeMinutes(rule string, raw, workHour, late, scan int, day worktimeDayKind) int {
 	switch rule {
 	case "rule_1", "rule_2":
 		return maxInt(0, raw-workHour)
 	case "rule_longshift":
 		switch day {
-		case worktimeHoliday, worktimeSunday:
+		case worktimeHoliday:
 			return maxInt(0, 480-late)
+		case worktimeSunday:
+			// Hari Minggu tanpa batas 480-late: seluruh jam scan dihitung lembur.
+			return maxInt(0, scan)
 		case worktimeSaturday:
 			return maxInt(0, 300-late)
 		default:
@@ -216,7 +219,11 @@ func worktimeScanResult(in worktimeInput, cfg worktimeConfig, day worktimeDayKin
 	late := lateMinutes(in.CheckIn, in.ScheduleIn, cfg.LateTolerance)
 	rule := selectWorktimeRule(cfg, in.EmployeeType, in.Family)
 	raw = rawWorkMinutes(rule, in.CheckIn, in.CheckOut, in.ScheduleIn, late)
-	overtime = overtimeMinutes(rule, raw, workHour, late, day)
+	scan := 0
+	if in.CheckIn != nil && in.CheckOut != nil {
+		scan = maxInt(0, int(in.CheckOut.Sub(*in.CheckIn).Minutes()))
+	}
+	overtime = overtimeMinutes(rule, raw, workHour, late, scan, day)
 	if cfg.RoundingTolerance > 0 {
 		overtime = roundUpInterval(overtime, 30, cfg.RoundingTolerance-1)
 	}

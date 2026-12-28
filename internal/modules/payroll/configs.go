@@ -14,10 +14,30 @@ import (
 )
 
 func configDefault(configType string) any {
-	if configType == "gaji_karyawan" {
+	switch configType {
+	case "gaji_karyawan":
 		return defaultPayrollConfig()
+	case "payslip_template":
+		return map[string]any{"template": "krj"}
 	}
 	return []any{}
+}
+
+// configTypeSupported membatasi tipe konfigurasi payroll yang boleh dibaca/ditulis
+// lewat /api/v1/payroll/configs/{type}.
+func configTypeSupported(configType string) bool {
+	return configType == "gaji_karyawan" || configType == "payslip_template"
+}
+
+// validPayslipTemplate memastikan template slip hanya salah satu yang dikenal.
+// "maja" sudah diterima di penyimpanan meski tampilannya menyusul.
+func validPayslipTemplate(raw any) bool {
+	cfg, ok := raw.(map[string]any)
+	if !ok {
+		return false
+	}
+	template, ok := cfg["template"].(string)
+	return ok && (template == "krj" || template == "maja")
 }
 
 func validPayrollSections(raw any) bool {
@@ -60,7 +80,7 @@ func validPayrollSections(raw any) bool {
 
 func (h *handler) configShow(w http.ResponseWriter, r *http.Request) {
 	configType := chi.URLParam(r, "type")
-	if configType != "gaji_karyawan" {
+	if !configTypeSupported(configType) {
 		httpx.Validation(w, map[string][]string{"type": {"Tipe konfigurasi payroll tidak dikenal."}})
 		return
 	}
@@ -131,7 +151,7 @@ func (h *handler) configShow(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 	configType := chi.URLParam(r, "type")
-	if configType != "gaji_karyawan" {
+	if !configTypeSupported(configType) {
 		httpx.Validation(w, map[string][]string{"type": {"Tipe konfigurasi payroll tidak dikenal."}})
 		return
 	}
@@ -141,20 +161,27 @@ func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 		invalid(w, "config", "Konfigurasi wajib diisi.")
 		return
 	}
-	switch typed := value.(type) {
-	case map[string]any:
-		if !validPayrollSections(typed["sections"]) {
-			invalid(w, "config", "Konfigurasi payroll wajib memiliki sections dengan minimal satu kode grup.")
+	if configType == "payslip_template" {
+		if !validPayslipTemplate(value) {
+			invalid(w, "config", "Template slip gaji harus 'krj' atau 'maja'.")
 			return
 		}
-	case []any:
-		if !validPayrollSections(typed) {
-			invalid(w, "config", "Konfigurasi payroll wajib memiliki sections dengan minimal satu kode grup.")
+	} else {
+		switch typed := value.(type) {
+		case map[string]any:
+			if !validPayrollSections(typed["sections"]) {
+				invalid(w, "config", "Konfigurasi payroll wajib memiliki sections dengan minimal satu kode grup.")
+				return
+			}
+		case []any:
+			if !validPayrollSections(typed) {
+				invalid(w, "config", "Konfigurasi payroll wajib memiliki sections dengan minimal satu kode grup.")
+				return
+			}
+		default:
+			invalid(w, "config", "Konfigurasi harus berupa objek atau daftar.")
 			return
 		}
-	default:
-		invalid(w, "config", "Konfigurasi harus berupa objek atau daftar.")
-		return
 	}
 	encoded, err := json.Marshal(value)
 	if err != nil {
