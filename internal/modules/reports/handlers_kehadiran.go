@@ -83,6 +83,11 @@ func (h *handler) buildKehadiran(f *filters) httpx.H {
 		}
 	}
 
+	revisi := map[int64]float64{}
+	if f.WithRevisi {
+		revisi = h.loadPeriodMemberRevisi(p.ID, f.WorkBaseID)
+	}
+
 	masters := h.groupMasters()
 	byGroup := map[string][]httpx.H{}
 	catalog := map[string]*groupBucket{}
@@ -198,6 +203,7 @@ func (h *handler) buildKehadiran(f *filters) httpx.H {
 		if len(rows) == 0 {
 			continue
 		}
+		applyKehadiranRevisi(plan, rows, revisi)
 		showInsentif := false
 		jam, uang, insentif := 0.0, 0.0, 0.0
 		for _, row := range rows {
@@ -239,6 +245,10 @@ func (h *handler) buildKehadiran(f *filters) httpx.H {
 // OT/LM and Total Jam columns. The Jakarta section tracks attendance status and
 // uang makan only, so its jam columns are hidden in both UI and Excel export.
 func sectionHidesJam(plan sectionPlan) bool {
+	return sectionIsJakarta(plan)
+}
+
+func sectionIsJakarta(plan sectionPlan) bool {
 	if strings.Contains(strings.ToUpper(plan.Label), "JAKARTA") {
 		return true
 	}
@@ -251,6 +261,39 @@ func sectionHidesJam(plan sectionPlan) bool {
 		}
 	}
 	return true
+}
+
+// applyKehadiranRevisi adds the manual period revisi to Total Uang Makan rows
+// of the Jakarta section only (and therefore to its section total).
+func applyKehadiranRevisi(plan sectionPlan, rows []httpx.H, revisi map[int64]float64) {
+	if !sectionIsJakarta(plan) {
+		return
+	}
+	for _, row := range rows {
+		empID := int64(num(row["id"]))
+		value, ok := revisi[empID]
+		if !ok || value == 0 {
+			continue
+		}
+		row["total_uang_makan"] = round2(num(row["total_uang_makan"]) + value)
+	}
+}
+
+func (h *handler) loadPeriodMemberRevisi(periodID, workBaseID int64) map[int64]float64 {
+	out := map[int64]float64{}
+	if periodID <= 0 || workBaseID <= 0 {
+		return out
+	}
+	var rows []struct {
+		EmployeeID int64   `gorm:"column:employee_id"`
+		Revisi     float64 `gorm:"column:revisi"`
+	}
+	h.d.DB.Raw(`SELECT employee_id, revisi FROM employee_period_members
+		WHERE pay_period_id = ? AND work_base_id = ?`, periodID, workBaseID).Scan(&rows)
+	for _, row := range rows {
+		out[row.EmployeeID] = row.Revisi
+	}
+	return out
 }
 
 func mapAttendanceStatus(status string, isHoliday bool) string {
