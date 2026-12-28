@@ -510,12 +510,16 @@ func (e *overtimeEngine) overtimeMultiplier(minutes int, wpID *int64) int {
 }
 
 // sundayMultiplier returns the Sunday/lembur-minggu multiplier for lmMinutes:
-// max(0, (lmMinutes-60)*2).
+// lm > 10 jam → max(0, (lmMinutes-120)*2); selain itu max(0, (lmMinutes-60)*2).
 func sundayMultiplier(lmMinutes int) int {
-	if lmMinutes <= 60 {
+	deduction := 60
+	if lmMinutes > 10*60 {
+		deduction = 2 * 60
+	}
+	if lmMinutes <= deduction {
 		return 0
 	}
-	return (lmMinutes - 60) * 2
+	return (lmMinutes - deduction) * 2
 }
 
 // workdayMultiplier resolves the weekday overtime multiplier: first from
@@ -606,7 +610,8 @@ func calculateManualWithEngine(e *overtimeEngine, minutes int, wpID *int64, isHo
 		isLmDay = isHoliday || isSunday
 	}
 	if isLmDay {
-		// LM count = (LM − 1 jam) × 2, dalam menit berbobot
+		// LM count dalam menit berbobot: LM > 10 jam → (LM − 2 jam) × 2;
+		// selain itu (LM − 1 jam) × 2
 		// (contoh: LM 8 jam → 480 menit → (480−60)×2 = 840 menit = 14 jam).
 		return calcResult{LM: minutes, LMCount: sundayMultiplier(minutes)}
 	}

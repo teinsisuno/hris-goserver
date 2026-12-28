@@ -349,7 +349,7 @@ Berlaku untuk semua rule: `late = max(0, check_in − schedule_in − toleransi)
 Setelah hasil rule dihitung:
 - `maks_lembur` per jenis hari kalender (`workday`/`saturday`/`sunday_holiday`) memotong hasil bila > 0. `0` = tanpa batas.
 - Kolom penyimpanan: workday dan Sabtu → `overtime`; Minggu dan libur → `lm`. Minggu pada rule_shift mengikuti workday → `overtime`.
-- Multiplier mengikuti kolom: `overtime` memakai `overtime_rules` + `overtime_rule_details`; `lm` = `max(0, (lm − 60) × 2)` menit.
+- Multiplier mengikuti kolom: `overtime` memakai `overtime_rules` + `overtime_rule_details`; `lm` = `(lm − 2 jam) × 2` bila lm > 10 jam, selain itu `max(0, (lm − 1 jam) × 2)` menit.
 - Hasil negatif selalu 0.
 - Hari yang dicentang mati di UM-OV tidak dihitung (`overtime`/`lm`/count = 0).
 - Rule dipilih dari `hitung-lembur-kalkulasi-ov.rules[pola][P/S/ML]`; tidak ada entri → `rule_2`.
@@ -357,7 +357,7 @@ Setelah hasil rule dihitung:
 
 ### 15.2 Template uang
 
-Waktu yang dipakai adalah `overtime`/`lm` mentah (belum dimultiplier). Uang memakai jam (`menit / 60`). Rupiah dibulatkan ke bilangan bulat.
+Waktu yang dipakai adalah `overtime`/`lm` mentah (belum dimultiplier). Uang memakai jam (`menit / 60`). Nominal uang lembur harian **tidak dibulatkan** ke rupiah penuh (disimpan dengan desimal) agar jumlah sebulan sama dengan total jam × rate; uang makan mengikuti aturan tarifnya sendiri.
 
 - **ulembur_general**: rate/jam = `(gaji_pokok + tunjangan + tunjangan_masa_kerja) / 173`; uang/hari = `(count menit / 60) × rate`; count = `overtime_count` atau `lm_count` sesuai kolom hari.
 - **ulembur_spesifik**: rate/jam = `gaji_pokok / 173`; sisanya sama.

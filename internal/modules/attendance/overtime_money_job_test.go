@@ -340,10 +340,6 @@ func TestHitungUangJobAtomic(t *testing.T) {
 	}
 
 	rate := (3460000.0 + 100000 + 50000) / 173
-	if expectedA := math.Round(1.5 * rate); expectedA != 31301 {
-		t.Fatalf("test math drift: expected A nominal = %v, want 31301", expectedA)
-	}
-
 	rowA, ok := rows[fmt.Sprintf("%d|%s", empA, workDate)]
 	if !ok {
 		t.Fatalf("employee A daily row on %s missing", workDate)
@@ -354,8 +350,8 @@ func TestHitungUangJobAtomic(t *testing.T) {
 	if !moneyClose(rowA.LemburHitung, 1.5) {
 		t.Errorf("A lembur_hitung = %v, want 1.5", rowA.LemburHitung)
 	}
-	if !moneyClose(rowA.Nominal, 31301) {
-		t.Errorf("A nominal = %v, want 31301", rowA.Nominal)
+	if !moneyClose(rowA.Nominal, 1.5*rate) {
+		t.Errorf("A nominal = %v, want %v", rowA.Nominal, 1.5*rate)
 	}
 	if rowA.UMCode.Valid {
 		t.Errorf("A um_code = %q, want NULL", rowA.UMCode.String)
@@ -884,7 +880,7 @@ func TestHitungUangJobPeriodEndInsentif(t *testing.T) {
 	// The daily nominal proves the salary cutoff is the period end: the later
 	// salary row is only in effect at periodEnd, not at effectiveEnd.
 	rate := (4000000.0 + 200000 + 60000) / 173
-	wantDaily := math.Round(1.0 * rate)
+	wantDaily := 1.0 * rate
 	if !moneyClose(daily.Nominal, wantDaily) {
 		t.Errorf("daily nominal = %v, want %v (later salary effective at period end)", daily.Nominal, wantDaily)
 	}

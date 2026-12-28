@@ -59,6 +59,8 @@ func moneyCount(in moneyInput) int {
 }
 
 // computeUlemburMoney charges raw count minutes at the given hourly rate.
+// Nominal harian sengaja tidak dibulatkan ke rupiah penuh: pembulatan per
+// hari membuat jumlah sebulan selisih beberapa rupiah dari total jam × rate.
 func computeUlemburMoney(in moneyInput, rate float64) moneyResult {
 	count := moneyCount(in)
 	if count <= 0 {
@@ -66,7 +68,7 @@ func computeUlemburMoney(in moneyInput, rate float64) moneyResult {
 	}
 	hours := float64(count) / 60
 	return moneyResult{
-		Nominal:     math.Round(hours * rate),
+		Nominal:     hours * rate,
 		LemburHours: hours,
 	}
 }

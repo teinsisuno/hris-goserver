@@ -94,19 +94,21 @@ async function save() {
       </label>
 
       <label
-        class="flex items-start gap-3 p-3 rounded-md border border-(--border-soft) bg-(--bg-card) select-none cursor-not-allowed opacity-60"
-        title="Template Maja belum tersedia"
+        class="flex items-start gap-3 p-3 rounded-md border cursor-pointer select-none transition-colors"
+        :class="selected === 'maja'
+          ? 'border-(--primary) bg-(--primary)/5'
+          : 'border-(--border-soft) bg-(--bg-card) hover:border-(--primary)/40'"
       >
         <input
           type="checkbox"
-          disabled
           :checked="selected === 'maja'"
-          class="mt-0.5 w-4 h-4 rounded border-(--border-strong) text-(--primary)"
+          class="mt-0.5 w-4 h-4 rounded border-(--border-strong) text-(--primary) focus:ring-(--primary)"
+          @click.prevent="selected = 'maja'"
         />
         <div>
           <div class="text-sm font-semibold text-(--text-main)">Template Maja</div>
           <div class="text-xs text-(--text-muted) mt-0.5">
-            Belum tersedia. Tampilannya akan dibuat menyusul — untuk sementara cetak memakai Template KRJ.
+            Template baru. Tampilannya akan dibuat menyusul — untuk sementara cetak tetap memakai Template KRJ.
           </div>
         </div>
       </label>

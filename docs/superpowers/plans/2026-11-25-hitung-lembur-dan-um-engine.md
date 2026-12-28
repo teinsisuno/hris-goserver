@@ -17,7 +17,7 @@
 - `rule_shift` Minggu = hari kerja (`overtime`); `rule_logshift` Minggu/libur = fixed 480 menit (`lm`), tidak terpengaruh keterlambatan/kurang jam.
 - `maks_lembur` memotong hasil rule per jenis hari kalender, sebelum multiplier.
 - Multiplier `overtime` dari `overtime_rules`; `lm` = `max(0, (lm − 60) × 2)` menit.
-- Uang memakai jam: `menit / 60`. Rupiah dibulatkan ke bilangan bulat.
+- Uang memakai jam: `menit / 60`. Nominal uang lembur harian tidak dibulatkan ke rupiah penuh (disimpan dengan desimal); pembulatan hanya saat tampil.
 - `um_code`: `DUA`, `Half`, `FULL`; report memakai kode baru (bukan dipetakan).
 - Template UM-OV: `umakan_general`, `ulembur_general`, `umakan_teknisi`, `ulembur_spesifik`, `tidak_dihitung`.
 - Rate teknisi terpisah: `work_day`, `sabtu`, `minggu`.

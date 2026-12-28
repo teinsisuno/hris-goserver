@@ -25,6 +25,7 @@ func TestComputeDayMoney(t *testing.T) {
 		gajiPokok   = 3_460_000
 		tunjangan   = 100_000
 		tjMasaKerja = 50_000
+		generalRate = float64(gajiPokok+tunjangan+tjMasaKerja) / 173
 	)
 
 	cases := []struct {
@@ -42,7 +43,7 @@ func TestComputeDayMoney(t *testing.T) {
 				TJMasakerja:   tjMasaKerja,
 				Day:           dayWorkday,
 			},
-			want: moneyResult{Nominal: 41_734, LemburHours: 2},
+			want: moneyResult{Nominal: 2 * generalRate, LemburHours: 2},
 		},
 		{
 			name: "ulembur_general falls back to LM count on Sunday",
@@ -54,7 +55,7 @@ func TestComputeDayMoney(t *testing.T) {
 				TJMasakerja: tjMasaKerja,
 				Day:         daySunday,
 			},
-			want: moneyResult{Nominal: 41_734, LemburHours: 2},
+			want: moneyResult{Nominal: 2 * generalRate, LemburHours: 2},
 		},
 		{
 			name: "ulembur_general overtime count wins when both present",
@@ -67,10 +68,10 @@ func TestComputeDayMoney(t *testing.T) {
 				TJMasakerja:   tjMasaKerja,
 				Day:           daySunday,
 			},
-			want: moneyResult{Nominal: 41_734, LemburHours: 2},
+			want: moneyResult{Nominal: 2 * generalRate, LemburHours: 2},
 		},
 		{
-			name: "ulembur_general short shift rounds down",
+			name: "ulembur_general short shift keeps fractional rupiah",
 			in: moneyInput{
 				Template:      "ulembur_general",
 				OvertimeCount: 60,
@@ -79,7 +80,7 @@ func TestComputeDayMoney(t *testing.T) {
 				TJMasakerja:   tjMasaKerja,
 				Day:           daySaturday,
 			},
-			want: moneyResult{Nominal: 20_867, LemburHours: 1},
+			want: moneyResult{Nominal: generalRate, LemburHours: 1},
 		},
 		{
 			name: "ulembur_spesifik uses gaji pokok only",

@@ -16,6 +16,10 @@ func TestSundayMultiplier(t *testing.T) {
 		want      int
 	}{
 		{"480 minutes", 480, 840},
+		{"600 minutes (10 jam)", 600, 1080},
+		{"601 minutes (> 10 jam)", 601, 962},
+		{"660 minutes (11 jam)", 660, 1080},
+		{"990 minutes (16,5 jam)", 990, 1740},
 		{"zero minutes", 0, 0},
 		{"30 minutes", 30, 0},
 		{"60 minutes", 60, 0},
