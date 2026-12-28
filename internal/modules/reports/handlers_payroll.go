@@ -157,6 +157,7 @@ type payRow struct {
 	BpjsPen      float64
 	Pph          float64
 	Cashbon      float64
+	PotonganLain float64
 	Pblt         float64
 	GajiBersih   float64
 	Notes        string
@@ -191,8 +192,8 @@ func (h *handler) loadPayrollRows(f *filters, segment string) []payRow {
 			LMCount: r.LmCount, LemburCount: r.LemburCount, Gaji: r.Gaji,
 			UpahLembur: r.UpahLembur, Revisi: r.Revisi, PremiHadir: r.PremiHadir,
 			GajiKotor: r.GajiKotor, BpjsTk: r.BpjsTk, BpjsKs: r.BpjsKs,
-			BpjsPen: r.BpjsPen, Pph: r.Pph, Cashbon: r.Cashbon, Pblt: r.Pblt,
-			GajiBersih: r.GajiBersih, Notes: r.Notes, NoUrut: r.NoUrut,
+			BpjsPen: r.BpjsPen, Pph: r.Pph, Cashbon: r.Cashbon, PotonganLain: r.PotonganLain,
+			Pblt: r.Pblt, GajiBersih: r.GajiBersih, Notes: r.Notes, NoUrut: r.NoUrut,
 			NIP: r.NIP, EmployeeCode: r.EmployeeCode,
 		})
 	}
@@ -254,6 +255,12 @@ func (h *handler) buildLaporanPayroll(f *filters, segment string) httpx.H {
 		if gender == "" {
 			gender = "-"
 		}
+		masaKerja := 0
+		if t, err := time.Parse("2006-01-02", joinDate); err == nil {
+			if end, err := time.Parse("2006-01-02", f.Period.EndDate); err == nil {
+				masaKerja = diffMonths(t, end)
+			}
+		}
 		data = append(data, httpx.H{
 			"id":                  row.ID,
 			"employee_id":         emp.ID,
@@ -263,7 +270,10 @@ func (h *handler) buildLaporanPayroll(f *filters, segment string) httpx.H {
 			"position":            firstNonEmpty(emp.Position, "-"),
 			"gender":              gender,
 			"join_year":           formatJoinDate(joinDate),
+			"masa_kerja":          masaKerja,
+			"status_ptkp":         firstNonEmpty(emp.PTKP, "-"),
 			"groups":              groups,
+			"is_extra":            false,
 			"bank_name":           firstNonEmpty(emp.BankName, "-"),
 			"bank_account_number": firstNonEmpty(emp.BankAccount, "-"),
 			"bank_account_name":   firstNonEmpty(emp.BankAccountName, "-"),
@@ -288,15 +298,126 @@ func (h *handler) buildLaporanPayroll(f *filters, segment string) httpx.H {
 			"bpjs_pen":            row.BpjsPen,
 			"cashbon":             row.Cashbon,
 			"pph":                 row.Pph,
+			"pot_bank":            row.PotonganLain,
 			"gaji_bersih":         row.GajiBersih,
 		})
 	}
-	_ = sections
+	if len(emps) > 0 {
+		data = h.appendLaporanPayrollExtras(data, f, segment, sections, included)
+	}
 
 	return httpx.H{
 		"data":   data,
 		"period": h.payrollPeriodPayload(f.Period, segment),
 	}
+}
+
+// ───────────────────────── extra employees (laporan payroll) ─────────────────────────
+
+type laporanExtraEmployee struct {
+	ID           int64  `gorm:"column:id"`
+	Nama         string `gorm:"column:nama"`
+	Kode         string `gorm:"column:kode"`
+	Gender       string `gorm:"column:gender"`
+	StatusPtkp   string `gorm:"column:status_ptkp"`
+	KomponenGaji string `gorm:"column:komponen_gaji"`
+	CreatedDate  string `gorm:"column:created_date"`
+}
+
+func (h *handler) primaryWorkBaseID() int64 {
+	var id int64
+	_ = h.d.DB.Table("work_bases").Select("id").
+		Where("is_primary = 1 AND deleted_at IS NULL AND is_active = 1").
+		Order("id").Scan(&id).Error
+	return id
+}
+
+// appendLaporanPayrollExtras mirrors the extra-employee rules on the Gaji
+// Karyawan page: they belong to the primary work base, to the section that
+// holds ALL IN, and only to periods that have already started for them.
+func (h *handler) appendLaporanPayrollExtras(data []httpx.H, f *filters, segment string, sections []payrollSection, included map[string]bool) []httpx.H {
+	if !included["ALL IN"] {
+		return data
+	}
+	if primary := h.primaryWorkBaseID(); primary > 0 && f.WorkBaseID != primary {
+		return data
+	}
+	if f.Period.IsSplit {
+		seg := segment
+		if seg == "" {
+			seg = "A"
+		}
+		allowed := false
+		for _, section := range sections {
+			if section.Key == seg && contains(section.Codes, "ALL IN") {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			return data
+		}
+	}
+
+	var rows []laporanExtraEmployee
+	if err := h.d.DB.Table("extra_employees").
+		Select(`id, nama, COALESCE(kode,'') AS kode, COALESCE(gender,'') AS gender,
+			COALESCE(status_ptkp,'') AS status_ptkp, COALESCE(komponen_gaji,'{}') AS komponen_gaji,
+			COALESCE(DATE_FORMAT(created_at,'%Y-%m-%d'),'') AS created_date`).
+		Order("id").Scan(&rows).Error; err != nil {
+		return data
+	}
+	for _, row := range rows {
+		if f.Period.EndDate != "" && row.CreatedDate != "" && row.CreatedDate > f.Period.EndDate {
+			continue
+		}
+		var g map[string]any
+		_ = json.Unmarshal([]byte(row.KomponenGaji), &g)
+		if g == nil {
+			g = map[string]any{}
+		}
+		data = append(data, httpx.H{
+			"id":                  -(90000000 + row.ID),
+			"employee_id":         row.ID,
+			"employee_code":       firstNonEmpty(row.Kode, "-"),
+			"name":                row.Nama,
+			"department":          "-",
+			"position":            "-",
+			"gender":              firstNonEmpty(row.Gender, "-"),
+			"join_year":           "-",
+			"masa_kerja":          0,
+			"status_ptkp":         firstNonEmpty(row.StatusPtkp, "-"),
+			"groups":              []string{"ALL IN"},
+			"is_extra":            true,
+			"bank_name":           "-",
+			"bank_account_number": "-",
+			"bank_account_name":   row.Nama,
+			"bank_cabang":         "",
+			"notes":               "",
+			"gaji_pokok":          num(g["gaji_pokok"]),
+			"premi":               num(g["premi"]),
+			"tj_masa_kerja":       num(g["tj_mk"]),
+			"tunjangan":           num(g["tunjangan"]),
+			"hari_kerja":          0,
+			"lm":                  0,
+			"lm_count":            0,
+			"lembur_count":        0,
+			"gaji":                0,
+			"upah_lembur":         0,
+			"revisi":              0,
+			"premi_hadir":         0,
+			"pblt":                0,
+			"total":               num(g["total_gaji"]),
+			"bpjs_tk":             0,
+			"bpjs_ks":             0,
+			"bpjs_pen":            0,
+			"cashbon":             num(g["cashbon"]),
+			"pph":                 0,
+			"pot_bank":            0,
+			"gaji_bersih":         num(g["total_terima"]),
+		})
+	}
+	return data
 }
 
 func (h *handler) payrollPeriodPayload(p *period, segment string) httpx.H {
@@ -337,9 +458,8 @@ func (h *handler) exportLaporanPayroll(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Tidak ada data payroll untuk diekspor pada periode & buku ini.")
 		return
 	}
-	section := r.URL.Query().Get("segment")
 	filename := "Laporan_Gaji_Karyawan_" + safeFile(f.Period.Name) + ".xlsx"
-	h.writePayrollDetailWorkbook(w, rows, f.Period.Name, section, filename)
+	h.writePayrollDetailWorkbook(w, rows, h.payrollSections(), filename)
 }
 
 // detail is the legacy tab endpoint; the current Vue page uses

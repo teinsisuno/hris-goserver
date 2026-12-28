@@ -170,7 +170,7 @@
           <p class="text-lg font-bold text-(--danger) tracking-tight">
             Rp {{ formatCurrency(totals.all_potongan, true) }}
           </p>
-          <p class="text-[10px] text-(--text-soft) mt-0.5">BPJS + Bon + PPh</p>
+          <p class="text-[10px] text-(--text-soft) mt-0.5">BPJS + Bon + PPh + Pot Bank</p>
         </div>
       </div>
 
@@ -257,6 +257,7 @@
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold text-(--danger) whitespace-nowrap min-w-[90px]">BPJS PEN</th>
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold text-(--danger) whitespace-nowrap min-w-[90px]">CASH BON</th>
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold text-(--danger) whitespace-nowrap min-w-[90px]">PPH</th>
+                  <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold text-(--danger) whitespace-nowrap min-w-[90px]">POT BANK</th>
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-extrabold text-(--primary) bg-(--primary)/5 whitespace-nowrap min-w-[120px]">TRIMA</th>
                 </tr>
                 <tr class="bg-(--bg-elevated) text-(--text-main)">
@@ -269,7 +270,7 @@
               </thead>
               <tbody>
                 <tr v-if="section.data.length === 0">
-                  <td :colspan="26" class="px-4 py-8 text-center text-(--text-muted) text-sm bg-(--bg-card)">
+                  <td :colspan="27" class="px-4 py-8 text-center text-(--text-muted) text-sm bg-(--bg-card)">
                     Tidak ada data di section ini
                   </td>
                 </tr>
@@ -304,6 +305,7 @@
                   <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--danger)/80">{{ formatCurrency(record.bpjs_pen) }}</td>
                   <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--danger)/80">{{ formatCurrency(record.cashbon) }}</td>
                   <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--danger)/80">{{ formatCurrency(record.pph) }}</td>
+                  <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--danger)/80">{{ formatCurrency(record.pot_bank) }}</td>
                   <td class="border border-(--border-soft) px-2.5 py-2 text-right font-mono font-extrabold text-(--primary) bg-(--primary)/5">{{ formatCurrency(record.gaji_bersih) }}</td>
                 </tr>
               </tbody>
@@ -329,6 +331,7 @@
                   <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono text-(--danger)">{{ formatCurrency(section.totals.bpjs_pen, true) }}</td>
                   <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono text-(--danger)">{{ formatCurrency(section.totals.cashbon, true) }}</td>
                   <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono text-(--danger)">{{ formatCurrency(section.totals.pph, true) }}</td>
+                  <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono text-(--danger)">{{ formatCurrency(section.totals.pot_bank, true) }}</td>
                   <td class="border border-(--border-soft) px-2.5 py-3.5 text-right font-mono text-(--primary) bg-(--primary)/5">{{ formatCurrency(section.totals.gaji_bersih, true) }}</td>
                 </tr>
               </tfoot>
@@ -411,7 +414,7 @@ import { useApi } from '../../../../composables/useApi'
 import { usePermissionStore } from '../../../../Stores/permission'
 import { useNotificationStore } from '../../../../Stores/notification'
 
-const { get, post, put } = useApi()
+const { get, put } = useApi()
 const permission = usePermissionStore()
 const canManageConfig = permission.canUpdate('payroll_configs')
 const notification = useNotificationStore()
@@ -427,7 +430,6 @@ const selectedPeriodId = ref('')
 const records = ref([])
 const activeSegment = ref(null)
 const searchQuery = ref('')
-const extraEmployees = ref([])
 
 // Settings state
 const showSettings = ref(false)
@@ -502,6 +504,7 @@ function computeSectionTotals(data) {
     bpjs_pen: sum('bpjs_pen'),
     cashbon: sum('cashbon'),
     pph: sum('pph'),
+    pot_bank: sum('pot_bank'),
     gaji_bersih: sum('gaji_bersih'),
   }
 }
@@ -519,7 +522,7 @@ const totals = computed(() => {
     all_gaji_pokok: sum('gaji_pokok'),
     all_upah_lembur: sum('upah_lembur'),
     all_bpjs: sum('bpjs_tk') + sum('bpjs_ks') + sum('bpjs_pen'),
-    all_potongan: sum('bpjs_tk') + sum('bpjs_ks') + sum('bpjs_pen') + sum('cashbon') + sum('pph'),
+    all_potongan: sum('bpjs_tk') + sum('bpjs_ks') + sum('bpjs_pen') + sum('cashbon') + sum('pph') + sum('pot_bank'),
     all_employees: records.value.length,
   }
 })
@@ -645,19 +648,9 @@ function handleExport() {
     })
 }
 
-async function fetchExtraEmployees() {
-  try {
-    const res = await get('/api/v1/employees/karyawan-extra')
-    extraEmployees.value = res.data || []
-  } catch (error) {
-    console.error('Error fetching extra employees', error)
-  }
-}
-
 onMounted(() => {
   fetchPeriods()
   fetchPayrollConfig()
-  fetchExtraEmployees()
 })
 </script>
 

@@ -269,6 +269,7 @@ type ReportRecord struct {
 	BpjsPen      float64 `gorm:"column:bpjs_pen"`
 	Pph          float64 `gorm:"column:pph"`
 	Cashbon      float64 `gorm:"column:cashbon"`
+	PotonganLain float64 `gorm:"column:potongan_lain"`
 	Pblt         float64 `gorm:"column:pblt"`
 	GajiBersih   float64 `gorm:"column:gaji_bersih"`
 	Notes        string  `gorm:"column:notes"`
@@ -289,7 +290,7 @@ func (s *ReadService) ReportRecords(periodID int64, employeeIDs []int64, segment
 			pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
 			pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur, pr.revisi,
 			pr.premi_hadir, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen,
-			pr.pph, pr.cashbon, pr.pblt, pr.gaji_bersih, COALESCE(pr.notes,'') AS notes,
+			pr.pph, pr.cashbon, pr.potongan_lain, pr.pblt, pr.gaji_bersih, COALESCE(pr.notes,'') AS notes,
 			e.no_urut, COALESCE(e.nip,'') AS nip, e.employee_code`).
 		Joins("JOIN employees e ON e.id = pr.employee_id").
 		Where("pr.deleted_at IS NULL AND pr.pay_period_id = ? AND pr.employee_id IN ?", periodID, employeeIDs)

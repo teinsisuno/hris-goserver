@@ -3,6 +3,7 @@ package reports
 import (
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/xuri/excelize/v2"
@@ -621,15 +622,296 @@ func (h *handler) writeBpjsWorkbook(w http.ResponseWriter, rows []httpx.H, perio
 // ───────────────────────── payroll ─────────────────────────
 
 var payrollHeaders = []string{
-	"No", "Kode", "Nama", "Bagian", "L/P", "Tgl Masuk", "Bank", "No Rekening", "Nama Rekening",
-	"Gaji Pokok", "Premi", "Tj. MK", "Tunjangan", "Hari Kerja", "LM", "Lbr Jam",
-	"Gaji", "Upah Lembur", "Revisi", "Premi Hadir", "PBLT", "Total",
-	"BPJS TK", "BPJS KS", "BPJS PEN", "Kasbon", "PPh", "Gaji Bersih",
+	"No", "ID No", "NAMA KARYAWAN", "L/P", "MASA KERJA", "BAGIAN", "JABATAN", "THN MSK", "STATUS",
+	"PREMI", "GAJI POKOK", "TJ. MK", "HK", "L/M", "LBR JAM", "GAJI", "LEMBUR", "REVISI",
+	"TUNJANGAN", "PR. HADIR", "PBLT", "TOTAL", "BPJS TK", "BPJS KES", "BPJS PEN",
+	"CASH BON", "PPH", "TRIMA",
 }
 
-func (h *handler) writePayrollDetailWorkbook(w http.ResponseWriter, rows []httpx.H, periodName, segment, filename string) {
-	f, s := newWorkbook()
-	sections := h.payrollSections()
+type payrollSheetStyles struct {
+	title          int
+	header         int
+	section        int
+	sectionLeft    int
+	center         int
+	left           int
+	money          int
+	moneyCenter    int
+	decimalCenter  int
+	totalLabel     int
+	totalMoney     int
+	totalCenter    int
+	totalDecimal   int
+	sepCenter      int
+	sepVertical    int
+	sepMoney       int
+	sepMoneyCenter int
+	sepDecimal     int
+}
+
+func newPayrollSheetStyles(f *excelize.File) *payrollSheetStyles {
+	s := &payrollSheetStyles{}
+	baseFont := &excelize.Font{Size: 10}
+	makeStyle := func(style *excelize.Style) int {
+		id, _ := f.NewStyle(style)
+		return id
+	}
+	s.title = makeStyle(&excelize.Style{
+		Font:      &excelize.Font{Bold: true, Size: 14},
+		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+	})
+	s.header = makeStyle(&excelize.Style{
+		Font:      &excelize.Font{Bold: true, Size: 9},
+		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center", WrapText: true},
+		Fill:      excelize.Fill{Type: "pattern", Color: []string{"D9E2F3"}, Pattern: 1},
+		Border:    thinBorders(),
+	})
+	s.section = makeStyle(&excelize.Style{
+		Font:      &excelize.Font{Bold: true, Size: 10},
+		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+		Fill:      excelize.Fill{Type: "pattern", Color: []string{"D9E2F3"}, Pattern: 1},
+		Border:    thinBorders(),
+	})
+	s.sectionLeft = makeStyle(&excelize.Style{
+		Font:      &excelize.Font{Bold: true, Size: 10},
+		Alignment: &excelize.Alignment{Vertical: "center"},
+		Fill:      excelize.Fill{Type: "pattern", Color: []string{"D9E2F3"}, Pattern: 1},
+		Border:    thinBorders(),
+	})
+	s.center = makeStyle(&excelize.Style{
+		Font:      baseFont,
+		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+		Border:    thinBorders(),
+	})
+	s.left = makeStyle(&excelize.Style{
+		Font:      baseFont,
+		Alignment: &excelize.Alignment{Horizontal: "left", Vertical: "center"},
+		Border:    thinBorders(),
+	})
+	s.money = makeStyle(&excelize.Style{
+		Font:      baseFont,
+		NumFmt:    3, // #,##0
+		Alignment: &excelize.Alignment{Horizontal: "right", Vertical: "center"},
+		Border:    thinBorders(),
+	})
+	s.moneyCenter = makeStyle(&excelize.Style{
+		Font:      baseFont,
+		NumFmt:    3,
+		Alignment: &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+		Border:    thinBorders(),
+	})
+	s.decimalCenter = makeStyle(&excelize.Style{
+		Font:         baseFont,
+		CustomNumFmt: strPtr("#,##0.0"),
+		Alignment:    &excelize.Alignment{Horizontal: "center", Vertical: "center"},
+		Border:       thinBorders(),
+	})
+	totalBase := excelize.Style{
+		Font:   &excelize.Font{Bold: true, Size: 10},
+		Fill:   excelize.Fill{Type: "pattern", Color: []string{"D9E2F3"}, Pattern: 1},
+		Border: thinBorders(),
+	}
+	totalLabel := totalBase
+	totalLabel.Alignment = &excelize.Alignment{Horizontal: "right", Vertical: "center"}
+	s.totalLabel = makeStyle(&totalLabel)
+	totalMoney := totalBase
+	totalMoney.NumFmt = 3
+	totalMoney.Alignment = &excelize.Alignment{Horizontal: "right", Vertical: "center"}
+	s.totalMoney = makeStyle(&totalMoney)
+	totalCenter := totalBase
+	totalCenter.NumFmt = 3
+	totalCenter.Alignment = &excelize.Alignment{Horizontal: "center", Vertical: "center"}
+	s.totalCenter = makeStyle(&totalCenter)
+	totalDecimal := totalBase
+	totalDecimal.CustomNumFmt = strPtr("#,##0.0")
+	totalDecimal.Alignment = &excelize.Alignment{Horizontal: "center", Vertical: "center"}
+	s.totalDecimal = makeStyle(&totalDecimal)
+
+	sepBase := excelize.Style{
+		Font:   &excelize.Font{Bold: true, Size: 11},
+		Fill:   excelize.Fill{Type: "pattern", Color: []string{"B4C6E7"}, Pattern: 1},
+		Border: thinBorders(),
+	}
+	sepCenter := sepBase
+	sepCenter.Alignment = &excelize.Alignment{Horizontal: "center", Vertical: "center"}
+	s.sepCenter = makeStyle(&sepCenter)
+	sepVertical := sepBase
+	sepVertical.Alignment = &excelize.Alignment{Vertical: "center"}
+	s.sepVertical = makeStyle(&sepVertical)
+	sepMoney := sepBase
+	sepMoney.NumFmt = 3
+	sepMoney.Alignment = &excelize.Alignment{Horizontal: "right", Vertical: "center"}
+	s.sepMoney = makeStyle(&sepMoney)
+	sepMoneyCenter := sepBase
+	sepMoneyCenter.NumFmt = 3
+	sepMoneyCenter.Alignment = &excelize.Alignment{Horizontal: "center", Vertical: "center"}
+	s.sepMoneyCenter = makeStyle(&sepMoneyCenter)
+	sepDecimal := sepBase
+	sepDecimal.CustomNumFmt = strPtr("#,##0.0")
+	sepDecimal.Alignment = &excelize.Alignment{Horizontal: "center", Vertical: "center"}
+	s.sepDecimal = makeStyle(&sepDecimal)
+	return s
+}
+
+func payrollColumnStyle(col int, s *payrollSheetStyles) int {
+	switch {
+	case col == 3 || col == 6 || col == 7:
+		return s.left
+	case col == 13 || col == 21:
+		return s.moneyCenter
+	case col == 14 || col == 15:
+		return s.decimalCenter
+	case col >= 10:
+		return s.money
+	default:
+		return s.center
+	}
+}
+
+func payrollTotalColumnStyle(col int, s *payrollSheetStyles) int {
+	switch {
+	case col == 7:
+		return s.totalLabel
+	case col == 3 || col == 6:
+		return s.sectionLeft
+	case col < 7 || col == 8 || col == 9:
+		return s.section
+	case col == 13 || col == 21:
+		return s.totalCenter
+	case col == 14 || col == 15:
+		return s.totalDecimal
+	default:
+		return s.totalMoney
+	}
+}
+
+func payrollSeparatorColumnStyle(col int, s *payrollSheetStyles) int {
+	switch {
+	case col == 3 || col == 6 || col == 7:
+		return s.sepVertical
+	case col == 13 || col == 21:
+		return s.sepMoneyCenter
+	case col == 14 || col == 15:
+		return s.sepDecimal
+	case col >= 10:
+		return s.sepMoney
+	default:
+		return s.sepCenter
+	}
+}
+
+func payrollColumnValue(r httpx.H, col int) float64 {
+	// pay_records stores LM as minutes (480 menit = 1 hari) and overtime as
+	// minutes; both are shown in days/hours like the Gaji Karyawan sheet.
+	switch col {
+	case 14:
+		return num(r["lm"]) / 480
+	case 15:
+		return num(r["lembur_count"]) / 60
+	}
+	key := map[int]string{
+		10: "premi", 11: "gaji_pokok", 12: "tj_masa_kerja", 13: "hari_kerja",
+		16: "gaji", 17: "upah_lembur", 18: "revisi",
+		19: "tunjangan", 20: "premi_hadir", 21: "pblt", 22: "total",
+		23: "bpjs_tk", 24: "bpjs_ks", 25: "bpjs_pen", 26: "cashbon", 27: "pph",
+		28: "gaji_bersih",
+	}[col]
+	if key == "" {
+		return 0
+	}
+	return num(r[key])
+}
+
+func payrollCodeValue(v any) any {
+	code, ok := v.(string)
+	if !ok {
+		return v
+	}
+	trimmed := strings.TrimSpace(code)
+	if n, err := strconv.ParseInt(trimmed, 10, 64); err == nil {
+		return n
+	}
+	return code
+}
+
+func payrollMasaKerjaValue(r httpx.H) any {
+	if extra, _ := r["is_extra"].(bool); extra {
+		return 0
+	}
+	join, _ := r["join_year"].(string)
+	if join == "" || join == "-" {
+		return 0
+	}
+	return fmt.Sprintf("%d bln", int(num(r["masa_kerja"])))
+}
+
+func writePayrollDataRow(f *excelize.File, sheet string, s *payrollSheetStyles, rowNum, no int, r httpx.H, lastCol int) {
+	values := make([]any, lastCol+1)
+	values[1] = no
+	values[2] = payrollCodeValue(r["employee_code"])
+	values[3] = r["name"]
+	values[4] = r["gender"]
+	values[5] = payrollMasaKerjaValue(r)
+	values[6] = r["department"]
+	values[7] = r["position"]
+	values[8] = r["join_year"]
+	values[9] = r["status_ptkp"]
+	for col := 10; col <= lastCol; col++ {
+		if v := payrollColumnValue(r, col); v != 0 {
+			values[col] = round2(v)
+		}
+	}
+	for col := 1; col <= lastCol; col++ {
+		cell := fmt.Sprintf("%s%d", colName(col), rowNum)
+		if values[col] != nil {
+			_ = f.SetCellValue(sheet, cell, values[col])
+		}
+		_ = f.SetCellStyle(sheet, cell, cell, payrollColumnStyle(col, s))
+	}
+}
+
+func writePayrollTotalRow(f *excelize.File, sheet string, s *payrollSheetStyles, rowNum int, label string, totals []float64, lastCol int) {
+	_ = f.MergeCell(sheet, fmt.Sprintf("A%d", rowNum), fmt.Sprintf("F%d", rowNum))
+	_ = f.SetCellValue(sheet, fmt.Sprintf("G%d", rowNum), label)
+	for col := 10; col <= lastCol; col++ {
+		if totals[col] != 0 {
+			_ = f.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(col), rowNum), round2(totals[col]))
+		}
+	}
+	for col := 1; col <= lastCol; col++ {
+		cell := fmt.Sprintf("%s%d", colName(col), rowNum)
+		_ = f.SetCellStyle(sheet, cell, cell, payrollTotalColumnStyle(col, s))
+	}
+	_ = f.SetRowHeight(sheet, rowNum, 22)
+}
+
+func writePayrollSeparatorRow(f *excelize.File, sheet string, s *payrollSheetStyles, rowNum, lastCol int) {
+	for col := 1; col <= lastCol; col++ {
+		cell := fmt.Sprintf("%s%d", colName(col), rowNum)
+		_ = f.SetCellStyle(sheet, cell, cell, payrollSeparatorColumnStyle(col, s))
+	}
+	_ = f.SetRowHeight(sheet, rowNum, 26)
+}
+
+func (h *handler) writePayrollDetailWorkbook(w http.ResponseWriter, rows []httpx.H, sections []payrollSection, filename string) {
+	f, _ := newWorkbook()
+	s := newPayrollSheetStyles(f)
+	const sheet = "Gaji Karyawan"
+	_ = f.SetSheetName("Sheet1", sheet)
+	_ = f.SetPageLayout(sheet, &excelize.PageLayoutOptions{Orientation: strPtr("landscape"), FitToWidth: intPtr(1)})
+	lastCol := len(payrollHeaders)
+
+	_ = f.SetCellValue(sheet, "A1", "LAPORAN GAJI KARYAWAN")
+	_ = f.MergeCell(sheet, "A1", fmt.Sprintf("%s1", colName(lastCol)))
+	_ = f.SetCellStyle(sheet, "A1", fmt.Sprintf("%s1", colName(lastCol)), s.title)
+	_ = f.SetRowHeight(sheet, 1, 32)
+
+	for i, label := range payrollHeaders {
+		_ = f.SetCellValue(sheet, fmt.Sprintf("%s2", colName(i+1)), label)
+	}
+	_ = f.SetCellStyle(sheet, "A2", fmt.Sprintf("%s2", colName(lastCol)), s.header)
+	_ = f.SetRowHeight(sheet, 2, 28)
+
 	byKey := map[string][]httpx.H{}
 	for _, section := range sections {
 		byKey[section.Key] = []httpx.H{}
@@ -643,43 +925,51 @@ func (h *handler) writePayrollDetailWorkbook(w http.ResponseWriter, rows []httpx
 		byKey[match.Key] = append(byKey[match.Key], row)
 	}
 
+	rowNum := 3
+	grand := make([]float64, lastCol+1)
 	created := 0
 	for _, section := range sections {
 		data := byKey[section.Key]
 		if len(data) == 0 {
 			continue
 		}
-		sheet := "Section " + section.Key
-		row := prepareSheet(f, s, sheet, []string{"LAPORAN GAJI KARYAWAN", section.Label, periodName}, len(payrollHeaders))
-		writeHeader(f, s, sheet, row, payrollHeaders)
-		dataStart := row + 1
-		money := map[int]bool{}
-		for _, col := range []int{10, 11, 12, 13, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28} {
-			money[col] = true
-		}
+		sectionCell := fmt.Sprintf("A%d", rowNum)
+		_ = f.SetCellValue(sheet, sectionCell, fmt.Sprintf("%s (%d Karyawan)", section.Label, len(data)))
+		_ = f.MergeCell(sheet, sectionCell, fmt.Sprintf("%s%d", colName(lastCol), rowNum))
+		_ = f.SetCellStyle(sheet, sectionCell, fmt.Sprintf("%s%d", colName(lastCol), rowNum), s.section)
+		_ = f.SetRowHeight(sheet, rowNum, 22)
+		rowNum++
+
+		totals := make([]float64, lastCol+1)
 		for i, r := range data {
-			writeRow(f, s, sheet, dataStart+i, []any{
-				i + 1, r["employee_code"], r["name"], r["position"], r["gender"], r["join_year"],
-				r["bank_name"], r["bank_account_number"], r["bank_account_name"],
-				r["gaji_pokok"], r["premi"], r["tj_masa_kerja"], r["tunjangan"],
-				r["hari_kerja"], r["lm"], r["lembur_count"],
-				r["gaji"], r["upah_lembur"], r["revisi"], r["premi_hadir"], r["pblt"], r["total"],
-				r["bpjs_tk"], r["bpjs_ks"], r["bpjs_pen"], r["cashbon"], r["pph"], r["gaji_bersih"],
-			}, money)
+			writePayrollDataRow(f, sheet, s, rowNum, i+1, r, lastCol)
+			for col := 10; col <= lastCol; col++ {
+				totals[col] += payrollColumnValue(r, col)
+			}
+			rowNum++
 		}
-		if len(data) > 0 {
-			addTotalRow(f, s, sheet, dataStart+len(data), dataStart, dataStart+len(data)-1, 9,
-				[]int{10, 11, 12, 13, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28})
+		writePayrollTotalRow(f, sheet, s, rowNum, "TOTAL "+section.Label, totals, lastCol)
+		for col := 10; col <= lastCol; col++ {
+			grand[col] += totals[col]
 		}
-		widths := []float64{5, 12, 26, 22, 5, 12, 14, 16, 22, 14, 12, 12, 12, 8, 8, 8, 14, 14, 12, 12, 12, 14, 12, 12, 12, 12, 12, 15}
-		writeWidths(f, sheet, widths)
-		freezeAt(f, sheet, fmt.Sprintf("D%d", dataStart))
+		rowNum++
 		created++
 	}
 	if created == 0 {
-		_ = f.DeleteSheet("Sheet1")
+		_ = f.SetCellValue(sheet, "A3", "Tidak ada data karyawan pada section payroll.")
 	}
-	_ = f.DeleteSheet("Sheet1")
+	writePayrollSeparatorRow(f, sheet, s, rowNum, lastCol)
+	rowNum++ // baris kosong sebelum total keseluruhan
+	_ = f.SetCellValue(sheet, fmt.Sprintf("G%d", rowNum), "TOTAL KESELURUHAN")
+	for col := 10; col <= lastCol; col++ {
+		if grand[col] != 0 {
+			_ = f.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(col), rowNum), round2(grand[col]))
+		}
+	}
+
+	widths := []float64{5, 8, 28, 5, 9, 18, 18, 14, 9, 14, 14, 10, 6, 6, 8, 14, 12, 10, 14, 12, 8, 14, 12, 12, 12, 12, 10, 14}
+	writeWidths(f, sheet, widths)
+	freezeAt(f, sheet, "C3")
 	h.sendWorkbook(w, f, filename)
 }
 
