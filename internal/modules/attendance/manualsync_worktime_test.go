@@ -430,6 +430,21 @@ func TestComputeWorktime(t *testing.T) {
 			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 990, wantOvertime: 990,
 		},
 		{
+			name: "rule_longshift_nolate Minggu tanpa batas 480 + pembulatan",
+			in: day(func(i *worktimeInput) {
+				i.IsSunday = true
+				i.EmployeeType = "LONGSHIFT"
+				i.Family = "S"
+				i.CheckIn = wtTime(t, date+" 06:28:00")
+				i.CheckOut = wtTime(t, date+" 22:30:00")
+			}),
+			cfg: worktimeConfig{
+				RoundingTolerance: 6,
+				Templates:         map[string]map[string]string{"LONGSHIFT": {"S": "rule_longshift_nolate"}},
+			},
+			wantStatus: "lembur", wantHari: 0, wantReview: "lengkap", wantWaktu: 962, wantOvertime: 960,
+		},
+		{
 			name: "rule_longshift holiday tetap dibatasi 480",
 			in: day(func(i *worktimeInput) {
 				i.IsHoliday = true
@@ -568,7 +583,7 @@ func TestWorktimeRules(t *testing.T) {
 			{"rule_longshift", 0, 480, 20, 600, worktimeHoliday, 460},
 			{"rule_longshift_nolate", 0, 480, 20, 600, worktimeWeekday, 180},
 			{"rule_longshift_nolate", 0, 480, 20, 600, worktimeSaturday, 300},
-			{"rule_longshift_nolate", 0, 480, 20, 600, worktimeSunday, 480},
+			{"rule_longshift_nolate", 0, 480, 20, 600, worktimeSunday, 600},
 			{"rule_shift", 0, 480, 0, 600, worktimeWeekday, 0},
 			{"rule_shift", 0, 480, 0, 600, worktimeSaturday, 120},
 			{"rule_shift", 0, 480, 0, 600, worktimeSunday, 0},

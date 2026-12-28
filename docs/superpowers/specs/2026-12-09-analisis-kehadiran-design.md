@@ -220,7 +220,7 @@ Jika `schedule_in` kosong pada rule yang memakainya → pakai `check_in`
 | `rule_1` | `max(0, raw − work_hour)` | sama | sama |
 | `rule_2` | `max(0, raw − work_hour)` | sama | sama |
 | `rule_longshift` | `max(0, 180 − late)` | `max(0, 300 − late)` | Minggu (bukan holiday): `check_out − check_in` (tanpa batas 480); holiday: `max(0, 480 − late)` |
-| `rule_longshift_nolate` | `180` | `300` | `480` |
+| `rule_longshift_nolate` | `180` | `300` | Minggu (bukan holiday): `check_out − check_in` (tanpa batas 480); holiday: `480` |
 | `rule_shift` | `0` | `max(0, 120 − late)` | `max(0, 480 − late)` (hanya holiday) |
 | `rule_shift_nolate` | `0` | `120` | `480` (hanya holiday) |
 

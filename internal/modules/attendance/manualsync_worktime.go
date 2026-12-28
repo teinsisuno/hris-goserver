@@ -143,8 +143,11 @@ func overtimeMinutes(rule string, raw, workHour, late, scan int, day worktimeDay
 		}
 	case "rule_longshift_nolate":
 		switch day {
-		case worktimeHoliday, worktimeSunday:
+		case worktimeHoliday:
 			return 480
+		case worktimeSunday:
+			// Hari Minggu tanpa batas 480: seluruh jam scan dihitung lembur.
+			return maxInt(0, scan)
 		case worktimeSaturday:
 			return 300
 		default:
