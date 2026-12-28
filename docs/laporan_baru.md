@@ -1,0 +1,109 @@
+# Catatan Kerja — Modul Laporan Baru
+
+> **Untuk agent (sesi baru):** Jika user bilang "baca `docs/laporan_baru.md`", artinya kita
+> sedang mengerjakan **pembuatan ulang modul Laporan** (migrasi laporan lama → modul baru).
+> Baca seluruh dokumen ini sebelum melakukan apa pun. Jangan mulai mengerjakan halaman
+> sendiri tanpa instruksi user — user memberi instruksi **satu per satu per halaman**.
+
+## Tujuan
+
+Membuat modul Laporan baru (backend + frontend) yang **menggantikan semua laporan lama**.
+Laporan lama dibiarkan dulu selama transisi, lalu dihapus per halaman setelah penggantinya
+selesai dan diuji.
+
+## Lokasi
+
+| Bagian | Baru | Lama (akan dihapus) |
+|---|---|---|
+| Backend | `internal/modules/laporan` | `internal/modules/reports` |
+| Frontend | `web/src/Pages/Admin/Laporan` | `web/src/Pages/Admin/Reports` |
+| Route frontend | `/admin/laporan/...` | `/admin/reports/...` |
+| Route API | `/api/v1/laporan/...` (subpath baru) | `/api/v1/reports/...` dan `/api/v1/laporan/...` (kehadiran, payroll, cuti) |
+| Menu | Menu **Laporan** baru: submenu **Laporan Absensi**, **Laporan Rekapitulasi** | Menu "Laporan" lama di `web/src/Layouts/Admin/Sidebar.vue` |
+
+## Cara Kerja (alur yang sudah disepakati)
+
+1. Mulai dari **desain frontend laporan bersama** — layout/komponen yang akan dipakai di
+   setiap halaman laporan baru (di `web/src/Pages/Admin/Laporan`).
+2. Setelah itu user memberi instruksi **satu per satu halaman**: isi laporan, kolom, filter,
+   export, dll.
+3. Tiap halaman: buat (backend + frontend) → **test** → **hapus laporan lama** yang sudah
+   digantikan (route, handler, halaman, menu).
+4. Menu "Laporan" lama tetap tampil sampai laporan baru selesai; penggantian/penghapusan
+   menu dilakukan di akhir.
+
+## Keputusan yang Sudah Diambil
+
+- Modul baru **menggantikan semua** laporan lama agar penghapusan lama mudah.
+- Frontend route baru `/admin/laporan/...` **tidak konflik** dengan lama `/admin/reports/...`.
+- Backend: modul lama memakai `/api/v1/reports/...` dan `/api/v1/laporan/...`. Selama modul
+  lama masih ter-mount, endpoint modul baru harus memakai **subpath berbeda** (mis.
+  `/api/v1/laporan/absensi/...`) agar tidak panic registrasi route chi; atau endpoint lama
+  yang sudah digantikan dicabut saat halaman itu dimigrasikan.
+- Laporan lama **belum dihapus** sekarang; dihapus per halaman setelah penggantinya diuji.
+- User akan menginstruksikan isi tiap halaman secara bertahap.
+
+## Status Progres
+
+> Perbarui bagian ini setiap kali ada halaman/selesai langkah.
+
+- [x] Desain frontend laporan bersama — shell jadi 2026-12-29
+  (`web/src/Pages/Admin/Laporan/Layouts/{LaporanShell,LaporanPage,LaporanSettingsModal}.vue`,
+  `registry.js`, `composables/useLaporanContext.js`). Spec:
+  `docs/superpowers/specs/2026-12-29-laporan-frontend-design.md`. Pratinjau sementara:
+  `/admin/laporan/contoh` (`Laporan/Demo/Index.vue`, hapus saat halaman nyata ada).
+- [x] Modul backend `internal/modules/laporan` (mulai 2026-12-29): `Mount` di
+  `internal/router/router.go` memakai `r.Group` (path `/api/v1/laporan/{options,gaji,gaji/export,configs/{page}}`)
+  karena modul lama masih me-mount `/api/v1/laporan` — jangan pakai `Route("/api/v1/laporan")`
+  sampai modul lama dihapus. Config section per halaman disimpan di `report_configs`
+  (report_type `laporan_gaji`, fallback ke `payroll_configs.gaji_karyawan`).
+- [~] Menu Laporan baru — 2026-12-29: menu `Laporan (new)` + submenu `Laporan Absensi`
+  ditambahkan di Sidebar; route `/admin/laporan/:group/:page?` (`laporan.group`, izin
+  `reports` view), komponen `web/src/Pages/Admin/Laporan/Index.vue`. Halaman pratinjau
+  `/admin/laporan/contoh` dihapus. Submenu `Laporan Rekapitulasi` belum dibuat.
+- [~] Halaman laporan (diisi sesuai instruksi user satu per satu). Rail Laporan Absensi
+  (2026-12-29): Laporan Gaji, Laporan Uang Makan, Laporan Kompensasi, Resume Gaji, Rekap
+  Gaji.
+  - [x] **Laporan Gaji** (2026-12-29) — pengganti laporan lama Laporan Payroll (tab
+    Payroll); komponen `web/src/Pages/Admin/Laporan/Gaji/Index.vue`, endpoint
+    `GET /api/v1/laporan/gaji` + `/export` (kolom sama dengan laporan lama, section dari
+    pengaturan drawer). Laporan lama belum dihapus.
+  - [x] **Laporan Uang Makan** (2026-12-29) — tabel & export mengikuti
+    `docs/laporan_um.xlsx` (No, Nama, Group, Jabatan, LEMBUR [UM/2/FULL/1/2 HK/FULL D],
+    UANG MAKAN, LEMBUR SABTU, LEMBUR MINGGU, INSENTIF, PBLT, REVISI, TOTAL); sumber data
+    `employee_overtime`; komponen `web/src/Pages/Admin/Laporan/UangMakan/Index.vue`,
+    endpoint `GET /api/v1/laporan/uang-makan` + `/export`. Filter section di tabel UI
+    (pengaturan section halaman `uang-makan`, default 1 section semua grup); dialog export
+    memilih section, hasilnya satu sheet berisi baris section terpilih (`?sections=A,B`).
+    Laporan lama belum dihapus.
+  - [x] **Laporan Kompensasi** (2026-12-29) — tabel & export mengikuti
+    `docs/laporan_kompensasi.xlsx`; sumber `employee_compensations` (lewat helper baru
+    `employeedata.CompensationReportGroups/Rows` di `compensation_report.go`); checkbox
+    kelompok kompensasi (`comp_group`) di halaman — hanya yang dicentang tampil & diekspor;
+    TIDAK punya pengaturan section/group global (tidak muncul di drawer Pengaturan);
+    komponen `web/src/Pages/Admin/Laporan/Kompensasi/Index.vue`, endpoint
+    `GET /api/v1/laporan/kompensasi` + `/export` (`?groups[]=`). Laporan lama belum dihapus.
+  - [x] **Resume Gaji** (2026-12-29) — mengikuti `docs/resume_gaji.xlsx`; blok section
+    dinamis dari pengaturan (`configKey: resume-gaji`, sumber `pay_records` join
+    `employee_period_members` untuk `manual_insentif`), blok hardcode D. UANG MAKAN
+    (`employee_overtime`, grup dipilih lewat picker "D. UANG MAKAN — Kelompok Karyawan" di
+    drawer) dan F. KOMPENSASI PERKONTAK (`employee_compensations`, checkbox kelompok di atas
+    tabel). Kolom G sengaja kosong. Endpoint `GET /api/v1/laporan/resume-gaji` + `/export`.
+    Catatan: baris ringkasan HL/TAM/TF belum dihitung (yang ada GRAND TOTAL ALL, UM, KOMP).
+  - [ ] Rekap Gaji — masih placeholder.
+- [ ] Hapus semua laporan lama + menu lama setelah selesai
+
+## Catatan Teknis Singkat (kondisi repo saat catatan ini dibuat)
+
+- Backend Go chi + GORM/MySQL; modul di-mount di `internal/router/router.go` lewat `Mount(r, d)`.
+- Modul lama `internal/modules/reports/module.go` me-mount `/api/v1/reports` dan
+  `/api/v1/laporan` (kehadiran, payroll, kirim-all, cuti) dengan `auth.RequireView(...)`.
+- Permission yang dipakai laporan lama: `reports`, `report_export`, `payroll_reports`,
+  `bpjs_export`, `report_configs`. Perlu diputuskan nanti apakah modul baru memakai resource
+  yang sama atau resource baru.
+- Frontend Vue 3: route di `web/src/router/index.js`, menu di
+  `web/src/Layouts/Admin/Sidebar.vue`; komponen laporan lama di `web/src/Pages/Admin/Reports/`
+  dan `web/src/Components/ReportPage/`.
+- Halaman lama yang ada: Kehadiran, Lembur & Uang Makan, Payroll, BPJS, Rekap Uang Makan,
+  Rekap Gaji, Rekap Kerja, Cuti, Rekap PPh & Kompensasi, Karyawan Titipan.
+- Ikuti aturan repo di `CLAUDE.md` (build `web/dist` setelah ubah frontend, dll).

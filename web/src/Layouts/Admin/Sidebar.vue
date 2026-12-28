@@ -152,6 +152,15 @@ const allMenus = [
     ],
   },
   {
+    // Menu Laporan BARU — menggantikan menu 'Laporan' lama (yang tetap tampil
+    // sampai seluruh halaman laporan baru selesai). Lihat docs/laporan_baru.md.
+    title: 'Laporan (new)',
+    icon: 'bx bx-bar-chart-alt-2',
+    children: [
+      { title: 'Laporan Absensi', icon: 'bx bx-file', route: '/admin/laporan/absensi', resource: 'reports', scope: 'view' },
+    ],
+  },
+  {
     title: 'Laporan',
     icon: 'bx bxs-report',
     children: [

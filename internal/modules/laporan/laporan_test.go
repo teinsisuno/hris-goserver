@@ -1,0 +1,69 @@
+package laporan
+
+import (
+	"net/http"
+	"testing"
+
+	"github.com/go-chi/chi/v5"
+
+	"hris/internal/auth"
+	"hris/internal/core"
+)
+
+func TestLaporanRouteMatrix(t *testing.T) {
+	r := chi.NewRouter()
+	Mount(r, &core.Deps{Auth: auth.NewManager(nil)})
+	routes := map[string]bool{}
+	if err := chi.Walk(r, func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		routes[method+" "+route] = true
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{
+		"GET /api/v1/laporan/options",
+		"GET /api/v1/laporan/gaji",
+		"GET /api/v1/laporan/gaji/export",
+		"GET /api/v1/laporan/uang-makan",
+		"GET /api/v1/laporan/uang-makan/export",
+		"GET /api/v1/laporan/kompensasi",
+		"GET /api/v1/laporan/kompensasi/export",
+		"GET /api/v1/laporan/resume-gaji",
+		"GET /api/v1/laporan/resume-gaji/export",
+		"GET /api/v1/laporan/configs/{page}",
+		"PUT /api/v1/laporan/configs/{page}",
+	}
+	for _, route := range want {
+		if !routes[route] {
+			t.Errorf("route hilang: %s", route)
+		}
+	}
+}
+
+func TestValidateSectionsRejectsDuplicateGroup(t *testing.T) {
+	sections := []section{
+		{Key: "A", Label: "A. ALL IN", Groups: []string{"ALL IN"}},
+		{Key: "B", Label: "B. TETAP", Groups: []string{"ALL IN"}},
+	}
+	if err := validateSections(sections); err == nil {
+		t.Fatal("grup ganda seharusnya ditolak")
+	}
+}
+
+func TestValidateSectionsAllowsEmptySection(t *testing.T) {
+	sections := []section{
+		{Key: "A", Label: "A. ALL IN", Groups: []string{"ALL IN"}},
+		{Key: "B", Label: "B. TETAP", Groups: nil},
+	}
+	if err := validateSections(sections); err != nil {
+		t.Fatalf("section kosong seharusnya boleh: %v", err)
+	}
+}
+
+func TestNormalizeSectionsAssignsMissingKey(t *testing.T) {
+	got := normalizeSections([]section{{Label: "TANPA KODE"}})
+	if len(got) != 1 || got[0].Key != "A" {
+		t.Fatalf("normalize = %+v, want key A", got)
+	}
+}

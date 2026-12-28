@@ -80,6 +80,8 @@ const RekapGajiIndex = () => import('../Pages/Admin/Reports/RekapGaji/Index.vue'
 const RekapKerjaIndex = () => import('../Pages/Admin/Reports/RekapKerja/Index.vue')
 const LaporanCutiIndex = () => import('../Pages/Admin/Reports/Cuti/Index.vue')
 const RekapPphKompensasiIndex = () => import('../Pages/Admin/Reports/RekapPphKompensasi/Index.vue')
+// Modul Laporan baru — halaman kelompok (rail + shell laporan).
+const LaporanIndex = () => import('../Pages/Admin/Laporan/Index.vue')
 const KonstantaIndex = () => import('../Pages/Admin/Master/Konstanta/Index.vue')
 const KonstantaSistemIndex = () => import('../Pages/Admin/Master/KonstantaSistem/Index.vue')
 const SettingsIndex = () => import('../Pages/Admin/Settings/Index.vue')
@@ -250,6 +252,7 @@ const routes = [
       { path: 'reports/rekap-kerja', name: 'reports.rekap-kerja', component: RekapKerjaIndex, meta: { title: 'Rekap Kerja' } },
       { path: 'reports/rekap-pph-kompensasi', name: 'reports.rekap-pph-kompensasi', component: RekapPphKompensasiIndex, meta: { title: 'Rekap PPH & Kompensasi' } },
       { path: 'reports/cuti', name: 'reports.cuti', component: LaporanCutiIndex, meta: { title: 'Laporan Cuti' } },
+      { path: 'laporan/:group/:page?', name: 'laporan.group', component: LaporanIndex, meta: { title: 'Laporan' } },
       { path: 'commissioning', name: 'commissioning.index', component: CommissioningIndex, meta: { title: 'Commissioning', resources: ['commissioning', 'commissioning_dev', 'commissioning_hr'] } },
       { path: 'commissioning/:id', name: 'commissioning.show', component: CommissioningShow, meta: { title: 'Detail Commissioning', resources: ['commissioning', 'commissioning_dev', 'commissioning_hr'] } },
       { path: 'settings', name: 'settings', component: SettingsIndex, meta: { title: 'Pengaturan' } },
@@ -370,6 +373,7 @@ const ROUTE_PERMISSIONS = {
   'reports.rekap-kerja': { resource: 'reports', scope: 'view' },
   'reports.rekap-pph-kompensasi': { resource: 'payroll_reports', scope: 'view' },
   'reports.cuti': { resource: 'reports', scope: 'view' },
+  'laporan.group': { resource: 'reports', scope: 'view' },
   'master.konstanta': { permission: 'view konstanta', resource: 'konstanta' },
   'master.konstanta-sistem': { permission: 'view konstanta', resource: 'konstanta' },
   'settings': { permission: 'manage page settings', resource: 'settings' },
