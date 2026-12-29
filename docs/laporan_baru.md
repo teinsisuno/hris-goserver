@@ -67,7 +67,9 @@ selesai dan diuji.
   - [x] **Laporan Gaji** (2026-12-29) — pengganti laporan lama Laporan Payroll (tab
     Payroll); komponen `web/src/Pages/Admin/Laporan/Gaji/Index.vue`, endpoint
     `GET /api/v1/laporan/gaji` + `/export` (kolom sama dengan laporan lama, section dari
-    pengaturan drawer). Laporan lama belum dihapus.
+    pengaturan drawer). Laporan lama belum dihapus. Pengaturan baru (2026-12-29): HR dapat
+    memilih section karyawan extra (`extra_section` di config `gaji`; kosong/otomatis =
+    section yang memuat grup ALL IN).
   - [x] **Laporan Uang Makan** (2026-12-29) — tabel & export mengikuti
     `docs/laporan_um.xlsx` (No, Nama, Group, Jabatan, LEMBUR [UM/2/FULL/1/2 HK/FULL D],
     UANG MAKAN, LEMBUR SABTU, LEMBUR MINGGU, INSENTIF, PBLT, REVISI, TOTAL); sumber data
@@ -90,6 +92,9 @@ selesai dan diuji.
     drawer) dan F. KOMPENSASI PERKONTAK (`employee_compensations`, checkbox kelompok di atas
     tabel). Kolom G sengaja kosong. Endpoint `GET /api/v1/laporan/resume-gaji` + `/export`.
     Catatan: baris ringkasan HL/TAM/TF belum dihitung (yang ada GRAND TOTAL ALL, UM, KOMP).
+    Pengaturan baru (2026-12-29): karyawan extra ikut digabung ke kelompok posisi/pekerjaan
+    pilihan HR (`extra_position` di config `resume-gaji`, default `UMUM 2`), masuk ke section
+    yang memuat grup ALL IN dengan komponen seperti laporan lama.
   - [x] **Rekap Gaji** (2026-12-29) — mengikuti `docs/rekap_gaji.xlsx`; sumber utama
     `pay_records` (+ BPJS employer & uang makan seperti laporan lama Rekap Gaji), satu tabel
     per karyawan urut nama dengan kolom No, Nama, Account No, Status, L/P, GAJI {periode},

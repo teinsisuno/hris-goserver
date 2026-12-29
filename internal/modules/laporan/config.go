@@ -116,12 +116,14 @@ func validateSections(sections []section) error {
 }
 
 type savedConfig struct {
-	Sections  []section
-	UMGroups  []string
-	Groups    []string
-	UpdatedBy string
-	UpdatedAt string
-	Exists    bool
+	Sections      []section
+	UMGroups      []string
+	Groups        []string
+	ExtraSection  string
+	ExtraPosition string
+	UpdatedBy     string
+	UpdatedAt     string
+	Exists        bool
 }
 
 // loadStoredConfig reads report_configs row for this page's report_type.
@@ -142,19 +144,25 @@ func (h *handler) loadStoredConfig(reportType string) savedConfig {
 		return savedConfig{}
 	}
 	var parsed struct {
-		Sections []section `json:"sections"`
-		UMGroups []string  `json:"um_groups"`
-		Groups   []string  `json:"groups"`
+		Sections      []section `json:"sections"`
+		UMGroups      []string  `json:"um_groups"`
+		Groups        []string  `json:"groups"`
+		ExtraSection  string    `json:"extra_section"`
+		ExtraPosition string    `json:"extra_position"`
 	}
 	if err := json.Unmarshal([]byte(*row.Config), &parsed); err != nil {
 		return savedConfig{}
 	}
-	if len(parsed.Sections) == 0 && len(parsed.UMGroups) == 0 && parsed.Groups == nil {
+	extraSection := strings.TrimSpace(parsed.ExtraSection)
+	extraPosition := strings.TrimSpace(parsed.ExtraPosition)
+	if len(parsed.Sections) == 0 && len(parsed.UMGroups) == 0 && parsed.Groups == nil &&
+		extraSection == "" && extraPosition == "" {
 		return savedConfig{}
 	}
 	out := savedConfig{
 		Sections: normalizeSections(parsed.Sections), UMGroups: parsed.UMGroups,
-		Groups: parsed.Groups, Exists: true,
+		Groups: parsed.Groups, ExtraSection: extraSection, ExtraPosition: extraPosition,
+		Exists: true,
 	}
 	if row.UpdatedByName != nil {
 		out.UpdatedBy = *row.UpdatedByName
@@ -342,6 +350,54 @@ func (h *handler) reportTypeForPage(page string) (string, bool) {
 	return reportType, ok
 }
 
+func sectionByKey(sections []section, key string) *section {
+	for i := range sections {
+		if sections[i].Key == key {
+			return &sections[i]
+		}
+	}
+	return nil
+}
+
+// effectiveExtraSection returns the section used for extra employees on the
+// Gaji page: the HR-configured section when it still exists, otherwise the
+// section holding the ALL IN group (legacy behavior).
+func effectiveExtraSection(sections []section, stored savedConfig) string {
+	if key := strings.TrimSpace(stored.ExtraSection); key != "" && sectionByKey(sections, key) != nil {
+		return key
+	}
+	for _, sec := range sections {
+		if containsString(sec.Groups, "ALL IN") {
+			return sec.Key
+		}
+	}
+	return ""
+}
+
+// effectiveExtraPosition returns the resume row label for extra employees.
+func effectiveExtraPosition(stored savedConfig) string {
+	if label := strings.TrimSpace(stored.ExtraPosition); label != "" {
+		return label
+	}
+	return extraEmployeeResumeLabel
+}
+
+func (h *handler) positionOptions() []string {
+	var rows []struct {
+		Name string `gorm:"column:name"`
+	}
+	if err := h.d.DB.Raw(`SELECT DISTINCT name FROM positions
+		WHERE deleted_at IS NULL AND name <> ''
+		ORDER BY name`).Scan(&rows).Error; err != nil {
+		return []string{}
+	}
+	out := make([]string, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, row.Name)
+	}
+	return out
+}
+
 func (h *handler) configShow(w http.ResponseWriter, r *http.Request) {
 	page := strings.TrimSpace(chi.URLParam(r, "page"))
 	reportType, ok := h.reportTypeForPage(page)
@@ -359,11 +415,16 @@ func (h *handler) configShow(w http.ResponseWriter, r *http.Request) {
 		"updated_at":    stored.UpdatedAt,
 		"is_saved":      stored.Exists,
 	}
+	if page == "gaji" {
+		out["extra_section"] = effectiveExtraSection(sections, stored)
+	}
 	if page == "resume-gaji" {
 		out["um_groups"] = stored.UMGroups
 		if stored.UMGroups == nil {
 			out["um_groups"] = []string{}
 		}
+		out["extra_position"] = effectiveExtraPosition(stored)
+		out["position_options"] = h.positionOptions()
 	}
 	if page == "rekap-gaji" {
 		groups := stored.Groups
@@ -385,9 +446,11 @@ func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		Sections []section `json:"sections"`
-		UMGroups []string  `json:"um_groups"`
-		Groups   []string  `json:"groups"`
+		Sections      []section `json:"sections"`
+		UMGroups      []string  `json:"um_groups"`
+		Groups        []string  `json:"groups"`
+		ExtraSection  string    `json:"extra_section"`
+		ExtraPosition string    `json:"extra_position"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpx.Err(w, http.StatusBadRequest, "Body permintaan tidak valid.")
@@ -409,10 +472,19 @@ func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 		userID = &user.ID
 	}
 	payload := map[string]any{"sections": sections}
+	if page == "gaji" {
+		extraSection := strings.TrimSpace(body.ExtraSection)
+		if extraSection != "" && sectionByKey(sections, extraSection) == nil {
+			httpx.Validation(w, map[string][]string{"extra_section": {"Section karyawan extra tidak ditemukan."}})
+			return
+		}
+		payload["extra_section"] = extraSection
+	}
 	if page == "resume-gaji" {
 		// Simpan um_groups (pilihan grup untuk blok D. UANG MAKAN) bersama sections.
 		payload["um_groups"] = body.UMGroups
 		payload["sections"] = sections
+		payload["extra_position"] = strings.TrimSpace(body.ExtraPosition)
 	}
 	if page == "rekap-gaji" {
 		groups := body.Groups
@@ -438,12 +510,17 @@ func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 		"updated_at":    stored.UpdatedAt,
 		"is_saved":      true,
 	}
+	if page == "gaji" {
+		out["extra_section"] = effectiveExtraSection(stored.Sections, stored)
+	}
 	if page == "resume-gaji" {
 		umGroups := stored.UMGroups
 		if umGroups == nil {
 			umGroups = []string{}
 		}
 		out["um_groups"] = umGroups
+		out["extra_position"] = effectiveExtraPosition(stored)
+		out["position_options"] = h.positionOptions()
 	}
 	if page == "rekap-gaji" {
 		groups := stored.Groups

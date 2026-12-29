@@ -122,7 +122,7 @@
                 <td class="ui-table-num">{{ formatCurrency(record.gaji_pokok) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(record.tj_masa_kerja) }}</td>
                 <td class="text-center font-medium">{{ record.hari_kerja }}</td>
-                <td class="text-center text-(--text-muted)">{{ formatHours(record.lm) }}</td>
+                <td class="text-center text-(--text-muted)">{{ formatHours(record.lm_count) }}</td>
                 <td class="text-center text-(--text-muted)">{{ formatHours(record.lembur_count) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(record.gaji) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(record.upah_lembur) }}</td>
@@ -148,7 +148,7 @@
                 <td class="ui-table-num">{{ formatCurrency(section.totals.gaji_pokok, true) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(section.totals.tj_masa_kerja, true) }}</td>
                 <td class="text-center">{{ section.totals.hari_kerja }}</td>
-                <td class="text-center">{{ formatHours(section.totals.lm) }}</td>
+                <td class="text-center">{{ formatHours(section.totals.lm_count) }}</td>
                 <td class="text-center">{{ formatHours(section.totals.lembur_count) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(section.totals.gaji, true) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(section.totals.upah_lembur, true) }}</td>
@@ -202,7 +202,7 @@ const searchQuery = ref('')
 const segment = ref('')
 
 const sumKeys = [
-  'premi', 'gaji_pokok', 'tj_masa_kerja', 'hari_kerja', 'lm', 'lembur_count',
+  'premi', 'gaji_pokok', 'tj_masa_kerja', 'hari_kerja', 'lm_count', 'lembur_count',
   'gaji', 'upah_lembur', 'revisi', 'tunjangan', 'premi_hadir', 'pblt', 'total',
   'bpjs_tk', 'bpjs_ks', 'bpjs_pen', 'cashbon', 'pph', 'pot_bank', 'gaji_bersih',
 ]
@@ -250,8 +250,13 @@ const sectionsView = computed(() => {
   const list = sections.value || []
   const buckets = new Map(list.map((section) => [section.key, []]))
   for (const row of filteredRows.value) {
-    const groups = row.groups || []
-    const match = list.find((section) => (section.groups || []).some((code) => groups.includes(code)))
+    let match = null
+    if (row.section_key) {
+      match = list.find((section) => section.key === row.section_key)
+    } else {
+      const groups = row.groups || []
+      match = list.find((section) => (section.groups || []).some((code) => groups.includes(code)))
+    }
     if (match) buckets.get(match.key).push(row)
   }
   return list.map((section) => {

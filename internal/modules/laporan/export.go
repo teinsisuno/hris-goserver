@@ -280,7 +280,7 @@ func payrollSeparatorColumnStyle(col int, s *payrollSheetStyles) int {
 func payrollColumnValue(r httpx.H, col int) float64 {
 	switch col {
 	case 14:
-		return num(r["lm"]) / 480
+		return num(r["lm_count"]) / 480
 	case 15:
 		return num(r["lembur_count"]) / 60
 	}
@@ -405,12 +405,22 @@ func (h *handler) buildPayrollDetailSheet(f *excelize.File, sheet string, rows [
 		byKey[sec.Key] = []httpx.H{}
 	}
 	for _, row := range rows {
-		groups, _ := row["groups"].([]string)
-		match := sectionForGroups(groups, sections)
-		if match == nil {
+		key := ""
+		if sectionKey, ok := row["section_key"].(string); ok && sectionKey != "" {
+			if _, exists := byKey[sectionKey]; exists {
+				key = sectionKey
+			}
+		}
+		if key == "" {
+			groups, _ := row["groups"].([]string)
+			if match := sectionForGroups(groups, sections); match != nil {
+				key = match.Key
+			}
+		}
+		if key == "" {
 			continue
 		}
-		byKey[match.Key] = append(byKey[match.Key], row)
+		byKey[key] = append(byKey[key], row)
 	}
 
 	rowNum := 3

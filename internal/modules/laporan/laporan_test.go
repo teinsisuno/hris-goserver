@@ -71,3 +71,33 @@ func TestNormalizeSectionsAssignsMissingKey(t *testing.T) {
 		t.Fatalf("normalize = %+v, want key A", got)
 	}
 }
+
+func TestEffectiveExtraSection(t *testing.T) {
+	sections := []section{
+		{Key: "A", Label: "A. ALL IN", Groups: []string{"ALL IN"}},
+		{Key: "B", Label: "B. TETAP", Groups: []string{"JAKARTA"}},
+	}
+	cases := []struct {
+		name   string
+		stored savedConfig
+		want   string
+	}{
+		{"fallback ke section ALL IN", savedConfig{}, "A"},
+		{"pilihan HR dipakai", savedConfig{ExtraSection: "B"}, "B"},
+		{"pilihan HR hilang kembali ke ALL IN", savedConfig{ExtraSection: "Z"}, "A"},
+	}
+	for _, tc := range cases {
+		if got := effectiveExtraSection(sections, tc.stored); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestEffectiveExtraPosition(t *testing.T) {
+	if got := effectiveExtraPosition(savedConfig{}); got != extraEmployeeResumeLabel {
+		t.Errorf("default position = %q, want %q", got, extraEmployeeResumeLabel)
+	}
+	if got := effectiveExtraPosition(savedConfig{ExtraPosition: " SATPAM "}); got != "SATPAM" {
+		t.Errorf("configured position = %q, want SATPAM", got)
+	}
+}

@@ -112,6 +112,45 @@
             </table>
           </div>
         </div>
+
+        <!-- Karyawan extra: pilih section (mis. Laporan Gaji) -->
+        <div v-if="page.extraSection !== undefined" class="space-y-2 border-t border-(--border-soft) pt-3">
+          <p class="text-xs font-medium text-(--text-muted)">Karyawan Extra</p>
+          <label class="flex flex-wrap items-center gap-2 text-sm">
+            <span class="text-(--text-main)">Tampilkan karyawan extra di section</span>
+            <select v-model="page.extraSection" class="ui-select min-w-56 flex-1">
+              <option value="">— otomatis (section dengan grup ALL IN) —</option>
+              <option v-for="section in page.sections" :key="section.key" :value="section.key">
+                {{ section.label || section.key }}
+              </option>
+            </select>
+          </label>
+          <p class="ui-help">
+            Karyawan extra (data Extra EMP) ditampilkan pada section yang dipilih di Laporan Gaji.
+          </p>
+        </div>
+
+        <!-- Karyawan extra: kelompok posisi/pekerjaan (Resume Gaji) -->
+        <div v-if="page.extraPosition !== undefined" class="space-y-2 border-t border-(--border-soft) pt-3">
+          <p class="text-xs font-medium text-(--text-muted)">Karyawan Extra</p>
+          <label class="block text-sm">
+            <span class="text-(--text-main)">Masuk ke kelompok posisi/pekerjaan</span>
+            <input
+              v-model="page.extraPosition"
+              type="text"
+              maxlength="80"
+              class="ui-input mt-1"
+              placeholder="UMUM 2"
+              :list="`extra-position-options-${page.key}`"
+            />
+            <datalist :id="`extra-position-options-${page.key}`">
+              <option v-for="position in page.positionOptions || []" :key="position" :value="position"></option>
+            </datalist>
+          </label>
+          <p class="ui-help">
+            Baris karyawan extra di Resume Gaji digabung ke kelompok posisi/pekerjaan ini.
+          </p>
+        </div>
       </div>
 
       <!-- Pemilih Group Karyawan tambahan per halaman (mis. D. UANG MAKAN) -->
@@ -165,15 +204,21 @@ const pickerDraft = ref([])
 const newSectionName = reactive({})
 
 function clonePages(pages) {
-  return (pages || []).map((page) => ({
-    key: page.key,
-    label: page.label,
-    sections: (page.sections || []).map((section) => ({
-      key: section.key,
-      label: section.label || section.key,
-      groups: [...(section.groups || [])],
-    })),
-  }))
+  return (pages || []).map((page) => {
+    const cloned = {
+      key: page.key,
+      label: page.label,
+      sections: (page.sections || []).map((section) => ({
+        key: section.key,
+        label: section.label || section.key,
+        groups: [...(section.groups || [])],
+      })),
+    }
+    if (page.extraSection !== undefined) cloned.extraSection = page.extraSection || ''
+    if (page.extraPosition !== undefined) cloned.extraPosition = page.extraPosition || ''
+    if (page.positionOptions !== undefined) cloned.positionOptions = [...(page.positionOptions || [])]
+    return cloned
+  })
 }
 
 function clonePickers(pickers) {
@@ -228,6 +273,7 @@ function removeSection(page, section) {
     if (!ok) return
   }
   page.sections = page.sections.filter((item) => item.key !== section.key)
+  if (page.extraSection === section.key) page.extraSection = ''
 }
 
 // ── Penempatan grup ──

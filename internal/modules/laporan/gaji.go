@@ -3,6 +3,7 @@ package laporan
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 
 	"hris/internal/httpx"
@@ -11,8 +12,12 @@ import (
 
 const gajiReportType = "laporan_gaji"
 
+func (h *handler) gajiConfig() ([]section, savedConfig) {
+	return h.effectiveSections("gaji", gajiReportType)
+}
+
 func (h *handler) gajiSections() []section {
-	sections, _ := h.effectiveSections("gaji", gajiReportType)
+	sections, _ := h.gajiConfig()
 	return sections
 }
 
@@ -158,7 +163,7 @@ func formatJoinDate(s string) string {
 func (h *handler) buildGajiReport(f *filters, segment string) httpx.H {
 	rows := h.loadPayrollRows(f, segment)
 	emps := h.payrollEmployeeMap(f)
-	sections := h.gajiSections()
+	sections, stored := h.gajiConfig()
 	included := h.includedGroups(sections)
 
 	data := make([]httpx.H, 0, len(rows))
@@ -227,7 +232,7 @@ func (h *handler) buildGajiReport(f *filters, segment string) httpx.H {
 		})
 	}
 	if len(emps) > 0 {
-		data = h.appendGajiExtras(data, f, segment, sections, included)
+		data = h.appendGajiExtras(data, f, segment, sections, stored)
 	}
 
 	return httpx.H{
@@ -267,28 +272,26 @@ func (h *handler) primaryWorkBaseID() int64 {
 	return id
 }
 
-// extraSectionKey returns the section that holds extra employees (ALL IN).
-func (h *handler) extraSectionKey(f *filters, segment string, sections []section, included map[string]bool) (string, bool) {
-	if !included["ALL IN"] {
-		return "", false
-	}
+// extraSectionKey returns the section that holds extra employees: the
+// HR-configured section when set, otherwise the section holding ALL IN.
+func (h *handler) extraSectionKey(f *filters, segment string, sections []section, stored savedConfig) (string, bool) {
 	if primary := h.primaryWorkBaseID(); primary > 0 && f.WorkBaseID != primary {
 		return "", false
 	}
-	seg := segment
-	if f.Period.IsSplit && seg == "" {
-		seg = "A"
+	key := effectiveExtraSection(sections, stored)
+	if key == "" {
+		return "", false
 	}
-	for _, s := range sections {
-		if !containsString(s.Groups, "ALL IN") {
-			continue
+	if f.Period.IsSplit {
+		seg := segment
+		if seg == "" {
+			seg = "A"
 		}
-		if f.Period.IsSplit && s.Key != seg {
-			continue
+		if key != seg {
+			return "", false
 		}
-		return s.Key, true
 	}
-	return "", false
+	return key, true
 }
 
 func (h *handler) loadExtraEmployees(f *filters) []extraEmployee {
@@ -310,8 +313,9 @@ func (h *handler) loadExtraEmployees(f *filters) []extraEmployee {
 	return out
 }
 
-func (h *handler) appendGajiExtras(data []httpx.H, f *filters, segment string, sections []section, included map[string]bool) []httpx.H {
-	if _, ok := h.extraSectionKey(f, segment, sections, included); !ok {
+func (h *handler) appendGajiExtras(data []httpx.H, f *filters, segment string, sections []section, stored savedConfig) []httpx.H {
+	sectionKey, ok := h.extraSectionKey(f, segment, sections, stored)
+	if !ok {
 		return data
 	}
 	rows := h.loadExtraEmployees(f)
@@ -333,6 +337,7 @@ func (h *handler) appendGajiExtras(data []httpx.H, f *filters, segment string, s
 			"masa_kerja":          0,
 			"status_ptkp":         firstNonEmpty(row.StatusPtkp, "-"),
 			"groups":              []string{"ALL IN"},
+			"section_key":         strings.TrimSpace(sectionKey),
 			"is_extra":            true,
 			"bank_name":           "-",
 			"bank_account_number": "-",

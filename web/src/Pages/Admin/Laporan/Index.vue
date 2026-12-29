@@ -250,7 +250,16 @@ async function openSettings() {
           return
         }
         const entry = pages.find((item) => item.key === def.key)
-        if (entry) entry.sections = res.sections || defaultSections()
+        if (entry) {
+          entry.sections = res.sections || defaultSections()
+          if (def.configKey === 'gaji') {
+            entry.extraSection = typeof res.extra_section === 'string' ? res.extra_section : ''
+          }
+          if (def.configKey === 'resume-gaji') {
+            entry.extraPosition = res.extra_position || 'UMUM 2'
+            entry.positionOptions = Array.isArray(res.position_options) ? res.position_options : []
+          }
+        }
         if (def.configKey === 'resume-gaji' && Array.isArray(res.um_groups)) {
           groupPickers.value.push({
             key: 'um_groups',
@@ -275,12 +284,22 @@ async function onSaveSettings(pages, pickers = []) {
       const def = (group.value?.pages || []).find((page) => page.key === entry.key)
       if (!def?.configKey) continue
       const payload = { sections: entry.sections }
+      if (def.configKey === 'gaji') {
+        payload.extra_section = entry.extraSection || ''
+      }
       if (def.configKey === 'resume-gaji') {
         const picker = (pickers || []).find((item) => item.key === 'um_groups')
         payload.um_groups = picker?.groups || []
+        payload.extra_position = entry.extraPosition || ''
       }
       const res = await put(`/api/v1/laporan/configs/${def.configKey}`, payload)
       entry.sections = res.sections || entry.sections
+      if (def.configKey === 'gaji' && typeof res.extra_section === 'string') {
+        entry.extraSection = res.extra_section
+      }
+      if (def.configKey === 'resume-gaji' && typeof res.extra_position === 'string') {
+        entry.extraPosition = res.extra_position
+      }
       if (Array.isArray(res.group_options) && res.group_options.length > 0) {
         serverGroupOptions.value = res.group_options
       }

@@ -1,6 +1,7 @@
 package laporan
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
@@ -14,6 +15,10 @@ import (
 )
 
 const resumeReportType = "laporan_resume_gaji"
+
+// extraEmployeeResumeLabel is the default row label for extra employees in
+// Resume Gaji (mirrors the legacy report; HR can override it in settings).
+const extraEmployeeResumeLabel = "UMUM 2"
 
 type resumePayRow struct {
 	EmployeeID     int64
@@ -236,6 +241,31 @@ func compGroupsFromQuery(r *http.Request) []string {
 	return out
 }
 
+// resumeExtraSectionKey returns the section where extra employees are merged
+// on Resume Gaji: the section holding ALL IN, primary work base only, and on
+// split periods only the segment matching that section.
+func (h *handler) resumeExtraSectionKey(f *filters, segment string, sections []section) (string, bool) {
+	if primary := h.primaryWorkBaseID(); primary > 0 && f.WorkBaseID != primary {
+		return "", false
+	}
+	for _, sec := range sections {
+		if !containsString(sec.Groups, "ALL IN") {
+			continue
+		}
+		if f.Period.IsSplit {
+			seg := segment
+			if seg == "" {
+				seg = "A"
+			}
+			if sec.Key != seg {
+				continue
+			}
+		}
+		return sec.Key, true
+	}
+	return "", false
+}
+
 func (h *handler) buildResumeGaji(f *filters, segment string, compGroupSelection []string) resumeResult {
 	employees := h.loadEmployees(f.Period, f.WorkBaseID)
 	empByID := make(map[int64]*employeeInfo, len(employees))
@@ -293,6 +323,43 @@ func (h *handler) buildResumeGaji(f *filters, segment string, compGroupSelection
 		b.row.Cashbon += pay.Cashbon
 		b.row.Pph += pay.Pph
 		b.row.TotalTerima += pay.GajiBersih
+	}
+
+	// Karyawan extra digabung ke kelompok posisi/pekerjaan yang dipilih HR.
+	if extraKey, ok := h.resumeExtraSectionKey(f, segment, sections); ok {
+		if extras := h.loadExtraEmployees(f); len(extras) > 0 {
+			label := effectiveExtraPosition(stored)
+			secBucket := bySection[extraKey]
+			if secBucket == nil {
+				secBucket = map[string]*bucket{}
+				bySection[extraKey] = secBucket
+			}
+			acc := secBucket[label]
+			if acc == nil {
+				acc = &bucket{row: resumeRow{Bagian: label}}
+				secBucket[label] = acc
+			}
+			for _, extra := range extras {
+				var g map[string]any
+				_ = json.Unmarshal([]byte(extra.KomponenGaji), &g)
+				if g == nil {
+					g = map[string]any{}
+				}
+				gender := strings.ToLower(strings.TrimSpace(extra.Gender))
+				if gender == "male" || gender == "l" || gender == "laki-laki" {
+					acc.row.L++
+				} else {
+					acc.row.P++
+				}
+				acc.row.TJMK += num(g["tj_mk"])
+				acc.row.Tunjangan += num(g["tunjangan"])
+				acc.row.Total += num(g["total_gaji"])
+				acc.row.TotalPlus += num(g["total_gaji"])
+				acc.row.Cashbon += num(g["cashbon"])
+				acc.row.Pph += num(g["ttl_pph"])
+				acc.row.TotalTerima += num(g["total_terima"])
+			}
+		}
 	}
 
 	outSections := make([]resumeSection, 0, len(sections))
@@ -445,12 +512,12 @@ func (h *handler) resumeGajiData(w http.ResponseWriter, r *http.Request) {
 	}
 	res := h.buildResumeGaji(f, r.URL.Query().Get("segment"), compGroupsFromQuery(r))
 	httpx.JSON(w, http.StatusOK, httpx.H{
-		"period":        h.payrollPeriodPayload(f.Period, r.URL.Query().Get("segment")),
-		"work_base":     httpx.H{"id": f.WorkBase.ID, "code": f.WorkBase.Code, "name": f.WorkBase.Name},
-		"sections":      res.Sections,
-		"um":            res.UM,
-		"kompensasi":    res.Komp,
-		"grand_total":   res.GrandTotal,
+		"period":      h.payrollPeriodPayload(f.Period, r.URL.Query().Get("segment")),
+		"work_base":   httpx.H{"id": f.WorkBase.ID, "code": f.WorkBase.Code, "name": f.WorkBase.Name},
+		"sections":    res.Sections,
+		"um":          res.UM,
+		"kompensasi":  res.Komp,
+		"grand_total": res.GrandTotal,
 	})
 }
 
