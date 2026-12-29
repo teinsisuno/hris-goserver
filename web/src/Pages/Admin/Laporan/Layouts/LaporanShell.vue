@@ -26,7 +26,7 @@
           Pengaturan
         </BaseButton>
 
-        <BaseButton v-if="group" variant="secondary" size="sm" @click="$emit('export-group')">
+        <BaseButton v-if="group && showExportGroup" variant="secondary" size="sm" @click="$emit('export-group')">
           <template #icon-left><i class="bx bx-download text-base"></i></template>
           Export Grup
         </BaseButton>
@@ -36,7 +36,7 @@
     <div class="flex gap-4">
       <!-- Rail vertikal: satu ikon per halaman dalam kelompok -->
       <nav
-        v-if="group && group.pages.length > 0"
+        v-if="group && group.pages.length > 1"
         class="flex w-12 shrink-0 flex-col items-center gap-1 self-start rounded-md border border-(--border-soft) bg-(--bg-elevated) py-2 print-hide"
         :aria-label="group.label"
       >
@@ -74,6 +74,7 @@ defineProps({
   workBases: { type: Array, default: () => [] },
   modelValue: { type: String, default: '' },
   canManage: { type: Boolean, default: true },
+  showExportGroup: { type: Boolean, default: true },
 })
 
 defineEmits(['update:modelValue', 'open-settings', 'export-group', 'navigate'])

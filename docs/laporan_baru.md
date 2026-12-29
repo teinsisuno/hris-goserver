@@ -61,6 +61,12 @@ selesai dan diuji.
   ditambahkan di Sidebar; route `/admin/laporan/:group/:page?` (`laporan.group`, izin
   `reports` view), komponen `web/src/Pages/Admin/Laporan/Index.vue`. Halaman pratinjau
   `/admin/laporan/contoh` dihapus. Submenu `Laporan Rekapitulasi` belum dibuat.
+  2026-12-29: submenu **Absensi Staff** ditambahkan (group `absensi-staff` di registry,
+  route `/admin/laporan/absensi-staff/...`); Export Grup & Pengaturan disembunyikan untuk
+  grup ini.
+  2026-12-29: submenu **Rincian BPJS** ditambahkan (group single-page `rincian-bpjs` di
+  registry, route `/admin/laporan/rincian-bpjs`); rail halaman disembunyikan otomatis
+  untuk grup yang hanya punya satu halaman.
 - [~] Halaman laporan (diisi sesuai instruksi user satu per satu). Rail Laporan Absensi
   (2026-12-29): Laporan Gaji, Laporan Uang Makan, Laporan Kompensasi, Resume Gaji, Rekap
   Gaji.
@@ -111,6 +117,39 @@ selesai dan diuji.
   - Semua halaman Laporan Absensi yang diinstruksikan sudah dikerjakan; laporan lama
     (Laporan Payroll/Resume/Rekap Uang Makan/Lembur & UM/Rekap Gaji/Kompensasi dll) belum
     dihapus — menunggu instruksi.
+- [~] Halaman **Absensi Staff** (mulai 2026-12-29) — submenu baru di `Laporan (new)`.
+  - [x] **Laporan Absensi Staff** (2026-12-29) — tabel UI & export mengikuti
+    `docs/absensi staff.xlsx`: tabel referensi tarif per jabatan (ALL IN, KEPALA SHIFT,
+    KABAG, PIMPINAN) + catatan `TOLERANSI MAKSIMAL 10 MENIT`, lalu blok per karyawan staff
+    (grup POLA KERJA `POLA-OS` OFFICE STAFF & `POLA-OSP` OFFICE STAFF PRODUKSI) berisi
+    NO, NIK (`employees.nip`), Nama, Jabatan (bucket overtime dari
+    `employee_overtime.komponen.bucket`, fallback `hitung-lembur-rate-um.bucket_members`),
+    Tanggal, Scan Masuk/Pulang + Total Jam (selisih `att_prepares.check_in/check_out`),
+    Ket(Um,Dua,Full,1/2 Hk,L) + Nominal (`employee_overtime.um_code`/`nominal`),
+    Keterangan (`att_prepares.status` → SAKIT/CUTI/IZIN), dan baris TOTAL nominal.
+    Komponen `web/src/Pages/Admin/Laporan/AbsensiStaff/Index.vue`, endpoint
+    `GET /api/v1/laporan/absensi-staff` + `/export` (izin `reports` view). Halaman lain
+    (Laporan UM dan Lembur Staff, Resume UM Staff, Rekap Absensi Staff) masih placeholder.
+  - [x] **Pengaturan Umum Absensi Staff** (2026-12-29) — tombol Pengaturan pada grup membuka
+    drawer "Pengaturan Umum — Absensi Staff"; HR memilih kelompok karyawan
+    (`employee_group_masters`, semua label, ditampilkan kode + nama + label) yang dianggap
+    staff. Disimpan di `report_configs` report_type `laporan_absensi_staff` (`groups`),
+    default `POLA-OS` + `POLA-OSP`; dibaca semua halaman dalam grup lewat
+    `absensiStaffGroupCodes()`. Endpoint `GET/PUT /api/v1/laporan/configs/absensi-staff`
+    (`groups`, `staff_group_options`, `has_saved_groups`); registry grup punya
+    `configKey: 'absensi-staff'`.
+- [~] Submenu **Rincian BPJS** (mulai 2026-12-29) — halaman laporan single mengikuti
+  Laporan BPJS lama; tabel & export mengikuti `docs/detail_bpjs.xlsx` (kolom No, ID No,
+  NAMA, L/P, THN KONTRAK KARYAWAN, MASA KERJA, GAJI POKOK, TUNJ MASA KERJA, TUNJANGAN, KTP,
+  NOMOR KPJ BPJS TENAGAKERJA, NOMOR KARTU BPJS KESEHATAN, TOTAL GAJI, BPJS DIBAYAR
+  PERUSAHAAN [JHT, JKK, JKM, TOTAL (JKK JKM), PENSIUN, KESEHATAN], BPJS DIBAYAR KARYAWAN
+  [BPJS TK, PENSIUN, KESEHATAN], TOTAL BPJS [BPJS TK, BPJS TK PENSIUN, TOTAL BPJS TK,
+  BPJS KESEHATAN]). Data dari `employee_bpjs` + `employee_period_members`; filter work base,
+  periode, Group Karyawan; konfigurasi BPJS per tanggal akhir periode; section dari
+  pengaturan (config `rincian-bpjs`, fallback ke report_configs lama `bpjs`, lalu satu
+  section per grup). Komponen `web/src/Pages/Admin/Laporan/RincianBpjs/Index.vue`,
+  endpoint `GET /api/v1/laporan/rincian-bpjs` (izin `payroll_reports` view) + `/export`
+  (izin `bpjs_export` view). Laporan BPJS lama belum dihapus.
 - [ ] Hapus semua laporan lama + menu lama setelah selesai
 
 ## Catatan Teknis Singkat (kondisi repo saat catatan ini dibuat)

@@ -42,6 +42,12 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/rekap-gaji", h.rekapGajiData)
 		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/rekap-gaji/export", h.rekapGajiExport)
 
+		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/absensi-staff", h.absensiStaffData)
+		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/absensi-staff/export", h.absensiStaffExport)
+
+		r.With(auth.RequireView("payroll_reports")).Get("/api/v1/laporan/rincian-bpjs", h.rincianBpjsData)
+		r.With(auth.RequireView("bpjs_export")).Get("/api/v1/laporan/rincian-bpjs/export", h.rincianBpjsExport)
+
 		r.With(auth.RequireAnyResourceScope(
 			auth.ResourceScope{Resource: "reports", Scope: auth.ScopeView},
 			auth.ResourceScope{Resource: "payroll_reports", Scope: auth.ScopeView},

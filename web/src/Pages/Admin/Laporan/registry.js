@@ -57,6 +57,56 @@ export const laporanGroups = [
       },
     ],
   },
+  {
+    key: 'absensi-staff',
+    label: 'Absensi Staff',
+    icon: 'bx bx-id-card',
+    // Pengaturan umum kelompok (berlaku untuk semua halaman di group ini).
+    configKey: 'absensi-staff',
+    pages: [
+      {
+        key: 'laporan-absensi',
+        label: 'Laporan Absensi Staff',
+        icon: 'bx bx-file',
+        title: 'Laporan Absensi Staff',
+        component: defineAsyncComponent(() => import('./AbsensiStaff/Index.vue')),
+      },
+      {
+        key: 'um-lembur-staff',
+        label: 'Laporan UM dan Lembur Staff',
+        icon: 'bx bx-food-menu',
+        title: 'Laporan UM dan Lembur Staff',
+      },
+      {
+        key: 'resume-um-staff',
+        label: 'Resume UM Staff',
+        icon: 'bx bx-list-ol',
+        title: 'Resume UM Staff',
+      },
+      {
+        key: 'rekap-absensi-staff',
+        label: 'Rekap Absensi Staff',
+        icon: 'bx bx-table',
+        title: 'Rekap Absensi Staff',
+      },
+    ],
+  },
+  {
+    // Submenu single page — mengikuti Laporan BPJS lama (docs/detail_bpjs.xlsx).
+    key: 'rincian-bpjs',
+    label: 'Rincian BPJS',
+    icon: 'bx bx-shield-quarter',
+    pages: [
+      {
+        key: 'rincian-bpjs',
+        label: 'Rincian BPJS',
+        icon: 'bx bx-shield-quarter',
+        title: 'Rincian BPJS',
+        configKey: 'rincian-bpjs',
+        component: defineAsyncComponent(() => import('./RincianBpjs/Index.vue')),
+      },
+    ],
+  },
 ]
 
 export function findLaporanGroup(key) {

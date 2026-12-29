@@ -195,14 +195,10 @@ func (h *handler) loadResumePayRows(f *filters, segment string) map[int64]resume
 	q := `SELECT pr.employee_id, pr.gaji_pokok, pr.tj_masa_kerja, pr.revisi, pr.tunjangan,
 			pr.premi_hadir, pr.pblt, pr.upah_lembur, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen,
 			pr.potongan_lain, pr.cashbon, pr.pph, pr.gaji_bersih,
-			COALESCE(m.manual_insentif, 0) AS manual_insentif
+			COALESCE(pr.insentif, 0) AS manual_insentif
 		FROM pay_records pr
-		LEFT JOIN employee_period_members m
-			ON m.employee_id = pr.employee_id
-			AND m.pay_period_id = pr.pay_period_id
-			AND m.work_base_id = ?
 		WHERE pr.deleted_at IS NULL AND pr.pay_period_id = ?`
-	args := []any{f.WorkBaseID, f.PeriodID}
+	args := []any{f.PeriodID}
 	if seg != "" {
 		q += " AND pr.segment = ?"
 		args = append(args, seg)

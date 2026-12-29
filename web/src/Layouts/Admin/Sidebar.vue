@@ -158,6 +158,8 @@ const allMenus = [
     icon: 'bx bx-bar-chart-alt-2',
     children: [
       { title: 'Laporan Absensi', icon: 'bx bx-file', route: '/admin/laporan/absensi', resource: 'reports', scope: 'view' },
+      { title: 'Absensi Staff', icon: 'bx bx-id-card', route: '/admin/laporan/absensi-staff', resource: 'reports', scope: 'view' },
+      { title: 'Rincian BPJS', icon: 'bx bx-shield-quarter', route: '/admin/laporan/rincian-bpjs', resource: 'reports', scope: 'view' },
     ],
   },
   {

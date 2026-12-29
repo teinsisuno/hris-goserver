@@ -15,7 +15,7 @@ import (
 var payrollHeaders = []string{
 	"No", "ID No", "NAMA KARYAWAN", "L/P", "MASA KERJA", "BAGIAN", "JABATAN", "THN MSK", "STATUS",
 	"PREMI", "GAJI POKOK", "TJ. MK", "HK", "L/M", "LBR JAM", "GAJI", "LEMBUR", "REVISI",
-	"TUNJANGAN", "PR. HADIR", "PBLT", "TOTAL", "BPJS TK", "BPJS KES", "BPJS PEN",
+	"TUNJANGAN", "PR. HADIR", "INSENTIF", "PBLT", "TOTAL", "BPJS TK", "BPJS KES", "BPJS PEN",
 	"CASH BON", "PPH", "POT BANK", "TRIMA",
 }
 
@@ -234,7 +234,7 @@ func payrollColumnStyle(col int, s *payrollSheetStyles) int {
 	switch {
 	case col == 3 || col == 6 || col == 7:
 		return s.left
-	case col == 13 || col == 21:
+	case col == 13 || col == 22:
 		return s.moneyCenter
 	case col == 14 || col == 15:
 		return s.decimalCenter
@@ -253,7 +253,7 @@ func payrollTotalColumnStyle(col int, s *payrollSheetStyles) int {
 		return s.sectionLeft
 	case col < 7 || col == 8 || col == 9:
 		return s.section
-	case col == 13 || col == 21:
+	case col == 13 || col == 22:
 		return s.totalCenter
 	case col == 14 || col == 15:
 		return s.totalDecimal
@@ -266,7 +266,7 @@ func payrollSeparatorColumnStyle(col int, s *payrollSheetStyles) int {
 	switch {
 	case col == 3 || col == 6 || col == 7:
 		return s.sepVertical
-	case col == 13 || col == 21:
+	case col == 13 || col == 22:
 		return s.sepMoneyCenter
 	case col == 14 || col == 15:
 		return s.sepDecimal
@@ -287,9 +287,9 @@ func payrollColumnValue(r httpx.H, col int) float64 {
 	key := map[int]string{
 		10: "premi", 11: "gaji_pokok", 12: "tj_masa_kerja", 13: "hari_kerja",
 		16: "gaji", 17: "upah_lembur", 18: "revisi",
-		19: "tunjangan", 20: "premi_hadir", 21: "pblt", 22: "total",
-		23: "bpjs_tk", 24: "bpjs_ks", 25: "bpjs_pen", 26: "cashbon", 27: "pph",
-		28: "pot_bank", 29: "gaji_bersih",
+		19: "tunjangan", 20: "premi_hadir", 21: "insentif", 22: "pblt", 23: "total",
+		24: "bpjs_tk", 25: "bpjs_ks", 26: "bpjs_pen", 27: "cashbon", 28: "pph",
+		29: "pot_bank", 30: "gaji_bersih",
 	}[col]
 	if key == "" {
 		return 0
@@ -469,7 +469,7 @@ func (h *handler) buildPayrollDetailSheet(f *excelize.File, sheet string, rows [
 		_ = f.SetCellStyle(sheet, cell, cell, s.grand)
 	}
 
-	widths := []float64{5, 8, 28, 5, 9, 18, 18, 14, 9, 14, 14, 10, 6, 6, 8, 14, 12, 10, 14, 12, 8, 14, 12, 12, 12, 12, 10, 12, 14}
+	widths := []float64{5, 8, 28, 5, 9, 18, 18, 14, 9, 14, 14, 10, 6, 6, 8, 14, 12, 10, 14, 12, 12, 8, 14, 12, 12, 12, 12, 10, 12, 14}
 	writeWidths(f, sheet, widths)
 	freezeAt(f, sheet, "C3")
 }

@@ -1,7 +1,7 @@
 <template>
-  <Offcanvas :show="show" :title="title" subtitle="Section tabel & penempatan grup" size="lg" @close="$emit('close')">
+  <Offcanvas :show="show" :title="title" :subtitle="subtitle" size="lg" @close="$emit('close')">
     <div class="space-y-4">
-      <p class="ui-help">
+      <p v-if="draft.length" class="ui-help">
         Atur nama section tabel tiap halaman laporan dan Group Karyawan yang masuk ke
         masing-masing section. Satu grup hanya boleh berada di satu section.
       </p>
@@ -160,16 +160,17 @@
         class="rounded-md border border-(--border-soft) p-3 space-y-2"
       >
         <p class="text-sm font-semibold text-(--text-main)">{{ picker.title }}</p>
-        <p class="ui-help">Centang Group Karyawan yang ditampilkan pada tabel ini.</p>
+        <p class="ui-help">{{ picker.hint || 'Centang Group Karyawan yang ditampilkan pada tabel ini.' }}</p>
         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label
-            v-for="group in groupOptions"
+            v-for="group in pickerOptions(picker)"
             :key="picker.key + '-g-' + group.code"
             class="flex cursor-pointer select-none items-center gap-2 text-sm"
           >
             <input type="checkbox" class="ui-checkbox" :value="group.code" v-model="picker.groups" />
             <span class="font-medium text-(--text-main)">{{ group.code }}</span>
             <span class="text-xs text-(--text-muted)">{{ group.name }}</span>
+            <span v-if="group.label" class="ml-auto text-[10px] uppercase text-(--text-soft)">{{ group.label }}</span>
           </label>
         </div>
       </div>
@@ -190,6 +191,7 @@ import BaseButton from '@/Components/BaseButton.vue'
 const props = defineProps({
   show: { type: Boolean, default: false },
   title: { type: String, default: 'Pengaturan Section' },
+  subtitle: { type: String, default: 'Section tabel & penempatan grup' },
   pages: { type: Array, default: () => [] },
   // [{ code, name }] — Group Karyawan dari master label payroll aktif.
   groupOptions: { type: Array, default: () => [] },
@@ -226,8 +228,15 @@ function clonePickers(pickers) {
     key: picker.key,
     configKey: picker.configKey,
     title: picker.title,
+    hint: picker.hint || '',
+    options: [...(picker.options || [])],
     groups: [...(picker.groups || [])],
   }))
+}
+
+function pickerOptions(picker) {
+  if (Array.isArray(picker.options) && picker.options.length > 0) return picker.options
+  return props.groupOptions || []
 }
 
 watch(

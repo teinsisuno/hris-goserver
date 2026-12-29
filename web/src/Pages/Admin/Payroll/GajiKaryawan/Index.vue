@@ -337,6 +337,7 @@
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold whitespace-nowrap min-w-[90px]">REVISI</th>
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold whitespace-nowrap min-w-[95px]">TUNJANGAN</th>
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold whitespace-nowrap min-w-[90px]">PR. HADIR</th>
+                  <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold whitespace-nowrap min-w-[90px]">INSENTIF</th>
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold whitespace-nowrap min-w-[80px]">PBLT</th>
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-bold whitespace-nowrap min-w-[110px]">TOTAL</th>
                   <th rowspan="2" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold text-(--danger) whitespace-nowrap min-w-[90px]">BPJS TK</th>
@@ -358,7 +359,7 @@
               </thead>
               <tbody>
                 <tr v-if="section.data.length === 0">
-                  <td :colspan="28" class="px-4 py-8 text-center text-(--text-muted) text-sm bg-(--bg-card)">
+                  <td :colspan="29" class="px-4 py-8 text-center text-(--text-muted) text-sm bg-(--bg-card)">
                     Tidak ada data di section ini
                   </td>
                 </tr>
@@ -386,6 +387,7 @@
                   <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--text-main)">{{ formatCurrency(record.revisi) }}</td>
                   <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--text-main)">{{ formatCurrency(record.tunjangan) }}</td>
                   <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--text-main)">{{ formatCurrency(record.premi_hadir) }}</td>
+                  <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--text-main)">{{ formatCurrency(record.insentif) }}</td>
                   <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--text-main)">{{ formatCurrency(record.pblt) }}</td>
                   <td class="border border-(--border-soft) px-2.5 py-2 text-right font-mono font-bold text-(--text-main)">{{ formatCurrency(record.total) }}</td>
                   <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--danger)/80">{{ formatCurrency(record.bpjs_tk) }}</td>
@@ -428,6 +430,7 @@
                   <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono">{{ formatCurrency(section.totals.revisi, true) }}</td>
                   <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono">{{ formatCurrency(section.totals.tunjangan, true) }}</td>
                   <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono">{{ formatCurrency(section.totals.premi_hadir, true) }}</td>
+                  <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono">{{ formatCurrency(section.totals.insentif, true) }}</td>
                   <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono">{{ formatCurrency(section.totals.pblt, true) }}</td>
                   <td class="border border-(--border-soft) px-2.5 py-3.5 text-right font-mono font-bold">{{ formatCurrency(section.totals.total, true) }}</td>
                   <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono text-(--danger)">{{ formatCurrency(section.totals.bpjs_tk, true) }}</td>
@@ -839,6 +842,7 @@ function computeSectionTotals(data) {
     revisi: sum('revisi'),
     tunjangan: sum('tunjangan'),
     premi_hadir: sum('premi_hadir'),
+    insentif: sum('insentif'),
     pblt: sum('pblt'),
     total: sum('total'),
     bpjs_tk: sum('bpjs_tk'),

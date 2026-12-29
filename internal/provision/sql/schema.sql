@@ -2496,6 +2496,7 @@ CREATE TABLE `pay_records` (
   `segment` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT 'A/B/null — penanda split',
   `gaji_pokok` decimal(15,2) NOT NULL DEFAULT '0.00',
   `premi` decimal(15,2) NOT NULL DEFAULT '0.00',
+  `insentif` decimal(15,2) NOT NULL DEFAULT '0.00',
   `tj_masa_kerja` decimal(15,2) NOT NULL DEFAULT '0.00',
   `tunjangan` decimal(15,2) NOT NULL DEFAULT '0.00',
   `hari_kerja` int NOT NULL DEFAULT '0',

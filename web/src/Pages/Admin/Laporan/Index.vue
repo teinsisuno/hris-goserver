@@ -5,7 +5,8 @@
       :active-page="activePage?.key || ''"
       :work-bases="workBases"
       :model-value="workBase"
-      :can-manage="canManage"
+      :can-manage="canManage && hasConfigPages"
+      :show-export-group="groupKey === 'absensi'"
       @update:model-value="setWorkBase"
       @open-settings="openSettings"
       @export-group="onExportGroup"
@@ -47,7 +48,8 @@
 
     <LaporanSettingsDrawer
       :show="showSettings"
-      title="Pengaturan Section Kelompok"
+      :title="settingsTitle"
+      :subtitle="settingsSubtitle"
       :pages="settingsPages"
       :group-options="serverGroupOptions.length ? serverGroupOptions : groups"
       :group-pickers="groupPickers"
@@ -140,6 +142,16 @@ const workBaseLabel = computed(() => {
 })
 
 const canManage = computed(() => canUpdate('report_configs'))
+const hasConfigPages = computed(
+  () => Boolean(group.value?.configKey) || (group.value?.pages || []).some((page) => page.configKey),
+)
+const hasGroupConfig = computed(() => Boolean(group.value?.configKey))
+const settingsTitle = computed(() =>
+  hasGroupConfig.value ? `Pengaturan Umum — ${group.value?.label || ''}` : 'Pengaturan Section Kelompok',
+)
+const settingsSubtitle = computed(() =>
+  hasGroupConfig.value ? 'Pengaturan umum untuk semua halaman dalam kelompok' : 'Section tabel & penempatan grup',
+)
 
 function syncWorkBase() {
   const list = workBases.value || []
@@ -233,6 +245,23 @@ async function openSettings() {
   const pickers = []
   groupPickers.value = []
 
+  // Pengaturan umum kelompok: satu pilihan yang dipakai semua halaman.
+  if (currentGroup.configKey) {
+    try {
+      const res = await get(`/api/v1/laporan/configs/${currentGroup.configKey}`)
+      groupPickers.value.push({
+        key: 'staff_groups',
+        configKey: currentGroup.configKey,
+        title: 'Kelompok Karyawan Staff',
+        hint: 'Centang kelompok karyawan yang masuk sebagai staff di semua halaman Absensi Staff.',
+        options: Array.isArray(res.staff_group_options) ? res.staff_group_options : [],
+        groups: Array.isArray(res.groups) ? res.groups : [],
+      })
+    } catch (error) {
+      console.error('Gagal memuat pengaturan umum', error)
+    }
+  }
+
   await Promise.all(
     configDefs.map(async (def) => {
       try {
@@ -322,11 +351,11 @@ async function onSaveSettings(pages, pickers = []) {
     }
     pagesConfig.value = pages
     showSettings.value = false
-    notify.success('Pengaturan section disimpan.')
+    notify.success('Pengaturan disimpan.')
     await nextTick()
     pageRef.value?.reload?.()
   } catch (error) {
-    notify.error(error?.message || 'Gagal menyimpan pengaturan section.')
+    notify.error(error?.message || 'Gagal menyimpan pengaturan.')
   }
 }
 

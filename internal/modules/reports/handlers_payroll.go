@@ -141,6 +141,7 @@ type payRow struct {
 	Segment      string
 	GajiPokok    float64
 	Premi        float64
+	Insentif     float64
 	TJMK         float64
 	Tunjangan    float64
 	HariKerja    int
@@ -187,7 +188,7 @@ func (h *handler) loadPayrollRows(f *filters, segment string) []payRow {
 	for _, r := range rows {
 		out = append(out, payRow{
 			ID: r.ID, EmployeeID: r.EmployeeID, Segment: r.Segment,
-			GajiPokok: r.GajiPokok, Premi: r.Premi, TJMK: r.TJMasaKerja,
+			GajiPokok: r.GajiPokok, Premi: r.Premi, Insentif: r.Insentif, TJMK: r.TJMasaKerja,
 			Tunjangan: r.Tunjangan, HariKerja: r.HariKerja, LM: r.Lm,
 			LMCount: r.LmCount, LemburCount: r.LemburCount, Gaji: r.Gaji,
 			UpahLembur: r.UpahLembur, Revisi: r.Revisi, PremiHadir: r.PremiHadir,
@@ -281,6 +282,7 @@ func (h *handler) buildLaporanPayroll(f *filters, segment string) httpx.H {
 			"notes":               row.Notes,
 			"gaji_pokok":          row.GajiPokok,
 			"premi":               row.Premi,
+			"insentif":            row.Insentif,
 			"tj_masa_kerja":       row.TJMK,
 			"tunjangan":           row.Tunjangan,
 			"hari_kerja":          row.HariKerja,

@@ -38,6 +38,7 @@ type payRow struct {
 	SEG          int
 	GajiPokok    float64
 	Premi        float64
+	Insentif     float64
 	TJMasaKerja  float64
 	Tunjangan    float64
 	HariKerja    int
@@ -138,13 +139,14 @@ func (h *handler) preparesBetween(empID int64, start, end string) ([]prepareRow,
 }
 
 type memberManualFields struct {
-	Revisi  float64
-	PotBank float64
+	Insentif float64
+	Revisi   float64
+	PotBank  float64
 }
 
-// memberManualByPeriod loads the manual revisi and pot_bank columns of
-// employee period members for one pay period. Employees without a member row
-// default to 0.
+// memberManualByPeriod loads the manual insentif, revisi, and pot_bank columns
+// of employee period members for one pay period. Employees without a member
+// row default to 0.
 func memberManualByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) (map[int64]memberManualFields, error) {
 	out := map[int64]memberManualFields{}
 	if periodID <= 0 || len(employeeIDs) == 0 {
@@ -152,17 +154,20 @@ func memberManualByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) (map
 	}
 	var rows []struct {
 		EmployeeID int64   `gorm:"column:employee_id"`
+		Insentif   float64 `gorm:"column:manual_insentif"`
 		Revisi     float64 `gorm:"column:revisi"`
 		PotBank    float64 `gorm:"column:pot_bank"`
 	}
 	if err := db.Table("employee_period_members").
-		Select("employee_id, revisi, pot_bank").
+		Select("employee_id, manual_insentif, revisi, pot_bank").
 		Where("pay_period_id = ? AND employee_id IN ?", periodID, employeeIDs).
 		Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	for _, row := range rows {
-		out[row.EmployeeID] = memberManualFields{Revisi: row.Revisi, PotBank: row.PotBank}
+		out[row.EmployeeID] = memberManualFields{
+			Insentif: row.Insentif, Revisi: row.Revisi, PotBank: row.PotBank,
+		}
 	}
 	return out, nil
 }
@@ -399,7 +404,8 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 
 			rows = append(rows, payRow{
 				EmpID: empID, Segment: seg.Key, SEG: segIdx,
-				GajiPokok: gajiPokok, Premi: premi, TJMasaKerja: tjMasaKerja, Tunjangan: tunjangan,
+				GajiPokok: gajiPokok, Premi: premi, Insentif: m.Insentif,
+				TJMasaKerja: tjMasaKerja, Tunjangan: tunjangan,
 				HariKerja: hariKerja, Lm: lm, LmCount: lmCount, LemburCount: lemburCount,
 				Gaji: gaji, UpahLembur: upahLembur, Revisi: revisi, PremiHadir: premiHadir,
 				GajiKotor: gajiKotor, BpjsTk: bpjsTk, BpjsKs: bpjsKs, BpjsPen: bpjsPen,
@@ -474,6 +480,7 @@ func (h *handler) mapOnTheFlyRow(row payRow, info *EmployeeInfo, groupCode strin
 		"notes":               "",
 		"gaji_pokok":          row.GajiPokok,
 		"premi":               row.Premi,
+		"insentif":            row.Insentif,
 		"tj_masa_kerja":       row.TJMasaKerja,
 		"tunjangan":           row.Tunjangan,
 		"hari_kerja":          row.HariKerja,
@@ -617,6 +624,7 @@ type payRecordRow struct {
 	Segment        string  `gorm:"column:segment"`
 	GajiPokok      float64 `gorm:"column:gaji_pokok"`
 	Premi          float64 `gorm:"column:premi"`
+	Insentif       float64 `gorm:"column:insentif"`
 	TJMasaKerja    float64 `gorm:"column:tj_masa_kerja"`
 	Tunjangan      float64 `gorm:"column:tunjangan"`
 	HariKerja      int     `gorm:"column:hari_kerja"`
@@ -648,7 +656,7 @@ func (h *handler) gajiOnRecord(w http.ResponseWriter, p *PeriodData, segment *st
 	if len(memberIDs) > 0 {
 		q := h.deps.DB.Table("pay_records pr").
 			Select(`pr.id, pr.employee_id, COALESCE(pr.segment,'') AS segment,
-				pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
+				pr.gaji_pokok, pr.premi, pr.insentif, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
 				pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur, pr.premi_hadir,
 				pr.revisi, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen, pr.pph,
 				pr.cashbon, pr.pot_kehadiran, pr.potongan_lain, pr.pblt, pr.gaji_bersih,
@@ -710,6 +718,7 @@ func (h *handler) mapOnRecordRow(rec payRecordRow, info *EmployeeInfo, groupCode
 		"notes":               rec.Notes,
 		"gaji_pokok":          rec.GajiPokok,
 		"premi":               rec.Premi,
+		"insentif":            rec.Insentif,
 		"tj_masa_kerja":       rec.TJMasaKerja,
 		"tunjangan":           rec.Tunjangan,
 		"hari_kerja":          rec.HariKerja,
@@ -877,6 +886,7 @@ type payRecordInsert struct {
 	Status         string  `gorm:"column:status"`
 	GajiPokok      float64 `gorm:"column:gaji_pokok"`
 	Premi          float64 `gorm:"column:premi"`
+	Insentif       float64 `gorm:"column:insentif"`
 	TJMasaKerja    float64 `gorm:"column:tj_masa_kerja"`
 	Tunjangan      float64 `gorm:"column:tunjangan"`
 	HariKerja      int     `gorm:"column:hari_kerja"`
@@ -1025,7 +1035,8 @@ func (h *handler) gajiSimpan(w http.ResponseWriter, r *http.Request) {
 			existingID := h.existingRecordID(tx, p.ID, row.EmpID, row.Segment)
 			values := map[string]any{
 				"status": "draft", "gaji_pokok": row.GajiPokok, "premi": row.Premi,
-				"tj_masa_kerja": row.TJMasaKerja, "tunjangan": row.Tunjangan, "deduct_day": 0,
+				"insentif": row.Insentif, "tj_masa_kerja": row.TJMasaKerja,
+				"tunjangan": row.Tunjangan, "deduct_day": 0,
 				"hari_kerja": row.HariKerja, "lm": row.Lm, "lm_count": row.LmCount,
 				"lembur_count": row.LemburCount, "gaji": row.Gaji, "upah_lembur": row.UpahLembur,
 				"premi_hadir": row.PremiHadir, "revisi": row.Revisi, "gaji_kotor": row.GajiKotor,
@@ -1047,8 +1058,9 @@ func (h *handler) gajiSimpan(w http.ResponseWriter, r *http.Request) {
 			} else {
 				rec := payRecordInsert{
 					UUID: uuid(), PayPeriodID: p.ID, EmployeeID: row.EmpID, Segment: row.Segment,
-					Status: "draft", GajiPokok: row.GajiPokok, Premi: row.Premi, TJMasaKerja: row.TJMasaKerja,
-					Tunjangan: row.Tunjangan, HariKerja: row.HariKerja, Lm: row.Lm, LmCount: row.LmCount,
+					Status: "draft", GajiPokok: row.GajiPokok, Premi: row.Premi, Insentif: row.Insentif,
+					TJMasaKerja: row.TJMasaKerja, Tunjangan: row.Tunjangan, HariKerja: row.HariKerja,
+					Lm: row.Lm, LmCount: row.LmCount,
 					LemburCount: row.LemburCount, Gaji: row.Gaji, UpahLembur: row.UpahLembur,
 					PremiHadir: row.PremiHadir, Revisi: row.Revisi, GajiKotor: row.GajiKotor,
 					BpjsTk: row.BpjsTk, BpjsKs: row.BpjsKs, BpjsPen: row.BpjsPen, Pph: row.Pph,
@@ -1353,8 +1365,9 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 			pblt := round2(rounded - beforeRounding)
 
 			if err := tx.Table("pay_records").Where("id = ?", rec.ID).Updates(map[string]any{
-				"gaji_pokok": gajiPokok, "premi": premi, "tj_masa_kerja": tjMasaKerja,
-				"tunjangan": tunjangan, "hari_kerja": hariKerja, "deduct_day": deductDay,
+				"gaji_pokok": gajiPokok, "premi": premi, "insentif": m.Insentif,
+				"tj_masa_kerja": tjMasaKerja,
+				"tunjangan":     tunjangan, "hari_kerja": hariKerja, "deduct_day": deductDay,
 				"lm": lm, "lm_count": lmCount, "lembur_count": lemburCount, "gaji": gaji,
 				"upah_lembur": upahLembur, "premi_hadir": premiHadir, "revisi": revisi,
 				"gaji_kotor": gajiKotor, "bpjs_tk": bpjsTk, "bpjs_ks": bpjsKs, "bpjs_pen": bpjsPen,
@@ -1581,8 +1594,9 @@ func (h *handler) gajiSyncMissing(w http.ResponseWriter, r *http.Request) {
 			}
 			rec := payRecordInsert{
 				UUID: uuid(), PayPeriodID: p.ID, EmployeeID: row.EmpID, Segment: row.Segment,
-				Status: "draft", GajiPokok: row.GajiPokok, Premi: row.Premi, TJMasaKerja: row.TJMasaKerja,
-				Tunjangan: row.Tunjangan, HariKerja: row.HariKerja, Lm: row.Lm, LmCount: row.LmCount,
+				Status: "draft", GajiPokok: row.GajiPokok, Premi: row.Premi, Insentif: row.Insentif,
+				TJMasaKerja: row.TJMasaKerja, Tunjangan: row.Tunjangan, HariKerja: row.HariKerja,
+				Lm: row.Lm, LmCount: row.LmCount,
 				LemburCount: row.LemburCount, Gaji: row.Gaji, UpahLembur: row.UpahLembur,
 				PremiHadir: row.PremiHadir, Revisi: row.Revisi, GajiKotor: row.GajiKotor,
 				BpjsTk: row.BpjsTk, BpjsKs: row.BpjsKs, BpjsPen: row.BpjsPen, Pph: row.Pph,

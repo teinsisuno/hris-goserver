@@ -59,6 +59,7 @@ type Record struct {
 	Segment      string     `gorm:"column:segment"`
 	GajiPokok    float64    `gorm:"column:gaji_pokok"`
 	Premi        float64    `gorm:"column:premi"`
+	Insentif     float64    `gorm:"column:insentif"`
 	TJMasaKerja  float64    `gorm:"column:tj_masa_kerja"`
 	Tunjangan    float64    `gorm:"column:tunjangan"`
 	HariKerja    int        `gorm:"column:hari_kerja"`
@@ -217,7 +218,7 @@ func (s *ReadService) Config(configType string) (*Config, error) {
 }
 
 const recordColumns = `pr.id, pr.employee_id, pr.pay_period_id, COALESCE(pr.segment,'') AS segment,
-	pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja, pr.lm, pr.lm_count,
+	pr.gaji_pokok, pr.premi, pr.insentif, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja, pr.lm, pr.lm_count,
 	pr.lembur_count, pr.gaji, pr.upah_lembur, pr.premi_hadir, pr.revisi, pr.gaji_kotor,
 	pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen, pr.pph, pr.cashbon, pr.pot_kehadiran,
 	pr.potongan_lain, pr.pblt, pr.gaji_bersih, pr.status, pr.locked_at,
@@ -253,6 +254,7 @@ type ReportRecord struct {
 	Segment      string  `gorm:"column:segment"`
 	GajiPokok    float64 `gorm:"column:gaji_pokok"`
 	Premi        float64 `gorm:"column:premi"`
+	Insentif     float64 `gorm:"column:insentif"`
 	TJMasaKerja  float64 `gorm:"column:tj_masa_kerja"`
 	Tunjangan    float64 `gorm:"column:tunjangan"`
 	HariKerja    int     `gorm:"column:hari_kerja"`
@@ -287,7 +289,7 @@ func (s *ReadService) ReportRecords(periodID int64, employeeIDs []int64, segment
 	}
 	q := s.db.Table("pay_records pr").
 		Select(`pr.id, pr.employee_id, COALESCE(pr.segment,'') AS segment,
-			pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
+			pr.gaji_pokok, pr.premi, pr.insentif, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
 			pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur, pr.revisi,
 			pr.premi_hadir, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen,
 			pr.pph, pr.cashbon, pr.potongan_lain, pr.pblt, pr.gaji_bersih, COALESCE(pr.notes,'') AS notes,

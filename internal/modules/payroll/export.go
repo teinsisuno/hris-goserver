@@ -39,7 +39,7 @@ func (h *handler) gajiExport(w http.ResponseWriter, r *http.Request) {
 		if len(memberIDs) > 0 {
 			q := h.deps.DB.Table("pay_records pr").
 				Select(`pr.id, pr.employee_id, COALESCE(pr.segment,'') AS segment,
-					pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
+					pr.gaji_pokok, pr.premi, pr.insentif, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
 					pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur, pr.premi_hadir,
 					pr.revisi, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen, pr.pph,
 					pr.cashbon, pr.pot_kehadiran, pr.potongan_lain, pr.pblt, pr.gaji_bersih,

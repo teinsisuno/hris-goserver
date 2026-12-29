@@ -30,10 +30,12 @@ type section struct {
 // Laporan pages yang sudah punya pengaturan section tersimpan. Halaman lain
 // ditambahkan satu per satu saat halamannya dikerjakan.
 var configPageTypes = map[string]string{
-	"gaji":        "laporan_gaji",
-	"uang-makan":  "laporan_uang_makan",
-	"resume-gaji": "laporan_resume_gaji",
-	"rekap-gaji":  "laporan_rekap_gaji",
+	"gaji":          "laporan_gaji",
+	"uang-makan":    "laporan_uang_makan",
+	"resume-gaji":   "laporan_resume_gaji",
+	"rekap-gaji":    "laporan_rekap_gaji",
+	"rincian-bpjs":  "laporan_rincian_bpjs",
+	"absensi-staff": "laporan_absensi_staff",
 }
 
 func defaultSections() []section {
@@ -275,10 +277,60 @@ func (h *handler) effectiveSections(page, reportType string) ([]section, savedCo
 	if page == "uang-makan" {
 		return h.umDefaultSections(), stored
 	}
+	if page == "rincian-bpjs" {
+		// Laporan BPJS lama menyimpan section di report_configs report_type
+		// "bpjs"; pakai itu bila HR sudah pernah mengaturnya.
+		if legacy := h.legacyReportSections("bpjs"); len(legacy) > 0 {
+			return legacy, stored
+		}
+		return h.groupDefaultSections(), stored
+	}
 	if fallback := h.payrollSectionsFromConfig(); len(fallback) > 0 {
 		return fallback, stored
 	}
 	return defaultSections(), stored
+}
+
+func (h *handler) legacyReportSections(reportType string) []section {
+	var raw string
+	h.d.DB.Raw(`SELECT COALESCE(config,'') FROM report_configs
+		WHERE report_type = ? AND deleted_at IS NULL
+		ORDER BY id DESC LIMIT 1`, reportType).Scan(&raw)
+	return parseLegacyReportSections(raw)
+}
+
+// groupDefaultSections membuat satu section per Group Karyawan — fallback
+// laporan BPJS lama saat belum ada pengaturan section tersimpan.
+func (h *handler) groupDefaultSections() []section {
+	masters := h.groupMasters()
+	codes := make([]string, 0, len(masters))
+	for code := range masters {
+		codes = append(codes, code)
+	}
+	sort.SliceStable(codes, func(i, j int) bool {
+		left, right := masters[codes[i]], masters[codes[j]]
+		if left.Order != right.Order {
+			return left.Order < right.Order
+		}
+		return codes[i] < codes[j]
+	})
+	out := make([]section, 0, len(codes))
+	for i, code := range codes {
+		key := sectionKeyLetter(i)
+		label := masters[code].Name
+		if label == "" {
+			label = code
+		}
+		out = append(out, section{
+			Key:    key,
+			Label:  key + ". " + strings.ToUpper(label),
+			Groups: []string{code},
+		})
+	}
+	if len(out) == 0 {
+		return defaultSections()
+	}
+	return out
 }
 
 func (h *handler) umDefaultSections() []section {
@@ -398,11 +450,64 @@ func (h *handler) positionOptions() []string {
 	return out
 }
 
+type staffGroupOption struct {
+	Code  string `json:"code" gorm:"column:code"`
+	Name  string `json:"name" gorm:"column:name"`
+	Label string `json:"label" gorm:"column:label"`
+}
+
+func (h *handler) staffGroupOptions() []staffGroupOption {
+	out := []staffGroupOption{}
+	if err := h.d.DB.Raw(`SELECT code, name, group_label AS label
+		FROM employee_group_masters
+		WHERE is_active = 1 AND deleted_at IS NULL
+		ORDER BY group_label ASC, name ASC`).Scan(&out).Error; err != nil {
+		return []staffGroupOption{}
+	}
+	return out
+}
+
+func normalizeStaffGroupCodes(input []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, raw := range input {
+		code := strings.TrimSpace(raw)
+		if code == "" || seen[code] {
+			continue
+		}
+		seen[code] = true
+		out = append(out, code)
+	}
+	return out
+}
+
 func (h *handler) configShow(w http.ResponseWriter, r *http.Request) {
 	page := strings.TrimSpace(chi.URLParam(r, "page"))
 	reportType, ok := h.reportTypeForPage(page)
 	if !ok {
 		httpx.Err(w, http.StatusNotFound, "Pengaturan halaman laporan tidak ditemukan.")
+		return
+	}
+	if page == "absensi-staff" {
+		stored := h.loadStoredConfig(reportType)
+		groups := append([]string{}, defaultAbsensiStaffGroupCodes...)
+		hasSavedGroups := false
+		if stored.Exists && stored.Groups != nil {
+			groups = stored.Groups
+			hasSavedGroups = true
+		}
+		httpx.JSON(w, http.StatusOK, httpx.H{
+			"page":                page,
+			"report_type":         reportType,
+			"groups":              groups,
+			"has_saved_groups":    hasSavedGroups,
+			"staff_group_options": h.staffGroupOptions(),
+			"group_options":       h.groupOptions(),
+			"sections":            []section{},
+			"updated_by":          stored.UpdatedBy,
+			"updated_at":          stored.UpdatedAt,
+			"is_saved":            stored.Exists,
+		})
 		return
 	}
 	sections, stored := h.effectiveSections(page, reportType)
@@ -456,13 +561,46 @@ func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusBadRequest, "Body permintaan tidak valid.")
 		return
 	}
+	if page == "absensi-staff" {
+		groups := normalizeStaffGroupCodes(body.Groups)
+		var userID *int64
+		if user := auth.UserFrom(r.Context()); user != nil {
+			userID = &user.ID
+		}
+		if err := h.savePageConfig(reportType, map[string]any{
+			"sections": []section{},
+			"groups":   groups,
+		}, userID); err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan pengaturan laporan.")
+			return
+		}
+		stored := h.loadStoredConfig(reportType)
+		savedGroups := stored.Groups
+		if savedGroups == nil {
+			savedGroups = []string{}
+		}
+		httpx.JSON(w, http.StatusOK, httpx.H{
+			"message":             "Pengaturan laporan disimpan.",
+			"page":                page,
+			"report_type":         reportType,
+			"groups":              savedGroups,
+			"has_saved_groups":    true,
+			"staff_group_options": h.staffGroupOptions(),
+			"group_options":       h.groupOptions(),
+			"sections":            []section{},
+			"updated_by":          stored.UpdatedBy,
+			"updated_at":          stored.UpdatedAt,
+			"is_saved":            true,
+		})
+		return
+	}
 	sections := normalizeSections(body.Sections)
 	if len(sections) > 0 {
 		if err := validateSections(sections); err != nil {
 			httpx.Validation(w, map[string][]string{"sections": {err.Error()}})
 			return
 		}
-	} else if page == "gaji" || page == "uang-makan" {
+	} else if page == "gaji" || page == "uang-makan" || page == "rincian-bpjs" {
 		httpx.Validation(w, map[string][]string{"sections": {"minimal satu section harus ada"}})
 		return
 	}
