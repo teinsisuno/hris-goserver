@@ -34,7 +34,9 @@
         <span><b class="text-purple-500">I</b> Izin</span>
         <span><b class="text-orange-500">S</b> Sakit</span>
         <span class="text-(--text-soft)">|</span>
-        <span class="text-(--text-soft)">Jam = overtime hari kerja / LM Minggu &amp; libur</span>
+        <span class="text-(--text-soft)">Total Jam = overtime hari kerja / LM Minggu &amp; libur</span>
+        <span>·</span>
+        <span>Uang Makan termasuk revisi</span>
       </div>
 
       <div class="overflow-hidden rounded-md border border-(--border-soft)">
@@ -47,7 +49,6 @@
                 <th
                   v-for="date in dates"
                   :key="'h-' + date.date"
-                  colspan="2"
                   class="text-center"
                   :class="date.is_weekend ? 'bg-(--danger)/10 text-(--danger)' : ''"
                   :title="date.day_name + ', ' + date.date"
@@ -62,9 +63,6 @@
               <tr>
                 <template v-for="date in dates" :key="'sh-' + date.date">
                   <th class="text-center" :class="date.is_weekend ? 'bg-(--danger)/10' : ''">St</th>
-                  <th class="ui-table-num" :class="date.is_weekend ? 'bg-(--danger)/10' : ''">
-                    {{ date.is_weekend ? 'LM' : 'OT' }}
-                  </th>
                 </template>
               </tr>
             </thead>
@@ -85,12 +83,6 @@
                   >
                     {{ row.attendance[date.date]?.status || '-' }}
                   </td>
-                  <td
-                    class="ui-table-num"
-                    :class="row.attendance[date.date]?.is_holiday ? 'bg-(--danger)/10' : ''"
-                  >
-                    {{ row.attendance[date.date]?.jam ?? '-' }}
-                  </td>
                 </template>
 
                 <td class="ui-table-num font-semibold">{{ formatNumber(row.total_jam) }}</td>
@@ -102,7 +94,7 @@
             <tfoot>
               <tr class="font-bold bg-(--bg-elevated)">
                 <td colspan="2" class="sticky-col-left text-right uppercase text-xs">Total</td>
-                <td v-for="date in dates" :key="'t-' + date.date" colspan="2"></td>
+                <td v-for="date in dates" :key="'t-' + date.date"></td>
                 <td class="ui-table-num">{{ formatNumber(totals.total_jam) }}</td>
                 <td class="ui-table-num">{{ formatNumber(totals.total_uang_makan) }}</td>
                 <td v-if="showInsentif" class="ui-table-num">{{ formatNumber(totals.total_insentif) }}</td>

@@ -196,7 +196,11 @@ func (h *handler) lemburStaffExport(w http.ResponseWriter, r *http.Request) {
 func (h *handler) writeLemburStaffWorkbook(w http.ResponseWriter, res lemburStaffResult, filename string) {
 	x := excelize.NewFile()
 	defer func() { _ = x.Close() }()
-	sheet := "Sheet1"
+	h.buildLemburStaffSheet(x, "Sheet1", res)
+	h.sendWorkbook(w, x, filename)
+}
+
+func (h *handler) buildLemburStaffSheet(x *excelize.File, sheet string, res lemburStaffResult) {
 	prepareSheetName(x, sheet)
 
 	border := []excelize.Border{
@@ -321,6 +325,4 @@ func (h *handler) writeLemburStaffWorkbook(w http.ResponseWriter, res lemburStaf
 	_ = x.SetColWidth(sheet, "L", "L", 15)
 	_ = x.SetColWidth(sheet, "M", "M", 13)
 	_ = x.SetColWidth(sheet, "N", "N", 19)
-
-	h.sendWorkbook(w, x, filename)
 }

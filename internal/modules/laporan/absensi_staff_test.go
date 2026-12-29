@@ -75,6 +75,24 @@ func TestNormalizeStaffGroupCodes(t *testing.T) {
 	}
 }
 
+func TestRekapAbsensiStaffUangMakan(t *testing.T) {
+	cases := []struct {
+		name         string
+		base, revisi float64
+		want         float64
+	}{
+		{"tanpa revisi", 150000, 0, 150000},
+		{"ditambah revisi", 150000, 25000, 175000},
+		{"revisi negatif", 150000, -10000, 140000},
+		{"dibulatkan 2 desimal", 1000.005, 0, 1000.01},
+	}
+	for _, tc := range cases {
+		if got := rekapAbsensiStaffUangMakan(tc.base, tc.revisi); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestAbsensiStaffBucketLabel(t *testing.T) {
 	cases := map[string]string{
 		"ALLIN":    "ALL IN",

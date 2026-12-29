@@ -76,6 +76,7 @@
                 <th rowspan="2" class="ui-table-num">REVISI</th>
                 <th rowspan="2" class="ui-table-num">TUNJANGAN</th>
                 <th rowspan="2" class="ui-table-num">PR. HADIR</th>
+                <th rowspan="2" class="ui-table-num">INSENTIF</th>
                 <th rowspan="2" class="ui-table-num">PBLT</th>
                 <th rowspan="2" class="ui-table-num font-bold">TOTAL</th>
                 <th rowspan="2" class="ui-table-num text-(--danger)">BPJS TK</th>
@@ -100,7 +101,7 @@
 
             <tbody>
               <tr v-if="section.data.length === 0">
-                <td colspan="29" class="px-4 py-6 text-center text-sm italic text-(--text-muted)">
+                <td colspan="30" class="px-4 py-6 text-center text-sm italic text-(--text-muted)">
                   Tidak ada data di section ini.
                 </td>
               </tr>
@@ -129,6 +130,7 @@
                 <td class="ui-table-num">{{ formatCurrency(record.revisi) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(record.tunjangan) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(record.premi_hadir) }}</td>
+                <td class="ui-table-num">{{ formatCurrency(record.insentif) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(record.pblt) }}</td>
                 <td class="ui-table-num font-bold">{{ formatCurrency(record.total) }}</td>
                 <td class="ui-table-num text-(--danger)">{{ formatCurrency(record.bpjs_tk) }}</td>
@@ -155,6 +157,7 @@
                 <td class="ui-table-num">{{ formatCurrency(section.totals.revisi, true) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(section.totals.tunjangan, true) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(section.totals.premi_hadir, true) }}</td>
+                <td class="ui-table-num">{{ formatCurrency(section.totals.insentif, true) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(section.totals.pblt, true) }}</td>
                 <td class="ui-table-num">{{ formatCurrency(section.totals.total, true) }}</td>
                 <td class="ui-table-num text-(--danger)">{{ formatCurrency(section.totals.bpjs_tk, true) }}</td>
@@ -203,7 +206,7 @@ const segment = ref('')
 
 const sumKeys = [
   'premi', 'gaji_pokok', 'tj_masa_kerja', 'hari_kerja', 'lm_count', 'lembur_count',
-  'gaji', 'upah_lembur', 'revisi', 'tunjangan', 'premi_hadir', 'pblt', 'total',
+  'gaji', 'upah_lembur', 'revisi', 'tunjangan', 'premi_hadir', 'insentif', 'pblt', 'total',
   'bpjs_tk', 'bpjs_ks', 'bpjs_pen', 'cashbon', 'pph', 'pot_bank', 'gaji_bersih',
 ]
 

@@ -120,6 +120,12 @@ func absensiStaffRound1(v float64) float64 {
 	return float64(int64(v*10+0.5)) / 10
 }
 
+// rekapAbsensiStaffUangMakan menambahkan revisi manual karyawan periode
+// (employee_period_members.revisi) ke total uang makan per karyawan.
+func rekapAbsensiStaffUangMakan(base, revisi float64) float64 {
+	return round2(base + revisi)
+}
+
 func (h *handler) buildRekapAbsensiStaff(f *filters) rekapAbsensiStaffResult {
 	res := rekapAbsensiStaffResult{
 		Dates: []rekapAbsensiStaffDate{},
@@ -195,6 +201,21 @@ func (h *handler) buildRekapAbsensiStaff(f *filters) rekapAbsensiStaffResult {
 		}
 	}
 
+	revisi := map[int64]float64{}
+	if f.PeriodID > 0 && f.WorkBaseID > 0 {
+		var rows []struct {
+			EmployeeID int64   `gorm:"column:employee_id"`
+			Revisi     float64 `gorm:"column:revisi"`
+		}
+		if err := h.d.DB.Raw(`SELECT employee_id, COALESCE(revisi, 0) AS revisi
+			FROM employee_period_members
+			WHERE pay_period_id = ? AND work_base_id = ?`, f.PeriodID, f.WorkBaseID).Scan(&rows).Error; err == nil {
+			for _, r := range rows {
+				revisi[r.EmployeeID] = r.Revisi
+			}
+		}
+	}
+
 	for i := range employees {
 		emp := &employees[i]
 		empPrepares := prepares[emp.ID]
@@ -258,7 +279,7 @@ func (h *handler) buildRekapAbsensiStaff(f *filters) rekapAbsensiStaffResult {
 		}
 
 		row.TotalJam = absensiStaffRound1(totalJam)
-		row.TotalUangMakan = round2(totalUang)
+		row.TotalUangMakan = rekapAbsensiStaffUangMakan(totalUang, revisi[emp.ID])
 		row.TotalInsentif = round2(totalInsentif)
 		if row.TotalInsentif > 0 {
 			res.ShowInsentif = true
@@ -316,7 +337,11 @@ func (h *handler) rekapAbsensiStaffExport(w http.ResponseWriter, r *http.Request
 func (h *handler) writeRekapAbsensiStaffWorkbook(w http.ResponseWriter, p *period, res rekapAbsensiStaffResult, filename string) {
 	x := excelize.NewFile()
 	defer func() { _ = x.Close() }()
-	sheet := "Rekap Absensi Staff"
+	h.buildRekapAbsensiStaffSheet(x, "Rekap Absensi Staff", p, res)
+	h.sendWorkbook(w, x, filename)
+}
+
+func (h *handler) buildRekapAbsensiStaffSheet(x *excelize.File, sheet string, p *period, res rekapAbsensiStaffResult) {
 	prepareSheetName(x, sheet)
 
 	border := []excelize.Border{
@@ -378,9 +403,9 @@ func (h *handler) writeRekapAbsensiStaffWorkbook(w http.ResponseWriter, p *perio
 		Alignment:    &excelize.Alignment{Horizontal: "right", Vertical: "center"},
 	})
 
-	perDay := 2 // Status + Jam
+	perDay := 1 // Status (kolom OT/LM per hari disembunyikan)
 	if res.ShowInsentif {
-		perDay = 3 // Status + Jam + Uang Makan (mengikuti laporan kehadiran lama)
+		perDay = 2 // Status + Uang Makan (mengikuti laporan kehadiran lama)
 	}
 	tailCount := 3 // Total Jam, Total UM, Total Insentif
 	lastCol := 3 + len(res.Dates)*perDay + tailCount
@@ -413,9 +438,8 @@ func (h *handler) writeRekapAbsensiStaffWorkbook(w http.ResponseWriter, p *perio
 		_ = x.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(startCol), headerRow), fmt.Sprintf("%s %s", d.DayName, d.Day))
 		_ = x.MergeCell(sheet, fmt.Sprintf("%s%d", colName(startCol), headerRow), fmt.Sprintf("%s%d", colName(endCol), headerRow))
 		_ = x.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(startCol), headerRow+1), "Status")
-		_ = x.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(startCol+1), headerRow+1), "Jam")
 		if res.ShowInsentif {
-			_ = x.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(startCol+2), headerRow+1), "Uang Makan")
+			_ = x.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(startCol+1), headerRow+1), "Uang Makan")
 		}
 	}
 
@@ -440,11 +464,8 @@ func (h *handler) writeRekapAbsensiStaffWorkbook(w http.ResponseWriter, p *perio
 			startCol := 4 + j*perDay
 			cell := row.Attendance[d.Date]
 			_ = x.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(startCol), rowNum), cell.Status)
-			if cell.Jam != nil {
-				_ = x.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(startCol+1), rowNum), *cell.Jam)
-			}
 			if res.ShowInsentif {
-				_ = x.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(startCol+2), rowNum), cell.UangMakan)
+				_ = x.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(startCol+1), rowNum), cell.UangMakan)
 			}
 		}
 		_ = x.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(tailStart), rowNum), row.TotalJam)
@@ -466,8 +487,12 @@ func (h *handler) writeRekapAbsensiStaffWorkbook(w http.ResponseWriter, p *perio
 	lastData := dataStart + len(res.Rows) - 1
 	for col := tailStart; col <= lastCol; col++ {
 		letter := colName(col)
-		_ = x.SetCellFormula(sheet, fmt.Sprintf("%s%d", letter, totalRow),
-			fmt.Sprintf("SUM(%s%d:%s%d)", letter, dataStart, letter, lastData))
+		if len(res.Rows) > 0 {
+			_ = x.SetCellFormula(sheet, fmt.Sprintf("%s%d", letter, totalRow),
+				fmt.Sprintf("SUM(%s%d:%s%d)", letter, dataStart, letter, lastData))
+		} else {
+			_ = x.SetCellValue(sheet, fmt.Sprintf("%s%d", letter, totalRow), 0)
+		}
 	}
 	_ = x.SetCellStyle(sheet, fmt.Sprintf("A%d", totalRow), fmt.Sprintf("%s%d", colName(lastCol), totalRow), totalLabel)
 	_ = x.SetCellStyle(sheet, fmt.Sprintf("%s%d", colName(tailStart), totalRow), fmt.Sprintf("%s%d", colName(tailStart), totalRow), totalDecimal)
@@ -481,15 +506,10 @@ func (h *handler) writeRekapAbsensiStaffWorkbook(w http.ResponseWriter, p *perio
 		startCol := 4 + i*perDay
 		_ = x.SetColWidth(sheet, colName(startCol), colName(startCol), 7)
 		if perDay >= 2 {
-			_ = x.SetColWidth(sheet, colName(startCol+1), colName(startCol+1), 6)
-		}
-		if perDay >= 3 {
-			_ = x.SetColWidth(sheet, colName(startCol+2), colName(startCol+2), 10)
+			_ = x.SetColWidth(sheet, colName(startCol+1), colName(startCol+1), 10)
 		}
 	}
 	_ = x.SetColWidth(sheet, colName(tailStart), colName(tailStart), 10)
 	_ = x.SetColWidth(sheet, colName(tailStart+1), colName(lastCol), 12)
 	freezeAt(x, sheet, fmt.Sprintf("D%d", dataStart))
-
-	h.sendWorkbook(w, x, filename)
 }

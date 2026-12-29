@@ -75,7 +75,8 @@ selesai dan diuji.
     `GET /api/v1/laporan/gaji` + `/export` (kolom sama dengan laporan lama, section dari
     pengaturan drawer). Laporan lama belum dihapus. Pengaturan baru (2026-12-29): HR dapat
     memilih section karyawan extra (`extra_section` di config `gaji`; kosong/otomatis =
-    section yang memuat grup ALL IN).
+    section yang memuat grup ALL IN). Perubahan (2026-12-29): kolom INSENTIF ditambahkan di
+    tabel UI Laporan Gaji (posisi setelah PR. HADIR, sebelum PBLT — sama dengan export).
   - [x] **Laporan Uang Makan** (2026-12-29) — tabel & export mengikuti
     `docs/laporan_um.xlsx` (No, Nama, Group, Jabatan, LEMBUR [UM/2/FULL/1/2 HK/FULL D],
     UANG MAKAN, LEMBUR SABTU, LEMBUR MINGGU, INSENTIF, PBLT, REVISI, TOTAL); sumber data
@@ -163,6 +164,16 @@ selesai dan diuji.
     "Rekap Absensi Staff", judul LAPORAN KEHADIRAN / REKAP ABSENSI STAFF / periode, header
     2 baris, baris TOTAL). Catatan: aturan lama yang menyembunyikan kolom Jam untuk section
     JAKARTA tidak diterapkan — semua staff ditampilkan dengan kolom Jam.
+    **Perubahan 2026-12-29:** kolom OT/LM harian (Jam per tanggal) disembunyikan di tabel
+    UI & export (per tanggal hanya kolom Status; kolom Total Jam tetap ada). Nilai kolom
+    Uang Makan / Total UM = total nominal overtime + `employee_period_members.revisi`
+    karyawan pada periode & work base terpilih (ikut dijumlah di baris TOTAL).
+  - [x] **Export Grup Absensi Staff** (2026-12-29) — tombol Export Grup di grup Absensi
+    Staff langsung mengunduh satu workbook berisi 4 sheet: `Laporan Absensi Staff`,
+    `UM dan Lembur Staff`, `Resume UM Staff`, `Rekap Absensi Staff` (memakai builder sheet
+    yang sama dengan export masing-masing halaman). Endpoint
+    `GET /api/v1/laporan/absensi-staff/export-group?work_base_id=&period_id=` (izin
+    `reports` view), memakai periode & work base yang sedang dipilih di halaman.
   - [x] **Pengaturan Umum Absensi Staff** (2026-12-29) — tombol Pengaturan pada grup membuka
     drawer "Pengaturan Umum — Absensi Staff"; HR memilih kelompok karyawan
     (`employee_group_masters`, semua label, ditampilkan kode + nama + label) yang dianggap

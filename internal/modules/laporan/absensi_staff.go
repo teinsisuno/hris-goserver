@@ -470,6 +470,32 @@ func (h *handler) buildAbsensiStaff(f *filters) absensiStaffResult {
 	return res
 }
 
+func (h *handler) absensiStaffExportGroup(w http.ResponseWriter, r *http.Request) {
+	f, ok := h.parseFilters(w, r, "export grup absensi staff")
+	if !ok {
+		return
+	}
+
+	absRes := h.buildAbsensiStaff(f)
+	if len(absRes.Employees) == 0 {
+		httpx.Err(w, http.StatusUnprocessableEntity, "Tidak ada data absensi staff untuk diekspor pada periode & buku ini.")
+		return
+	}
+	lemburRes := h.buildLemburStaff(f)
+	resumeRes := h.buildResumeUmStaff(f)
+	rekapRes := h.buildRekapAbsensiStaff(f)
+
+	x := excelize.NewFile()
+	defer func() { _ = x.Close() }()
+	h.buildAbsensiStaffSheet(x, "Laporan Absensi Staff", absRes)
+	h.buildLemburStaffSheet(x, "UM dan Lembur Staff", lemburRes)
+	h.buildResumeUmStaffSheet(x, "Resume UM Staff", resumeRes)
+	h.buildRekapAbsensiStaffSheet(x, "Rekap Absensi Staff", f.Period, rekapRes)
+
+	filename := "Absensi_Staff_" + safeFile(f.Period.Name) + ".xlsx"
+	h.sendWorkbook(w, x, filename)
+}
+
 func (h *handler) absensiStaffData(w http.ResponseWriter, r *http.Request) {
 	f, ok := h.parseFilters(w, r, "laporan absensi staff")
 	if !ok {
@@ -501,7 +527,11 @@ func (h *handler) absensiStaffExport(w http.ResponseWriter, r *http.Request) {
 func (h *handler) writeAbsensiStaffWorkbook(w http.ResponseWriter, res absensiStaffResult, filename string) {
 	x := excelize.NewFile()
 	defer func() { _ = x.Close() }()
-	sheet := "Sheet1"
+	h.buildAbsensiStaffSheet(x, "Sheet1", res)
+	h.sendWorkbook(w, x, filename)
+}
+
+func (h *handler) buildAbsensiStaffSheet(x *excelize.File, sheet string, res absensiStaffResult) {
 	prepareSheetName(x, sheet)
 
 	border := []excelize.Border{
@@ -642,6 +672,4 @@ func (h *handler) writeAbsensiStaffWorkbook(w http.ResponseWriter, res absensiSt
 	_ = x.SetColWidth(sheet, "I", "I", 10)
 	_ = x.SetColWidth(sheet, "J", "J", 14)
 	_ = x.SetColWidth(sheet, "K", "K", 16)
-
-	h.sendWorkbook(w, x, filename)
 }

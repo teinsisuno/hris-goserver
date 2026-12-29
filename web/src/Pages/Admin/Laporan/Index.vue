@@ -6,7 +6,7 @@
       :work-bases="workBases"
       :model-value="workBase"
       :can-manage="canManage && hasConfigPages"
-      :show-export-group="groupKey === 'absensi'"
+      :show-export-group="groupKey === 'absensi' || groupKey === 'absensi-staff'"
       @update:model-value="setWorkBase"
       @open-settings="openSettings"
       @export-group="onExportGroup"
@@ -361,10 +361,53 @@ async function onSaveSettings(pages, pickers = []) {
 }
 
 const showExportGroup = ref(false)
+const exportingStaffGroup = ref(false)
+
+async function exportAbsensiStaffGroup() {
+  if (exportingStaffGroup.value) return
+  exportingStaffGroup.value = true
+  try {
+    const token = localStorage.getItem('token')
+    const params = new URLSearchParams()
+    params.append('work_base_id', activeWorkBaseId.value)
+    params.append('period_id', activePeriodId.value)
+    const res = await fetch(`/api/v1/laporan/absensi-staff/export-group?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+    if (!res.ok) {
+      let message = 'Gagal export grup laporan.'
+      try {
+        const body = await res.json()
+        if (body?.message) message = body.message
+      } catch {}
+      throw new Error(message)
+    }
+    const disposition = res.headers.get('Content-Disposition') || ''
+    const match = disposition.match(/filename="?([^";]+)"?/i)
+    const filename = match?.[1] || 'Absensi_Staff.xlsx'
+    const url = URL.createObjectURL(await res.blob())
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+    notify.success('File export grup berhasil diunduh.')
+  } catch (error) {
+    notify.error(error?.message || 'Gagal export grup laporan.')
+  } finally {
+    exportingStaffGroup.value = false
+  }
+}
 
 function onExportGroup() {
   if (!activeWorkBaseId.value || !activePeriodId.value) {
     notify.warning('Pilih work base dan periode terlebih dahulu.')
+    return
+  }
+  if (groupKey.value === 'absensi-staff') {
+    exportAbsensiStaffGroup()
     return
   }
   showExportGroup.value = true

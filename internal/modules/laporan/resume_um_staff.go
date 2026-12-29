@@ -165,7 +165,11 @@ func (h *handler) resumeUmStaffExport(w http.ResponseWriter, r *http.Request) {
 func (h *handler) writeResumeUmStaffWorkbook(w http.ResponseWriter, res resumeUmStaffResult, filename string) {
 	x := excelize.NewFile()
 	defer func() { _ = x.Close() }()
-	sheet := "Sheet1"
+	h.buildResumeUmStaffSheet(x, "Sheet1", res)
+	h.sendWorkbook(w, x, filename)
+}
+
+func (h *handler) buildResumeUmStaffSheet(x *excelize.File, sheet string, res resumeUmStaffResult) {
 	prepareSheetName(x, sheet)
 
 	border := []excelize.Border{
@@ -290,6 +294,4 @@ func (h *handler) writeResumeUmStaffWorkbook(w http.ResponseWriter, res resumeUm
 	_ = x.SetColWidth(sheet, "E", "E", 18.1)
 	_ = x.SetColWidth(sheet, "F", "F", 16.4)
 	_ = x.SetColWidth(sheet, "G", "G", 18.1)
-
-	h.sendWorkbook(w, x, filename)
 }

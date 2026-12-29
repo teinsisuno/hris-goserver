@@ -44,6 +44,7 @@ func Mount(r chi.Router, d *core.Deps) {
 
 		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/absensi-staff", h.absensiStaffData)
 		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/absensi-staff/export", h.absensiStaffExport)
+		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/absensi-staff/export-group", h.absensiStaffExportGroup)
 
 		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/lembur-staff", h.lemburStaffData)
 		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/lembur-staff/export", h.lemburStaffExport)
