@@ -436,6 +436,9 @@ func (h *handler) loadHitungUangSalaries(employeeIDs []int64, periodID int64, pe
 			return nil, err
 		}
 		for _, m := range members {
+			if m.Insentif <= 0 {
+				continue
+			}
 			if sal, ok := out[m.EmployeeID]; ok {
 				sal.Insentif = m.Insentif
 				out[m.EmployeeID] = sal

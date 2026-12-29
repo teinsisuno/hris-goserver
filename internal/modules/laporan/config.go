@@ -30,12 +30,13 @@ type section struct {
 // Laporan pages yang sudah punya pengaturan section tersimpan. Halaman lain
 // ditambahkan satu per satu saat halamannya dikerjakan.
 var configPageTypes = map[string]string{
-	"gaji":          "laporan_gaji",
-	"uang-makan":    "laporan_uang_makan",
-	"resume-gaji":   "laporan_resume_gaji",
-	"rekap-gaji":    "laporan_rekap_gaji",
-	"rincian-bpjs":  "laporan_rincian_bpjs",
-	"absensi-staff": "laporan_absensi_staff",
+	"gaji":           "laporan_gaji",
+	"uang-makan":     "laporan_uang_makan",
+	"resume-gaji":    "laporan_resume_gaji",
+	"rekap-gaji":     "laporan_rekap_gaji",
+	"rincian-bpjs":   "laporan_rincian_bpjs",
+	"pph-kompensasi": "laporan_pph_kompensasi",
+	"absensi-staff":  "laporan_absensi_staff",
 }
 
 func defaultSections() []section {
@@ -281,6 +282,12 @@ func (h *handler) effectiveSections(page, reportType string) ([]section, savedCo
 		// Laporan BPJS lama menyimpan section di report_configs report_type
 		// "bpjs"; pakai itu bila HR sudah pernah mengaturnya.
 		if legacy := h.legacyReportSections("bpjs"); len(legacy) > 0 {
+			return legacy, stored
+		}
+		return h.groupDefaultSections(), stored
+	}
+	if page == "pph-kompensasi" {
+		if legacy := h.legacyReportSections("rekap-pph-kompensasi"); len(legacy) > 0 {
 			return legacy, stored
 		}
 		return h.groupDefaultSections(), stored
@@ -600,7 +607,7 @@ func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 			httpx.Validation(w, map[string][]string{"sections": {err.Error()}})
 			return
 		}
-	} else if page == "gaji" || page == "uang-makan" || page == "rincian-bpjs" {
+	} else if page == "gaji" || page == "uang-makan" || page == "rincian-bpjs" || page == "pph-kompensasi" {
 		httpx.Validation(w, map[string][]string{"sections": {"minimal satu section harus ada"}})
 		return
 	}

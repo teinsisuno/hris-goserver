@@ -147,6 +147,21 @@ type memberManualFields struct {
 // memberManualByPeriod loads the manual insentif, revisi, and pot_bank columns
 // of employee period members for one pay period. Employees without a member
 // row default to 0.
+// insentifForValues resolves the insentif value for a period member: a
+// non-zero manual_insentif wins; when it is 0/null the INSENTIF component
+// value from hak komponen (employee_salaries.insentif) is used.
+func insentifForValues(values map[string]float64, manual float64) float64 {
+	if manual > 0 {
+		return manual
+	}
+	for code, value := range values {
+		if strings.EqualFold(strings.TrimSpace(code), "INSENTIF") {
+			return value
+		}
+	}
+	return 0
+}
+
 func memberManualByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) (map[int64]memberManualFields, error) {
 	out := map[int64]memberManualFields{}
 	if periodID <= 0 || len(employeeIDs) == 0 {
@@ -404,7 +419,8 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 
 			rows = append(rows, payRow{
 				EmpID: empID, Segment: seg.Key, SEG: segIdx,
-				GajiPokok: gajiPokok, Premi: premi, Insentif: m.Insentif,
+				GajiPokok: gajiPokok, Premi: premi,
+				Insentif: insentifForValues(batch[empID], m.Insentif),
 				TJMasaKerja: tjMasaKerja, Tunjangan: tunjangan,
 				HariKerja: hariKerja, Lm: lm, LmCount: lmCount, LemburCount: lemburCount,
 				Gaji: gaji, UpahLembur: upahLembur, Revisi: revisi, PremiHadir: premiHadir,
@@ -1365,7 +1381,8 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 			pblt := round2(rounded - beforeRounding)
 
 			if err := tx.Table("pay_records").Where("id = ?", rec.ID).Updates(map[string]any{
-				"gaji_pokok": gajiPokok, "premi": premi, "insentif": m.Insentif,
+				"gaji_pokok": gajiPokok, "premi": premi,
+				"insentif": insentifForValues(batch[rec.EmployeeID], m.Insentif),
 				"tj_masa_kerja": tjMasaKerja,
 				"tunjangan":     tunjangan, "hari_kerja": hariKerja, "deduct_day": deductDay,
 				"lm": lm, "lm_count": lmCount, "lembur_count": lemburCount, "gaji": gaji,

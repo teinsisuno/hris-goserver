@@ -555,9 +555,7 @@ func (s *ReadService) SalaryValuesBatch(employeeIDs []int64, periodID int64) (ma
 	if err != nil {
 		return nil, err
 	}
-	for empID, manual := range manualInsentif {
-		records[empID]["insentif"] = manual
-	}
+	applyManualInsentif(records, manualInsentif)
 	tenures, err := tenureYears(s.db, employeeIDs, period.EndDate)
 	if err != nil {
 		return nil, err
@@ -738,9 +736,23 @@ func splitDays(db *gorm.DB) (map[string]int, error) {
 	return out, nil
 }
 
+// applyManualInsentif overrides the insentif source of the salary records with
+// the period member's manual_insentif. A zero/empty manual_insentif leaves the
+// salary record's insentif intact so the hak komponen (non-manual) value wins.
+func applyManualInsentif(records map[int64]map[string]float64, manual map[int64]float64) {
+	for empID, value := range manual {
+		if value <= 0 {
+			continue
+		}
+		if rec := records[empID]; rec != nil {
+			rec["insentif"] = value
+		}
+	}
+}
+
 // manualInsentifByPeriod returns manual_insentif for employees that have a
-// period member row in the given period. Employees without a row keep the
-// salary record's insentif.
+// period member row in the given period. A zero value means the employee falls
+// back to the salary record's insentif.
 func manualInsentifByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) (map[int64]float64, error) {
 	out := map[int64]float64{}
 	if periodID <= 0 || len(employeeIDs) == 0 {

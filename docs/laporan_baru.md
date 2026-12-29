@@ -91,6 +91,12 @@ selesai dan diuji.
     TIDAK punya pengaturan section/group global (tidak muncul di drawer Pengaturan);
     komponen `web/src/Pages/Admin/Laporan/Kompensasi/Index.vue`, endpoint
     `GET /api/v1/laporan/kompensasi` + `/export` (`?groups[]=`). Laporan lama belum dihapus.
+    Perbaikan (2026-12-29): pencarian kelompok kompensasi disamakan dengan Rekap PPh &
+    Kompensasi (`employee_compensations` milik Karyawan Periode work base terkait dengan
+    `paid_at` antara tanggal mulai periode s.d. akhir bulan tanggal akhir periode; nama
+    kelompok diurutkan alfabetis) — sebelumnya diambil dari kontrak PKWT yang berakhir di
+    periode ±7 hari tanpa melihat `paid_at`. Ikut memperbaiki pilihan kelompok di Export
+    Grup dan F. KOMPENSASI PERKONTAK pada Resume Gaji karena memakai helper yang sama.
   - [x] **Resume Gaji** (2026-12-29) — mengikuti `docs/resume_gaji.xlsx`; blok section
     dinamis dari pengaturan (`configKey: resume-gaji`, sumber `pay_records` join
     `employee_period_members` untuk `manual_insentif`), blok hardcode D. UANG MAKAN
@@ -128,8 +134,35 @@ selesai dan diuji.
     Ket(Um,Dua,Full,1/2 Hk,L) + Nominal (`employee_overtime.um_code`/`nominal`),
     Keterangan (`att_prepares.status` → SAKIT/CUTI/IZIN), dan baris TOTAL nominal.
     Komponen `web/src/Pages/Admin/Laporan/AbsensiStaff/Index.vue`, endpoint
-    `GET /api/v1/laporan/absensi-staff` + `/export` (izin `reports` view). Halaman lain
-    (Laporan UM dan Lembur Staff, Resume UM Staff, Rekap Absensi Staff) masih placeholder.
+    `GET /api/v1/laporan/absensi-staff` + `/export` (izin `reports` view).
+  - [x] **Laporan UM dan Lembur Staff** (2026-12-29) — tabel UI & export mengikuti
+    `docs/lembur_staff.xlsx`; sumber `employee_overtime` (periode terpilih, karyawan staff
+    sesuai Pengaturan Umum kelompok). Kolom: No, NAMA, JABATAN (bucket), BAGIAN (position
+    karyawan saat ini), UM (jumlah), LEMBUR SABTU [DUA, FULL], LEMBUR MINGGU [1/2 HK, L],
+    UANG MAKAN, LEMBUR SABTU, LEMBUR MINGGU, REVISI (selalu 0), TOTAL + baris TOTAL
+    (semua kolom angka dijumlah). Pemetaan `um_code` + jenis hari memakai
+    `absensiStaffKet`. Komponen `web/src/Pages/Admin/Laporan/LemburStaff/Index.vue`,
+    endpoint `GET /api/v1/laporan/lembur-staff` + `/export` (izin `reports` view).
+  - [x] **Resume UM Staff** (2026-12-29) — tabel UI & export mengikuti
+    `docs/resum_um_staff.xlsx`; sumber `employee_overtime` melalui agregasi hasil
+    `buildLemburStaff(f)` per BAGIAN (position karyawan; daftar baris dibuat dinamis dari
+    BAGIAN yang ada, bukan 21 label lama di xlsx). Isi: judul perusahaan (`companies.name`),
+    judul periode (`RESUME UANG MAKAN & LEMBUR 25 OKTOBER - 24 NOVEMBER 2026`), section
+    `A.  ALL IN`, kolom No, BAGIAN, UANG MAKAN, LEMBUR SABTU/TANGGAL MERAH, LEMBUR MINGGU,
+    REVISI, TOTAL, baris `TOTAL BULANAN`, lalu total dari UM & Lembur Staff dan selisih
+    pengecekan (harus 0). Komponen `web/src/Pages/Admin/Laporan/ResumeUmStaff/Index.vue`,
+    endpoint `GET /api/v1/laporan/resume-um-staff` + `/export` (izin `reports` view).
+  - [x] **Rekap Absensi Staff** (2026-12-29) — format matrix mengikuti Laporan Kehadiran
+    lama: tanggal periode sebagai kolom, tiap tanggal 2 kolom (`St` status + `Jam`
+    overtime hari kerja / LM Minggu & libur), kolom Total Jam, Uang Makan, Insentif
+    (tampil bila ada), legenda status H/A/L/Off/C/I/S, ringkasan karyawan staff. Data:
+    `att_prepares` (status, lm, overtime), `employee_overtime` (nominal → Uang Makan,
+    insentif), `sch_holidays`, karyawan staff dari Pengaturan Umum. Komponen
+    `web/src/Pages/Admin/Laporan/RekapAbsensiStaff/Index.vue`, endpoint
+    `GET /api/v1/laporan/rekap-absensi-staff` + `/export` (izin `reports` view; sheet
+    "Rekap Absensi Staff", judul LAPORAN KEHADIRAN / REKAP ABSENSI STAFF / periode, header
+    2 baris, baris TOTAL). Catatan: aturan lama yang menyembunyikan kolom Jam untuk section
+    JAKARTA tidak diterapkan — semua staff ditampilkan dengan kolom Jam.
   - [x] **Pengaturan Umum Absensi Staff** (2026-12-29) — tombol Pengaturan pada grup membuka
     drawer "Pengaturan Umum — Absensi Staff"; HR memilih kelompok karyawan
     (`employee_group_masters`, semua label, ditampilkan kode + nama + label) yang dianggap
@@ -150,6 +183,18 @@ selesai dan diuji.
   section per grup). Komponen `web/src/Pages/Admin/Laporan/RincianBpjs/Index.vue`,
   endpoint `GET /api/v1/laporan/rincian-bpjs` (izin `payroll_reports` view) + `/export`
   (izin `bpjs_export` view). Laporan BPJS lama belum dihapus.
+- [~] Submenu **PPh dan Kompensasi** (mulai 2026-12-29) — halaman laporan single mengikuti
+  Rekap PPh & Kompensasi lama persis: filter work base, periode, checkbox Group Karyawan;
+  tabel PPh per section (No, Nama, NIK, NIK TKU, L/P, Status, Total Gaji, UM, BPJS TK,
+  BPJS KS, PPh) + tabel Kompensasi (dengan checkbox Group pembayaran `comp_group`);
+  dua tombol export terpisah (Export PPh → `Rekap_PPH.xlsx`, Export Kompensasi →
+  `Rekap_Kompensasi.xlsx`; tombol Export bawaan shell disembunyikan lewat flag
+  `customExport`). Sumber: `pay_records`, `employee_bpjs`, `employee_overtime`,
+  `employee_pph` (modul PPh), `employee_compensations`; section dari pengaturan (config
+  `pph-kompensasi`, fallback report_configs lama `rekap-pph-kompensasi`, lalu satu section
+  per grup). Komponen `web/src/Pages/Admin/Laporan/PphKompensasi/Index.vue`, endpoint
+  `GET /api/v1/laporan/pph-kompensasi`, `/export-pph`, `/export-kompensasi` (izin
+  `payroll_reports` view). Laporan lama belum dihapus.
 - [ ] Hapus semua laporan lama + menu lama setelah selesai
 
 ## Catatan Teknis Singkat (kondisi repo saat catatan ini dibuat)

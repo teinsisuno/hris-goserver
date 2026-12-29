@@ -278,6 +278,46 @@ func (h *handler) absensiStaffIDs(memberIDs []int64, start, end string, groupCod
 	return out
 }
 
+// loadAbsensiStaffEmployees mengembalikan karyawan periode/work base yang
+// masuk kelompok staff (sesuai Pengaturan Umum Absensi Staff), urut nama.
+func (h *handler) loadAbsensiStaffEmployees(f *filters) []employeeInfo {
+	start, end := f.Period.StartDate, f.Period.EndDate
+	members := h.loadEmployees(f.Period, f.WorkBaseID)
+	if len(members) == 0 {
+		return []employeeInfo{}
+	}
+	memberIDs := make([]int64, 0, len(members))
+	for i := range members {
+		memberIDs = append(memberIDs, members[i].ID)
+	}
+	staffIDs := h.absensiStaffIDs(memberIDs, start, end, h.absensiStaffGroupCodes())
+	employees := make([]employeeInfo, 0, len(staffIDs))
+	for i := range members {
+		if staffIDs[members[i].ID] {
+			employees = append(employees, members[i])
+		}
+	}
+	sort.SliceStable(employees, func(i, j int) bool {
+		return strings.ToUpper(employees[i].Name) < strings.ToUpper(employees[j].Name)
+	})
+	return employees
+}
+
+func resolveAbsensiStaffBucket(empID int64, stored string, kabag, kashift map[int64]bool) string {
+	bucket := strings.ToUpper(strings.TrimSpace(stored))
+	if bucket == "" {
+		switch {
+		case kabag[empID]:
+			bucket = "KABAG"
+		case kashift[empID]:
+			bucket = "KASHIFT"
+		default:
+			bucket = "ALLIN"
+		}
+	}
+	return bucket
+}
+
 func (h *handler) buildAbsensiStaff(f *filters) absensiStaffResult {
 	res := absensiStaffResult{
 		Employees: []absensiStaffEmployee{},
@@ -293,28 +333,10 @@ func (h *handler) buildAbsensiStaff(f *filters) absensiStaffResult {
 		return res
 	}
 
-	members := h.loadEmployees(f.Period, f.WorkBaseID)
-	if len(members) == 0 {
-		return res
-	}
-	memberIDs := make([]int64, 0, len(members))
-	for i := range members {
-		memberIDs = append(memberIDs, members[i].ID)
-	}
-	staffIDs := h.absensiStaffIDs(memberIDs, start, end, h.absensiStaffGroupCodes())
-
-	employees := make([]employeeInfo, 0, len(staffIDs))
-	for i := range members {
-		if staffIDs[members[i].ID] {
-			employees = append(employees, members[i])
-		}
-	}
+	employees := h.loadAbsensiStaffEmployees(f)
 	if len(employees) == 0 {
 		return res
 	}
-	sort.SliceStable(employees, func(i, j int) bool {
-		return strings.ToUpper(employees[i].Name) < strings.ToUpper(employees[j].Name)
-	})
 
 	ids := make([]int64, 0, len(employees))
 	for i := range employees {
@@ -397,17 +419,7 @@ func (h *handler) buildAbsensiStaff(f *filters) absensiStaffResult {
 
 	for i := range employees {
 		emp := &employees[i]
-		bucket := storedBuckets[emp.ID]
-		if bucket == "" {
-			switch {
-			case kabag[emp.ID]:
-				bucket = "KABAG"
-			case kashift[emp.ID]:
-				bucket = "KASHIFT"
-			default:
-				bucket = "ALLIN"
-			}
-		}
+		bucket := resolveAbsensiStaffBucket(emp.ID, storedBuckets[emp.ID], kabag, kashift)
 		if _, ok := rates[bucket]; !ok {
 			bucket = "ALLIN"
 		}

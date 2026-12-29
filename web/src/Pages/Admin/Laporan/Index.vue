@@ -19,6 +19,7 @@
         :period-id="periodId"
         :exporting="exporting"
         :export-disabled="!activePage?.component"
+        :hide-export="Boolean(activePage?.customExport)"
         @update:period-id="periodId = $event"
         @export="exportActivePage"
       >

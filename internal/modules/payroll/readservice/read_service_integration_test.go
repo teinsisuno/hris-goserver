@@ -88,7 +88,7 @@ func TestSalaryValuesManualInsentif(t *testing.T) {
 	gdb.Raw(`SELECT id FROM salary_components WHERE code = ?`, compCode).Scan(&compID)
 
 	empIDs := []int64{}
-	for i, manual := range []float64{250000, -1} {
+	for i, manual := range []float64{250000, -1, 0} {
 		code := fmt.Sprintf("ZMI%d%s", i, tag)
 		if err := gdb.Exec(`INSERT INTO employees (uuid, employee_code, name, is_active, created_at, updated_at)
 			VALUES (?, ?, 'ZZ MI Karyawan', 1, ?, ?)`, rsTestUUID(), code, now, now).Error; err != nil {
@@ -137,6 +137,9 @@ func TestSalaryValuesManualInsentif(t *testing.T) {
 	}
 	if got := values[empIDs[1]][code]; got != 100000 {
 		t.Errorf("without member row: value = %v, want 100000 (salary)", got)
+	}
+	if got := values[empIDs[2]][code]; got != 100000 {
+		t.Errorf("member manual_insentif = 0: value = %v, want 100000 (fallback hak komponen)", got)
 	}
 }
 

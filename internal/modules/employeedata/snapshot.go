@@ -44,6 +44,52 @@ type periodMemberRef struct {
 	EmployeeID int64
 }
 
+// isInsentifComponent reports whether a salary component takes its value from
+// the insentif source (konektor column "insentif" or the INSENTIF code).
+func isInsentifComponent(c componentDef) bool {
+	if c.upperCode() == "INSENTIF" {
+		return true
+	}
+	return c.Template == "konektor" && strings.EqualFold(strings.TrimSpace(c.config().Kolom), "insentif")
+}
+
+// snapshotNominal resolves a component's nominal for a period member. Insentif
+// has two sources: a non-zero manual_insentif wins; when it is 0/null the
+// hak komponen value (non-manual salary insentif) is used.
+func snapshotNominal(c componentDef, hakKomponen, manualInsentif float64) float64 {
+	if manualInsentif > 0 && isInsentifComponent(c) {
+		return manualInsentif
+	}
+	return hakKomponen
+}
+
+// manualInsentifForEmployeesDB loads manual_insentif per employee for one pay
+// period. Employees without a member row resolve to 0 (fallback to hak komponen).
+func (h *handler) manualInsentifForEmployeesDB(db *gorm.DB, periodID int64, employeeIDs []int64) (map[int64]float64, error) {
+	out := map[int64]float64{}
+	if periodID <= 0 || len(employeeIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		EmployeeID int64   `gorm:"column:employee_id"`
+		Manual     float64 `gorm:"column:manual_insentif"`
+	}
+	if err := db.Table("employee_period_members").
+		Select("employee_id, COALESCE(manual_insentif, 0) AS manual_insentif").
+		Where("pay_period_id = ? AND employee_id IN ?", periodID, employeeIDs).
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		if row.Manual > 0 {
+			out[row.EmployeeID] = row.Manual
+		} else if _, exists := out[row.EmployeeID]; !exists {
+			out[row.EmployeeID] = 0
+		}
+	}
+	return out, nil
+}
+
 // buildGroupsSnapshots copies the employee's active group memberships from
 // employee_group_members into a JSON array, without filtering by period start
 // date. Only labels that are configured as active tabs in
@@ -133,6 +179,10 @@ func (h *handler) buildSalarySnapshots(db *gorm.DB, p *payPeriod, employeeIDs []
 	comps := h.entitlementsForDB(db, p.ID, employeeIDs)
 	records := h.salaryRecordsForBeforeDB(db, employeeIDs, p.StartDate)
 	histories := h.historiesForDB(db, employeeIDs)
+	manualInsentif, err := h.manualInsentifForEmployeesDB(db, p.ID, employeeIDs)
+	if err != nil {
+		return nil, err
+	}
 	for _, empID := range employeeIDs {
 		snap := salarySnapshot{Components: []salarySnapshotComponent{}}
 		rec, hasRec := records[empID]
@@ -144,12 +194,13 @@ func (h *handler) buildSalarySnapshots(db *gorm.DB, p *payPeriod, employeeIDs []
 		}
 		tenure := tenureYearsFor(histories[empID].current(), p.EndDate)
 		values := entitlementValues(comps[empID], recPtr, p, tenure)
+		manual := manualInsentif[empID]
 		for _, c := range comps[empID] {
 			code := c.upperCode()
 			if code == "" {
 				continue
 			}
-			nominal := values[code]
+			nominal := snapshotNominal(c, values[code], manual)
 			snap.Components = append(snap.Components, salarySnapshotComponent{
 				Code: code, Name: c.Name, Nominal: nominal,
 			})

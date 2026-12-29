@@ -45,8 +45,21 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/absensi-staff", h.absensiStaffData)
 		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/absensi-staff/export", h.absensiStaffExport)
 
+		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/lembur-staff", h.lemburStaffData)
+		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/lembur-staff/export", h.lemburStaffExport)
+
+		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/resume-um-staff", h.resumeUmStaffData)
+		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/resume-um-staff/export", h.resumeUmStaffExport)
+
+		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/rekap-absensi-staff", h.rekapAbsensiStaffData)
+		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/rekap-absensi-staff/export", h.rekapAbsensiStaffExport)
+
 		r.With(auth.RequireView("payroll_reports")).Get("/api/v1/laporan/rincian-bpjs", h.rincianBpjsData)
 		r.With(auth.RequireView("bpjs_export")).Get("/api/v1/laporan/rincian-bpjs/export", h.rincianBpjsExport)
+
+		r.With(auth.RequireView("payroll_reports")).Get("/api/v1/laporan/pph-kompensasi", h.pphKompensasiData)
+		r.With(auth.RequireView("payroll_reports")).Get("/api/v1/laporan/pph-kompensasi/export-pph", h.pphKompensasiExportPph)
+		r.With(auth.RequireView("payroll_reports")).Get("/api/v1/laporan/pph-kompensasi/export-kompensasi", h.pphKompensasiExportKompensasi)
 
 		r.With(auth.RequireAnyResourceScope(
 			auth.ResourceScope{Resource: "reports", Scope: auth.ScopeView},

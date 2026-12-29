@@ -160,6 +160,7 @@ const allMenus = [
       { title: 'Laporan Absensi', icon: 'bx bx-file', route: '/admin/laporan/absensi', resource: 'reports', scope: 'view' },
       { title: 'Absensi Staff', icon: 'bx bx-id-card', route: '/admin/laporan/absensi-staff', resource: 'reports', scope: 'view' },
       { title: 'Rincian BPJS', icon: 'bx bx-shield-quarter', route: '/admin/laporan/rincian-bpjs', resource: 'reports', scope: 'view' },
+      { title: 'PPh dan Kompensasi', icon: 'bx bx-receipt', route: '/admin/laporan/pph-kompensasi', resource: 'reports', scope: 'view' },
     ],
   },
   {

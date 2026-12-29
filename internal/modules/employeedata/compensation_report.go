@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"hris/internal/core"
+	"hris/internal/domain"
 )
 
 // CompensationReportGroup describes one payment group (comp_group) for the
@@ -38,13 +40,54 @@ type CompensationReportRow struct {
 	Gender     string  `json:"gender"`
 }
 
+// compensationReportWindowEnd is the last day of the month of the period end,
+// matching the payment window used by Rekap PPh & Kompensasi.
+func compensationReportWindowEnd(p *payPeriod) string {
+	end, err := time.Parse("2006-01-02", p.EndDate)
+	if err != nil {
+		return p.EndDate
+	}
+	return time.Date(end.Year(), end.Month()+1, 0, 0, 0, 0, 0, time.UTC).Format("2006-01-02")
+}
+
+// compensationReportContext mirrors how Rekap PPh & Kompensasi finds
+// compensation groups: employee_compensations rows of Karyawan Periode
+// employees (period + work base) whose paid_at lies between the period start
+// and the last day of the month of the period end.
 func compensationReportContext(d *core.Deps, workBaseID, periodID int64) (*handler, []contractRow, map[int64]compensationRow, *compSalaryContext, error) {
 	h := &handler{deps: d}
 	p := h.periodByID(periodID)
 	if p == nil {
 		return nil, nil, nil, nil, fmt.Errorf("periode tidak ditemukan")
 	}
-	contracts := h.compContracts(workBaseID, p, nil)
+	comps := map[int64]compensationRow{}
+	employeeIDs := domain.PeriodMembers(d.DB, p.ID, workBaseID)
+	if len(employeeIDs) == 0 {
+		return h, []contractRow{}, comps, h.compSalaryContext(p, workBaseID, nil), nil
+	}
+	var payments []compensationRow
+	h.db().Table("employee_compensations k").
+		Select(`k.id, k.employee_contract_id, k.amount, k.potongan, k.comp_group,
+			DATE_FORMAT(k.paid_at,'%Y-%m-%d') AS paid_at, k.notes`).
+		Joins("JOIN employee_contracts c ON c.id = k.employee_contract_id").
+		Joins("JOIN employees e ON e.id = c.employee_id AND e.deleted_at IS NULL").
+		Where("k.paid_at >= ? AND k.paid_at <= ? AND c.employee_id IN ?",
+			p.StartDate, compensationReportWindowEnd(p), employeeIDs).
+		Order("k.paid_at, k.id").Scan(&payments)
+
+	contractIDs := make([]int64, 0, len(payments))
+	for _, pay := range payments {
+		if _, exists := comps[pay.ContractID]; exists {
+			continue
+		}
+		comps[pay.ContractID] = pay
+		contractIDs = append(contractIDs, pay.ContractID)
+	}
+	contracts := make([]contractRow, 0, len(contractIDs))
+	if len(contractIDs) > 0 {
+		h.db().Table("employee_contracts c").Select(contractSelectC).
+			Where("c.id IN ? AND c.deleted_at IS NULL", contractIDs).Scan(&contracts)
+	}
 	sort.SliceStable(contracts, func(i, j int) bool {
 		if contracts[i].EndDate.String != contracts[j].EndDate.String {
 			return contracts[i].EndDate.String < contracts[j].EndDate.String
@@ -54,7 +97,6 @@ func compensationReportContext(d *core.Deps, workBaseID, periodID int64) (*handl
 		}
 		return contracts[i].ID < contracts[j].ID
 	})
-	comps := h.compensationsFor(contractIDsOf(contracts))
 	ctx := h.compSalaryContext(p, workBaseID, contractEmployeeIDs(contracts))
 	return h, contracts, comps, ctx, nil
 }
@@ -73,16 +115,17 @@ func CompensationReportGroups(d *core.Deps, workBaseID, periodID int64) ([]Compe
 		paymentDate string
 	}
 	byName := map[string]*agg{}
-	order := []string{}
 	for _, c := range contracts {
 		comp, ok := comps[c.ID]
-		if !ok || !comp.CompGroup.Valid || strings.TrimSpace(comp.CompGroup.String) == "" {
+		if !ok {
 			continue
 		}
-		name := comp.CompGroup.String
+		name := strings.TrimSpace(comp.CompGroup.String)
+		if name == "" {
+			continue
+		}
 		if byName[name] == nil {
 			byName[name] = &agg{name: name}
-			order = append(order, name)
 		}
 		a := byName[name]
 		a.count++
@@ -95,6 +138,11 @@ func CompensationReportGroups(d *core.Deps, workBaseID, periodID int64) ([]Compe
 			a.total += toFloat(h.compNominal(c, ctx)["total_rounded"])
 		}
 	}
+	order := make([]string, 0, len(byName))
+	for name := range byName {
+		order = append(order, name)
+	}
+	sort.Strings(order)
 	out := make([]CompensationReportGroup, 0, len(order))
 	for _, name := range order {
 		a := byName[name]
@@ -121,13 +169,16 @@ func CompensationReportRows(d *core.Deps, workBaseID, periodID int64, groups []s
 			wanted[trimmed] = true
 		}
 	}
+	if len(wanted) == 0 {
+		return []CompensationReportRow{}, nil
+	}
 	employees := h.compExportEmployees(contractEmployeeIDs(contracts))
 	p := h.periodByID(periodID)
 	histories := h.historiesFor(contractEmployeeIDs(contracts))
 	out := make([]CompensationReportRow, 0)
 	for _, c := range contracts {
 		comp, ok := comps[c.ID]
-		if !ok || !comp.CompGroup.Valid {
+		if !ok {
 			continue
 		}
 		group := strings.TrimSpace(comp.CompGroup.String)

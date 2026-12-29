@@ -25,7 +25,7 @@
 
         <slot name="actions" />
 
-        <BaseButton variant="primary" :disabled="exportDisabled" :loading="exporting" @click="$emit('export')">
+        <BaseButton v-if="!hideExport" variant="primary" :disabled="exportDisabled" :loading="exporting" @click="$emit('export')">
           <template #icon-left><i class="bx bx-download text-lg"></i></template>
           Export
         </BaseButton>
@@ -50,6 +50,7 @@ defineProps({
   periodId: { type: [String, Number], default: '' },
   exportDisabled: { type: Boolean, default: false },
   exporting: { type: Boolean, default: false },
+  hideExport: { type: Boolean, default: false },
 })
 
 defineEmits(['update:periodId', 'export'])

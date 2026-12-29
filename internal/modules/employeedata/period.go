@@ -174,14 +174,13 @@ func (h *handler) groupingPeriod(w http.ResponseWriter, r *http.Request) {
 			values := entitlementValues(comps, recPtr, p, tenureYearsFor(hists.current(), p.EndDate))
 			components = make([]httpx.H, 0, len(comps))
 			for _, comp := range comps {
+				nominal := snapshotNominal(comp, values[comp.upperCode()], member.ManualInsentif)
 				components = append(components, httpx.H{
 					"code":    comp.upperCode(),
 					"name":    comp.Name,
-					"nominal": values[comp.upperCode()],
+					"nominal": nominal,
 				})
-			}
-			for _, c := range components {
-				total += toFloat(c["nominal"])
+				total += nominal
 			}
 		}
 
