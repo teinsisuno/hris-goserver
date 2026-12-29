@@ -597,9 +597,15 @@ function buildNormalSlipData(r) {
   const hkAmount = hk * ratePerHari // = gaji_pokok (full)
   const deductDays = r.deduct_day || 0
   const potKehadiran = r.pot_kehadiran || Math.round(deductDays * ratePerHari)
+  const insentif = r.insentif || 0
+  const premiOnly = Math.max(0, (r.premi || 0) - insentif)
+  const potBank = r.pot_bank || 0
+  const potPremi = r.pot_premi || 0
 
   const subTotalEarnings = hkAmount + r.tj_masa_kerja + r.tunjangan + r.premi_hadir + r.upah_lembur + (r.revisi || 0)
+  const subTotalEarningsMaja = hkAmount + r.tj_masa_kerja + r.tunjangan + premiOnly + insentif + r.upah_lembur + (r.revisi || 0)
   const subTotalDeduction = r.bpjs_tk + r.bpjs_ks + r.bpjs_pen + r.pph + r.cashbon + potKehadiran
+  const subTotalDeductionMaja = subTotalDeduction + potBank + potPremi
 
   return {
     isSplit: false,
@@ -613,11 +619,15 @@ function buildNormalSlipData(r) {
     hkAmount: Math.round(hkAmount),
     tjMasaKerja: r.tj_masa_kerja,
     tunjangan: r.tunjangan,
+    premi: r.premi || 0,
+    premiOnly,
+    insentif,
     premiHadir: r.premi_hadir,
     overtimeHours: ((r.lm_count || 0) + (r.lembur_count || 0)) / 60,
     overtimeAmount: r.upah_lembur,
     revisi: r.revisi || 0,
     subTotalEarnings: Math.round(subTotalEarnings),
+    subTotalEarningsMaja: Math.round(subTotalEarningsMaja),
     bpjsTK: r.bpjs_tk,
     bpjsKes: r.bpjs_ks,
     bpjsPensiun: r.bpjs_pen,
@@ -625,8 +635,11 @@ function buildNormalSlipData(r) {
     cashbon: r.cashbon,
     deductDays: deductDays,
     potonganKehadiran: potKehadiran,
+    potBank,
+    potPremi,
     pblt: r.pblt,
     subTotalDeduction: Math.round(subTotalDeduction),
+    subTotalDeductionMaja: Math.round(subTotalDeductionMaja),
     totalTerima: r.gaji_bersih,
   }
 }
@@ -637,9 +650,15 @@ function buildSplitPartData(r, part) {
   const hkAmount = hk * ratePerHari
   const deductDays = r.deduct_day || 0
   const potKehadiran = r.pot_kehadiran || Math.round(deductDays * ratePerHari)
+  const insentif = r.insentif || 0
+  const premiOnly = Math.max(0, (r.premi || 0) - insentif)
+  const potBank = r.pot_bank || 0
+  const potPremi = r.pot_premi || 0
 
   const subTotalEarnings = hkAmount + r.tj_masa_kerja + r.tunjangan + r.premi_hadir + r.upah_lembur + (r.revisi || 0)
+  const subTotalEarningsMaja = hkAmount + r.tj_masa_kerja + r.tunjangan + premiOnly + insentif + r.upah_lembur + (r.revisi || 0)
   const subTotalDeduction = r.bpjs_tk + r.bpjs_ks + r.bpjs_pen + r.pph + r.cashbon + potKehadiran
+  const subTotalDeductionMaja = subTotalDeduction + potBank + potPremi
 
   return {
     part,
@@ -649,11 +668,15 @@ function buildSplitPartData(r, part) {
     hkAmount: Math.round(hkAmount),
     tjMasaKerja: r.tj_masa_kerja,
     tunjangan: r.tunjangan,
+    premi: r.premi || 0,
+    premiOnly,
+    insentif,
     premiHadir: r.premi_hadir,
     overtimeHours: ((r.lm_count || 0) + (r.lembur_count || 0)) / 60,
     overtimeAmount: r.upah_lembur,
     revisi: r.revisi || 0,
     subTotalEarnings: Math.round(subTotalEarnings),
+    subTotalEarningsMaja: Math.round(subTotalEarningsMaja),
     bpjsTK: r.bpjs_tk,
     bpjsKes: r.bpjs_ks,
     bpjsPensiun: r.bpjs_pen,
@@ -661,8 +684,11 @@ function buildSplitPartData(r, part) {
     cashbon: r.cashbon,
     deductDays: deductDays,
     potonganKehadiran: potKehadiran,
+    potBank,
+    potPremi,
     pblt: r.pblt,
     subTotalDeduction: Math.round(subTotalDeduction),
+    subTotalDeductionMaja: Math.round(subTotalDeductionMaja),
     totalTerima: r.gaji_bersih,
   }
 }
@@ -690,6 +716,7 @@ function buildSplitSlipData(r) {
 function generateBulkPrintHtml(slips, isSplitMode, template = 'krj') {
   const f = (v) => Number(Math.abs(v) || 0).toLocaleString('id-ID')
   const formatTgl = (d) => d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : new Date().toLocaleDateString('id-ID')
+  const isMaja = template === 'maja'
 
   const amt = (val, opt = {}) => {
     let num = f(Math.abs(val))
@@ -712,29 +739,49 @@ function generateBulkPrintHtml(slips, isSplitMode, template = 'krj') {
   // Penanda tangan HRD diambil dari profil cabang (branch.hr_name).
   const signerName = esc(profile.signerName)
 
-  const renderNormalSlip = (s) => `<div class="slip">
+  const renderEarningsRows = (s) => {
+    const insentifRow = isMaja
+      ? `<div class="row"><span class="lbl">INSENTIF</span><span></span>${amt(s.insentif)}</div>`
+      : ''
+    const premiValue = isMaja ? s.premiOnly : s.premiHadir
+    const subTotal = isMaja ? s.subTotalEarningsMaja : s.subTotalEarnings
+    return `<div class="row b"><span>GAJI POKOK</span><span></span>${amt(s.hkAmount, {noDot: true})}</div>
+<div class="row"><span class="lbl">HK</span><span>${s.hkDays} x Rp ${f(s.ratePerHari)}</span>${amt(s.hkAmount)}</div>
+<div class="row"><span class="lbl">TJ MASA KERJA</span><span></span>${amt(s.tjMasaKerja)}</div>
+<div class="row"><span class="lbl">TUNJANGAN</span><span></span>${amt(s.tunjangan)}</div>
+${insentifRow}
+<div class="row"><span class="lbl">PREMI HADIR</span><span></span>${amt(premiValue)}</div>
+<div class="row"><span class="lbl">LEMBURAN</span><span>${(s.overtimeHours).toFixed(1).replace('.', ',')} JAM</span>${amt(s.overtimeAmount)}</div>
+<div class="row"><span class="lbl">REVISI</span><span></span>${amt(s.revisi)}</div>
+<div class="row"><span></span><span></span>${amt(subTotal, {bt: true})}</div>`
+  }
+
+  const renderDeductionRows = (s, includeBpjs) => {
+    const bpjsRows = includeBpjs ? `
+<div class="row"><span class="lbl">BPJS TK</span><span></span>${amt(s.bpjsTK, {deduct: true})}</div>
+<div class="row"><span class="lbl">BPJS KS</span><span></span>${amt(s.bpjsKes, {deduct: true})}</div>
+<div class="row"><span class="lbl">BPJS PENSIUN</span><span></span>${amt(s.bpjsPensiun, {deduct: true})}</div>
+<div class="row"><span class="lbl">PPH</span><span></span>${amt(s.pph, {deduct: true})}</div>` : ''
+    const majaRows = isMaja ? `
+<div class="row"><span class="lbl">POT BANK</span><span></span>${amt(s.potBank, {deduct: true})}</div>
+<div class="row"><span class="lbl">POT PREMI</span><span></span>${amt(s.potPremi, {deduct: true})}</div>` : ''
+    const subTotal = isMaja ? s.subTotalDeductionMaja : s.subTotalDeduction
+    return `${bpjsRows}
+<div class="row"><span class="lbl">CASHBON</span><span></span>${amt(s.cashbon, {deduct: true})}</div>${majaRows}
+<div class="row"><span class="lbl">POT. KEHADIRAN</span><span>${s.deductDays} HARI</span>${amt(s.potonganKehadiran, {deduct: true})}</div>
+<div class="row xs"><span></span><span style="text-align:right">PBLT</span>${amt(s.pblt, {pblt: true})}</div>
+<div class="row mb-1"><span></span><span></span>${amt(subTotal, {deduct: true, bt: true})}</div>`
+  }
+
+  const renderNormalSlip = (s) => `<div class="slip${isMaja ? ' slip-maja' : ''}">
 <div class="sisa-cuti">Sisa Cuti: ${s.remainingLeave} hari</div>
 ${renderKop()}
 <div class="slip-title">SLIP GAJI</div>
 <div class="emp-info"><span>${esc(s.employeeName)}</span><span>BULAN: ${esc(periodName)}<br>No ACCOUNT: ${esc(s.employeeCode)}</span></div>
 <div class="tbl-hdr"><span>KETERANGAN PENDAPATAN</span><span>JUMLAH</span></div>
-<div class="row b"><span>GAJI POKOK</span><span></span>${amt(s.hkAmount, {noDot: true})}</div>
-<div class="row"><span class="lbl">HK</span><span>${s.hkDays} x Rp ${f(s.ratePerHari)}</span>${amt(s.hkAmount)}</div>
-<div class="row"><span class="lbl">TJ MASA KERJA</span><span></span>${amt(s.tjMasaKerja)}</div>
-<div class="row"><span class="lbl">TUNJANGAN</span><span></span>${amt(s.tunjangan)}</div>
-<div class="row"><span class="lbl">PREMI HADIR</span><span></span>${amt(s.premiHadir)}</div>
-<div class="row"><span class="lbl">LEMBURAN</span><span>${(s.overtimeHours).toFixed(1).replace('.', ',')} JAM</span>${amt(s.overtimeAmount)}</div>
-<div class="row"><span class="lbl">REVISI</span><span></span>${amt(s.revisi)}</div>
-<div class="row"><span></span><span></span>${amt(s.subTotalEarnings, {bt: true})}</div>
+${renderEarningsRows(s)}
 <div class="sp"></div>
-<div class="row"><span class="lbl">BPJS TK</span><span></span>${amt(s.bpjsTK, {deduct: true})}</div>
-<div class="row"><span class="lbl">BPJS KS</span><span></span>${amt(s.bpjsKes, {deduct: true})}</div>
-<div class="row"><span class="lbl">BPJS PENSIUN</span><span></span>${amt(s.bpjsPensiun, {deduct: true})}</div>
-<div class="row"><span class="lbl">PPH</span><span></span>${amt(s.pph, {deduct: true})}</div>
-<div class="row"><span class="lbl">CASHBON</span><span></span>${amt(s.cashbon, {deduct: true})}</div>
-<div class="row"><span class="lbl">POT. KEHADIRAN</span><span>${s.deductDays} HARI</span>${amt(s.potonganKehadiran, {deduct: true})}</div>
-<div class="row xs"><span></span><span style="text-align:right">PBLT</span>${amt(s.pblt, {pblt: true})}</div>
-<div class="row mb-1"><span></span><span></span>${amt(s.subTotalDeduction, {deduct: true, bt: true})}</div>
+${renderDeductionRows(s, true)}
 <div class="row total"><span></span><span>TOTAL TERIMA</span>${amt(s.totalTerima)}</div>
 <div class="ftr-date">Tgl. ${formatTgl(s.tanggalPenggajian)}</div>
 <div class="ftr-sign"><div class="sc"><div>HRD,</div><div class="sg"></div><div>${signerName}</div></div><div class="sc"><div>Diterima oleh,</div><div class="sg"></div><div>${esc(s.employeeName)}</div></div></div>
@@ -744,30 +791,14 @@ ${renderKop()}
     if (!p) return ''
     return `
 <div class="split-part-title">${label}</div>
-<div class="row b"><span>GAJI POKOK</span><span></span>${amt(p.gajiPokok, {noDot: true})}</div>
-<div class="row"><span class="lbl">HK</span><span> ${p.hkDays} x Rp ${f(p.ratePerHari)}</span>${amt(p.hkAmount)}</div>
-<div class="row"><span class="lbl">TJ MASA KERJA</span><span></span>${amt(p.tjMasaKerja)}</div>
-<div class="row"><span class="lbl">TUNJANGAN</span><span></span>${amt(p.tunjangan)}</div>
-<div class="row"><span class="lbl">PREMI HADIR</span><span></span>${amt(p.premiHadir)}</div>
-<div class="row"><span class="lbl">LEMBURAN</span><span>${(p.overtimeHours).toFixed(1).replace('.', ',')} JAM</span>${amt(p.overtimeAmount)}</div>
-<div class="row"><span class="lbl">REVISI</span><span></span>${amt(p.revisi)}</div>
-<div class="row"><span></span><span></span>${amt(p.subTotalEarnings, {bt: true})}</div>
+${renderEarningsRows(p)}
 <div class="sp"></div>
-${p.part === 2 ? `
-<div class="row"><span class="lbl">BPJS TK</span><span></span>${amt(p.bpjsTK, {deduct: true})}</div>
-<div class="row"><span class="lbl">BPJS KS</span><span></span>${amt(p.bpjsKes, {deduct: true})}</div>
-<div class="row"><span class="lbl">BPJS PENSIUN</span><span></span>${amt(p.bpjsPensiun, {deduct: true})}</div>
-<div class="row"><span class="lbl">PPH</span><span></span>${amt(p.pph, {deduct: true})}</div>
-` : ''}
-<div class="row"><span class="lbl">CASHBON</span><span></span>${amt(p.cashbon, {deduct: true})}</div>
-<div class="row"><span class="lbl">POT. KEHADIRAN</span><span>${p.deductDays} HARI</span>${amt(p.potonganKehadiran, {deduct: true})}</div>
-<div class="row xs"><span></span><span style="text-align:right">PBLT</span>${amt(p.pblt, {pblt: true})}</div>
-<div class="row mb-1"><span></span><span></span>${amt(p.subTotalDeduction, {deduct: true, bt: true})}</div>
+${renderDeductionRows(p, p.part === 2)}
 <div class="row part-total"><span></span><span>Sub Total</span>${amt(p.totalTerima)}</div>
     `
   }
 
-  const renderSplitSlip = (s) => `<div class="slip slip-split">
+  const renderSplitSlip = (s) => `<div class="slip slip-split${isMaja ? ' slip-maja' : ''}">
 <div class="sisa-cuti">Sisa Cuti: ${s.remainingLeave} hari</div>
 ${renderKop()}
 <div class="slip-title">SLIP GAJI</div>
@@ -788,47 +819,52 @@ ${renderKop()}
   for (let i = 0; i < slips.length; i += perPage) pages.push(slips.slice(i, i + perPage))
 
   const css = `
+@page{size:215mm 330mm;margin:5mm}
 *{margin:0;padding:0;box-sizing:border-box}
 body{font-family:Arial,sans-serif;background:#fff}
-.page{width:210mm;display:grid;grid-template-columns:1fr 1fr;gap:2mm;padding:5mm;page-break-after:always}
+.page{width:205mm;min-height:320mm;display:grid;grid-template-columns:repeat(2,95mm);grid-auto-rows:100mm;gap:2mm;align-content:start;justify-content:center;page-break-after:always}
+.page.split-page{grid-auto-rows:150mm}
 .page:last-child{page-break-after:auto}
-.slip{border:1px solid #000;padding:2mm;position:relative;font-size:7pt;overflow:hidden}
-.slip-split { font-size: 6.5pt; }
-.slip-split .row { font-size: 6.5pt; }
-.sisa-cuti{position:absolute;top:0;right:0;border-left:1px solid #000;border-bottom:1px solid #000;font-size:6pt;padding:1px 3px}
+.slip{width:95mm;height:100mm;border:1px solid #000;padding:1.2mm 1.5mm;position:relative;font-size:6.4pt;overflow:hidden;display:flex;flex-direction:column}
+.slip>*{flex-shrink:0}
+.slip-split{height:150mm;font-size:5.8pt}
+.slip-split .row{font-size:5.8pt}
+.sisa-cuti{position:absolute;top:0;right:0;border-left:1px solid #000;border-bottom:1px solid #000;font-size:5.5pt;padding:1px 3px;line-height:1.1}
 ${documentHeaderCss}
-.slip-title{text-align:center;font-weight:bold;font-size:8pt;border-bottom:1px solid #000;margin-bottom:1mm}
-.emp-info{display:grid;grid-template-columns:1fr 1fr;font-size:7pt;font-weight:500;padding:1mm 0;border-bottom:1px dashed #ccc;margin-bottom:1mm}
-.tbl-hdr{display:flex;justify-content:space-between;border-top:1px solid #000;border-bottom:1px solid #000;font-weight:bold;font-size:7pt;padding:1px 0;margin-bottom:1mm}
-.row{display:grid;grid-template-columns:2fr 1.5fr 1.5fr;font-size:7pt;line-height:1.3}
+.slip .co-header{padding-bottom:0.5mm;margin-bottom:0.5mm;gap:1mm}
+.slip .co-logo{width:7mm;height:7mm}
+.slip .co-name{font-size:7pt}
+.slip .co-sub,.slip .co-addr{font-size:5.3pt;line-height:1.1}
+.slip-title{text-align:center;font-weight:bold;font-size:7.5pt;border-bottom:1px solid #000;margin-bottom:0.5mm;line-height:1.1}
+.emp-info{display:grid;grid-template-columns:1fr 1fr;font-size:6.3pt;font-weight:500;padding:0.5mm 0;border-bottom:1px dashed #ccc;margin-bottom:0.5mm;line-height:1.15}
+.tbl-hdr{display:flex;justify-content:space-between;border-top:1px solid #000;border-bottom:1px solid #000;font-weight:bold;font-size:6.2pt;padding:0.5px 0;margin-bottom:0.5mm;line-height:1.1}
+.row{display:grid;grid-template-columns:2fr 1.5fr 1.5fr;font-size:6.4pt;line-height:1.16}
 .row.b{font-weight:bold}
-.row.xs{font-size:5.5pt}
+.row.xs{font-size:5pt}
 .row .lbl::after{content:":";margin-left:2px}
 .bt{border-top:1px solid #000}
-.row.total{border-top:1px solid #000;border-bottom:1px solid #000;font-weight:bold;font-size:7.5pt}
+.row.total{border-top:1px solid #000;border-bottom:1px solid #000;font-weight:bold;font-size:7pt}
 .row.part-total{font-weight:bold;font-style:italic}
-.split-total{font-size:8pt!important; background:#f0f0f0; padding:2px 0}
+.split-total{font-size:7.5pt!important;background:#f0f0f0;padding:2px 0}
 .amt{display:flex;justify-content:space-between;width:100%}
-.sp{height:1.5mm}
-.mb-1{margin-bottom:1mm}
-.mt-1{margin-top:1mm}
-.my-1{margin-top:1mm;margin-bottom:1mm}
-.split-part-title{font-weight:bold;text-decoration:underline;margin:1mm 0;text-transform:uppercase}
-.ftr-date{text-align:right;font-size:6pt;padding:1mm 1mm 0}
-.ftr-sign{display:flex;gap:4mm;font-size:6pt;padding:0 3mm 1mm}
+.sp{height:0.8mm}
+.mb-1{margin-bottom:0.4mm}
+.mt-1{margin-top:0.4mm}
+.my-1{margin-top:0.4mm;margin-bottom:0.4mm}
+.split-part-title{font-weight:bold;text-decoration:underline;margin:0.5mm 0;text-transform:uppercase}
+.ftr-date{text-align:right;font-size:5.5pt;padding:0.4mm 0.5mm 0;line-height:1.1}
+.ftr-sign{display:flex;gap:1mm;font-size:5.5pt;padding:0 1mm 0;line-height:1.1}
 .sc{text-align:center;width:40%}
-.sg{height:8mm}
+.sg{height:5.5mm}
 @media print{
     body{margin:0}
     .page{page-break-after:always}
     .page:last-child{page-break-after:auto}
 }`
 
-  // Template Maja belum memiliki tampilan; sampai dibuat, slip tetap memakai
-  // renderer Template KRJ. Penanda template ikut ditulis di <body> untuk
-  // memudahkan pengecekan saat Template Maja ditambahkan nanti.
   const renderSlip = isSplitMode ? renderSplitSlip : renderNormalSlip
-  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Slip Gaji - ${esc(periodName)}</title><style>${css}</style></head><body data-template="${esc(template)}">${pages.map((g) => `<div class="page">${g.map(renderSlip).join('')}</div>`).join('')}</body></html>`
+  const pageClass = isSplitMode ? 'page split-page' : 'page'
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Slip Gaji - ${esc(periodName)}</title><style>${css}</style></head><body data-template="${esc(template)}">${pages.map((g) => `<div class="${pageClass}">${g.map(renderSlip).join('')}</div>`).join('')}</body></html>`
 }
 
 // Ganti buku → muat ulang slip; jangan tinggalkan slip buku lain di layar.

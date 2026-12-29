@@ -332,7 +332,10 @@ func writePayrollDataRow(f *excelize.File, sheet string, s *payrollSheetStyles, 
 	values[8] = r["join_year"]
 	values[9] = r["status_ptkp"]
 	for col := 10; col <= lastCol; col++ {
-		if v := payrollColumnValue(r, col); v != 0 {
+		v := payrollColumnValue(r, col)
+		// Kolom HK (col 13) tetap ditulis 0 agar sama dengan tabel UI yang
+		// menampilkan 0 untuk hari kerja kosong (mis. karyawan extra).
+		if v != 0 || col == 13 {
 			values[col] = round2(v)
 		}
 	}
@@ -349,7 +352,7 @@ func writePayrollTotalRow(f *excelize.File, sheet string, s *payrollSheetStyles,
 	_ = f.MergeCell(sheet, fmt.Sprintf("A%d", rowNum), fmt.Sprintf("F%d", rowNum))
 	_ = f.SetCellValue(sheet, fmt.Sprintf("G%d", rowNum), label)
 	for col := 10; col <= lastCol; col++ {
-		if totals[col] != 0 {
+		if totals[col] != 0 || col == 13 {
 			_ = f.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(col), rowNum), round2(totals[col]))
 		}
 	}
@@ -460,7 +463,7 @@ func (h *handler) buildPayrollDetailSheet(f *excelize.File, sheet string, rows [
 	rowNum++
 	_ = f.SetCellValue(sheet, fmt.Sprintf("G%d", rowNum), "TOTAL KESELURUHAN")
 	for col := 10; col <= lastCol; col++ {
-		if grand[col] != 0 {
+		if grand[col] != 0 || col == 13 {
 			_ = f.SetCellValue(sheet, fmt.Sprintf("%s%d", colName(col), rowNum), round2(grand[col]))
 		}
 	}

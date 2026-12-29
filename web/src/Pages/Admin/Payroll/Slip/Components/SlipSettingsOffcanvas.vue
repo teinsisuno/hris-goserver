@@ -1,8 +1,8 @@
 <script setup>
 /**
  * Pengaturan Slip Gaji — panel samping (offcanvas) untuk memilih template
- * cetak slip. Dua pilihan saling eksklusif: Template KRJ (tampilan saat ini)
- * dan Template Maja (tampilannya menyusul).
+ * cetak slip. Dua pilihan saling eksklusif: Template KRJ (tampilan standar)
+ * dan Template Maja (tambahan INSENTIF, POT BANK, dan POT PREMI).
  *
  * Disimpan di `payroll_configs` dengan config_type `payslip_template`:
  * `{ "template": "krj" | "maja" }`.
@@ -108,7 +108,7 @@ async function save() {
         <div>
           <div class="text-sm font-semibold text-(--text-main)">Template Maja</div>
           <div class="text-xs text-(--text-muted) mt-0.5">
-            Template baru. Tampilannya akan dibuat menyusul — untuk sementara cetak tetap memakai Template KRJ.
+            Menampilkan INSENTIF di bawah tunjangan serta POT BANK dan POT PREMI di bawah kasbon.
           </div>
         </div>
       </label>

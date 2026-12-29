@@ -77,6 +77,9 @@ selesai dan diuji.
     memilih section karyawan extra (`extra_section` di config `gaji`; kosong/otomatis =
     section yang memuat grup ALL IN). Perubahan (2026-12-29): kolom INSENTIF ditambahkan di
     tabel UI Laporan Gaji (posisi setelah PR. HADIR, sebelum PBLT — sama dengan export).
+    Perbaikan (2026-12-29): kolom HK di export Excel kini selalu ditulis (termasuk 0) agar
+    sama dengan tabel UI yang menampilkan `hari_kerja` 0 untuk karyawan tanpa hari kerja
+    (mis. karyawan extra), bukan sel kosong.
   - [x] **Laporan Uang Makan** (2026-12-29) — tabel & export mengikuti
     `docs/laporan_um.xlsx` (No, Nama, Group, Jabatan, LEMBUR [UM/2/FULL/1/2 HK/FULL D],
     UANG MAKAN, LEMBUR SABTU, LEMBUR MINGGU, INSENTIF, PBLT, REVISI, TOTAL); sumber data

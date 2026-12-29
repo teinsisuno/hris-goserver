@@ -17,6 +17,7 @@ type payslipRecord struct {
 	Segment      string  `gorm:"column:segment"`
 	GajiPokok    float64 `gorm:"column:gaji_pokok"`
 	Premi        float64 `gorm:"column:premi"`
+	Insentif     float64 `gorm:"column:insentif"`
 	TJMasaKerja  float64 `gorm:"column:tj_masa_kerja"`
 	Tunjangan    float64 `gorm:"column:tunjangan"`
 	HariKerja    int     `gorm:"column:hari_kerja"`
@@ -74,11 +75,29 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 
 	memberIDs := payrollMemberIDs(h.deps.DB, p.ID, workBaseID)
 	fixedWorkDay := FixedWorkingDay(h.deps.DB) // payroll_config, not SystemSetting::first()
+	potPremiDays, err := h.attendancePotPremiDays(memberIDs, p.StartDate, p.EndDate)
+	if err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data potongan premi: "+err.Error())
+		return
+	}
+	var potPremiDaysA, potPremiDaysB map[int64]float64
+	if p.IsSplit {
+		potPremiDaysA, err = h.attendancePotPremiDays(memberIDs, p.StartDate, endOfMonth(p.StartDate))
+		if err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data potongan premi: "+err.Error())
+			return
+		}
+		potPremiDaysB, err = h.attendancePotPremiDays(memberIDs, startOfMonth(p.EndDate), p.EndDate)
+		if err != nil {
+			httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data potongan premi: "+err.Error())
+			return
+		}
+	}
 	records := []payslipRecord{}
 	if len(memberIDs) > 0 {
 		q := h.deps.DB.Table("pay_records pr").
 			Select(`pr.id, pr.employee_id, COALESCE(pr.segment,'') AS segment,
-				pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
+				pr.gaji_pokok, pr.premi, pr.insentif, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
 				pr.deduct_day, pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur,
 				pr.premi_hadir, pr.revisi, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen,
 				pr.pph, pr.cashbon, pr.pot_kehadiran, pr.potongan_lain, pr.pblt, pr.gaji_bersih`).
@@ -126,7 +145,7 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 		if len(memberIDs) > 0 {
 			h.deps.DB.Table("pay_records pr").
 				Select(`pr.id, pr.employee_id, COALESCE(pr.segment,'') AS segment,
-					pr.gaji_pokok, pr.premi, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
+					pr.gaji_pokok, pr.premi, pr.insentif, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
 					pr.deduct_day, pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur,
 					pr.premi_hadir, pr.revisi, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen,
 					pr.pph, pr.cashbon, pr.pot_kehadiran, pr.potongan_lain, pr.pblt, pr.gaji_bersih`).
@@ -164,6 +183,16 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 				joinYear = t.Format("2006")
 			}
 		}
+		premiDays := potPremiDays
+		if p.IsSplit {
+			if rec.Segment == "B" {
+				premiDays = potPremiDaysB
+			} else {
+				premiDays = potPremiDaysA
+			}
+		}
+		potPremi := potPremiAmount(premiOnly(rec.Premi, rec.Insentif), fixedWorkDay, premiDays[rec.EmployeeID])
+
 		item := map[string]any{
 			"id":              rec.ID,
 			"employee_id":     rec.EmployeeID,
@@ -178,6 +207,7 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 			"segment":         nullIfEmpty(rec.Segment),
 			"gaji_pokok":      rec.GajiPokok,
 			"premi":           rec.Premi,
+			"insentif":        rec.Insentif,
 			"tj_masa_kerja":   rec.TJMasaKerja,
 			"tunjangan":       rec.Tunjangan,
 			"hk":              hk,
@@ -199,6 +229,8 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 			"cashbon":         rec.Cashbon,
 			"pot_kehadiran":   potKehadiran,
 			"potongan_lain":   rec.PotonganLain,
+			"pot_bank":        rec.PotonganLain,
+			"pot_premi":       potPremi,
 			"pblt":            rec.Pblt,
 			"gaji_bersih":     rec.GajiBersih,
 		}
@@ -208,10 +240,16 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 			if fixedWorkDay > 0 {
 				otherRate = other.GajiPokok / float64(fixedWorkDay)
 			}
+			otherPremiDays := potPremiDaysA
+			if other.Segment == "B" {
+				otherPremiDays = potPremiDaysB
+			}
+			otherPotPremi := potPremiAmount(premiOnly(other.Premi, other.Insentif), fixedWorkDay, otherPremiDays[other.EmployeeID])
 			item["other_segment"] = map[string]any{
 				"segment":       other.Segment,
 				"gaji_pokok":    other.GajiPokok,
 				"premi":         other.Premi,
+				"insentif":      other.Insentif,
 				"tj_masa_kerja": other.TJMasaKerja,
 				"tunjangan":     other.Tunjangan,
 				"hk":            otherHk,
@@ -232,6 +270,9 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 				"pph":           other.Pph,
 				"cashbon":       other.Cashbon,
 				"pot_kehadiran": math.Round(other.DeductDay * otherRate),
+				"potongan_lain": other.PotonganLain,
+				"pot_bank":      other.PotonganLain,
+				"pot_premi":     otherPotPremi,
 				"pblt":          other.Pblt,
 				"gaji_bersih":   other.GajiBersih,
 			}
@@ -377,6 +418,51 @@ func (h *handler) documentProfile() (any, any) {
 		}
 	}
 	return companyPayload, branchPayload
+}
+
+// premiOnly removes the insentif portion from pay_records.premi, which
+// stores PREMI + INSENTIF combined.
+func premiOnly(premi, insentif float64) float64 {
+	out := premi - insentif
+	if out < 0 {
+		return 0
+	}
+	return out
+}
+
+// potPremiAmount returns the premi deduction for the attendance anomalies in
+// one period/segment: half days count 0.5 and day rows with hari_kerja -1
+// count 1 full day. The rate is based on premi only (excluding insentif).
+func potPremiAmount(premiOnlyValue float64, fixedWorkDay int, deductionDays float64) float64 {
+	if fixedWorkDay <= 0 || premiOnlyValue <= 0 || deductionDays <= 0 {
+		return 0
+	}
+	return round2(deductionDays * (premiOnlyValue / float64(fixedWorkDay)))
+}
+
+// attendancePotPremiDays sums attendance hari_kerja anomalies per employee:
+// 0.5 for rows with hari_kerja 0.5 and 1 for rows with hari_kerja -1.
+func (h *handler) attendancePotPremiDays(employeeIDs []int64, start, end string) (map[int64]float64, error) {
+	out := map[int64]float64{}
+	if len(employeeIDs) == 0 || start == "" || end == "" || end < start {
+		return out, nil
+	}
+	var rows []struct {
+		EmployeeID    int64   `gorm:"column:employee_id"`
+		DeductionDays float64 `gorm:"column:deduction_days"`
+	}
+	err := h.deps.DB.Raw(`SELECT employee_id,
+			COALESCE(SUM(CASE WHEN hari_kerja = 0.5 THEN 0.5 WHEN hari_kerja = -1 THEN 1 ELSE 0 END), 0) AS deduction_days
+		FROM att_prepares
+		WHERE employee_id IN ? AND deleted_at IS NULL AND date BETWEEN ? AND ?
+		GROUP BY employee_id`, employeeIDs, start, end).Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.EmployeeID] = row.DeductionDays
+	}
+	return out, nil
 }
 
 func nullableStr(v sql.NullString) any {
