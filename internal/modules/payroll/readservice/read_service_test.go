@@ -69,3 +69,21 @@ func TestPayrollAmountsMapsComponentsToPayRecordColumns(t *testing.T) {
 		t.Errorf("PotonganLain = %v", amounts.PotonganLain)
 	}
 }
+
+func TestSalaryCutoffUsesPeriodEnd(t *testing.T) {
+	cases := []struct {
+		name string
+		p    *Period
+		want string
+	}{
+		{"periode normal", &Period{StartDate: "2026-11-25", EndDate: "2026-12-24"}, "2026-12-24"},
+		{"periode split januari", &Period{StartDate: "2026-12-25", EndDate: "2027-01-24"}, "2027-01-24"},
+		{"end kosong fallback start", &Period{StartDate: "2026-12-25"}, "2026-12-25"},
+		{"nil", nil, ""},
+	}
+	for _, tc := range cases {
+		if got := salaryCutoff(tc.p); got != tc.want {
+			t.Errorf("%s: salaryCutoff = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

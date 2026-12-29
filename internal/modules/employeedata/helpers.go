@@ -427,10 +427,11 @@ type payPeriod struct {
 	PeriodMonth int    `gorm:"column:period_month"`
 	StartDate   string `gorm:"column:start_date"`
 	EndDate     string `gorm:"column:end_date"`
+	IsSplit     bool   `gorm:"column:is_split"`
 	Status      string `gorm:"column:status"`
 }
 
-const periodSelect = "id, name, period_year, period_month, DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date, DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date, status"
+const periodSelect = "id, name, period_year, period_month, DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date, DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date, is_split, status"
 
 func (h *handler) periodByID(id int64) *payPeriod {
 	var p payPeriod
@@ -855,6 +856,18 @@ func (r salaryRecordRow) value(column string) float64 {
 		return r.Extra2
 	}
 	return 0
+}
+
+// salaryCutoffDate returns the date used to pick the employee_salaries record
+// for a pay period: period end date, falling back to start date when end is empty.
+func salaryCutoffDate(p *payPeriod) string {
+	if p == nil {
+		return ""
+	}
+	if p.EndDate != "" {
+		return p.EndDate
+	}
+	return p.StartDate
 }
 
 func (h *handler) salaryRecordsForBefore(employeeIDs []int64, date string) map[int64]salaryRecordRow {

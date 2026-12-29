@@ -127,7 +127,7 @@
 
       <!-- Table Content -->
       <div class="overflow-auto max-h-[520px] relative">
-        <table class="w-full text-xs min-w-[960px]">
+        <table class="w-full text-xs" :class="isMajaTemplate ? 'min-w-[1120px]' : 'min-w-[960px]'">
           <thead>
             <tr class="bg-(--bg-elevated) text-(--text-main) sticky top-0 z-10">
               <th class="border border-(--border-soft) px-2.5 py-3 text-center font-semibold w-10">No</th>
@@ -137,8 +137,11 @@
               <th class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold min-w-[100px]">Gaji Pokok</th>
               <th class="border border-(--border-soft) px-2.5 py-3 text-center font-semibold w-12">HK</th>
               <th class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold min-w-[90px]">Upah Lembur</th>
+              <th v-if="isMajaTemplate" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold min-w-[90px]">Insentif</th>
               <th class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold min-w-[90px]">Premi Hadir</th>
               <th class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold min-w-[100px]">Gaji Kotor</th>
+              <th v-if="isMajaTemplate" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold min-w-[90px]">Pot Bank</th>
+              <th v-if="isMajaTemplate" class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold min-w-[90px]">Pot Premi</th>
               <th class="border border-(--border-soft) px-2.5 py-3 text-right font-semibold text-red-600 min-w-[90px]">Potongan</th>
               <th class="border border-(--border-soft) px-2.5 py-3 text-right font-extrabold text-(--primary) bg-(--primary)/5 min-w-[110px]">Take Home</th>
               <th class="border border-(--border-soft) px-2.5 py-3 text-center font-semibold w-16 sticky-col-header">Cetak</th>
@@ -146,7 +149,7 @@
           </thead>
           <tbody>
             <tr v-if="filteredRecords.length === 0">
-              <td colspan="12" class="px-4 py-12 text-center text-(--text-muted) text-sm bg-(--bg-card)">
+              <td :colspan="isMajaTemplate ? 15 : 12" class="px-4 py-12 text-center text-(--text-muted) text-sm bg-(--bg-card)">
                 <div v-if="loading" class="flex items-center justify-center gap-2">
                   <svg class="animate-spin h-5 w-5 text-(--primary)" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
                     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
@@ -175,12 +178,13 @@
               <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--text-main)">{{ formatCurrency(record.gaji_pokok) }}</td>
               <td class="border border-(--border-soft) px-2 py-2 text-center text-(--text-main) font-medium">{{ record.hari_kerja }}</td>
               <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--text-main)">{{ formatCurrency(record.upah_lembur) }}</td>
-              <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--text-main)">{{ formatCurrency(record.premi_hadir) }}</td>
+              <td v-if="isMajaTemplate" class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--text-main)">{{ formatCurrency(record.insentif) }}</td>
+              <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--text-main)">{{ formatCurrency(isMajaTemplate ? majaPremiHadir(record) : record.premi_hadir) }}</td>
               <td class="border border-(--border-soft) px-2.5 py-2 text-right font-mono font-bold text-(--primary)">{{ formatCurrency(record.gaji_kotor) }}</td>
+              <td v-if="isMajaTemplate" class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--text-main)">{{ formatCurrency(record.pot_bank) }}</td>
+              <td v-if="isMajaTemplate" class="border border-(--border-soft) px-2 py-2 text-right font-mono text-(--text-main)">{{ formatCurrency(record.pot_premi) }}</td>
               <td class="border border-(--border-soft) px-2 py-2 text-right font-mono text-red-600">
-                {{ formatCurrency(
-                  record.bpjs_tk + record.bpjs_ks + record.bpjs_pen + record.pph + record.cashbon + record.pot_kehadiran
-                ) }}
+                {{ formatCurrency(rowPotongan(record)) }}
               </td>
               <td class="border border-(--border-soft) px-2.5 py-2 text-right font-mono font-extrabold text-(--primary) bg-(--primary)/5">
                 {{ formatCurrency(record.gaji_bersih) }}
@@ -202,8 +206,11 @@
               <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono">{{ formatCurrency(totals.gaji_pokok, true) }}</td>
               <td class="border border-(--border-soft) px-2 py-3.5 text-center">{{ totals.hari_kerja }}</td>
               <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono">{{ formatCurrency(totals.upah_lembur, true) }}</td>
+              <td v-if="isMajaTemplate" class="border border-(--border-soft) px-2 py-3.5 text-right font-mono">{{ formatCurrency(totals.insentif, true) }}</td>
               <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono">{{ formatCurrency(totals.premi_hadir, true) }}</td>
               <td class="border border-(--border-soft) px-2.5 py-3.5 text-right font-mono font-bold">{{ formatCurrency(totals.gaji_kotor, true) }}</td>
+              <td v-if="isMajaTemplate" class="border border-(--border-soft) px-2 py-3.5 text-right font-mono">{{ formatCurrency(totals.pot_bank, true) }}</td>
+              <td v-if="isMajaTemplate" class="border border-(--border-soft) px-2 py-3.5 text-right font-mono">{{ formatCurrency(totals.pot_premi, true) }}</td>
               <td class="border border-(--border-soft) px-2 py-3.5 text-right font-mono text-red-600">{{ formatCurrency(totals.potongan, true) }}</td>
               <td class="border border-(--border-soft) px-2.5 py-3.5 text-right font-mono text-(--primary) bg-(--primary)/5">{{ formatCurrency(totals.gaji_bersih, true) }}</td>
               <td class="border border-(--border-soft) px-2 py-3.5 sticky-col-footer"></td>
@@ -412,6 +419,19 @@ const selectedPeriod = computed(() => {
 })
 
 const isSplit = computed(() => selectedPeriod.value?.is_split ?? false)
+const isMajaTemplate = computed(() => payslipTemplate.value === 'maja')
+
+function majaPremiHadir(record) {
+  return Math.max(0, (Number(record.premi) || 0) - (Number(record.insentif) || 0))
+}
+
+function rowPotongan(record) {
+  const base = (Number(record.bpjs_tk) || 0) + (Number(record.bpjs_ks) || 0) +
+    (Number(record.bpjs_pen) || 0) + (Number(record.pph) || 0) +
+    (Number(record.cashbon) || 0) + (Number(record.pot_kehadiran) || 0)
+  if (!isMajaTemplate.value) return base
+  return base + (Number(record.pot_bank) || 0) + (Number(record.pot_premi) || 0)
+}
 
 const filteredRecords = computed(() => {
   if (!searchQuery.value) return records.value
@@ -468,10 +488,13 @@ const totals = computed(() => {
     gaji_pokok: fSum('gaji_pokok'),
     hari_kerja: filteredRecords.value.reduce((acc, r) => acc + (parseInt(r.hari_kerja) || 0), 0),
     upah_lembur: fSum('upah_lembur'),
-    premi_hadir: fSum('premi_hadir'),
+    insentif: fSum('insentif'),
+    premi_hadir: filteredRecords.value.reduce((acc, r) =>
+      acc + (isMajaTemplate.value ? majaPremiHadir(r) : (parseFloat(r.premi_hadir) || 0)), 0),
     gaji_kotor: fSum('gaji_kotor'),
-    potongan: filteredRecords.value.reduce((acc, r) =>
-      acc + (r.bpjs_tk + r.bpjs_ks + r.bpjs_pen + r.pph + r.cashbon + r.pot_kehadiran), 0),
+    pot_bank: fSum('pot_bank'),
+    pot_premi: fSum('pot_premi'),
+    potongan: filteredRecords.value.reduce((acc, r) => acc + rowPotongan(r), 0),
     gaji_bersih: fSum('gaji_bersih'),
   }
 })
@@ -611,6 +634,7 @@ function buildNormalSlipData(r) {
     isSplit: false,
     employeeName: r.employee_name,
     employeeCode: r.employee_code,
+    accountNumber: r.bank_account_number || '-',
     periodName: selectedPeriod.value?.name || '',
     tanggalPenggajian: selectedPeriod.value?.tanggal_penggajian || null,
     remainingLeave: r.remaining_leave || 0,
@@ -705,6 +729,7 @@ function buildSplitSlipData(r) {
     isSplit: true,
     employeeName: r.employee_name,
     employeeCode: r.employee_code,
+    accountNumber: r.bank_account_number || '-',
     tanggalPenggajian: selectedPeriod.value?.tanggal_penggajian || null,
     remainingLeave: r.remaining_leave || 0,
     part1,
@@ -777,7 +802,7 @@ ${insentifRow}
 <div class="sisa-cuti">Sisa Cuti: ${s.remainingLeave} hari</div>
 ${renderKop()}
 <div class="slip-title">SLIP GAJI</div>
-<div class="emp-info"><span>${esc(s.employeeName)}</span><span>BULAN: ${esc(periodName)}<br>No ACCOUNT: ${esc(s.employeeCode)}</span></div>
+<div class="emp-info"><span>${esc(s.employeeName)}</span><span>BULAN: ${esc(periodName)}<br>No ACCOUNT: ${esc(s.accountNumber)}</span></div>
 <div class="tbl-hdr"><span>KETERANGAN PENDAPATAN</span><span>JUMLAH</span></div>
 ${renderEarningsRows(s)}
 <div class="sp"></div>
@@ -802,7 +827,7 @@ ${renderDeductionRows(p, p.part === 2)}
 <div class="sisa-cuti">Sisa Cuti: ${s.remainingLeave} hari</div>
 ${renderKop()}
 <div class="slip-title">SLIP GAJI</div>
-<div class="emp-info"><span>${esc(s.employeeName)}</span><span>No ACCOUNT: ${esc(s.employeeCode)}</span></div>
+<div class="emp-info"><span>${esc(s.employeeName)}</span><span>No ACCOUNT: ${esc(s.accountNumber)}</span></div>
 <div class="tbl-hdr"><span>KETERANGAN PENDAPATAN</span><span>JUMLAH</span></div>
 <div class="split-container">
     ${renderSplitPart(s.part1, 'PART 1')}

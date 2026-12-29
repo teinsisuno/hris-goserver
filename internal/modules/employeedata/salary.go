@@ -887,7 +887,7 @@ func (h *handler) salaryGridExport(w http.ResponseWriter, r *http.Request) {
 	ids := h.gridEmployeeIDs(p, wbID, httpx.Query(r, "search"))
 	members := memberSet(h.periodMemberIDs(p.ID, &wbID))
 	ents := h.entitlementsFor(p.ID, ids)
-	records := h.salaryRecordsForBefore(ids, p.StartDate)
+	records := h.salaryRecordsForBefore(ids, salaryCutoffDate(p))
 	histories := h.historiesFor(ids)
 	columns := h.activeComponents()
 

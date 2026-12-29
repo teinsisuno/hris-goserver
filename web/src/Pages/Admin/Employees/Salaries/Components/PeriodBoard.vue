@@ -68,7 +68,6 @@ const canManage = computed(() => permission.canUpdate('employee_salaries'))
 // ── Periode: hidup di URL ───────────────────────────────────────────────
 
 const now = new Date()
-const fallbackPeriod = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
 
 const queryPeriod = computed(() => {
     const raw = route.query.period
@@ -77,7 +76,10 @@ const queryPeriod = computed(() => {
     return /^\d{4}-\d{2}$/.test(value ?? '') ? value : null
 })
 
-const selectedPeriod = ref(queryPeriod.value ?? fallbackPeriod)
+// Tanpa ?period=, kosongkan supaya server memilih periode yang memuat tanggal
+// hari ini (periode payroll 25–24, mis. 29 Des → Januari 2027); kode dari
+// server lalu dinormalkan ke URL.
+const selectedPeriod = ref(queryPeriod.value ?? '')
 
 const selectedYear = computed(() => Number(selectedPeriod.value?.split('-')[0]) || now.getFullYear())
 const selectedMonth = computed(() => Number(selectedPeriod.value?.split('-')[1]) || now.getMonth() + 1)
@@ -118,6 +120,10 @@ const periodRange = computed(() => {
 function shortDate(value) {
     return new Date(`${String(value).slice(0, 10)}T00:00:00`)
         .toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function segmentRange(segment) {
+    return `${shortDate(segment.start_date)} – ${shortDate(segment.end_date)}`
 }
 
 // Pencarian disaring di klien: seluruh karyawan buku ini memang sudah dimuat
@@ -592,7 +598,30 @@ async function carryForward() {
                         </template>
 
                         <template #item.salary="{ item }">
-                            <div v-if="item.salary_components.length" class="flex flex-wrap gap-1">
+                            <div v-if="item.salary_segments?.length" class="space-y-1">
+                                <div
+                                    v-for="segment in item.salary_segments"
+                                    :key="segment.key"
+                                    class="flex flex-wrap items-center gap-1"
+                                >
+                                    <span class="text-[11px] font-semibold text-(--text-soft) whitespace-nowrap">
+                                        Segmen {{ segment.key }} · {{ segmentRange(segment) }}
+                                    </span>
+                                    <span
+                                        v-for="component in segment.components"
+                                        :key="`${segment.key}-${component.code}`"
+                                        class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border border-(--border-soft) bg-(--bg-elevated) text-xs text-(--text-muted)"
+                                    >
+                                        <span :class="isZeroGajiPokok(component) ? 'font-semibold text-(--danger)' : ''">
+                                            {{ component.name || component.code }}
+                                        </span>
+                                        <span class="font-medium text-(--text-main)">
+                                            {{ rupiah(component.nominal) }}
+                                        </span>
+                                    </span>
+                                </div>
+                            </div>
+                            <div v-else-if="item.salary_components.length" class="flex flex-wrap gap-1">
                                 <span
                                     v-for="component in item.salary_components"
                                     :key="component.code"

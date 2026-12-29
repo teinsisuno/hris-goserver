@@ -126,7 +126,11 @@ func (h *handler) groupingPeriod(w http.ResponseWriter, r *http.Request) {
 
 	histories := h.historiesFor(ids)
 	entitlements := h.entitlementsFor(p.ID, ids)
-	records := h.salaryRecordsForBefore(ids, p.StartDate)
+	records := h.salaryRecordsForBefore(ids, salaryCutoffDate(p))
+	var liveSegments map[int64][]salarySnapshotSegment
+	if p.IsSplit {
+		liveSegments, _ = h.salarySegmentsForDB(h.db(), p, ids, histories)
+	}
 	consts := h.loadConstants("contract_type", "employment_status")
 
 	rows := make([]httpx.H, 0, len(employees))
@@ -151,36 +155,40 @@ func (h *handler) groupingPeriod(w http.ResponseWriter, r *http.Request) {
 		}
 
 		components := make([]httpx.H, 0)
+		segments := make([]httpx.H, 0)
 		total := 0.0
 		var snap salarySnapshot
 		usedSnapshot := false
 		if len(member.SalarySnapshot) > 0 && json.Unmarshal(member.SalarySnapshot, &snap) == nil && snap.Components != nil {
 			usedSnapshot = true
-			components = make([]httpx.H, 0, len(snap.Components))
-			for _, c := range snap.Components {
-				components = append(components, httpx.H{
-					"code": c.Code, "name": c.Name, "nominal": c.Nominal,
-				})
-			}
+			components = snapshotComponentsPayload(snap.Components)
+			segments = snapshotSegmentsPayload(snap.Segments)
 			total = snap.Total
 		}
 		if !usedSnapshot {
-			comps := entitlements[e.ID]
-			rec, hasRec := records[e.ID]
-			var recPtr *salaryRecordRow
-			if hasRec {
-				recPtr = &rec
-			}
-			values := entitlementValues(comps, recPtr, p, tenureYearsFor(hists.current(), p.EndDate))
-			components = make([]httpx.H, 0, len(comps))
-			for _, comp := range comps {
-				nominal := snapshotNominal(comp, values[comp.upperCode()], member.ManualInsentif)
-				components = append(components, httpx.H{
-					"code":    comp.upperCode(),
-					"name":    comp.Name,
-					"nominal": nominal,
-				})
-				total += nominal
+			if segs := liveSegments[e.ID]; len(segs) > 0 {
+				segments = snapshotSegmentsPayload(segs)
+				last := segs[len(segs)-1]
+				components = snapshotComponentsPayload(last.Components)
+				total = last.Total
+			} else {
+				comps := entitlements[e.ID]
+				rec, hasRec := records[e.ID]
+				var recPtr *salaryRecordRow
+				if hasRec {
+					recPtr = &rec
+				}
+				values := entitlementValues(comps, recPtr, p, tenureYearsFor(hists.current(), p.EndDate))
+				components = make([]httpx.H, 0, len(comps))
+				for _, comp := range comps {
+					nominal := snapshotNominal(comp, values[comp.upperCode()], member.ManualInsentif)
+					components = append(components, httpx.H{
+						"code":    comp.upperCode(),
+						"name":    comp.Name,
+						"nominal": nominal,
+					})
+					total += nominal
+				}
 			}
 		}
 
@@ -200,6 +208,7 @@ func (h *handler) groupingPeriod(w http.ResponseWriter, r *http.Request) {
 		delete(row, "nip")
 		row["in_period"] = isMember
 		row["salary_components"] = components
+		row["salary_segments"] = segments
 		row["salary_total"] = total
 		row["groups"] = groups
 		row["manual_insentif"] = member.ManualInsentif

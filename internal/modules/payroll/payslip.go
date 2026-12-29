@@ -194,45 +194,46 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 		potPremi := potPremiAmount(premiOnly(rec.Premi, rec.Insentif), fixedWorkDay, premiDays[rec.EmployeeID])
 
 		item := map[string]any{
-			"id":              rec.ID,
-			"employee_id":     rec.EmployeeID,
-			"employee_code":   employeeCodeOf(info),
-			"employee_name":   strOrDash(infoName(info)),
-			"group_codes":     groups,
-			"department":      strOrDash(infoDepartment(info)),
-			"position":        strOrDash(infoPosition(info)),
-			"gender":          strOrDash(infoGender(info)),
-			"join_year":       joinYear,
-			"remaining_leave": leaveBalances[rec.EmployeeID],
-			"segment":         nullIfEmpty(rec.Segment),
-			"gaji_pokok":      rec.GajiPokok,
-			"premi":           rec.Premi,
-			"insentif":        rec.Insentif,
-			"tj_masa_kerja":   rec.TJMasaKerja,
-			"tunjangan":       rec.Tunjangan,
-			"hk":              hk,
-			"hari_kerja":      rec.HariKerja,
-			"deduct_day":      rec.DeductDay,
-			"rate_per_hari":   math.Round(ratePerHari),
-			"lm":              rec.Lm,
-			"lm_count":        rec.LmCount,
-			"lembur_count":    rec.LemburCount,
-			"gaji":            rec.Gaji,
-			"upah_lembur":     rec.UpahLembur,
-			"premi_hadir":     rec.PremiHadir,
-			"revisi":          rec.Revisi,
-			"gaji_kotor":      rec.GajiKotor,
-			"bpjs_tk":         rec.BpjsTk,
-			"bpjs_ks":         rec.BpjsKs,
-			"bpjs_pen":        rec.BpjsPen,
-			"pph":             rec.Pph,
-			"cashbon":         rec.Cashbon,
-			"pot_kehadiran":   potKehadiran,
-			"potongan_lain":   rec.PotonganLain,
-			"pot_bank":        rec.PotonganLain,
-			"pot_premi":       potPremi,
-			"pblt":            rec.Pblt,
-			"gaji_bersih":     rec.GajiBersih,
+			"id":                  rec.ID,
+			"employee_id":         rec.EmployeeID,
+			"employee_code":       employeeCodeOf(info),
+			"bank_account_number": strOrDash(infoBankAccountNo(info)),
+			"employee_name":       strOrDash(infoName(info)),
+			"group_codes":         groups,
+			"department":          strOrDash(infoDepartment(info)),
+			"position":            strOrDash(infoPosition(info)),
+			"gender":              strOrDash(infoGender(info)),
+			"join_year":           joinYear,
+			"remaining_leave":     leaveBalances[rec.EmployeeID],
+			"segment":             nullIfEmpty(rec.Segment),
+			"gaji_pokok":          rec.GajiPokok,
+			"premi":               rec.Premi,
+			"insentif":            rec.Insentif,
+			"tj_masa_kerja":       rec.TJMasaKerja,
+			"tunjangan":           rec.Tunjangan,
+			"hk":                  hk,
+			"hari_kerja":          rec.HariKerja,
+			"deduct_day":          rec.DeductDay,
+			"rate_per_hari":       math.Round(ratePerHari),
+			"lm":                  rec.Lm,
+			"lm_count":            rec.LmCount,
+			"lembur_count":        rec.LemburCount,
+			"gaji":                rec.Gaji,
+			"upah_lembur":         rec.UpahLembur,
+			"premi_hadir":         rec.PremiHadir,
+			"revisi":              rec.Revisi,
+			"gaji_kotor":          rec.GajiKotor,
+			"bpjs_tk":             rec.BpjsTk,
+			"bpjs_ks":             rec.BpjsKs,
+			"bpjs_pen":            rec.BpjsPen,
+			"pph":                 rec.Pph,
+			"cashbon":             rec.Cashbon,
+			"pot_kehadiran":       potKehadiran,
+			"potongan_lain":       rec.PotonganLain,
+			"pot_bank":            rec.PotonganLain,
+			"pot_premi":           potPremi,
+			"pblt":                rec.Pblt,
+			"gaji_bersih":         rec.GajiBersih,
 		}
 		if other := otherSegment[rec.EmployeeID]; other != nil {
 			otherHk := other.HariKerja + int(math.Round(other.DeductDay))
@@ -306,6 +307,12 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func infoBankAccountNo(i *EmployeeInfo) string {
+	if i == nil {
+		return "-"
+	}
+	return i.BankAccountNo
+}
 func infoName(i *EmployeeInfo) string {
 	if i == nil {
 		return "-"

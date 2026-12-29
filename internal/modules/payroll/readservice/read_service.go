@@ -547,7 +547,7 @@ func (s *ReadService) SalaryValuesBatch(employeeIDs []int64, periodID int64) (ma
 		return out, nil
 	}
 
-	records, err := salaryRecords(s.db, employeeIDs, period.StartDate)
+	records, err := salaryRecords(s.db, employeeIDs, salaryCutoff(period))
 	if err != nil {
 		return nil, err
 	}
@@ -578,12 +578,13 @@ func (s *ReadService) SalaryValuesBatch(employeeIDs []int64, periodID int64) (ma
 
 func (s *ReadService) SalaryRecordID(employeeID, periodID int64) (int64, error) {
 	period, err := s.Period(periodID)
-	if err != nil || period == nil || period.StartDate == "" {
+	cutoff := salaryCutoff(period)
+	if err != nil || cutoff == "" {
 		return 0, err
 	}
 	var id int64
 	err = s.db.Table("employee_salaries").Select("id").
-		Where("employee_id = ? AND deleted_at IS NULL AND DATE(effective_date) <= ?", employeeID, period.StartDate).
+		Where("employee_id = ? AND deleted_at IS NULL AND DATE(effective_date) <= ?", employeeID, cutoff).
 		Order("effective_date DESC, id DESC").Limit(1).Scan(&id).Error
 	return id, err
 }
@@ -772,6 +773,18 @@ func manualInsentifByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) (m
 		out[row.EmployeeID] = row.Insentif
 	}
 	return out, nil
+}
+
+// salaryCutoff returns the date used to pick the employee_salaries record for a
+// pay period: the period end date, falling back to start date when end is empty.
+func salaryCutoff(period *Period) string {
+	if period == nil {
+		return ""
+	}
+	if period.EndDate != "" {
+		return period.EndDate
+	}
+	return period.StartDate
 }
 
 func salaryRecords(db *gorm.DB, employeeIDs []int64, effectiveOn string) (map[int64]map[string]float64, error) {

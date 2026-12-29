@@ -436,6 +436,176 @@ func TestPayrollRevisiSegmentA(t *testing.T) {
 	}
 }
 
+func TestSplitPeriodSalaryPerSegment(t *testing.T) {
+	gdb := payrollTestDB(t)
+	tx := gdb.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin: %v", tx.Error)
+	}
+	defer tx.Rollback()
+
+	suffix := time.Now().UnixNano()
+	tag := fmt.Sprintf("%06d", suffix%1000000)
+	uidN := 0
+	uid := func() string {
+		uidN++
+		return fmt.Sprintf("m11s%07d-%015d-%02d", suffix%10000000, suffix%1000000000000000, uidN)
+	}
+	year := 5000 + int(suffix%4000)
+	groupCode := "ZZSG" + tag
+	label := "ZZSL" + tag
+
+	if err := tx.Exec(`INSERT INTO work_bases (uuid, code, name, type, is_active, created_at, updated_at)
+		VALUES (?, ?, 'ZZ Split WB', 'branch', 1, NOW(), NOW())`,
+		uid(), "ZSW"+tag).Error; err != nil {
+		t.Fatalf("insert work base: %v", err)
+	}
+	var wbID int64
+	tx.Raw(`SELECT id FROM work_bases WHERE code = ?`, "ZSW"+tag).Scan(&wbID)
+
+	decStart := fmt.Sprintf("%04d-11-25", year-1)
+	decEnd := fmt.Sprintf("%04d-12-24", year-1)
+	janStart := fmt.Sprintf("%04d-12-25", year-1)
+	janEnd := fmt.Sprintf("%04d-01-24", year)
+	if err := tx.Exec(`INSERT INTO pay_periods
+		(uuid, name, period_year, period_month, status, start_date, end_date, is_split, created_at, updated_at)
+		VALUES (?, ?, ?, 12, 'inactive', ?, ?, 0, NOW(), NOW())`,
+		uid(), fmt.Sprintf("ZZ Des %d", year-1), year-1, decStart, decEnd).Error; err != nil {
+		t.Fatalf("insert dec period: %v", err)
+	}
+	var decPeriodID int64
+	tx.Raw(`SELECT id FROM pay_periods WHERE period_year = ? AND period_month = 12`, year-1).Scan(&decPeriodID)
+	if err := tx.Exec(`INSERT INTO pay_periods
+		(uuid, name, period_year, period_month, status, start_date, end_date, is_split, created_at, updated_at)
+		VALUES (?, ?, ?, 1, 'active', ?, ?, 1, NOW(), NOW())`,
+		uid(), fmt.Sprintf("ZZ Jan %d", year), year, janStart, janEnd).Error; err != nil {
+		t.Fatalf("insert jan period: %v", err)
+	}
+	var janPeriodID int64
+	tx.Raw(`SELECT id FROM pay_periods WHERE period_year = ? AND period_month = 1`, year).Scan(&janPeriodID)
+
+	cfgJSON := fmt.Sprintf(`{"sections":[{"key":"A","label":"A","codes":[%q]},{"key":"B","label":"B","codes":[%q]}]}`, groupCode, groupCode)
+	var cfgID int64
+	tx.Table("payroll_configs").Select("id").Where("config_type = ?", "gaji_karyawan").Scan(&cfgID)
+	if cfgID > 0 {
+		tx.Exec(`UPDATE payroll_configs SET config = ? WHERE id = ?`, cfgJSON, cfgID)
+	} else if err := tx.Exec(`INSERT INTO payroll_configs (uuid, scope_type, version, config_type, config, created_at, updated_at)
+		VALUES (?, 'instance', 1, 'gaji_karyawan', ?, NOW(), NOW())`, uid(), cfgJSON).Error; err != nil {
+		t.Fatalf("insert payroll config: %v", err)
+	}
+	res := tx.Exec(`UPDATE employee_group_settings SET group_label = ? WHERE deleted_at IS NULL AND is_active = 1`, label)
+	if res.RowsAffected == 0 {
+		tx.Exec(`INSERT INTO employee_group_settings
+			(uuid, scope_type, version, tab_id, tab_name, group_label, icon, sort_order, is_active, created_at, updated_at)
+			VALUES (?, 'instance', 1, ?, 'Payroll Split', ?, 'bx-folder', 0, 1, NOW(), NOW())`,
+			uid(), "payroll_gaji", label)
+	}
+	if err := tx.Exec(`INSERT INTO employee_group_masters
+		(uuid, work_base_id, group_label, name, code, is_active, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, 1, NOW(), NOW())`,
+		uid(), wbID, label, groupCode, groupCode).Error; err != nil {
+		t.Fatalf("insert group master: %v", err)
+	}
+	var masterID int64
+	tx.Raw(`SELECT id FROM employee_group_masters WHERE code = ? AND work_base_id = ?`, groupCode, wbID).Scan(&masterID)
+
+	empCode := "ZZS" + tag
+	if err := tx.Exec(`INSERT INTO employees (uuid, employee_code, name, is_active, created_at, updated_at)
+		VALUES (?, ?, 'ZZ Split Karyawan', 1, NOW(), NOW())`, uid(), empCode).Error; err != nil {
+		t.Fatalf("insert employee: %v", err)
+	}
+	var empID int64
+	tx.Raw(`SELECT id FROM employees WHERE employee_code = ?`, empCode).Scan(&empID)
+	if err := tx.Exec(`INSERT INTO employee_group_members
+		(uuid, employee_id, employee_group_master_id, work_base_id, created_at, updated_at)
+		VALUES (?, ?, ?, ?, NOW(), NOW())`, uid(), empID, masterID, wbID).Error; err != nil {
+		t.Fatalf("insert group member: %v", err)
+	}
+	if err := tx.Exec(`INSERT INTO employee_period_members
+		(uuid, employee_id, pay_period_id, work_base_id, manual_insentif, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 0, NOW(), NOW())`, uid(), empID, janPeriodID, wbID).Error; err != nil {
+		t.Fatalf("insert member: %v", err)
+	}
+
+	compIDByCode := map[string]int64{}
+	for _, code := range []string{"GAJI_POKOK", "INSENTIF"} {
+		var id int64
+		tx.Raw(`SELECT id FROM salary_components WHERE code = ? AND deleted_at IS NULL LIMIT 1`, code).Scan(&id)
+		if id == 0 {
+			kolom := "gaji_pokok"
+			if code == "INSENTIF" {
+				kolom = "insentif"
+			}
+			if err := tx.Exec(`INSERT INTO salary_components
+				(uuid, code, name, type, is_taxable, is_active, is_default, template, konfigurasi, urutan, created_at, updated_at)
+				VALUES (?, ?, ?, 'allowance', 1, 1, 0, 'konektor', ?, 1, NOW(), NOW())`,
+				uid(), code, code, `{"kolom":"`+kolom+`"}`).Error; err != nil {
+				t.Fatalf("insert component %s: %v", code, err)
+			}
+			tx.Raw(`SELECT id FROM salary_components WHERE code = ?`, code).Scan(&id)
+		}
+		compIDByCode[code] = id
+	}
+	for _, periodID := range []int64{decPeriodID, janPeriodID} {
+		for _, compID := range compIDByCode {
+			if err := tx.Exec(`INSERT INTO employee_salary_components
+				(uuid, employee_id, salary_component_id, pay_period_id, created_at, updated_at)
+				VALUES (?, ?, ?, ?, NOW(), NOW())`, uid(), empID, compID, periodID).Error; err != nil {
+				t.Fatalf("insert entitlement: %v", err)
+			}
+		}
+	}
+	if err := tx.Exec(`INSERT INTO employee_salaries
+		(uuid, employee_id, gaji_pokok, insentif, effective_date, created_at, updated_at)
+		VALUES (?, ?, 2595368, 0, ?, NOW(), NOW())`,
+		uid(), empID, fmt.Sprintf("%04d-01-01", year-1)).Error; err != nil {
+		t.Fatalf("insert old salary: %v", err)
+	}
+	if err := tx.Exec(`INSERT INTO employee_salaries
+		(uuid, employee_id, gaji_pokok, insentif, effective_date, created_at, updated_at)
+		VALUES (?, ?, 3254225, 381058, ?, NOW(), NOW())`,
+		uid(), empID, fmt.Sprintf("%04d-01-01", year)).Error; err != nil {
+		t.Fatalf("insert new salary: %v", err)
+	}
+
+	p := PeriodByMonth(tx, year, 1)
+	if p == nil {
+		t.Fatal("split period not found")
+	}
+	h := &handler{deps: &core.Deps{DB: tx}}
+	rows, err := h.computeOnTheFly(p, nil, wbID)
+	if err != nil {
+		t.Fatalf("computeOnTheFly: %v", err)
+	}
+	gotA, gotB := false, false
+	for _, row := range rows {
+		if row.Segment == nil {
+			continue
+		}
+		switch *row.Segment {
+		case "A":
+			gotA = true
+			if row.GajiPokok != 2595368 {
+				t.Errorf("segment A gaji pokok = %v, want 2595368 (record 2026)", row.GajiPokok)
+			}
+			if row.Insentif != 0 {
+				t.Errorf("segment A insentif = %v, want 0", row.Insentif)
+			}
+		case "B":
+			gotB = true
+			if row.GajiPokok != 3254225 {
+				t.Errorf("segment B gaji pokok = %v, want 3254225 (record 2027)", row.GajiPokok)
+			}
+			if row.Insentif != 381058 {
+				t.Errorf("segment B insentif = %v, want 381058", row.Insentif)
+			}
+		}
+	}
+	if !gotA || !gotB {
+		t.Fatalf("baris segmen A/B tidak ditemukan (gotA=%v gotB=%v, rows=%d)", gotA, gotB, len(rows))
+	}
+}
+
 func TestMemberRevisiQueryError(t *testing.T) {
 	gdb := payrollTestDB(t)
 	sqlDB, err := gdb.DB()

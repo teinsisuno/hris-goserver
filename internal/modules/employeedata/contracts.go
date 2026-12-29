@@ -695,7 +695,11 @@ func (h *handler) salaryNominalAt(empID int64, date, code string) float64 {
 	if len(comps) == 0 {
 		return 0
 	}
-	recs := h.salaryRecordsForBefore([]int64{empID}, p.StartDate)
+	cutoff := strings.TrimSpace(date)
+	if cutoff == "" {
+		cutoff = salaryCutoffDate(p)
+	}
+	recs := h.salaryRecordsForBefore([]int64{empID}, cutoff)
 	var recPtr *salaryRecordRow
 	if rec, ok := recs[empID]; ok {
 		recPtr = &rec
