@@ -60,6 +60,22 @@ func (h *handler) buildLemburStaff(f *filters) lemburStaffResult {
 		ids = append(ids, employees[i].ID)
 	}
 
+	revisiByEmployee := map[int64]float64{}
+	if len(ids) > 0 {
+		var rows []struct {
+			EmployeeID int64   `gorm:"column:employee_id"`
+			Revisi     float64 `gorm:"column:revisi"`
+		}
+		if err := h.d.DB.Raw(`SELECT employee_id, COALESCE(revisi,0) AS revisi
+			FROM employee_period_members
+			WHERE pay_period_id = ? AND work_base_id = ? AND employee_id IN ?`,
+			f.PeriodID, f.WorkBaseID, ids).Scan(&rows).Error; err == nil {
+			for _, r := range rows {
+				revisiByEmployee[r.EmployeeID] = r.Revisi
+			}
+		}
+	}
+
 	holidays := map[string]bool{}
 	var holidayDates []string
 	if err := h.d.DB.Raw(`SELECT DATE_FORMAT(date,'%Y-%m-%d')
@@ -143,7 +159,7 @@ func (h *handler) buildLemburStaff(f *filters) lemburStaffResult {
 		row.UangMakan = round2(row.UangMakan)
 		row.LemburSabtu = round2(row.LemburSabtu)
 		row.LemburMinggu = round2(row.LemburMinggu)
-		row.Revisi = 0
+		row.Revisi = round2(revisiByEmployee[emp.ID])
 		row.Total = round2(row.UangMakan + row.LemburSabtu + row.LemburMinggu + row.Revisi)
 
 		res.Totals.UM += row.UM

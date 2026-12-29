@@ -140,7 +140,8 @@ selesai dan diuji.
     `docs/lembur_staff.xlsx`; sumber `employee_overtime` (periode terpilih, karyawan staff
     sesuai Pengaturan Umum kelompok). Kolom: No, NAMA, JABATAN (bucket), BAGIAN (position
     karyawan saat ini), UM (jumlah), LEMBUR SABTU [DUA, FULL], LEMBUR MINGGU [1/2 HK, L],
-    UANG MAKAN, LEMBUR SABTU, LEMBUR MINGGU, REVISI (selalu 0), TOTAL + baris TOTAL
+    UANG MAKAN, LEMBUR SABTU, LEMBUR MINGGU, REVISI (`employee_period_members.revisi`
+    per karyawan/periode/work base, 2026-12-29), TOTAL + baris TOTAL
     (semua kolom angka dijumlah). Pemetaan `um_code` + jenis hari memakai
     `absensiStaffKet`. Komponen `web/src/Pages/Admin/Laporan/LemburStaff/Index.vue`,
     endpoint `GET /api/v1/laporan/lembur-staff` + `/export` (izin `reports` view).
@@ -205,7 +206,14 @@ selesai dan diuji.
   `pph-kompensasi`, fallback report_configs lama `rekap-pph-kompensasi`, lalu satu section
   per grup). Komponen `web/src/Pages/Admin/Laporan/PphKompensasi/Index.vue`, endpoint
   `GET /api/v1/laporan/pph-kompensasi`, `/export-pph`, `/export-kompensasi` (izin
-  `payroll_reports` view). Laporan lama belum dihapus.
+  `payroll_reports` view). Laporan lama belum dihapus. Perubahan (2026-12-29): karyawan
+  extra (`extra_employees`, hanya work base utama) ditambahkan di bagian paling bawah
+  section PPh terakhir (dan baris paling bawah daftar/export PPh) dengan Total Gaji &
+  PPh dari `komponen_gaji` (`total_gaji`, `ttl_pph`), UM/BPJS 0; section
+  "BELUM DITEMPATKAN" (`__unplaced`) tidak lagi ditampilkan di halaman ini.
+  Non karyawan (`non_employees` + `non_employee_incomes` untuk periode & work base
+  terpilih) ikut ditambahkan di bawah karyawan extra pada section PPh terakhir: Total Gaji
+  dari `gross_income`, `pph_amount` tidak dimasukkan (PPh = 0), UM/BPJS 0.
 - [ ] Hapus semua laporan lama + menu lama setelah selesai
 
 ## Catatan Teknis Singkat (kondisi repo saat catatan ini dibuat)

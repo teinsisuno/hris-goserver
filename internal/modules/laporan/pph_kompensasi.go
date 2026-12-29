@@ -1,6 +1,7 @@
 package laporan
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
@@ -162,6 +163,185 @@ func (h *handler) pphKompensasiSections() []section {
 	return sections
 }
 
+// pphTotalsForRows menghitung ringkasan satu section dari daftar barisnya.
+func pphTotalsForRows(rows []pphRow) pphTotals {
+	totals := pphTotals{Count: len(rows)}
+	for _, row := range rows {
+		totals.TotalGaji += row.TotalGaji
+		totals.UM += row.UM
+		totals.BpjsTk += row.BpjsTk
+		totals.BpjsKs += row.BpjsKs
+		totals.Pph += row.Pph
+	}
+	totals.TotalGaji = round2(totals.TotalGaji)
+	totals.UM = round2(totals.UM)
+	totals.BpjsTk = round2(totals.BpjsTk)
+	totals.BpjsKs = round2(totals.BpjsKs)
+	totals.Pph = round2(totals.Pph)
+	return totals
+}
+
+// extraPphRowFrom mengubah satu karyawan extra (titipan) menjadi baris PPh
+// memakai komponen_gaji JSON-nya.
+func extraPphRowFrom(row extraEmployee) pphRow {
+	var g map[string]any
+	_ = json.Unmarshal([]byte(row.KomponenGaji), &g)
+	if g == nil {
+		g = map[string]any{}
+	}
+	nik := strings.TrimSpace(row.Nik)
+	if nik == "" {
+		nik = "-"
+	}
+	nikTku := strings.TrimSpace(row.NikTku)
+	if nikTku == "" {
+		if nik != "-" {
+			nikTku = nik + "000000"
+		} else {
+			nikTku = "-"
+		}
+	}
+	gender := "-"
+	if row.Gender == "L" || row.Gender == "P" {
+		gender = row.Gender
+	}
+	status := strings.TrimSpace(row.StatusPtkp)
+	if status == "" {
+		status = "-"
+	}
+	return pphRow{
+		ID: -(90000000 + row.ID), Name: row.Nama, NIK: nik, NIKTku: nikTku,
+		Gender: gender, StatusLabel: status,
+		TotalGaji: round2(num(g["total_gaji"])), UM: 0, BpjsTk: 0, BpjsKs: 0,
+		Pph: round2(num(g["ttl_pph"])),
+	}
+}
+
+func extraPphRows(extras []extraEmployee) []pphRow {
+	out := make([]pphRow, 0, len(extras))
+	for _, row := range extras {
+		out = append(out, extraPphRowFrom(row))
+	}
+	return out
+}
+
+// addPphRowsToTotals menambahkan baris ke ringkasan keseluruhan.
+func addPphRowsToTotals(totals *pphTotals, rows []pphRow) {
+	if len(rows) == 0 {
+		return
+	}
+	sum := pphTotalsForRows(rows)
+	totals.Count += sum.Count
+	totals.TotalGaji += sum.TotalGaji
+	totals.UM += sum.UM
+	totals.BpjsTk += sum.BpjsTk
+	totals.BpjsKs += sum.BpjsKs
+	totals.Pph += sum.Pph
+	totals.TotalGaji = round2(totals.TotalGaji)
+	totals.UM = round2(totals.UM)
+	totals.BpjsTk = round2(totals.BpjsTk)
+	totals.BpjsKs = round2(totals.BpjsKs)
+	totals.Pph = round2(totals.Pph)
+}
+
+// appendPphRowsToLastSection menambahkan baris (karyawan extra) ke bagian
+// paling bawah section PPh. Bila belum ada section sama sekali, dibuat section
+// khusus karyawan extra agar datanya tetap tampil.
+func appendPphRowsToLastSection(sections []pphSection, rows []pphRow) []pphSection {
+	if len(rows) == 0 {
+		return sections
+	}
+	if len(sections) == 0 {
+		return append(sections, pphSection{
+			Key: "extra", Label: "KARYAWAN EXTRA", Data: rows,
+			Totals: pphTotalsForRows(rows),
+		})
+	}
+	last := &sections[len(sections)-1]
+	last.Data = append(last.Data, rows...)
+	last.Totals = pphTotalsForRows(last.Data)
+	return sections
+}
+
+// loadExtraPphRows membaca karyawan extra untuk laporan PPh; hanya pada work
+// base utama (karyawan extra tidak terikat buku), sama seperti Laporan Gaji.
+func (h *handler) loadExtraPphRows(f *filters) []pphRow {
+	if primary := h.primaryWorkBaseID(); primary > 0 && f.WorkBaseID != primary {
+		return nil
+	}
+	extras := h.loadExtraEmployees(f)
+	return extraPphRows(extras)
+}
+
+// ───────────────────────── non karyawan ─────────────────────────
+
+type nonEmployeeIncomeRow struct {
+	ID         int64   `gorm:"column:id"`
+	Name       string  `gorm:"column:name"`
+	Nik        string  `gorm:"column:nik"`
+	Gender     string  `gorm:"column:gender"`
+	IncomePtkp string  `gorm:"column:income_ptkp"`
+	NePtkp     string  `gorm:"column:ne_ptkp"`
+	Gross      float64 `gorm:"column:gross_income"`
+}
+
+// nonEmployeePphRowFrom mengubah satu penghasilan non karyawan (non_employee
+// _incomes join non_employees) menjadi baris PPh. Gaji pokok/Total Gaji diambil
+// dari gross_income; pph_amount non karyawan sengaja tidak dimasukkan ke kolom
+// PPh laporan ini (PPh = 0).
+func nonEmployeePphRowFrom(row nonEmployeeIncomeRow) pphRow {
+	nik := strings.TrimSpace(row.Nik)
+	if nik == "" {
+		nik = "-"
+	}
+	nikTku := "-"
+	if nik != "-" {
+		nikTku = nik + "000000"
+	}
+	gender := "-"
+	if row.Gender == "L" || row.Gender == "P" {
+		gender = row.Gender
+	}
+	status := strings.TrimSpace(row.IncomePtkp)
+	if status == "" {
+		status = strings.TrimSpace(row.NePtkp)
+	}
+	if status == "" {
+		status = "-"
+	}
+	return pphRow{
+		ID: -(91000000 + row.ID), Name: row.Name, NIK: nik, NIKTku: nikTku,
+		Gender: gender, StatusLabel: status,
+		TotalGaji: round2(row.Gross), UM: 0, BpjsTk: 0, BpjsKs: 0,
+		Pph: 0,
+	}
+}
+
+func nonEmployeePphRows(rows []nonEmployeeIncomeRow) []pphRow {
+	out := make([]pphRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, nonEmployeePphRowFrom(row))
+	}
+	return out
+}
+
+// loadNonEmployeePphRows membaca penghasilan non karyawan (tabel non_employees
+// + non_employee_incomes) untuk periode & work base terpilih.
+func (h *handler) loadNonEmployeePphRows(f *filters) []pphRow {
+	var rows []nonEmployeeIncomeRow
+	if err := h.d.DB.Table("non_employee_incomes i").
+		Select(`i.id, ne.name, COALESCE(ne.nik,'') AS nik, COALESCE(ne.gender,'') AS gender,
+			COALESCE(i.ptkp_status,'') AS income_ptkp, COALESCE(ne.ptkp_status,'') AS ne_ptkp,
+			i.gross_income`).
+		Joins("JOIN non_employees ne ON ne.id = i.non_employee_id AND ne.deleted_at IS NULL").
+		Where("i.deleted_at IS NULL AND i.pay_period_id = ? AND i.work_base_id = ?",
+			f.PeriodID, f.WorkBaseID).
+		Order("ne.name, i.id").Scan(&rows).Error; err != nil {
+		return nil
+	}
+	return nonEmployeePphRows(rows)
+}
+
 func (h *handler) loadPphValues(f *filters, ids []int64) (map[int64]float64, error) {
 	out := map[int64]float64{}
 	if len(ids) == 0 {
@@ -298,6 +478,10 @@ func (h *handler) buildPphKompensasi(f *filters, groupCodes, compGroups []string
 	plans := planRincianBpjsSections(h.pphKompensasiSections(), buckets)
 	sections := make([]pphSection, 0, len(plans))
 	for _, plan := range plans {
+		// Section "BELUM DITEMPATKAN" tidak ditampilkan di laporan PPh.
+		if plan.Key == "__unplaced" {
+			continue
+		}
 		rows := make([]pphRow, 0)
 		for _, group := range plan.Groups {
 			rows = append(rows, byGroup[group.Code]...)
@@ -325,6 +509,20 @@ func (h *handler) buildPphKompensasi(f *filters, groupCodes, compGroups []string
 	}
 
 	sort.SliceStable(pphData, func(a, b int) bool { return pphData[a].Name < pphData[b].Name })
+
+	// Karyawan extra dan non karyawan masuk ke bagian paling bawah section PPh
+	// (dan baris paling bawah daftar PPh untuk export).
+	for _, extraRows := range [][]pphRow{
+		h.loadExtraPphRows(f),
+		h.loadNonEmployeePphRows(f),
+	} {
+		if len(extraRows) == 0 {
+			continue
+		}
+		sections = appendPphRowsToLastSection(sections, extraRows)
+		pphData = append(pphData, extraRows...)
+		addPphRowsToTotals(&totals, extraRows)
+	}
 
 	kompensasi, kompensasiGroups := h.loadPphKompensasiRows(f.Period, groupOfEmployee, employees)
 	if len(compGroups) > 0 {

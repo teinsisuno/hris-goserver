@@ -43,6 +43,83 @@ func TestCompGroupsFromRequest(t *testing.T) {
 	}
 }
 
+func TestExtraPphRows(t *testing.T) {
+	rows := extraPphRows([]extraEmployee{{
+		ID: 7, Nama: "SITI TITIPAN", Nik: "3202", Gender: "P", StatusPtkp: "TK/0",
+		KomponenGaji: `{"total_gaji": 4500000, "ttl_pph": 75000}`,
+	}})
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, want 1", len(rows))
+	}
+	row := rows[0]
+	if row.ID != -(90000000+7) || row.Name != "SITI TITIPAN" {
+		t.Errorf("identity = %+v", row)
+	}
+	if row.NIK != "3202" || row.NIKTku != "3202000000" || row.Gender != "P" || row.StatusLabel != "TK/0" {
+		t.Errorf("identitas = %+v", row)
+	}
+	if row.TotalGaji != 4500000 || row.Pph != 75000 || row.UM != 0 || row.BpjsTk != 0 || row.BpjsKs != 0 {
+		t.Errorf("nominal = %+v", row)
+	}
+
+	empty := extraPphRows([]extraEmployee{{ID: 8, Nama: "TANPA NIK"}})
+	if empty[0].NIK != "-" || empty[0].NIKTku != "-" || empty[0].Gender != "-" || empty[0].StatusLabel != "-" {
+		t.Errorf("fallback = %+v", empty[0])
+	}
+}
+
+func TestNonEmployeePphRows(t *testing.T) {
+	rows := nonEmployeePphRows([]nonEmployeeIncomeRow{{
+		ID: 3, Name: "RUSTONO", Nik: "3210160711710062", Gender: "L",
+		IncomePtkp: "", NePtkp: "TK/0", Gross: 1600000,
+	}, {
+		ID: 4, Name: "TANPA NIK",
+	}})
+	if len(rows) != 2 {
+		t.Fatalf("rows = %d, want 2", len(rows))
+	}
+	first := rows[0]
+	if first.ID != -(91000000+3) || first.Name != "RUSTONO" || first.Gender != "L" {
+		t.Errorf("identitas = %+v", first)
+	}
+	if first.NIK != "3210160711710062" || first.NIKTku != "3210160711710062000000" {
+		t.Errorf("nik = %+v", first)
+	}
+	if first.StatusLabel != "TK/0" {
+		t.Errorf("status fallback = %+v", first)
+	}
+	if first.TotalGaji != 1600000 || first.Pph != 0 || first.UM != 0 || first.BpjsTk != 0 || first.BpjsKs != 0 {
+		t.Errorf("nominal = %+v", first)
+	}
+	second := rows[1]
+	if second.NIK != "-" || second.NIKTku != "-" || second.Gender != "-" || second.StatusLabel != "-" {
+		t.Errorf("fallback = %+v", second)
+	}
+}
+
+func TestAppendPphRowsToLastSection(t *testing.T) {
+	sections := []pphSection{
+		{Key: "A", Label: "A. ALL IN", Data: []pphRow{{ID: 1, Name: "ANDI", TotalGaji: 100, Pph: 10}}, Totals: pphTotals{Count: 1, TotalGaji: 100, Pph: 10}},
+		{Key: "B", Label: "B. BULANAN", Data: []pphRow{{ID: 2, Name: "BUDI", TotalGaji: 200, Pph: 20}}, Totals: pphTotals{Count: 1, TotalGaji: 200, Pph: 20}},
+	}
+	got := appendPphRowsToLastSection(sections, []pphRow{{ID: -90000007, Name: "SITI", TotalGaji: 300, Pph: 30}})
+	if len(got) != 2 || len(got[0].Data) != 1 {
+		t.Fatalf("sections = %+v", got)
+	}
+	last := got[1]
+	if len(last.Data) != 2 || last.Data[1].Name != "SITI" {
+		t.Errorf("data terakhir = %+v", last.Data)
+	}
+	if last.Totals.Count != 2 || last.Totals.TotalGaji != 500 || last.Totals.Pph != 50 {
+		t.Errorf("totals terakhir = %+v", last.Totals)
+	}
+
+	only := appendPphRowsToLastSection(nil, []pphRow{{ID: -90000007, Name: "SITI", TotalGaji: 300, Pph: 30}})
+	if len(only) != 1 || only[0].Key != "extra" || only[0].Totals.Pph != 30 {
+		t.Errorf("section baru = %+v", only)
+	}
+}
+
 func TestWriteRekapPphWorkbook(t *testing.T) {
 	h := &handler{}
 	rows := []pphRow{{

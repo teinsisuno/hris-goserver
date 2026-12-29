@@ -260,6 +260,8 @@ type extraEmployee struct {
 	ID           int64  `gorm:"column:id"`
 	Nama         string `gorm:"column:nama"`
 	Kode         string `gorm:"column:kode"`
+	Nik          string `gorm:"column:nik"`
+	NikTku       string `gorm:"column:nik_tku"`
 	Gender       string `gorm:"column:gender"`
 	StatusPtkp   string `gorm:"column:status_ptkp"`
 	KomponenGaji string `gorm:"column:komponen_gaji"`
@@ -299,7 +301,8 @@ func (h *handler) extraSectionKey(f *filters, segment string, sections []section
 func (h *handler) loadExtraEmployees(f *filters) []extraEmployee {
 	var rows []extraEmployee
 	if err := h.d.DB.Table("extra_employees").
-		Select(`id, nama, COALESCE(kode,'') AS kode, COALESCE(gender,'') AS gender,
+		Select(`id, nama, COALESCE(kode,'') AS kode, COALESCE(nik,'') AS nik,
+			COALESCE(nik_tku,'') AS nik_tku, COALESCE(gender,'') AS gender,
 			COALESCE(status_ptkp,'') AS status_ptkp, COALESCE(komponen_gaji,'{}') AS komponen_gaji,
 			COALESCE(DATE_FORMAT(created_at,'%Y-%m-%d'),'') AS created_date`).
 		Order("id").Scan(&rows).Error; err != nil {
