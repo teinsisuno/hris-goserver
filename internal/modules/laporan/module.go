@@ -39,6 +39,20 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(auth.RequireView("payroll_reports")).Get("/api/v1/laporan/resume-gaji", h.resumeGajiData)
 		r.With(auth.RequireView("payroll_reports")).Get("/api/v1/laporan/resume-gaji/export", h.resumeGajiExport)
 
+		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/rekap-gaji", h.rekapGajiData)
+		r.With(auth.RequireView("reports")).Get("/api/v1/laporan/rekap-gaji/export", h.rekapGajiExport)
+
+		r.With(auth.RequireAnyResourceScope(
+			auth.ResourceScope{Resource: "reports", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "payroll_reports", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "employee_compensations", Scope: auth.ScopeView},
+		)).Get("/api/v1/laporan/export-group/options", h.exportGroupOptions)
+		r.With(auth.RequireAnyResourceScope(
+			auth.ResourceScope{Resource: "reports", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "payroll_reports", Scope: auth.ScopeView},
+			auth.ResourceScope{Resource: "employee_compensations", Scope: auth.ScopeView},
+		)).Get("/api/v1/laporan/export-group", h.exportGroup)
+
 		r.With(auth.RequireView("payroll_reports")).Get("/api/v1/laporan/configs/{page}", h.configShow)
 		r.With(auth.RequireUpdate("report_configs")).Put("/api/v1/laporan/configs/{page}", h.configUpdate)
 	})

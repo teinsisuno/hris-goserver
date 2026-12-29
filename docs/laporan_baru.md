@@ -90,7 +90,22 @@ selesai dan diuji.
     drawer) dan F. KOMPENSASI PERKONTAK (`employee_compensations`, checkbox kelompok di atas
     tabel). Kolom G sengaja kosong. Endpoint `GET /api/v1/laporan/resume-gaji` + `/export`.
     Catatan: baris ringkasan HL/TAM/TF belum dihitung (yang ada GRAND TOTAL ALL, UM, KOMP).
-  - [ ] Rekap Gaji — masih placeholder.
+  - [x] **Rekap Gaji** (2026-12-29) — mengikuti `docs/rekap_gaji.xlsx`; sumber utama
+    `pay_records` (+ BPJS employer & uang makan seperti laporan lama Rekap Gaji), satu tabel
+    per karyawan urut nama dengan kolom No, Nama, Account No, Status, L/P, GAJI {periode},
+    TOTAL GAJI, BPJS TK, BPJS Kesehatan, UM + baris TOTAL. Endpoint
+    `GET /api/v1/laporan/rekap-gaji` + `/export`. Pengaturan global (drawer): pilihan
+    Group Karyawan ("Rekap Gaji — Kelompok Karyawan", disimpan `groups` di
+    `report_configs` report_type `laporan_rekap_gaji`) membatasi daftar karyawan yang masuk;
+    sebelum disimpan, semua grup ditampilkan.
+  - [x] **Export Grup Laporan Absensi** (2026-12-29) — tombol Export Grup membuka modal
+    pilihan dinamis dari `GET /api/v1/laporan/export-group/options` (kelompok kompensasi,
+    section uang makan, kelompok kompensasi untuk Resume); `GET /api/v1/laporan/export-group`
+    menghasilkan satu workbook: sheet `Gaji Karyawan`, `Uang Makan`, satu sheet per kelompok
+    `Kompensasi <nama grup>`, `Resume`, `Rekap Gaji` (seperti `docs/GAJI_KUS (1).xlsx`).
+  - Semua halaman Laporan Absensi yang diinstruksikan sudah dikerjakan; laporan lama
+    (Laporan Payroll/Resume/Rekap Uang Makan/Lembur & UM/Rekap Gaji/Kompensasi dll) belum
+    dihapus — menunggu instruksi.
 - [ ] Hapus semua laporan lama + menu lama setelah selesai
 
 ## Catatan Teknis Singkat (kondisi repo saat catatan ini dibuat)

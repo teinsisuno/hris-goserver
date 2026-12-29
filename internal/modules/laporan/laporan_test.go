@@ -31,6 +31,10 @@ func TestLaporanRouteMatrix(t *testing.T) {
 		"GET /api/v1/laporan/kompensasi/export",
 		"GET /api/v1/laporan/resume-gaji",
 		"GET /api/v1/laporan/resume-gaji/export",
+		"GET /api/v1/laporan/rekap-gaji",
+		"GET /api/v1/laporan/rekap-gaji/export",
+		"GET /api/v1/laporan/export-group/options",
+		"GET /api/v1/laporan/export-group",
 		"GET /api/v1/laporan/configs/{page}",
 		"PUT /api/v1/laporan/configs/{page}",
 	}

@@ -111,7 +111,12 @@ func kompDMY(v string) string {
 func (h *handler) writeKompensasiWorkbook(w http.ResponseWriter, f *filters, rows []employeedata.CompensationReportRow, filename string) {
 	x := excelize.NewFile()
 	defer func() { _ = x.Close() }()
-	sheet := "Sheet1"
+	h.buildKompensasiSheet(x, "Sheet1", f, rows)
+	h.sendWorkbook(w, x, filename)
+}
+
+func (h *handler) buildKompensasiSheet(x *excelize.File, sheet string, f *filters, rows []employeedata.CompensationReportRow) {
+	prepareSheetName(x, sheet)
 
 	border := []excelize.Border{
 		{Type: "left", Color: "000000", Style: 1},
@@ -252,6 +257,4 @@ func (h *handler) writeKompensasiWorkbook(w http.ResponseWriter, f *filters, row
 	for col, width := range widths {
 		_ = x.SetColWidth(sheet, col, col, width)
 	}
-
-	h.sendWorkbook(w, x, filename)
 }

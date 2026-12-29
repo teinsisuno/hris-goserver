@@ -179,6 +179,7 @@ function clonePages(pages) {
 function clonePickers(pickers) {
   return (pickers || []).map((picker) => ({
     key: picker.key,
+    configKey: picker.configKey,
     title: picker.title,
     groups: [...(picker.groups || [])],
   }))

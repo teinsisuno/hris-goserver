@@ -33,6 +33,7 @@ var configPageTypes = map[string]string{
 	"gaji":        "laporan_gaji",
 	"uang-makan":  "laporan_uang_makan",
 	"resume-gaji": "laporan_resume_gaji",
+	"rekap-gaji":  "laporan_rekap_gaji",
 }
 
 func defaultSections() []section {
@@ -117,6 +118,7 @@ func validateSections(sections []section) error {
 type savedConfig struct {
 	Sections  []section
 	UMGroups  []string
+	Groups    []string
 	UpdatedBy string
 	UpdatedAt string
 	Exists    bool
@@ -142,14 +144,18 @@ func (h *handler) loadStoredConfig(reportType string) savedConfig {
 	var parsed struct {
 		Sections []section `json:"sections"`
 		UMGroups []string  `json:"um_groups"`
+		Groups   []string  `json:"groups"`
 	}
 	if err := json.Unmarshal([]byte(*row.Config), &parsed); err != nil {
 		return savedConfig{}
 	}
-	if len(parsed.Sections) == 0 && len(parsed.UMGroups) == 0 {
+	if len(parsed.Sections) == 0 && len(parsed.UMGroups) == 0 && parsed.Groups == nil {
 		return savedConfig{}
 	}
-	out := savedConfig{Sections: normalizeSections(parsed.Sections), UMGroups: parsed.UMGroups, Exists: true}
+	out := savedConfig{
+		Sections: normalizeSections(parsed.Sections), UMGroups: parsed.UMGroups,
+		Groups: parsed.Groups, Exists: true,
+	}
 	if row.UpdatedByName != nil {
 		out.UpdatedBy = *row.UpdatedByName
 	}
@@ -359,6 +365,14 @@ func (h *handler) configShow(w http.ResponseWriter, r *http.Request) {
 			out["um_groups"] = []string{}
 		}
 	}
+	if page == "rekap-gaji" {
+		groups := stored.Groups
+		if groups == nil {
+			groups = []string{}
+		}
+		out["groups"] = groups
+		out["has_saved_groups"] = stored.Exists && stored.Groups != nil
+	}
 	httpx.JSON(w, http.StatusOK, out)
 }
 
@@ -373,7 +387,7 @@ func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Sections []section `json:"sections"`
 		UMGroups []string  `json:"um_groups"`
-		HasUM    bool      `json:"-"`
+		Groups   []string  `json:"groups"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpx.Err(w, http.StatusBadRequest, "Body permintaan tidak valid.")
@@ -385,7 +399,7 @@ func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 			httpx.Validation(w, map[string][]string{"sections": {err.Error()}})
 			return
 		}
-	} else if page != "resume-gaji" {
+	} else if page == "gaji" || page == "uang-makan" {
 		httpx.Validation(w, map[string][]string{"sections": {"minimal satu section harus ada"}})
 		return
 	}
@@ -399,6 +413,14 @@ func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 		// Simpan um_groups (pilihan grup untuk blok D. UANG MAKAN) bersama sections.
 		payload["um_groups"] = body.UMGroups
 		payload["sections"] = sections
+	}
+	if page == "rekap-gaji" {
+		groups := body.Groups
+		if groups == nil {
+			groups = []string{}
+		}
+		payload["sections"] = []section{}
+		payload["groups"] = groups
 	}
 	if err := h.savePageConfig(reportType, payload, userID); err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menyimpan pengaturan laporan.")
@@ -422,6 +444,14 @@ func (h *handler) configUpdate(w http.ResponseWriter, r *http.Request) {
 			umGroups = []string{}
 		}
 		out["um_groups"] = umGroups
+	}
+	if page == "rekap-gaji" {
+		groups := stored.Groups
+		if groups == nil {
+			groups = []string{}
+		}
+		out["groups"] = groups
+		out["has_saved_groups"] = true
 	}
 	httpx.JSON(w, http.StatusOK, out)
 }

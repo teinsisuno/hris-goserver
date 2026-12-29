@@ -46,6 +46,18 @@ func colName(i int) string {
 	return name
 }
 
+// prepareSheetName memastikan sheet dengan nama tertentu ada di workbook.
+func prepareSheetName(f *excelize.File, sheet string) {
+	if idx, _ := f.GetSheetIndex(sheet); idx != -1 {
+		return
+	}
+	if idx, _ := f.GetSheetIndex("Sheet1"); idx != -1 {
+		_ = f.SetSheetName("Sheet1", sheet)
+		return
+	}
+	_, _ = f.NewSheet(sheet)
+}
+
 func strPtr(v string) *string     { return &v }
 func intPtr(v int) *int           { return &v }
 func floatPtr(v float64) *float64 { return &v }
@@ -358,9 +370,14 @@ func writePayrollSeparatorRow(f *excelize.File, sheet string, s *payrollSheetSty
 
 func (h *handler) writePayrollDetailWorkbook(w http.ResponseWriter, rows []httpx.H, sections []section, filename string) {
 	f := excelize.NewFile()
+	defer func() { _ = f.Close() }()
+	h.buildPayrollDetailSheet(f, "Gaji Karyawan", rows, sections)
+	h.sendWorkbook(w, f, filename)
+}
+
+func (h *handler) buildPayrollDetailSheet(f *excelize.File, sheet string, rows []httpx.H, sections []section) {
 	s := newPayrollSheetStyles(f)
-	const sheet = "Gaji Karyawan"
-	_ = f.SetSheetName("Sheet1", sheet)
+	prepareSheetName(f, sheet)
 	_ = f.SetPageLayout(sheet, &excelize.PageLayoutOptions{
 		Orientation: strPtr("landscape"),
 		FitToWidth:  intPtr(1),
@@ -445,5 +462,4 @@ func (h *handler) writePayrollDetailWorkbook(w http.ResponseWriter, rows []httpx
 	widths := []float64{5, 8, 28, 5, 9, 18, 18, 14, 9, 14, 14, 10, 6, 6, 8, 14, 12, 10, 14, 12, 8, 14, 12, 12, 12, 12, 10, 12, 14}
 	writeWidths(f, sheet, widths)
 	freezeAt(f, sheet, "C3")
-	h.sendWorkbook(w, f, filename)
 }

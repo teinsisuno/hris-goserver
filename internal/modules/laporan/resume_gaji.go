@@ -474,7 +474,12 @@ func resumeMonthLabel(t time.Time) string {
 func (h *handler) writeResumeGajiWorkbook(w http.ResponseWriter, res resumeResult, filename string) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
-	sheet := "Sheet1"
+	h.buildResumeGajiSheet(f, "Sheet1", res)
+	h.sendWorkbook(w, f, filename)
+}
+
+func (h *handler) buildResumeGajiSheet(f *excelize.File, sheet string, res resumeResult) {
+	prepareSheetName(f, sheet)
 
 	border := []excelize.Border{
 		{Type: "left", Color: "000000", Style: 1},
@@ -723,6 +728,4 @@ func (h *handler) writeResumeGajiWorkbook(w http.ResponseWriter, res resumeResul
 		_ = f.SetColWidth(sheet, col, col, width)
 	}
 	_ = f.SetColVisible(sheet, "U", false)
-
-	h.sendWorkbook(w, f, filename)
 }

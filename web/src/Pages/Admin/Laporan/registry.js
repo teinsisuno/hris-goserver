@@ -46,7 +46,15 @@ export const laporanGroups = [
         configKey: 'resume-gaji',
         component: defineAsyncComponent(() => import('./ResumeGaji/Index.vue')),
       },
-      { key: 'rekap-gaji', label: 'Rekap Gaji', icon: 'bx bx-table', title: 'Rekap Gaji' },
+      {
+        key: 'rekap-gaji',
+        label: 'Rekap Gaji',
+        icon: 'bx bx-table',
+        title: 'Rekap Gaji',
+        configKey: 'rekap-gaji',
+        groupsOnly: true,
+        component: defineAsyncComponent(() => import('./RekapGaji/Index.vue')),
+      },
     ],
   },
 ]

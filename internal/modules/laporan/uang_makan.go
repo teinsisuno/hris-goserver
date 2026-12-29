@@ -369,7 +369,12 @@ func (h *handler) uangMakanExport(w http.ResponseWriter, r *http.Request) {
 func (h *handler) writeUangMakanWorkbook(w http.ResponseWriter, p *period, rows []umRow, totals httpx.H, filename string) {
 	f := excelize.NewFile()
 	defer func() { _ = f.Close() }()
-	sheet := "Sheet1"
+	h.buildUangMakanSheet(f, "Sheet1", p, rows, totals)
+	h.sendWorkbook(w, f, filename)
+}
+
+func (h *handler) buildUangMakanSheet(f *excelize.File, sheet string, p *period, rows []umRow, totals httpx.H) {
+	prepareSheetName(f, sheet)
 
 	border := []excelize.Border{
 		{Type: "left", Color: "000000", Style: 1},
@@ -511,7 +516,6 @@ func (h *handler) writeUangMakanWorkbook(w http.ResponseWriter, p *period, rows 
 		_ = f.SetColWidth(sheet, col, col, width)
 	}
 
-	h.sendWorkbook(w, f, filename)
 }
 
 func parseDate(s string) time.Time {

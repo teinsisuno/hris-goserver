@@ -37,6 +37,14 @@
       </LaporanPage>
     </LaporanShell>
 
+    <ExportGroupModal
+      :show="showExportGroup"
+      :work-base-id="activeWorkBaseId"
+      :period-id="activePeriodId"
+      :periods="periodOptions"
+      @close="showExportGroup = false"
+    />
+
     <LaporanSettingsDrawer
       :show="showSettings"
       title="Pengaturan Section Kelompok"
@@ -64,6 +72,7 @@ import { useLaporanOptions } from './composables/useLaporanOptions'
 import LaporanShell from './Layouts/LaporanShell.vue'
 import LaporanPage from './Layouts/LaporanPage.vue'
 import LaporanSettingsDrawer from './Layouts/LaporanSettingsDrawer.vue'
+import ExportGroupModal from './Layouts/ExportGroupModal.vue'
 import { useLaporanContext } from './composables/useLaporanContext'
 import { findLaporanGroup } from './registry'
 
@@ -197,7 +206,7 @@ function defaultSections() {
 function resetPagesConfig(currentGroup) {
   // Hanya halaman yang punya pengaturan global (configKey) yang tampil di drawer.
   pagesConfig.value = (currentGroup?.pages || [])
-    .filter((page) => page.configKey)
+    .filter((page) => page.configKey && !page.groupsOnly)
     .map((page) => ({
       key: page.key,
       label: page.label,
@@ -213,30 +222,41 @@ async function openSettings() {
   const currentGroup = group.value
   if (!currentGroup) return
 
-  const pages = (currentGroup.pages || [])
-    .filter((page) => page.configKey)
+  const configDefs = (currentGroup.pages || []).filter((page) => page.configKey)
+  const pages = configDefs
+    .filter((page) => !page.groupsOnly)
     .map((page) => ({
       key: page.key,
       label: page.label,
       sections: defaultSections(),
     }))
+  const pickers = []
+  groupPickers.value = []
 
   await Promise.all(
-    pages.map(async (entry) => {
-      const def = (currentGroup.pages || []).find((page) => page.key === entry.key)
-      if (!def?.configKey) return
+    configDefs.map(async (def) => {
       try {
         const res = await get(`/api/v1/laporan/configs/${def.configKey}`)
-        entry.sections = res.sections || defaultSections()
         if (Array.isArray(res.group_options) && res.group_options.length > 0) {
           serverGroupOptions.value = res.group_options
         }
+        if (def.groupsOnly) {
+          pickers.push({
+            key: def.key + '_groups',
+            configKey: def.configKey,
+            title: def.label + ' — Kelompok Karyawan',
+            groups: res.groups || [],
+          })
+          return
+        }
+        const entry = pages.find((item) => item.key === def.key)
+        if (entry) entry.sections = res.sections || defaultSections()
         if (def.configKey === 'resume-gaji' && Array.isArray(res.um_groups)) {
-          groupPickers.value = [{
+          groupPickers.value.push({
             key: 'um_groups',
             title: 'D. UANG MAKAN — Kelompok Karyawan',
             groups: res.um_groups,
-          }]
+          })
         }
       } catch (error) {
         console.error('Gagal memuat pengaturan section', error)
@@ -245,6 +265,7 @@ async function openSettings() {
   )
 
   pagesConfig.value = pages
+  groupPickers.value.push(...pickers)
   showSettings.value = true
 }
 
@@ -271,6 +292,15 @@ async function onSaveSettings(pages, pickers = []) {
         }]
       }
     }
+    // Halaman groups-only (mis. Rekap Gaji) menyimpan pilihan group saja.
+    for (const picker of pickers || []) {
+      if (!picker.configKey || picker.key === 'um_groups') continue
+      const res = await put(`/api/v1/laporan/configs/${picker.configKey}`, {
+        sections: [],
+        groups: picker.groups || [],
+      })
+      if (Array.isArray(res.groups)) picker.groups = res.groups
+    }
     pagesConfig.value = pages
     showSettings.value = false
     notify.success('Pengaturan section disimpan.')
@@ -281,7 +311,13 @@ async function onSaveSettings(pages, pickers = []) {
   }
 }
 
+const showExportGroup = ref(false)
+
 function onExportGroup() {
-  notify.info('Export grup belum tersedia untuk tahap ini.')
+  if (!activeWorkBaseId.value || !activePeriodId.value) {
+    notify.warning('Pilih work base dan periode terlebih dahulu.')
+    return
+  }
+  showExportGroup.value = true
 }
 </script>
