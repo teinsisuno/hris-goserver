@@ -22,6 +22,11 @@ export async function api(path, options = {}) {
             }
         }
     }
+    const reqMethod = (reqOptions.method || 'GET').toUpperCase()
+    if (window.location.pathname.startsWith('/supervisor') && reqPath.startsWith('/api/v1/') &&
+        !reqPath.startsWith('/api/v1/supervisor/') && !['GET', 'HEAD', 'OPTIONS'].includes(reqMethod)) {
+        throw new Error('Aksi tulis hanya tersedia di dashboard Core.')
+    }
     const url = `${BASE_URL}${reqPath}`
     options = reqOptions
 

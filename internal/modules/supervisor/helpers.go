@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 
+	"gorm.io/gorm"
+
 	"hris/internal/auth"
 	"hris/internal/httpx"
 )
@@ -38,6 +40,14 @@ func (p payPeriod) End() string {
 		return p.EndDate.String
 	}
 	return ""
+}
+
+func (h *handler) withDB(tx *gorm.DB) *handler {
+	cp := *h
+	deps := *h.deps
+	deps.DB = tx
+	cp.deps = &deps
+	return &cp
 }
 
 func actorFrom(r *http.Request) *auth.User {

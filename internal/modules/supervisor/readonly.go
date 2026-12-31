@@ -23,11 +23,14 @@ func (h *handler) readonlyQuery(w http.ResponseWriter, r *http.Request, query st
 
 func (h *handler) masterDepartments(w http.ResponseWriter, r *http.Request) {
 	q := `SELECT id, code, name, is_active FROM departments WHERE deleted_at IS NULL`
+	args := []any{}
 	if search := strings.TrimSpace(r.URL.Query().Get("search")); search != "" {
-		q += ` AND (name LIKE '%` + strings.ReplaceAll(search, "'", "''") + `%' OR code LIKE '%` + strings.ReplaceAll(search, "'", "''") + `%')`
+		like := "%" + search + "%"
+		q += ` AND (name LIKE ? OR code LIKE ?)`
+		args = append(args, like, like)
 	}
 	q += ` ORDER BY name`
-	h.readonlyQuery(w, r, q)
+	h.readonlyQuery(w, r, q, args...)
 }
 
 func (h *handler) masterPositions(w http.ResponseWriter, r *http.Request) {
@@ -57,19 +60,21 @@ func (h *handler) masterThrConfigs(w http.ResponseWriter, r *http.Request) {
 func (h *handler) masterScanDetection(w http.ResponseWriter, r *http.Request) {
 	h.readonlyQuery(w, r, `SELECT id, scope_type, scope_id, effective_date, end_date, version, page,
 		CAST(config AS CHAR) AS config FROM attendance_configs
-		WHERE deleted_at IS NULL ORDER BY id DESC`)
+		ORDER BY id DESC`)
 }
 
 func (h *handler) employeeBpjsMemberships(w http.ResponseWriter, r *http.Request) {
 	q := `SELECT id, employee_id, pay_period_id, bpjs_ketenagakerjaan_no, bpjs_kesehatan_no,
 		has_bpjs_tk, has_bpjs_ks, has_bpjs_pen, status_ketenagakerjaan, status_kesehatan
 		FROM employee_bpjs WHERE deleted_at IS NULL`
+	args := []any{}
 	if search := strings.TrimSpace(r.URL.Query().Get("search")); search != "" {
-		like := "%" + strings.ReplaceAll(search, "'", "''") + "%"
-		q += ` AND employee_id IN (SELECT id FROM employees WHERE name LIKE '` + like + `' OR employee_code LIKE '` + like + `')`
+		like := "%" + search + "%"
+		q += ` AND employee_id IN (SELECT id FROM employees WHERE name LIKE ? OR employee_code LIKE ?)`
+		args = append(args, like, like)
 	}
 	q += ` ORDER BY employee_id`
-	h.readonlyQuery(w, r, q)
+	h.readonlyQuery(w, r, q, args...)
 }
 
 func (h *handler) employeeBpjsMembershipShow(w http.ResponseWriter, r *http.Request) {
@@ -95,5 +100,5 @@ func (h *handler) employeePphList(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) employeeCompensations(w http.ResponseWriter, r *http.Request) {
 	h.readonlyQuery(w, r, `SELECT id, employee_contract_id, amount, potongan, comp_group, paid_at, notes
-		FROM employee_compensations WHERE deleted_at IS NULL ORDER BY id DESC LIMIT 200`)
+		FROM employee_compensations ORDER BY id DESC LIMIT 200`)
 }

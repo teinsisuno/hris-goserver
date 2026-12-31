@@ -40,12 +40,12 @@ func mergeDecision(existingIsHRModified bool, exists bool) string {
 }
 
 type syncMember struct {
-	EmployeeID  int64  `gorm:"column:employee_id"`
+	EmployeeID   int64  `gorm:"column:employee_id"`
 	EmployeeCode string `gorm:"column:employee_code"`
-	NIP         string `gorm:"column:nip"`
-	Name        string `gorm:"column:name"`
-	GroupsJSON  string `gorm:"column:groups_json"`
-	SalaryJSON  string `gorm:"column:salary_json"`
+	NIP          string `gorm:"column:nip"`
+	Name         string `gorm:"column:name"`
+	GroupsJSON   string `gorm:"column:groups_json"`
+	SalaryJSON   string `gorm:"column:salary_json"`
 }
 
 type syncHistory struct {
@@ -59,12 +59,12 @@ type syncHistory struct {
 }
 
 type syncProfile struct {
-	Gender           string         `gorm:"column:gender"`
-	BankName         sql.NullString `gorm:"column:bank_name"`
-	BankAccountNo    sql.NullString `gorm:"column:bank_account_number"`
-	BankAccountName  sql.NullString `gorm:"column:bank_account_name"`
-	NPWP             sql.NullString `gorm:"column:npwp"`
-	PTKP             sql.NullString `gorm:"column:ptkp"`
+	Gender          string         `gorm:"column:gender"`
+	BankName        sql.NullString `gorm:"column:bank_name"`
+	BankAccountNo   sql.NullString `gorm:"column:bank_account_number"`
+	BankAccountName sql.NullString `gorm:"column:bank_account_name"`
+	NPWP            sql.NullString `gorm:"column:npwp"`
+	PTKP            sql.NullString `gorm:"column:ptkp"`
 }
 
 type syncContract struct {
@@ -405,17 +405,17 @@ func (h *handler) pullContracts(tx *gorm.DB, scope pullScope, m syncMember, res 
 }
 
 type syncWPShift struct {
-	ID               int64          `gorm:"column:id"`
-	Code             string         `gorm:"column:code"`
-	Name             string         `gorm:"column:name"`
-	WorkPatternType  sql.NullString `gorm:"column:work_pattern_type"`
-	ExternalCode     sql.NullString `gorm:"column:external_code"`
-	WorkHourStart    sql.NullString `gorm:"column:work_hour_start"`
-	WorkHourEnd      sql.NullString `gorm:"column:work_hour_end"`
-	BreakStart       sql.NullString `gorm:"column:break_start"`
-	BreakEnd         sql.NullString `gorm:"column:break_end"`
-	IsActive         bool           `gorm:"column:is_active"`
-	Details          string         `gorm:"column:details"`
+	ID              int64          `gorm:"column:id"`
+	Code            string         `gorm:"column:code"`
+	Name            string         `gorm:"column:name"`
+	WorkPatternType sql.NullString `gorm:"column:work_pattern_type"`
+	ExternalCode    sql.NullString `gorm:"column:external_code"`
+	WorkHourStart   sql.NullString `gorm:"column:work_hour_start"`
+	WorkHourEnd     sql.NullString `gorm:"column:work_hour_end"`
+	BreakStart      sql.NullString `gorm:"column:break_start"`
+	BreakEnd        sql.NullString `gorm:"column:break_end"`
+	IsActive        bool           `gorm:"column:is_active"`
+	Details         string         `gorm:"column:details"`
 }
 
 func (h *handler) pullWpShift(tx *gorm.DB, scope pullScope, res *pullResult, actor *auth.User, source string) error {
@@ -524,22 +524,22 @@ func (h *handler) pullWpShift(tx *gorm.DB, scope pullScope, res *pullResult, act
 }
 
 type syncRoster struct {
-	ID               int64          `gorm:"column:id"`
-	EmployeeID       int64          `gorm:"column:employee_id"`
-	ShiftID          sql.NullInt64  `gorm:"column:shift_id"`
-	WorkPatternID    sql.NullInt64  `gorm:"column:work_pattern_id"`
-	Date             string         `gorm:"column:date"`
-	ShiftCode        sql.NullString `gorm:"column:shift_code"`
-	WorkPatternType  sql.NullString `gorm:"column:work_pattern_type"`
-	ExternalCode     sql.NullString `gorm:"column:external_code"`
-	ShiftExternal    sql.NullString `gorm:"column:shift_external_code"`
-	WorkHourStart    sql.NullString `gorm:"column:work_hour_start"`
-	WorkHourEnd      sql.NullString `gorm:"column:work_hour_end"`
-	WorkPatternCode  sql.NullString `gorm:"column:work_pattern_code"`
-	IsHoliday        bool           `gorm:"column:is_holiday"`
-	IsSat            bool           `gorm:"column:is_sat"`
-	IsSun            bool           `gorm:"column:is_sun"`
-	IsHalfDay        bool           `gorm:"column:is_half_day"`
+	ID              int64          `gorm:"column:id"`
+	EmployeeID      int64          `gorm:"column:employee_id"`
+	ShiftID         sql.NullInt64  `gorm:"column:shift_id"`
+	WorkPatternID   sql.NullInt64  `gorm:"column:work_pattern_id"`
+	Date            string         `gorm:"column:date"`
+	ShiftCode       sql.NullString `gorm:"column:shift_code"`
+	WorkPatternType sql.NullString `gorm:"column:work_pattern_type"`
+	ExternalCode    sql.NullString `gorm:"column:external_code"`
+	ShiftExternal   sql.NullString `gorm:"column:shift_external_code"`
+	WorkHourStart   sql.NullString `gorm:"column:work_hour_start"`
+	WorkHourEnd     sql.NullString `gorm:"column:work_hour_end"`
+	WorkPatternCode sql.NullString `gorm:"column:work_pattern_code"`
+	IsHoliday       bool           `gorm:"column:is_holiday"`
+	IsSat           bool           `gorm:"column:is_sat"`
+	IsSun           bool           `gorm:"column:is_sun"`
+	IsHalfDay       bool           `gorm:"column:is_half_day"`
 }
 
 func timeHHMM(v sql.NullString) string {
@@ -663,22 +663,22 @@ func (h *handler) pullRoster(tx *gorm.DB, scope pullScope, period payPeriod, mem
 }
 
 type syncLeave struct {
-	ID              int64          `gorm:"column:id"`
-	EmployeeID      int64          `gorm:"column:employee_id"`
-	LeaveTypeID     sql.NullInt64  `gorm:"column:leave_type_id"`
-	LeaveTypeCode   sql.NullString `gorm:"column:leave_type_code"`
-	LeaveTypeName   sql.NullString `gorm:"column:leave_type_name"`
-	LeavePeriodID   sql.NullInt64  `gorm:"column:leave_period_id"`
-	StartDate       sql.NullString `gorm:"column:start_date"`
-	EndDate         sql.NullString `gorm:"column:end_date"`
-	DaysRequested   float64        `gorm:"column:days_requested"`
+	ID              int64           `gorm:"column:id"`
+	EmployeeID      int64           `gorm:"column:employee_id"`
+	LeaveTypeID     sql.NullInt64   `gorm:"column:leave_type_id"`
+	LeaveTypeCode   sql.NullString  `gorm:"column:leave_type_code"`
+	LeaveTypeName   sql.NullString  `gorm:"column:leave_type_name"`
+	LeavePeriodID   sql.NullInt64   `gorm:"column:leave_period_id"`
+	StartDate       sql.NullString  `gorm:"column:start_date"`
+	EndDate         sql.NullString  `gorm:"column:end_date"`
+	DaysRequested   float64         `gorm:"column:days_requested"`
 	SisaCuti        sql.NullFloat64 `gorm:"column:sisa_cuti"`
-	Reason          sql.NullString `gorm:"column:reason"`
-	Note            sql.NullString `gorm:"column:note"`
-	Status          sql.NullString `gorm:"column:status"`
-	ApprovedBy      sql.NullInt64  `gorm:"column:approved_by"`
-	ApprovedAt      sql.NullString `gorm:"column:approved_at"`
-	RejectionReason sql.NullString `gorm:"column:rejection_reason"`
+	Reason          sql.NullString  `gorm:"column:reason"`
+	Note            sql.NullString  `gorm:"column:note"`
+	Status          sql.NullString  `gorm:"column:status"`
+	ApprovedBy      sql.NullInt64   `gorm:"column:approved_by"`
+	ApprovedAt      sql.NullString  `gorm:"column:approved_at"`
+	RejectionReason sql.NullString  `gorm:"column:rejection_reason"`
 }
 
 func (h *handler) pullLeave(tx *gorm.DB, scope pullScope, period payPeriod, members []syncMember, res *pullResult, actor *auth.User, source string) error {

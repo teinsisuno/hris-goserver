@@ -59,14 +59,14 @@ func maskActor(u *auth.User) string {
 
 func buildAuditRow(e auditEntry) (auditRow, error) {
 	row := auditRow{
-		UUID:       newUUID(),
-		WorkBaseID: e.WorkBaseID,
+		UUID:        newUUID(),
+		WorkBaseID:  e.WorkBaseID,
 		PayPeriodID: e.PayPeriodID,
-		Action:     e.Action,
-		TableName:  e.Table,
-		Source:     e.Source,
-		IP:         e.IP,
-		UserAgent:  e.UserAgent,
+		Action:      e.Action,
+		TableName:   e.Table,
+		Source:      e.Source,
+		IP:          e.IP,
+		UserAgent:   e.UserAgent,
 	}
 	if row.Source == "" {
 		row.Source = "manual"

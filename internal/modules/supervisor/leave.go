@@ -179,7 +179,7 @@ func (h *handler) createLeaveRequest(w http.ResponseWriter, r *http.Request) {
 		actorID = actor.ID
 	}
 	u := newUUID()
-	days, _ := asInt64Value(body["days_requested"])
+	days := floatVal(body["days_requested"])
 	err := h.deps.DB.Exec(`INSERT INTO spv_leave_request
 		(uuid, work_base_id, leave_period_id, employee_id, employee_code, name,
 		 leave_type_id, leave_type_code, leave_type_name, start_date, end_date, days_requested,
@@ -188,7 +188,7 @@ func (h *handler) createLeaveRequest(w http.ResponseWriter, r *http.Request) {
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NOW(), ?, ?, NOW(), NOW())`,
 		u, wb.ID, nullableBodyInt(body, "leave_period_id"), employeeID, emp.EmployeeCode, emp.Name,
 		nullableBodyInt(body, "leave_type_id"), strVal(body["leave_type_code"]), strVal(body["leave_type_name"]),
-		strVal(body["start_date"]), strVal(body["end_date"]), float64(days),
+		strVal(body["start_date"]), strVal(body["end_date"]), days,
 		floatVal(body["sisa_cuti"]), floatVal(body["saldo_rekap"]), strVal(body["reason"]),
 		strVal(body["note"]), defaultStr(body["status"], "pending"), nullableBodyInt(body, "approved_by"),
 		strVal(body["approved_at"]), strVal(body["rejection_reason"]), actorID, actorID, actorID).Error

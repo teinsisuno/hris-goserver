@@ -4,7 +4,7 @@ import "testing"
 
 func TestAllowedRosterUpdate(t *testing.T) {
 	got := allowedRosterUpdate(map[string]any{
-		"shift_code":     "S",
+		"shift_code":      "S",
 		"work_hour_start": "14:50",
 		"work_hour_end":   "22:50",
 		"is_holiday":      true,

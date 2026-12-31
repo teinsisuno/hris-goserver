@@ -21,11 +21,11 @@ func TestParseEmployeeFilter(t *testing.T) {
 
 func TestApplyEmployeeUpdateOnlyAllowedFields(t *testing.T) {
 	got := applyEmployeeUpdate(map[string]any{
-		"name":          "Budi",
-		"gaji_pokok":    float64(5000000),
-		"id":            float64(1),
+		"name":           "Budi",
+		"gaji_pokok":     float64(5000000),
+		"id":             float64(1),
 		"is_hr_modified": true,
-		"random":        "x",
+		"random":         "x",
 	})
 	if len(got) != 2 || got["name"] != "Budi" || got["gaji_pokok"] != 5000000.0 {
 		t.Fatalf("update = %v", got)

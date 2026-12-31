@@ -73,7 +73,7 @@ func parseContractImportRows(rows [][]string) []contractImportRow {
 
 func (h *handler) employeeForContract(w http.ResponseWriter, r *http.Request) (*employeeRow, bool) {
 	row, ok := h.loadEmployeeByID(chi.URLParam(r, "id"))
-	if !ok {
+	if !ok || !employeeScopeMatches(r, row.WorkBaseID) {
 		httpx.Err(w, http.StatusNotFound, "Karyawan tidak ditemukan.")
 		return nil, false
 	}

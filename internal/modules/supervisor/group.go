@@ -15,10 +15,10 @@ import (
 )
 
 type groupMasterOption struct {
-	ID     int64  `gorm:"column:id" json:"id"`
-	Code   string `gorm:"column:code" json:"code"`
-	Name   string `gorm:"column:name" json:"name"`
-	Label  string `gorm:"column:label" json:"label"`
+	ID    int64  `gorm:"column:id" json:"id"`
+	Code  string `gorm:"column:code" json:"code"`
+	Name  string `gorm:"column:name" json:"name"`
+	Label string `gorm:"column:label" json:"label"`
 }
 
 func parseGroupComponentCodes(raw string) []string {
@@ -353,8 +353,8 @@ func (h *handler) employeeGroupImport(w http.ResponseWriter, r *http.Request) {
 	wbPeriod, _ := parseID(r.FormValue("pay_period_id"))
 	for _, row := range data {
 		var target struct {
-			ID            int64
-			PayPeriodID   int64
+			ID             int64
+			PayPeriodID    int64
 			GroupComponent *string
 		}
 		q := `SELECT id, pay_period_id, group_component FROM spv_employee

@@ -27,7 +27,7 @@ func TestCalculatePayrollRoundingAndAttendanceDeduction(t *testing.T) {
 		FixedDays: 25,
 		GajiPokok: 4000000, Premi: 400000, TjMasaKerja: 100000, Tunjangan: 200000,
 		HariKerja: 20,
-		BpjsTk: 100000, BpjsKs: 20000, BpjsPen: 3456,
+		BpjsTk:    100000, BpjsKs: 20000, BpjsPen: 3456,
 	})
 	if row.Gaji != 3200000 || row.PremiHadir != 320000 {
 		t.Fatalf("gaji/premi = %v/%v", row.Gaji, row.PremiHadir)

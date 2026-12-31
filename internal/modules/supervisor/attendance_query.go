@@ -3,28 +3,28 @@ package supervisor
 import "fmt"
 
 type attDailyRow struct {
-	ID               int64  `gorm:"column:id" json:"id"`
-	WorkBaseID       int64  `gorm:"column:work_base_id" json:"work_base_id"`
-	PayPeriodID      int64  `gorm:"column:pay_period_id" json:"pay_period_id"`
-	EmployeeID       int64  `gorm:"column:employee_id" json:"employee_id"`
-	EmployeeCode     string `gorm:"column:employee_code" json:"employee_code"`
-	Name             string `gorm:"column:name" json:"name"`
-	Date             string `gorm:"column:date" json:"date"`
-	Status           string `gorm:"column:status" json:"status"`
-	CheckIn          string `gorm:"column:check_in" json:"check_in"`
-	CheckOut         string `gorm:"column:check_out" json:"check_out"`
-	ActualIn         string `gorm:"column:actual_in" json:"actual_in"`
-	ActualOut        string `gorm:"column:actual_out" json:"actual_out"`
-	LateDuration     int    `gorm:"column:late_duration" json:"late_duration"`
-	EarlyLeave       int    `gorm:"column:early_leave_duration" json:"early_leave_duration"`
-	Lembur           int    `gorm:"column:lembur" json:"lembur"`
-	LM            int    `gorm:"column:lm" json:"lm"`
-	IzinDuration     int    `gorm:"column:izin_duration" json:"izin_duration"`
-	SakitDuration    int    `gorm:"column:sakit_duration" json:"sakit_duration"`
-	DeductDay        float64 `gorm:"column:deduct_day" json:"deduct_day"`
-	IsHRModified     bool   `gorm:"column:is_hr_modified" json:"is_hr_modified"`
-	DataSource       string `gorm:"column:data_source" json:"data_source"`
-	Notes            string `gorm:"column:notes" json:"notes"`
+	ID            int64   `gorm:"column:id" json:"id"`
+	WorkBaseID    int64   `gorm:"column:work_base_id" json:"work_base_id"`
+	PayPeriodID   int64   `gorm:"column:pay_period_id" json:"pay_period_id"`
+	EmployeeID    int64   `gorm:"column:employee_id" json:"employee_id"`
+	EmployeeCode  string  `gorm:"column:employee_code" json:"employee_code"`
+	Name          string  `gorm:"column:name" json:"name"`
+	Date          string  `gorm:"column:date" json:"date"`
+	Status        string  `gorm:"column:status" json:"status"`
+	CheckIn       string  `gorm:"column:check_in" json:"check_in"`
+	CheckOut      string  `gorm:"column:check_out" json:"check_out"`
+	ActualIn      string  `gorm:"column:actual_in" json:"actual_in"`
+	ActualOut     string  `gorm:"column:actual_out" json:"actual_out"`
+	LateDuration  int     `gorm:"column:late_duration" json:"late_duration"`
+	EarlyLeave    int     `gorm:"column:early_leave_duration" json:"early_leave_duration"`
+	Lembur        int     `gorm:"column:lembur" json:"lembur"`
+	LM            int     `gorm:"column:lm" json:"lm"`
+	IzinDuration  int     `gorm:"column:izin_duration" json:"izin_duration"`
+	SakitDuration int     `gorm:"column:sakit_duration" json:"sakit_duration"`
+	DeductDay     float64 `gorm:"column:deduct_day" json:"deduct_day"`
+	IsHRModified  bool    `gorm:"column:is_hr_modified" json:"is_hr_modified"`
+	DataSource    string  `gorm:"column:data_source" json:"data_source"`
+	Notes         string  `gorm:"column:notes" json:"notes"`
 }
 
 type attSummary struct {

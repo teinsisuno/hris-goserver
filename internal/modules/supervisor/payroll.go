@@ -24,41 +24,41 @@ func recalcAfterRevisi(row payrollRow, revisi float64) (kotor, pblt, bersih floa
 }
 
 type payrollApiRow struct {
-	ID                 int64   `gorm:"column:id" json:"id"`
-	UUID               string  `gorm:"column:uuid" json:"uuid"`
-	WorkBaseID         int64   `gorm:"column:work_base_id" json:"work_base_id"`
-	PayPeriodID        int64   `gorm:"column:pay_period_id" json:"pay_period_id"`
-	EmployeeID         int64   `gorm:"column:employee_id" json:"employee_id"`
-	Segment            string  `gorm:"column:segment" json:"segment"`
-	Section            *string `gorm:"column:section" json:"section"`
-	EmployeeCode       *string `gorm:"column:employee_code" json:"employee_code"`
-	EmployeeName       *string `gorm:"column:employee_name" json:"employee_name"`
-	DepartmentName     *string `gorm:"column:department_name" json:"department_name"`
-	PositionName       *string `gorm:"column:position_name" json:"position_name"`
-	GajiPokok          float64 `gorm:"column:gaji_pokok" json:"gaji_pokok"`
-	Premi              float64 `gorm:"column:premi" json:"premi"`
-	TjMasaKerja        float64 `gorm:"column:tj_masa_kerja" json:"tj_masa_kerja"`
-	Tunjangan          float64 `gorm:"column:tunjangan" json:"tunjangan"`
-	HariKerja          float64 `gorm:"column:hari_kerja" json:"hari_kerja"`
-	DeductDay          float64 `gorm:"column:deduct_day" json:"deduct_day"`
-	LM                 float64 `gorm:"column:lm" json:"lm"`
-	LMCount            float64 `gorm:"column:lm_count" json:"lm_count"`
-	LemburCount        float64 `gorm:"column:lembur_count" json:"lembur_count"`
-	Gaji               float64 `gorm:"column:gaji" json:"gaji"`
-	UpahLembur         float64 `gorm:"column:upah_lembur" json:"upah_lembur"`
-	PremiHadir         float64 `gorm:"column:premi_hadir" json:"premi_hadir"`
-	Revisi             float64 `gorm:"column:revisi" json:"revisi"`
-	GajiKotor          float64 `gorm:"column:gaji_kotor" json:"gaji_kotor"`
-	BpjsTk             float64 `gorm:"column:bpjs_tk" json:"bpjs_tk"`
-	BpjsKs             float64 `gorm:"column:bpjs_ks" json:"bpjs_ks"`
-	BpjsPen            float64 `gorm:"column:bpjs_pen" json:"bpjs_pen"`
-	Pph                float64 `gorm:"column:pph" json:"pph"`
-	Cashbon            float64 `gorm:"column:cashbon" json:"cashbon"`
-	PotKehadiran       float64 `gorm:"column:pot_kehadiran" json:"pot_kehadiran"`
-	Pblt               float64 `gorm:"column:pblt" json:"pblt"`
-	GajiBersih         float64 `gorm:"column:gaji_bersih" json:"gaji_bersih"`
-	Status             string  `gorm:"column:status" json:"status"`
-	IsHRModified       bool    `gorm:"column:is_hr_modified" json:"is_hr_modified"`
+	ID             int64   `gorm:"column:id" json:"id"`
+	UUID           string  `gorm:"column:uuid" json:"uuid"`
+	WorkBaseID     int64   `gorm:"column:work_base_id" json:"work_base_id"`
+	PayPeriodID    int64   `gorm:"column:pay_period_id" json:"pay_period_id"`
+	EmployeeID     int64   `gorm:"column:employee_id" json:"employee_id"`
+	Segment        string  `gorm:"column:segment" json:"segment"`
+	Section        *string `gorm:"column:section" json:"section"`
+	EmployeeCode   *string `gorm:"column:employee_code" json:"employee_code"`
+	EmployeeName   *string `gorm:"column:employee_name" json:"employee_name"`
+	DepartmentName *string `gorm:"column:department_name" json:"department_name"`
+	PositionName   *string `gorm:"column:position_name" json:"position_name"`
+	GajiPokok      float64 `gorm:"column:gaji_pokok" json:"gaji_pokok"`
+	Premi          float64 `gorm:"column:premi" json:"premi"`
+	TjMasaKerja    float64 `gorm:"column:tj_masa_kerja" json:"tj_masa_kerja"`
+	Tunjangan      float64 `gorm:"column:tunjangan" json:"tunjangan"`
+	HariKerja      float64 `gorm:"column:hari_kerja" json:"hari_kerja"`
+	DeductDay      float64 `gorm:"column:deduct_day" json:"deduct_day"`
+	LM             float64 `gorm:"column:lm" json:"lm"`
+	LMCount        float64 `gorm:"column:lm_count" json:"lm_count"`
+	LemburCount    float64 `gorm:"column:lembur_count" json:"lembur_count"`
+	Gaji           float64 `gorm:"column:gaji" json:"gaji"`
+	UpahLembur     float64 `gorm:"column:upah_lembur" json:"upah_lembur"`
+	PremiHadir     float64 `gorm:"column:premi_hadir" json:"premi_hadir"`
+	Revisi         float64 `gorm:"column:revisi" json:"revisi"`
+	GajiKotor      float64 `gorm:"column:gaji_kotor" json:"gaji_kotor"`
+	BpjsTk         float64 `gorm:"column:bpjs_tk" json:"bpjs_tk"`
+	BpjsKs         float64 `gorm:"column:bpjs_ks" json:"bpjs_ks"`
+	BpjsPen        float64 `gorm:"column:bpjs_pen" json:"bpjs_pen"`
+	Pph            float64 `gorm:"column:pph" json:"pph"`
+	Cashbon        float64 `gorm:"column:cashbon" json:"cashbon"`
+	PotKehadiran   float64 `gorm:"column:pot_kehadiran" json:"pot_kehadiran"`
+	Pblt           float64 `gorm:"column:pblt" json:"pblt"`
+	GajiBersih     float64 `gorm:"column:gaji_bersih" json:"gaji_bersih"`
+	Status         string  `gorm:"column:status" json:"status"`
+	IsHRModified   bool    `gorm:"column:is_hr_modified" json:"is_hr_modified"`
 }
 
 func (h *handler) payrollScopeFromRequest(w http.ResponseWriter, r *http.Request) (workBase, payPeriod, bool) {

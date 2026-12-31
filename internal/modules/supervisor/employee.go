@@ -14,39 +14,39 @@ import (
 )
 
 type employeeRow struct {
-	ID                 int64    `gorm:"column:id" json:"id"`
-	UUID               string   `gorm:"column:uuid" json:"uuid"`
-	WorkBaseID         int64    `gorm:"column:work_base_id" json:"work_base_id"`
-	PayPeriodID        int64    `gorm:"column:pay_period_id" json:"pay_period_id"`
-	EmployeeID         int64    `gorm:"column:employee_id" json:"employee_id"`
-	EmployeeCode       *string  `gorm:"column:employee_code" json:"employee_code"`
-	NIP                *string  `gorm:"column:nip" json:"nip"`
-	Name               string   `gorm:"column:name" json:"name"`
-	Gender             *string  `gorm:"column:gender" json:"gender"`
-	DepartmentID       *int64   `gorm:"column:department_id" json:"department_id"`
-	DepartmentName     *string  `gorm:"column:department_name" json:"department_name"`
-	PositionID         *int64   `gorm:"column:position_id" json:"position_id"`
-	PositionName       *string  `gorm:"column:position_name" json:"position_name"`
-	JoinDate           *string  `gorm:"column:join_date" json:"join_date"`
-	EmploymentStatus   *string  `gorm:"column:employment_status" json:"employment_status"`
-	ContractStatus     *string  `gorm:"column:contract_status" json:"contract_status"`
-	BankName           *string  `gorm:"column:bank_name" json:"bank_name"`
-	BankAccountNumber  *string  `gorm:"column:bank_account_number" json:"bank_account_number"`
-	BankAccountName    *string  `gorm:"column:bank_account_name" json:"bank_account_name"`
-	NPWP               *string  `gorm:"column:npwp" json:"npwp"`
-	PTKP               *string  `gorm:"column:ptkp" json:"ptkp"`
-	GroupCode          *string  `gorm:"column:group_code" json:"group_code"`
-	GroupName          *string  `gorm:"column:group_name" json:"group_name"`
-	GroupComponent     *string  `gorm:"column:group_component" json:"group_component"`
-	GajiPokok          float64  `gorm:"column:gaji_pokok" json:"gaji_pokok"`
-	Premi              float64  `gorm:"column:premi" json:"premi"`
-	TjMasaKerja        float64  `gorm:"column:tj_masa_kerja" json:"tj_masa_kerja"`
-	Tunjangan          float64  `gorm:"column:tunjangan" json:"tunjangan"`
-	IsHRModified       bool     `gorm:"column:is_hr_modified" json:"is_hr_modified"`
-	HRModifiedBy       *int64   `gorm:"column:hr_modified_by" json:"hr_modified_by"`
-	HRModifiedAt       *string  `gorm:"column:hr_modified_at" json:"hr_modified_at"`
-	CreatedAt          *string  `gorm:"column:created_at" json:"created_at"`
-	UpdatedAt          *string  `gorm:"column:updated_at" json:"updated_at"`
+	ID                int64   `gorm:"column:id" json:"id"`
+	UUID              string  `gorm:"column:uuid" json:"uuid"`
+	WorkBaseID        int64   `gorm:"column:work_base_id" json:"work_base_id"`
+	PayPeriodID       int64   `gorm:"column:pay_period_id" json:"pay_period_id"`
+	EmployeeID        int64   `gorm:"column:employee_id" json:"employee_id"`
+	EmployeeCode      *string `gorm:"column:employee_code" json:"employee_code"`
+	NIP               *string `gorm:"column:nip" json:"nip"`
+	Name              string  `gorm:"column:name" json:"name"`
+	Gender            *string `gorm:"column:gender" json:"gender"`
+	DepartmentID      *int64  `gorm:"column:department_id" json:"department_id"`
+	DepartmentName    *string `gorm:"column:department_name" json:"department_name"`
+	PositionID        *int64  `gorm:"column:position_id" json:"position_id"`
+	PositionName      *string `gorm:"column:position_name" json:"position_name"`
+	JoinDate          *string `gorm:"column:join_date" json:"join_date"`
+	EmploymentStatus  *string `gorm:"column:employment_status" json:"employment_status"`
+	ContractStatus    *string `gorm:"column:contract_status" json:"contract_status"`
+	BankName          *string `gorm:"column:bank_name" json:"bank_name"`
+	BankAccountNumber *string `gorm:"column:bank_account_number" json:"bank_account_number"`
+	BankAccountName   *string `gorm:"column:bank_account_name" json:"bank_account_name"`
+	NPWP              *string `gorm:"column:npwp" json:"npwp"`
+	PTKP              *string `gorm:"column:ptkp" json:"ptkp"`
+	GroupCode         *string `gorm:"column:group_code" json:"group_code"`
+	GroupName         *string `gorm:"column:group_name" json:"group_name"`
+	GroupComponent    *string `gorm:"column:group_component" json:"group_component"`
+	GajiPokok         float64 `gorm:"column:gaji_pokok" json:"gaji_pokok"`
+	Premi             float64 `gorm:"column:premi" json:"premi"`
+	TjMasaKerja       float64 `gorm:"column:tj_masa_kerja" json:"tj_masa_kerja"`
+	Tunjangan         float64 `gorm:"column:tunjangan" json:"tunjangan"`
+	IsHRModified      bool    `gorm:"column:is_hr_modified" json:"is_hr_modified"`
+	HRModifiedBy      *int64  `gorm:"column:hr_modified_by" json:"hr_modified_by"`
+	HRModifiedAt      *string `gorm:"column:hr_modified_at" json:"hr_modified_at"`
+	CreatedAt         *string `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt         *string `gorm:"column:updated_at" json:"updated_at"`
 }
 
 var employeeUpdatableFields = map[string]bool{
@@ -156,6 +156,15 @@ func (h *handler) employeeStats(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, httpx.H{"data": map[string]any{"total": total}})
 }
 
+func employeeScopeMatches(r *http.Request, rowWorkBaseID int64) bool {
+	raw := r.URL.Query().Get("work_base_id")
+	if raw == "" {
+		return true
+	}
+	wbID, ok := parseID(raw)
+	return !ok || wbID == rowWorkBaseID
+}
+
 func (h *handler) loadEmployeeByID(id string) (*employeeRow, bool) {
 	row := employeeRow{}
 	if err := h.deps.DB.Table("spv_employee").Where("id = ? AND deleted_at IS NULL", id).Take(&row).Error; err != nil {
@@ -166,7 +175,7 @@ func (h *handler) loadEmployeeByID(id string) (*employeeRow, bool) {
 
 func (h *handler) showEmployee(w http.ResponseWriter, r *http.Request) {
 	row, ok := h.loadEmployeeByID(chi.URLParam(r, "id"))
-	if !ok {
+	if !ok || !employeeScopeMatches(r, row.WorkBaseID) {
 		httpx.Err(w, http.StatusNotFound, "Karyawan tidak ditemukan.")
 		return
 	}
@@ -238,13 +247,17 @@ func (h *handler) createEmployee(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) updateEmployee(w http.ResponseWriter, r *http.Request) {
 	row, ok := h.loadEmployeeByID(chi.URLParam(r, "id"))
-	if !ok {
+	if !ok || !employeeScopeMatches(r, row.WorkBaseID) {
 		httpx.Err(w, http.StatusNotFound, "Karyawan tidak ditemukan.")
 		return
 	}
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Data yang dikirim tidak valid.")
+		return
+	}
+	if wbID := bodyInt64(body, "work_base_id"); wbID > 0 && wbID != row.WorkBaseID {
+		httpx.Err(w, http.StatusNotFound, "Karyawan tidak ditemukan.")
 		return
 	}
 	updates := applyEmployeeUpdate(body)
@@ -329,7 +342,7 @@ func (h *handler) deactivateEmployee(w http.ResponseWriter, r *http.Request) {
 	_ = h.writeAudit(nil, auditEntry{
 		WorkBaseID: row.WorkBaseID, PayPeriodID: &row.PayPeriodID, Actor: actor,
 		Action: "UPDATE", Table: "spv_employee", RecordID: row.ID, RecordUUID: row.UUID,
-		Source: "manual",
+		Source:    "manual",
 		OldValues: map[string]any{"employment_status": row.EmploymentStatus},
 		NewValues: map[string]any{"employment_status": status},
 	})

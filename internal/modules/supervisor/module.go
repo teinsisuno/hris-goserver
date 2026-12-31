@@ -120,7 +120,7 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(view("view supervisor payroll breakdown")).Get("/api/v1/supervisor/payroll/breakdown", h.listPayrollBreakdown)
 		r.With(write("calculate supervisor payroll breakdown")).Post("/api/v1/supervisor/payroll/breakdown/calculate", h.payrollCalculate)
 		r.With(write("import supervisor payroll breakdown")).Post("/api/v1/supervisor/payroll/breakdown/import", h.payrollImport)
-		r.With(write("manage supervisor payroll breakdown"), auth.RequireRole("superadmin")).Put("/api/v1/supervisor/payroll/breakdown/{id}/revisi", h.payrollUpdateRevisi)
+		r.With(auth.RequireRole("superadmin")).Put("/api/v1/supervisor/payroll/breakdown/{id}/revisi", h.payrollUpdateRevisi)
 		r.With(view("export supervisor payroll breakdown")).Get("/api/v1/supervisor/payroll/breakdown/export", h.payrollExport)
 		r.With(view("print supervisor payroll breakdown")).Get("/api/v1/supervisor/payroll/breakdown/print", h.payrollPrint)
 		r.With(view("view supervisor payslips")).Get("/api/v1/supervisor/payroll/payslips", h.payrollPayslips)

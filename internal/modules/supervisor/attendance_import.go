@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/xuri/excelize/v2"
+	"gorm.io/gorm"
 
 	"hris/internal/auth"
 	"hris/internal/httpx"
@@ -36,9 +37,9 @@ type rosterInput struct {
 func normalizePrepareStatus(raw string) string {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	switch s {
-	case "", "hadir", "present", "h", "p":
+	case "hadir", "present", "h", "p":
 		return "present"
-	case "absent", "absen", "a", "alpa":
+	case "", "absent", "absen", "a", "alpa":
 		return "absent"
 	case "off", "libur_kerja":
 		return "off"
@@ -51,7 +52,10 @@ func normalizePrepareStatus(raw string) string {
 	case "sakit", "skt", "s":
 		return "sakit"
 	}
-	return s
+	if strings.HasPrefix(s, "c") || strings.HasPrefix(s, "i") || strings.HasPrefix(s, "s") {
+		return "leave"
+	}
+	return ""
 }
 
 func clampOvertimeMinutes(v int) int {
@@ -67,6 +71,12 @@ func clampOvertimeMinutes(v int) int {
 // applySupervisorAttendanceRules menerapkan aturan Supervisor: lembur kerja
 // maksimal 180 menit, lembur Minggu/holiday dihapus dan dipindah ke lm.
 func applySupervisorAttendanceRules(p prepareInput, r rosterInput) (status string, lembur, lm, late int) {
+	if strings.TrimSpace(p.Status) == "" {
+		if r.IsSun || r.IsHoliday {
+			return "off", 0, 0, p.LateMinutes
+		}
+		return "absent", 0, 0, p.LateMinutes
+	}
 	status = normalizePrepareStatus(p.Status)
 	late = p.LateMinutes
 	switch status {
@@ -77,7 +87,14 @@ func applySupervisorAttendanceRules(p prepareInput, r rosterInput) (status strin
 			lm += lembur
 			lembur = 0
 		}
+	case "absent", "off", "holiday", "leave", "izin", "sakit":
+		lembur, lm = 0, 0
 	default:
+		if p.Status == "" && (r.IsSun || r.IsHoliday) {
+			status = "off"
+		} else {
+			status = "absent"
+		}
 		lembur, lm = 0, 0
 	}
 	return status, lembur, lm, late
@@ -120,14 +137,24 @@ func (h *handler) importAttendance(w http.ResponseWriter, r *http.Request) {
 	ext := strings.ToLower(filepath.Ext(header.Filename))
 	switch ext {
 	case ".bin", ".dat":
-		res, err := h.importAttendanceBin(r, wb.ID, period)
+		var res attImportResult
+		err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+			var err error
+			res, err = h.withDB(tx).importAttendanceBin(r, wb.ID, period)
+			return err
+		})
 		if err != nil {
 			httpx.Err(w, http.StatusInternalServerError, "Import .bin gagal: "+err.Error())
 			return
 		}
 		httpx.JSON(w, http.StatusOK, httpx.H{"data": res, "message": "Import .bin selesai."})
 	case ".xls", ".xlsx":
-		res, err := h.importAttendanceExcel(r, file, wb.ID, period)
+		var res attImportResult
+		err := h.deps.DB.Transaction(func(tx *gorm.DB) error {
+			var err error
+			res, err = h.withDB(tx).importAttendanceExcel(r, file, wb.ID, period)
+			return err
+		})
 		if err != nil {
 			httpx.Err(w, http.StatusUnprocessableEntity, err.Error())
 			return
@@ -197,13 +224,15 @@ func (h *handler) upsertAttendanceRow(u attendanceUpsert) (string, error) {
 			return "", err
 		}
 		event = "UPDATE"
-		_ = h.writeAudit(nil, auditEntry{
+		if err := h.writeAudit(nil, auditEntry{
 			WorkBaseID: u.WorkBaseID, PayPeriodID: &u.PayPeriodID, Actor: u.Actor,
 			Action: "UPDATE", Table: "spv_att_snapshoot", RecordID: existing.ID, RecordUUID: existing.UUID,
 			BatchID: u.BatchID, Source: u.Source, NewValues: map[string]any{
 				"status": u.Status, "lembur": u.Lembur, "lm": u.LM, "data_source": u.Source,
 			},
-		})
+		}); err != nil {
+			return "", err
+		}
 		return "update", nil
 	}
 	uuid := newUUID()
@@ -221,14 +250,16 @@ func (h *handler) upsertAttendanceRow(u attendanceUpsert) (string, error) {
 	}
 	var id int64
 	_ = h.deps.DB.Raw(`SELECT id FROM spv_att_snapshoot WHERE uuid = ?`, uuid).Scan(&id).Error
-	_ = h.writeAudit(nil, auditEntry{
+	if err := h.writeAudit(nil, auditEntry{
 		WorkBaseID: u.WorkBaseID, PayPeriodID: &u.PayPeriodID, Actor: u.Actor,
 		Action: event, Table: "spv_att_snapshoot", RecordID: id, RecordUUID: uuid,
 		BatchID: u.BatchID, Source: u.Source, NewValues: map[string]any{
 			"employee_id": u.EmployeeID, "date": u.Date, "status": u.Status,
 			"lembur": u.Lembur, "lm": u.LM, "data_source": u.Source,
 		},
-	})
+	}); err != nil {
+		return "", err
+	}
 	return "insert", nil
 }
 
@@ -389,7 +420,7 @@ func (h *handler) importAttendanceExcel(r *http.Request, file io.Reader, workBas
 	var members []member
 	if err := h.deps.DB.Raw(`SELECT employee_id, COALESCE(employee_code,'') AS employee_code,
 		name, COALESCE(nip,'') AS nip
-		FROM spv_employee WHERE work_base_id = ? AND deleted_at IS NULL`, workBaseID).Scan(&members).Error; err != nil {
+		FROM spv_employee WHERE work_base_id = ? AND pay_period_id = ? AND deleted_at IS NULL`, workBaseID, period.ID).Scan(&members).Error; err != nil {
 		return res, err
 	}
 	byPin := map[string]member{}

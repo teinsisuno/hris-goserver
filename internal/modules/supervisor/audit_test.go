@@ -22,7 +22,7 @@ func TestMaskActorSuperadminHRBranch(t *testing.T) {
 func TestAuditEntryBuildsRealActorAndDisplay(t *testing.T) {
 	period := int64(7)
 	row, err := buildAuditRow(auditEntry{
-		WorkBaseID: 3,
+		WorkBaseID:  3,
 		PayPeriodID: &period,
 		Actor:       &auth.User{ID: 99, Name: "Boss", IsSuperadmin: true},
 		Action:      "UPDATE",

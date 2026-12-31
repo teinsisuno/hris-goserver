@@ -30,25 +30,25 @@ type payrollInput struct {
 }
 
 type payrollRow struct {
-	Gaji          float64
-	Tunjangan     float64
-	TjMasaKerja   float64
-	UpahLembur    float64
-	PremiHadir    float64
-	GajiKotor     float64
-	PotKehadiran  float64
-	Pblt          float64
-	GajiBersih    float64
-	LM            float64
-	LMCount       float64
-	LemburCount   float64
-	HariKerja     float64
-	BpjsTk        float64
-	BpjsKs        float64
-	BpjsPen       float64
-	PPh           float64
-	Cashbon       float64
-	Revisi        float64
+	Gaji         float64
+	Tunjangan    float64
+	TjMasaKerja  float64
+	UpahLembur   float64
+	PremiHadir   float64
+	GajiKotor    float64
+	PotKehadiran float64
+	Pblt         float64
+	GajiBersih   float64
+	LM           float64
+	LMCount      float64
+	LemburCount  float64
+	HariKerja    float64
+	BpjsTk       float64
+	BpjsKs       float64
+	BpjsPen      float64
+	PPh          float64
+	Cashbon      float64
+	Revisi       float64
 }
 
 func round2Payroll(v float64) float64 {
@@ -120,22 +120,22 @@ type payrollResult struct {
 }
 
 type payrollMember struct {
-	EmployeeID     int64    `gorm:"column:employee_id"`
-	EmployeeCode   *string  `gorm:"column:employee_code"`
-	Name           string   `gorm:"column:name"`
-	Gender         *string  `gorm:"column:gender"`
-	DepartmentName *string  `gorm:"column:department_name"`
-	PositionName   *string  `gorm:"column:position_name"`
-	JoinDate       *string  `gorm:"column:join_date"`
-	BankName       *string  `gorm:"column:bank_name"`
-	BankAccountNo  *string  `gorm:"column:bank_account_number"`
-	BankAccountNm  *string  `gorm:"column:bank_account_name"`
-	GroupCode      *string  `gorm:"column:group_code"`
-	GroupComponent *string  `gorm:"column:group_component"`
-	GajiPokok      float64  `gorm:"column:gaji_pokok"`
-	Premi          float64  `gorm:"column:premi"`
-	TjMasaKerja    float64  `gorm:"column:tj_masa_kerja"`
-	Tunjangan      float64  `gorm:"column:tunjangan"`
+	EmployeeID     int64   `gorm:"column:employee_id"`
+	EmployeeCode   *string `gorm:"column:employee_code"`
+	Name           string  `gorm:"column:name"`
+	Gender         *string `gorm:"column:gender"`
+	DepartmentName *string `gorm:"column:department_name"`
+	PositionName   *string `gorm:"column:position_name"`
+	JoinDate       *string `gorm:"column:join_date"`
+	BankName       *string `gorm:"column:bank_name"`
+	BankAccountNo  *string `gorm:"column:bank_account_number"`
+	BankAccountNm  *string `gorm:"column:bank_account_name"`
+	GroupCode      *string `gorm:"column:group_code"`
+	GroupComponent *string `gorm:"column:group_component"`
+	GajiPokok      float64 `gorm:"column:gaji_pokok"`
+	Premi          float64 `gorm:"column:premi"`
+	TjMasaKerja    float64 `gorm:"column:tj_masa_kerja"`
+	Tunjangan      float64 `gorm:"column:tunjangan"`
 }
 
 func (h *handler) calculatePayrollScope(tx *gorm.DB, workBaseID, payPeriodID int64, actor *auth.User) (payrollResult, error) {
@@ -187,13 +187,30 @@ func (h *handler) calculatePayrollScope(tx *gorm.DB, workBaseID, payPeriodID int
 			ID           int64
 			UUID         string
 			IsHRModified bool
+			BpjsTk       float64 `gorm:"column:bpjs_tk"`
+			BpjsKs       float64 `gorm:"column:bpjs_ks"`
+			BpjsPen      float64 `gorm:"column:bpjs_pen"`
+			Pph          float64 `gorm:"column:pph"`
+			Cashbon      float64 `gorm:"column:cashbon"`
+			Revisi       float64 `gorm:"column:revisi"`
 		}{}
-		_ = tx.Raw(`SELECT id, uuid, is_hr_modified FROM spv_payroll_snapshoot
+		_ = tx.Raw(`SELECT id, uuid, is_hr_modified, bpjs_tk, bpjs_ks, bpjs_pen, pph, cashbon, revisi
+			FROM spv_payroll_snapshoot
 			WHERE work_base_id = ? AND pay_period_id = ? AND employee_id = ? AND segment = ''`,
 			workBaseID, payPeriodID, m.EmployeeID).Scan(&existing).Error
 		if existing.ID > 0 && existing.IsHRModified {
 			res.Skipped++
 			continue
+		}
+		if existing.ID > 0 {
+			// Pertahankan potongan/revisi yang sudah ada (mis. hasil import) saat hitung ulang.
+			row = calculatePayroll(payrollInput{
+				FixedDays: float64(fixedDays),
+				GajiPokok: m.GajiPokok, Premi: m.Premi, TjMasaKerja: m.TjMasaKerja, Tunjangan: m.Tunjangan,
+				HariKerja: hariKerja, LemburCount: agg.LemburCount, LMCount: agg.LMCount, Groups: groups,
+				BpjsTk: existing.BpjsTk, BpjsKs: existing.BpjsKs, BpjsPen: existing.BpjsPen,
+				PPh: existing.Pph, Cashbon: existing.Cashbon, Revisi: existing.Revisi,
+			})
 		}
 		groupCodesJSON := ""
 		if m.GroupComponent != nil {

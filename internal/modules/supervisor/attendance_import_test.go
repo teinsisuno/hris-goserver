@@ -30,6 +30,21 @@ func TestSupervisorAttendanceRulesCapAndRemoveHolidayOvertime(t *testing.T) {
 	}
 }
 
+func TestApplyRulesEmptyPrepareIsNotPresent(t *testing.T) {
+	status, lembur, lm, _ := applySupervisorAttendanceRules(prepareInput{}, rosterInput{})
+	if status != "absent" || lembur != 0 || lm != 0 {
+		t.Fatalf("prepare kosong = %s/%d/%d, want absent/0/0", status, lembur, lm)
+	}
+	status, _, _, _ = applySupervisorAttendanceRules(prepareInput{}, rosterInput{IsSun: true})
+	if status != "off" {
+		t.Fatalf("prepare kosong hari Minggu = %s, want off", status)
+	}
+	status, _, _, _ = applySupervisorAttendanceRules(prepareInput{Status: "kode-aneh"}, rosterInput{})
+	if status != "absent" {
+		t.Fatalf("status tidak dikenal = %s, want absent", status)
+	}
+}
+
 func TestAttendanceImportRejectsInvalidExtension(t *testing.T) {
 	h := &handler{}
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/supervisor/attendance/import", nil)

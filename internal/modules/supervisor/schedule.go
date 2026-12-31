@@ -233,25 +233,25 @@ func (h *handler) listRoster(w http.ResponseWriter, r *http.Request) {
 	var total int64
 	q.Count(&total)
 	type row struct {
-		ID               int64   `json:"id"`
-		EmployeeID       int64   `json:"employee_id"`
-		EmployeeCode     *string `json:"employee_code"`
-		Name             *string `json:"name"`
-		Date             string  `json:"date"`
-		WorkPatternID    *int64  `json:"work_pattern_id"`
-		WorkPatternCode  *string `json:"work_pattern_code"`
-		ShiftID          *int64  `json:"shift_id"`
-		ShiftCode        *string `json:"shift_code"`
-		ExternalCode     *string `json:"external_code"`
+		ID                int64   `json:"id"`
+		EmployeeID        int64   `json:"employee_id"`
+		EmployeeCode      *string `json:"employee_code"`
+		Name              *string `json:"name"`
+		Date              string  `json:"date"`
+		WorkPatternID     *int64  `json:"work_pattern_id"`
+		WorkPatternCode   *string `json:"work_pattern_code"`
+		ShiftID           *int64  `json:"shift_id"`
+		ShiftCode         *string `json:"shift_code"`
+		ExternalCode      *string `json:"external_code"`
 		OriginalShiftCode *string `json:"original_shift_code"`
-		WorkHourStart    *string `json:"work_hour_start"`
-		WorkHourEnd      *string `json:"work_hour_end"`
-		IsRemapped       bool    `json:"is_remapped"`
-		IsSun            bool    `json:"is_sun"`
-		IsSat            bool    `json:"is_sat"`
-		IsHoliday        bool    `json:"is_holiday"`
-		IsHalfDay        bool    `json:"is_half_day"`
-		IsHRModified     bool    `json:"is_hr_modified"`
+		WorkHourStart     *string `json:"work_hour_start"`
+		WorkHourEnd       *string `json:"work_hour_end"`
+		IsRemapped        bool    `json:"is_remapped"`
+		IsSun             bool    `json:"is_sun"`
+		IsSat             bool    `json:"is_sat"`
+		IsHoliday         bool    `json:"is_holiday"`
+		IsHalfDay         bool    `json:"is_half_day"`
+		IsHRModified      bool    `json:"is_hr_modified"`
 	}
 	rows := []row{}
 	if err := q.Order("date, name").Limit(f.PerPage).Offset((f.Page - 1) * f.PerPage).Scan(&rows).Error; err != nil {
@@ -408,13 +408,20 @@ func (h *handler) generateRoster(w http.ResponseWriter, r *http.Request) {
 			WHERE work_base_id = ? AND pay_period_id = ? AND employee_id = ? AND deleted_at IS NULL LIMIT 1`,
 			body.WorkBaseID, body.PayPeriodID, empID).Scan(&emp).Error
 		if existing.ID > 0 {
-			_ = h.deps.DB.Exec(`UPDATE spv_schedule_roster SET shift_id = ?, shift_code = ?, external_code = ?,
+			if err := h.deps.DB.Exec(`UPDATE spv_schedule_roster SET shift_id = ?, shift_code = ?, external_code = ?,
 				original_shift_code = ?, original_work_hour_start = NULLIF(?, ''), original_work_hour_end = NULLIF(?, ''),
 				work_hour_start = NULLIF(?, ''), work_hour_end = NULLIF(?, ''), is_remapped = ?,
 				is_hr_modified = 1, hr_modified_by = ?, hr_modified_at = NOW(), updated_at = NOW()
 				WHERE id = ?`,
 				shift.ID, shiftCode, derefStr(shift.ExternalCode), shiftCode, origStart, origEnd,
-				start, end, remappedInt, actorID, existing.ID).Error
+				start, end, remappedInt, actorID, existing.ID).Error; err != nil {
+				continue
+			}
+			_ = h.writeAudit(nil, auditEntry{
+				WorkBaseID: body.WorkBaseID, PayPeriodID: &body.PayPeriodID, Actor: actor,
+				Action: "UPDATE", Table: "spv_schedule_roster", RecordID: existing.ID,
+				Source: "manual", NewValues: map[string]any{"employee_id": empID, "date": date, "shift_code": shiftCode},
+			})
 			updated++
 			continue
 		}
@@ -484,8 +491,8 @@ func (h *handler) importRoster(w http.ResponseWriter, r *http.Request) {
 	items := make([]map[string]any, 0, len(data))
 	for _, row := range data {
 		var emp struct {
-			EmployeeID int64   `gorm:"column:employee_id"`
-			PeriodID   int64   `gorm:"column:pay_period_id"`
+			EmployeeID int64 `gorm:"column:employee_id"`
+			PeriodID   int64 `gorm:"column:pay_period_id"`
 		}
 		if err := h.deps.DB.Raw(`SELECT employee_id, pay_period_id FROM spv_employee
 			WHERE work_base_id = ? AND deleted_at IS NULL AND (nip = ? OR employee_code = ?)
