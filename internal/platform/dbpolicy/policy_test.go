@@ -350,3 +350,35 @@ func TestDefaultRegistryAttendanceTables(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultRegistrySupervisorTables(t *testing.T) {
+	r := DefaultRegistry()
+	for _, table := range []string{
+		"spv_employee", "spv_employee_contract", "spv_wp_shift",
+		"spv_schedule_roster", "spv_leave_request", "spv_att_snapshoot",
+		"spv_payroll_snapshoot", "spv_audit_logs",
+	} {
+		rule, ok := r.Rule(table)
+		if !ok {
+			t.Fatalf("table %s tidak terdaftar", table)
+		}
+		if rule.Owner != OwnerSupervisor {
+			t.Errorf("%s owner = %s, want %s", table, rule.Owner, OwnerSupervisor)
+		}
+		if rule.ReadAll {
+			t.Errorf("%s harus ReadAll=false (khusus Supervisor)", table)
+		}
+		if err := r.CheckWrite(OwnerSupervisor, table, nil); err != nil {
+			t.Errorf("supervisor harus boleh menulis %s: %v", table, err)
+		}
+		if err := r.CheckWrite(OwnerEmployee, table, nil); !errors.Is(err, ErrForbidden) {
+			t.Errorf("employee tidak boleh menulis %s, err = %v", table, err)
+		}
+	}
+	if err := r.CheckWrite(OwnerSupervisor, "employees", nil); !errors.Is(err, ErrForbidden) {
+		t.Errorf("supervisor tidak boleh menulis employees, err = %v", err)
+	}
+	if err := r.CheckRead(OwnerSupervisor, "departments", nil); err != nil {
+		t.Errorf("supervisor harus boleh membaca departments: %v", err)
+	}
+}

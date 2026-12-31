@@ -253,6 +253,16 @@ func DefaultRegistry() *Registry {
 	// M12 Report: the module owns report configuration. Reports read source
 	// tables through the owning module's read service, never by writing them.
 	mustRegister(r, Rule{Table: "report_configs", Owner: OwnerReport, ReadAll: true})
+	// Engine Supervisor: tabel spv_* milik Supervisor sendiri di database yang
+	// sama. Modul lain tidak boleh membaca/menulisnya; Supervisor membaca tabel
+	// Core lewat aturan ReadAll masing-masing pemilik.
+	for _, table := range []string{
+		"spv_employee", "spv_employee_contract", "spv_wp_shift",
+		"spv_schedule_roster", "spv_leave_request", "spv_att_snapshoot",
+		"spv_payroll_snapshoot", "spv_audit_logs",
+	} {
+		mustRegister(r, Rule{Table: table, Owner: OwnerSupervisor})
+	}
 	return r
 }
 

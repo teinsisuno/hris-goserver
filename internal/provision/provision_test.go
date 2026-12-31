@@ -39,7 +39,7 @@ func TestProvisionFreshDatabase(t *testing.T) {
 
 	want := Result{
 		Database:         dbName,
-		Tables:           118,
+		Tables:           125,
 		Roles:            8,
 		Permissions:      199,
 		RolePermissions:  590,
