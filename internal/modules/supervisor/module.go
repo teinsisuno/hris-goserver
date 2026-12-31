@@ -55,6 +55,28 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(write("manage supervisor employee grouping")).Post("/api/v1/supervisor/employee-data/karyawan-group/preview-import", h.employeeGroupImport)
 		r.With(write("manage supervisor employee grouping")).Post("/api/v1/supervisor/employee-data/karyawan-group/import", h.employeeGroupImport)
 		r.With(write("manage supervisor employee grouping")).Delete("/api/v1/supervisor/employee-data/karyawan-group/{employee_id}", h.deleteEmployeeGroup)
+
+		// Schedule: work pattern, shift, roster
+		r.With(view("manage supervisor work schedules")).Get("/api/v1/supervisor/schedule/work-pattern-types", h.workPatternTypes)
+		r.With(view("manage supervisor work schedules")).Get("/api/v1/supervisor/schedule/work-patterns", h.listWorkPatterns)
+		r.With(write("manage supervisor work schedules")).Post("/api/v1/supervisor/schedule/work-patterns", h.createWorkPattern)
+		r.With(view("manage supervisor work schedules")).Get("/api/v1/supervisor/schedule/work-patterns/{id}", h.getWpShift)
+		r.With(write("manage supervisor work schedules")).Put("/api/v1/supervisor/schedule/work-patterns/{id}", h.updateWpShift)
+		r.With(write("manage supervisor work schedules")).Delete("/api/v1/supervisor/schedule/work-patterns/{id}", h.deleteWpShift)
+		r.With(view("manage supervisor shifts")).Get("/api/v1/supervisor/schedule/shifts", h.listShifts)
+		r.With(write("manage supervisor shifts")).Post("/api/v1/supervisor/schedule/shifts", h.createShift)
+		r.With(view("manage supervisor shifts")).Get("/api/v1/supervisor/schedule/shifts/{id}", h.getWpShift)
+		r.With(write("manage supervisor shifts")).Put("/api/v1/supervisor/schedule/shifts/{id}", h.updateWpShift)
+		r.With(write("manage supervisor shifts")).Delete("/api/v1/supervisor/schedule/shifts/{id}", h.deleteWpShift)
+		r.With(view("manage roster autolog")).Get("/api/v1/supervisor/schedule/roster", h.listRoster)
+		r.With(write("manage roster autolog")).Post("/api/v1/supervisor/schedule/roster/update", h.updateRoster)
+		r.With(write("manage roster autolog")).Post("/api/v1/supervisor/schedule/roster/generate", h.generateRoster)
+		r.With(write("manage roster autolog")).Post("/api/v1/supervisor/schedule/roster/import", h.importRoster)
+		r.With(view("manage roster autolog")).Get("/api/v1/supervisor/attendance/roster", h.listRoster)
+		r.With(write("manage roster autolog")).Post("/api/v1/supervisor/attendance/roster/adjustment", h.updateRoster)
+		r.With(write("manage roster autolog")).Post("/api/v1/supervisor/attendance/roster/holiday", h.updateRosterHoliday)
+		r.With(write("manage roster autolog")).Post("/api/v1/supervisor/attendance/roster/update-schedule", h.updateRoster)
+		r.With(write("manage roster autolog")).Post("/api/v1/supervisor/attendance/roster/update", h.updateRoster)
 	})
 }
 
