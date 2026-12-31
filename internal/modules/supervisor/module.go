@@ -90,6 +90,8 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(write("manage supervisor data")).Delete("/api/v1/supervisor/leave/requests/{id}", h.deleteLeaveRequest)
 
 		// Attendance
+		r.With(view("import supervisor attendance")).Get("/api/v1/supervisor/attendance/import", h.attendanceImportInfo)
+		r.With(write("import supervisor attendance")).Post("/api/v1/supervisor/attendance/import", h.importAttendance)
 		r.With(view("view supervisor attendance")).Get("/api/v1/supervisor/attendance/absensi", h.listAbsensi)
 		r.With(view("view supervisor attendance")).Get("/api/v1/supervisor/attendance/absensi/employees", h.attendanceAbsensiEmployees)
 		r.With(view("export supervisor attendance")).Get("/api/v1/supervisor/attendance/absensi/export", h.exportAttendanceSummary)
