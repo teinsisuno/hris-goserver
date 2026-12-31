@@ -29,9 +29,9 @@ func TestManualPayrollColumns(t *testing.T) {
 	if revisi != 0 || pph != 0 || potongan != 0 {
 		t.Fatalf("split A default = (%v,%v,%v), want (0,0,0)", revisi, pph, potongan)
 	}
-	// Split segmen B: perilaku lama (komponen deduction), manual tidak dipakai.
+	// Split segmen B: revisi tetap dari kolom manual member; potongan komponen.
 	revisi, pph, potongan = manualPayrollColumns(true, "B", 1000, 200, -50000, 75000)
-	if revisi != 0 || pph != 1000 || potongan != 200 {
-		t.Fatalf("split B = (%v,%v,%v), want (0,1000,200)", revisi, pph, potongan)
+	if revisi != -50000 || pph != 1000 || potongan != 200 {
+		t.Fatalf("split B = (%v,%v,%v), want (-50000,1000,200)", revisi, pph, potongan)
 	}
 }

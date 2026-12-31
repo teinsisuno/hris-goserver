@@ -2,15 +2,6 @@ package payroll
 
 import "testing"
 
-func TestPremiOnly(t *testing.T) {
-	if got := premiOnly(2500000, 400000); got != 2100000 {
-		t.Fatalf("premiOnly = %v, want 2100000", got)
-	}
-	if got := premiOnly(100000, 150000); got != 0 {
-		t.Fatalf("premiOnly negatif harus 0, got %v", got)
-	}
-}
-
 func TestPotPremiAmount(t *testing.T) {
 	cases := []struct {
 		name     string

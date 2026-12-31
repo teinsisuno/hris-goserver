@@ -56,7 +56,13 @@ function commit() {
     labels[section.key] = section.label.trim() || section.key
   }
 
-  emit('update:config', { sections: sectionsMap, section_labels: labels })
+  emit('update:config', {
+    sections: sectionsMap,
+    section_labels: labels,
+    lm_groups: [...lmGroups.value],
+    lm_count_groups: [...lmCountGroups.value],
+    lembur_count_groups: [...lemburCountGroups.value],
+  })
 }
 
 // ── Kelola section ──
@@ -125,6 +131,48 @@ function assignGroup(code, key) {
 
   commit()
 }
+
+// ── Tampilan LM / LM COUNT / LEMBUR COUNT ──
+// Bila konfigurasi belum punya kunci ini, pakai perilaku lama: ALL IN tidak
+// menampilkan ketiganya, DRIVER tidak menampilkan lembur_count.
+const lmGroups = ref([])
+const lmCountGroups = ref([])
+const lemburCountGroups = ref([])
+
+function codesFromConfig(value) {
+  return Array.isArray(value) ? value.map(String) : null
+}
+
+function syncVisibility(config) {
+  const cfg = config || {}
+  const lm = codesFromConfig(cfg.lm_groups)
+  const lmCount = codesFromConfig(cfg.lm_count_groups)
+  const lemburCount = codesFromConfig(cfg.lembur_count_groups)
+  const all = groupRows.value.map((row) => row.code)
+  const legacy = {
+    lm: all.filter((code) => code !== 'ALL IN'),
+    lmCount: all.filter((code) => code !== 'ALL IN'),
+    lemburCount: all.filter((code) => code !== 'ALL IN' && code !== 'DRIVER'),
+  }
+  lmGroups.value = lm ?? legacy.lm
+  lmCountGroups.value = lmCount ?? legacy.lmCount
+  lemburCountGroups.value = lemburCount ?? legacy.lemburCount
+}
+
+watch(
+  () => [props.config, props.groupOptions],
+  () => syncVisibility(props.config),
+  { deep: true, immediate: true },
+)
+
+function toggleVisibility(field, code, checked) {
+  const target = field === 'lm' ? lmGroups : field === 'lm_count' ? lmCountGroups : lemburCountGroups
+  const next = new Set(target.value)
+  if (checked) next.add(code)
+  else next.delete(code)
+  target.value = [...next]
+  commit()
+}
 </script>
 
 <template>
@@ -183,6 +231,66 @@ function assignGroup(code, key) {
         salah satu section yang ikut payroll; grup “belum ditempatkan” tidak
         dihitung dan tidak muncul di tabel maupun berkas transfer.
       </p>
+    </div>
+
+    <!-- ── Tampilan LM / Lembur ──────────────────────── -->
+    <div class="rounded-md border border-(--border-soft) p-3 space-y-2">
+      <p class="text-sm font-medium text-(--text-main)">Tampilan LM, LM Count &amp; Lembur Count</p>
+      <p class="ui-help">
+        Centang grup karyawan yang nilai LM, LM Count, atau Lembur Count-nya ingin
+        ditampilkan di tabel payroll. Grup yang tidak dicentang ditulis 0 pada kolom tersebut.
+      </p>
+
+      <div v-if="groupRows.length === 0" class="text-xs italic text-(--text-muted)">
+        Belum ada grup karyawan pada label payroll aktif.
+      </div>
+
+      <div v-else class="overflow-x-auto">
+        <table class="ui-table">
+          <thead>
+            <tr>
+              <th>Grup</th>
+              <th class="w-20 text-center">LM</th>
+              <th class="w-24 text-center">LM COUNT</th>
+              <th class="w-28 text-center">LEMBUR COUNT</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="group in groupRows" :key="group.code">
+              <td>
+                <span class="font-medium text-(--text-main)">{{ group.code }}</span>
+                <span v-if="group.name && group.name !== group.code" class="ml-1 text-xs text-(--text-muted)">
+                  {{ group.name }}
+                </span>
+              </td>
+              <td class="text-center">
+                <input
+                  type="checkbox"
+                  :checked="lmGroups.includes(group.code)"
+                  :aria-label="`Tampilkan LM untuk grup ${group.code}`"
+                  @change="toggleVisibility('lm', group.code, $event.target.checked)"
+                />
+              </td>
+              <td class="text-center">
+                <input
+                  type="checkbox"
+                  :checked="lmCountGroups.includes(group.code)"
+                  :aria-label="`Tampilkan LM COUNT untuk grup ${group.code}`"
+                  @change="toggleVisibility('lm_count', group.code, $event.target.checked)"
+                />
+              </td>
+              <td class="text-center">
+                <input
+                  type="checkbox"
+                  :checked="lemburCountGroups.includes(group.code)"
+                  :aria-label="`Tampilkan LEMBUR COUNT untuk grup ${group.code}`"
+                  @change="toggleVisibility('lembur_count', group.code, $event.target.checked)"
+                />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
 
     <!-- ── Penempatan grup ────────────────────────────── -->

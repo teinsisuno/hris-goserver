@@ -171,7 +171,7 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 		if hk > 0 {
 			ratePerHari = rec.GajiPokok / float64(fixedWorkDay)
 		}
-		potKehadiran := math.Round(rec.DeductDay * ratePerHari)
+		potKehadiran := rec.PotKehadiran
 
 		groups := []string{}
 		if gc := h.employeeGroupCode(rec.EmployeeID); gc != "" {
@@ -191,7 +191,7 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 				premiDays = potPremiDaysA
 			}
 		}
-		potPremi := potPremiAmount(premiOnly(rec.Premi, rec.Insentif), fixedWorkDay, premiDays[rec.EmployeeID])
+		potPremi := potPremiAmount(rec.Premi, fixedWorkDay, premiDays[rec.EmployeeID])
 
 		item := map[string]any{
 			"id":                  rec.ID,
@@ -245,7 +245,7 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 			if other.Segment == "B" {
 				otherPremiDays = potPremiDaysB
 			}
-			otherPotPremi := potPremiAmount(premiOnly(other.Premi, other.Insentif), fixedWorkDay, otherPremiDays[other.EmployeeID])
+			otherPotPremi := potPremiAmount(other.Premi, fixedWorkDay, otherPremiDays[other.EmployeeID])
 			item["other_segment"] = map[string]any{
 				"segment":       other.Segment,
 				"gaji_pokok":    other.GajiPokok,
@@ -270,7 +270,7 @@ func (h *handler) payslipIndex(w http.ResponseWriter, r *http.Request) {
 				"bpjs_pen":      other.BpjsPen,
 				"pph":           other.Pph,
 				"cashbon":       other.Cashbon,
-				"pot_kehadiran": math.Round(other.DeductDay * otherRate),
+				"pot_kehadiran": other.PotKehadiran,
 				"potongan_lain": other.PotonganLain,
 				"pot_bank":      other.PotonganLain,
 				"pot_premi":     otherPotPremi,
@@ -427,24 +427,15 @@ func (h *handler) documentProfile() (any, any) {
 	return companyPayload, branchPayload
 }
 
-// premiOnly removes the insentif portion from pay_records.premi, which
-// stores PREMI + INSENTIF combined.
-func premiOnly(premi, insentif float64) float64 {
-	out := premi - insentif
-	if out < 0 {
-		return 0
-	}
-	return out
-}
-
 // potPremiAmount returns the premi deduction for the attendance anomalies in
 // one period/segment: half days count 0.5 and day rows with hari_kerja -1
-// count 1 full day. The rate is based on premi only (excluding insentif).
-func potPremiAmount(premiOnlyValue float64, fixedWorkDay int, deductionDays float64) float64 {
-	if fixedWorkDay <= 0 || premiOnlyValue <= 0 || deductionDays <= 0 {
+// count 1 full day. The rate is based on pay_records.premi (pure premi;
+// insentif is stored in its own column).
+func potPremiAmount(premiValue float64, fixedWorkDay int, deductionDays float64) float64 {
+	if fixedWorkDay <= 0 || premiValue <= 0 || deductionDays <= 0 {
 		return 0
 	}
-	return round2(deductionDays * (premiOnlyValue / float64(fixedWorkDay)))
+	return round2(deductionDays * (premiValue / float64(fixedWorkDay)))
 }
 
 // attendancePotPremiDays sums attendance hari_kerja anomalies per employee:

@@ -56,8 +56,11 @@ func TestPayrollAmountsMapsComponentsToPayRecordColumns(t *testing.T) {
 	if amounts.GajiPokok != 5_000_000 {
 		t.Errorf("GajiPokok = %v", amounts.GajiPokok)
 	}
-	if amounts.Premi != 500_000 {
-		t.Errorf("Premi = %v", amounts.Premi)
+	if amounts.Premi != 300_000 {
+		t.Errorf("Premi = %v, want 300000 (tanpa insentif)", amounts.Premi)
+	}
+	if amounts.Insentif != 200_000 {
+		t.Errorf("Insentif = %v, want 200000", amounts.Insentif)
 	}
 	if amounts.Tunjangan != 550_000 {
 		t.Errorf("Tunjangan = %v", amounts.Tunjangan)

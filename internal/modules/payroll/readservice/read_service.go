@@ -949,6 +949,7 @@ func resolveComponentValues(defs []componentDef, record map[string]float64, tenu
 
 // PayrollAmounts maps resolved component values to the fixed pay_records
 // columns. ComponentTypes supplies salary_components.type (allowance/deduction).
+// PREMI and INSENTIF are kept in separate columns: insentif is not part of premi.
 func PayrollAmounts(values map[string]float64, componentTypes map[string]ComponentMeta) PayrollAmountsResult {
 	out := PayrollAmountsResult{}
 	for rawCode, value := range values {
@@ -956,8 +957,10 @@ func PayrollAmounts(values map[string]float64, componentTypes map[string]Compone
 		switch code {
 		case "GAJI_POKOK":
 			out.GajiPokok += value
-		case "PREMI", "INSENTIF":
+		case "PREMI":
 			out.Premi += value
+		case "INSENTIF":
+			out.Insentif += value
 		case "TUNJANGAN_MASA_KERJA":
 			out.TJMasaKerja += value
 		case "TUNJANGAN", "TUNJANGAN_LAIN", "EXTRA_1", "EXTRA_2":
@@ -981,6 +984,7 @@ type ComponentMeta struct {
 type PayrollAmountsResult struct {
 	GajiPokok    float64
 	Premi        float64
+	Insentif     float64
 	TJMasaKerja  float64
 	Tunjangan    float64
 	PotonganLain float64

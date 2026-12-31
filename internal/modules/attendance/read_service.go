@@ -24,6 +24,7 @@ type PrepareRef struct {
 	LMCount       int
 	Overtime      int
 	OvertimeCount int
+	HariKerja     float64
 }
 
 // PreparesBetween returns one prepare row per employee/date in the range.
@@ -33,16 +34,18 @@ func (s *ReadService) PreparesBetween(employeeID int64, start, end string) ([]Pr
 		return out, nil
 	}
 	var rows []struct {
-		Date          string `gorm:"column:date"`
-		Status        string `gorm:"column:status"`
-		LM            int    `gorm:"column:lm"`
-		LMCount       int    `gorm:"column:lm_count"`
-		Overtime      int    `gorm:"column:overtime"`
-		OvertimeCount int    `gorm:"column:overtime_count"`
+		Date          string  `gorm:"column:date"`
+		Status        string  `gorm:"column:status"`
+		LM            int     `gorm:"column:lm"`
+		LMCount       int     `gorm:"column:lm_count"`
+		Overtime      int     `gorm:"column:overtime"`
+		OvertimeCount int     `gorm:"column:overtime_count"`
+		HariKerja     float64 `gorm:"column:hari_kerja"`
 	}
 	err := s.db.Raw(`SELECT DATE_FORMAT(date,'%Y-%m-%d') AS date, status,
 			COALESCE(lm,0) AS lm, COALESCE(lm_count,0) AS lm_count,
-			COALESCE(overtime,0) AS overtime, COALESCE(overtime_count,0) AS overtime_count
+			COALESCE(overtime,0) AS overtime, COALESCE(overtime_count,0) AS overtime_count,
+			COALESCE(hari_kerja,0) AS hari_kerja
 		FROM att_prepares
 		WHERE employee_id = ? AND deleted_at IS NULL AND date BETWEEN ? AND ?
 		ORDER BY date`, employeeID, start, end).Scan(&rows).Error
@@ -58,6 +61,7 @@ func (s *ReadService) PreparesBetween(employeeID int64, start, end string) ([]Pr
 			LMCount:       row.LMCount,
 			Overtime:      row.Overtime,
 			OvertimeCount: row.OvertimeCount,
+			HariKerja:     row.HariKerja,
 		})
 	}
 	return out, nil

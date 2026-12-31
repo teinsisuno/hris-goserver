@@ -422,7 +422,8 @@ const isSplit = computed(() => selectedPeriod.value?.is_split ?? false)
 const isMajaTemplate = computed(() => payslipTemplate.value === 'maja')
 
 function majaPremiHadir(record) {
-  return Math.max(0, (Number(record.premi) || 0) - (Number(record.insentif) || 0))
+  // pay_records.premi sudah premi murni (insentif punya kolom sendiri).
+  return Number(record.premi) || 0
 }
 
 function rowPotongan(record) {
@@ -621,12 +622,12 @@ function buildNormalSlipData(r) {
   const deductDays = r.deduct_day || 0
   const potKehadiran = r.pot_kehadiran || Math.round(deductDays * ratePerHari)
   const insentif = r.insentif || 0
-  const premiOnly = Math.max(0, (r.premi || 0) - insentif)
+  const premi = r.premi || 0
   const potBank = r.pot_bank || 0
   const potPremi = r.pot_premi || 0
 
-  const subTotalEarnings = hkAmount + r.tj_masa_kerja + r.tunjangan + r.premi_hadir + r.upah_lembur + (r.revisi || 0)
-  const subTotalEarningsMaja = hkAmount + r.tj_masa_kerja + r.tunjangan + premiOnly + insentif + r.upah_lembur + (r.revisi || 0)
+  const subTotalEarnings = hkAmount + r.tj_masa_kerja + r.tunjangan + r.premi_hadir + insentif + r.upah_lembur + (r.revisi || 0)
+  const subTotalEarningsMaja = hkAmount + r.tj_masa_kerja + r.tunjangan + premi + insentif + r.upah_lembur + (r.revisi || 0)
   const subTotalDeduction = r.bpjs_tk + r.bpjs_ks + r.bpjs_pen + r.pph + r.cashbon + potKehadiran
   const subTotalDeductionMaja = subTotalDeduction + potBank + potPremi
 
@@ -643,8 +644,7 @@ function buildNormalSlipData(r) {
     hkAmount: Math.round(hkAmount),
     tjMasaKerja: r.tj_masa_kerja,
     tunjangan: r.tunjangan,
-    premi: r.premi || 0,
-    premiOnly,
+    premi,
     insentif,
     premiHadir: r.premi_hadir,
     overtimeHours: ((r.lm_count || 0) + (r.lembur_count || 0)) / 60,
@@ -675,12 +675,12 @@ function buildSplitPartData(r, part) {
   const deductDays = r.deduct_day || 0
   const potKehadiran = r.pot_kehadiran || Math.round(deductDays * ratePerHari)
   const insentif = r.insentif || 0
-  const premiOnly = Math.max(0, (r.premi || 0) - insentif)
+  const premi = r.premi || 0
   const potBank = r.pot_bank || 0
   const potPremi = r.pot_premi || 0
 
-  const subTotalEarnings = hkAmount + r.tj_masa_kerja + r.tunjangan + r.premi_hadir + r.upah_lembur + (r.revisi || 0)
-  const subTotalEarningsMaja = hkAmount + r.tj_masa_kerja + r.tunjangan + premiOnly + insentif + r.upah_lembur + (r.revisi || 0)
+  const subTotalEarnings = hkAmount + r.tj_masa_kerja + r.tunjangan + r.premi_hadir + insentif + r.upah_lembur + (r.revisi || 0)
+  const subTotalEarningsMaja = hkAmount + r.tj_masa_kerja + r.tunjangan + premi + insentif + r.upah_lembur + (r.revisi || 0)
   const subTotalDeduction = r.bpjs_tk + r.bpjs_ks + r.bpjs_pen + r.pph + r.cashbon + potKehadiran
   const subTotalDeductionMaja = subTotalDeduction + potBank + potPremi
 
@@ -692,8 +692,7 @@ function buildSplitPartData(r, part) {
     hkAmount: Math.round(hkAmount),
     tjMasaKerja: r.tj_masa_kerja,
     tunjangan: r.tunjangan,
-    premi: r.premi || 0,
-    premiOnly,
+    premi,
     insentif,
     premiHadir: r.premi_hadir,
     overtimeHours: ((r.lm_count || 0) + (r.lembur_count || 0)) / 60,
@@ -765,10 +764,10 @@ function generateBulkPrintHtml(slips, isSplitMode, template = 'krj') {
   const signerName = esc(profile.signerName)
 
   const renderEarningsRows = (s) => {
-    const insentifRow = isMaja
+    const insentifRow = (isMaja || s.insentif > 0)
       ? `<div class="row"><span class="lbl">INSENTIF</span><span></span>${amt(s.insentif)}</div>`
       : ''
-    const premiValue = isMaja ? s.premiOnly : s.premiHadir
+    const premiValue = isMaja ? s.premi : s.premiHadir
     const subTotal = isMaja ? s.subTotalEarningsMaja : s.subTotalEarnings
     return `<div class="row b"><span>GAJI POKOK</span><span></span>${amt(s.hkAmount, {noDot: true})}</div>
 <div class="row"><span class="lbl">HK</span><span>${s.hkDays} x Rp ${f(s.ratePerHari)}</span>${amt(s.hkAmount)}</div>

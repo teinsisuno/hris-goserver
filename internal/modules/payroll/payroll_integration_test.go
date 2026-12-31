@@ -152,6 +152,44 @@ func TestGajiFinalisasiUsesPPhRollback(t *testing.T) {
 	}
 }
 
+// Finalisasi tidak menolak saat data PPh periode belum di-generate: pph
+// dianggap 0 untuk karyawan yang belum punya baris employee_pph.
+func TestGajiFinalisasiTanpaPPhDefaultNolRollback(t *testing.T) {
+	gdb := payrollTestDB(t)
+	tx := gdb.Begin()
+	if tx.Error != nil {
+		t.Fatalf("begin: %v", tx.Error)
+	}
+	defer tx.Rollback()
+	if err := tx.Exec("DELETE FROM pay_records WHERE pay_period_id = 11").Error; err != nil {
+		t.Fatalf("delete records: %v", err)
+	}
+	h := &handler{deps: &core.Deps{DB: tx}}
+	simpan := httptest.NewRequest(http.MethodPost, "/api/v1/payroll/gaji-karyawan/simpan",
+		strings.NewReader(`{"period_id":11,"work_base_id":1}`))
+	sr := httptest.NewRecorder()
+	h.gajiSimpan(sr, simpan)
+	if sr.Code != http.StatusOK {
+		t.Fatalf("simpan status = %d body=%s", sr.Code, sr.Body.String())
+	}
+	if err := tx.Exec("DELETE FROM employee_pph WHERE pay_period_id = 11").Error; err != nil {
+		t.Fatalf("delete pph: %v", err)
+	}
+	final := httptest.NewRequest(http.MethodPost, "/api/v1/payroll/gaji-karyawan/finalisasi",
+		strings.NewReader(`{"period_id":11,"work_base_id":1}`))
+	fr := httptest.NewRecorder()
+	h.gajiFinalisasi(fr, final)
+	if fr.Code != http.StatusOK {
+		t.Fatalf("finalisasi tanpa PPh = %d body=%s", fr.Code, fr.Body.String())
+	}
+	var pph float64
+	tx.Table("pay_records").Where("pay_period_id = ? AND deleted_at IS NULL", 11).
+		Select("COALESCE(SUM(pph),0)").Scan(&pph)
+	if pph != 0 {
+		t.Fatalf("pph sum = %v, want 0 saat data PPh belum ada", pph)
+	}
+}
+
 // Finalisasi ulang dari status generated harus tetap boleh selama payroll
 // belum locked: koreksi attendance/BPJS/PPh setelah finalisasi tetapi sebelum
 // lock harus bisa masuk ke snapshot final.
@@ -591,6 +629,9 @@ func TestSplitPeriodSalaryPerSegment(t *testing.T) {
 			if row.Insentif != 0 {
 				t.Errorf("segment A insentif = %v, want 0", row.Insentif)
 			}
+			if row.Premi != 0 {
+				t.Errorf("segment A premi = %v, want 0 (premi tanpa insentif)", row.Premi)
+			}
 		case "B":
 			gotB = true
 			if row.GajiPokok != 3254225 {
@@ -598,6 +639,12 @@ func TestSplitPeriodSalaryPerSegment(t *testing.T) {
 			}
 			if row.Insentif != 381058 {
 				t.Errorf("segment B insentif = %v, want 381058", row.Insentif)
+			}
+			if row.Premi != 0 {
+				t.Errorf("segment B premi = %v, want 0 (insentif tidak masuk premi)", row.Premi)
+			}
+			if row.GajiKotor != 381058 {
+				t.Errorf("segment B gaji kotor = %v, want 381058 (insentif tetap masuk total)", row.GajiKotor)
 			}
 		}
 	}

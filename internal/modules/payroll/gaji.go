@@ -3,6 +3,7 @@ package payroll
 import (
 	"database/sql"
 	"encoding/json"
+	"math"
 	"net/http"
 	"sort"
 	"strconv"
@@ -49,6 +50,7 @@ type payRow struct {
 	UpahLembur   float64
 	Revisi       float64
 	PremiHadir   float64
+	DeductDay    float64
 	GajiKotor    float64
 	BpjsTk       float64
 	BpjsKs       float64
@@ -110,11 +112,12 @@ func (h *handler) holidaysFor(p *PeriodData) map[string]bool {
 }
 
 type prepareRow struct {
-	Date          string `gorm:"column:date"`
-	Status        string `gorm:"column:status"`
-	Lm            int    `gorm:"column:lm"`
-	LmCount       int    `gorm:"column:lm_count"`
-	OvertimeCount int    `gorm:"column:overtime_count"`
+	Date          string  `gorm:"column:date"`
+	Status        string  `gorm:"column:status"`
+	Lm            int     `gorm:"column:lm"`
+	LmCount       int     `gorm:"column:lm_count"`
+	OvertimeCount int     `gorm:"column:overtime_count"`
+	HariKerja     float64 `gorm:"column:hari_kerja"`
 }
 
 func (h *handler) preparesBetween(empID int64, start, end string) ([]prepareRow, error) {
@@ -133,6 +136,7 @@ func (h *handler) preparesBetween(empID int64, start, end string) ([]prepareRow,
 			Lm:            ref.LM,
 			LmCount:       ref.LMCount,
 			OvertimeCount: ref.OvertimeCount,
+			HariKerja:     ref.HariKerja,
 		})
 	}
 	return rows, nil
@@ -142,6 +146,7 @@ type memberManualFields struct {
 	Insentif float64
 	Revisi   float64
 	PotBank  float64
+	Snapshot string
 }
 
 // memberManualByPeriod loads the manual insentif, revisi, and pot_bank columns
@@ -168,13 +173,14 @@ func memberManualByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) (map
 		return out, nil
 	}
 	var rows []struct {
-		EmployeeID int64   `gorm:"column:employee_id"`
-		Insentif   float64 `gorm:"column:manual_insentif"`
-		Revisi     float64 `gorm:"column:revisi"`
-		PotBank    float64 `gorm:"column:pot_bank"`
+		EmployeeID int64          `gorm:"column:employee_id"`
+		Insentif   float64        `gorm:"column:manual_insentif"`
+		Revisi     float64        `gorm:"column:revisi"`
+		PotBank    float64        `gorm:"column:pot_bank"`
+		Snapshot   sql.NullString `gorm:"column:salary_snapshot"`
 	}
 	if err := db.Table("employee_period_members").
-		Select("employee_id, manual_insentif, revisi, pot_bank").
+		Select("employee_id, manual_insentif, revisi, pot_bank, salary_snapshot").
 		Where("pay_period_id = ? AND employee_id IN ?", periodID, employeeIDs).
 		Scan(&rows).Error; err != nil {
 		return nil, err
@@ -182,6 +188,7 @@ func memberManualByPeriod(db *gorm.DB, periodID int64, employeeIDs []int64) (map
 	for _, row := range rows {
 		out[row.EmployeeID] = memberManualFields{
 			Insentif: row.Insentif, Revisi: row.Revisi, PotBank: row.PotBank,
+			Snapshot: row.Snapshot.String,
 		}
 	}
 	return out, nil
@@ -222,7 +229,7 @@ func manualPayrollColumns(isSplit bool, segKey string, pphValue, computedPotonga
 	if isPart1 {
 		return manualRevisi, pph, manualPotBank
 	}
-	return 0, pph, potonganLain
+	return manualRevisi, pph, potonganLain
 }
 
 func pphSnapshot(rows map[int64]pphreadservice.EmployeePPh, employeeID int64) map[string]any {
@@ -256,7 +263,6 @@ func pphMethodFor(svc *pphreadservice.ReadService, row pphreadservice.EmployeePP
 func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int64) ([]payRow, error) {
 	rows := []payRow{}
 	todayStr := today()
-	holidays := h.holidaysFor(p)
 	segments := h.buildSegments(p, segment)
 	memberIDs := payrollMemberIDs(h.deps.DB, p.ID, workBaseID)
 	if len(memberIDs) == 0 {
@@ -287,11 +293,6 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 	if err != nil {
 		return nil, err
 	}
-	pphConfig, err := pphSvc.ConfigForDate(p.EndDate)
-	if err != nil {
-		return nil, err
-	}
-	pphMethodCache := map[int64]string{}
 	salaryCache := map[int64]map[int64]map[string]float64{}
 	metaCache := map[int64]map[int64]map[string]payrollread.ComponentMeta{}
 	manualByEmp, err := memberManualByPeriod(h.deps.DB, p.ID, memberIDs)
@@ -306,6 +307,8 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 	if err != nil {
 		return nil, err
 	}
+	lmDisplay := loadLmDisplayRule(h.deps.DB)
+	fixedWorkDay := FixedWorkingDay(h.deps.DB)
 
 	for _, empID := range memberIDs {
 		groupCode := groups[empID]
@@ -313,6 +316,7 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 		if groupCode != "" {
 			groupCodes = append(groupCodes, groupCode)
 		}
+		m := manualByEmp[empID]
 		for segIdx, seg := range segments {
 			segStart, segEnd := seg.Start, seg.End
 			effEnd := segEnd
@@ -324,24 +328,29 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 				return nil, err
 			}
 
-			hariKerja := 0
+			// Sebelum periode berakhir (atau saat on-the-fly), hari kerja = jumlah
+			// att_prepare.hari_kerja. Deduct day = anomali 0,5 dan -1 (1 hari).
+			hariKerjaSum, deductDay := 0.0, 0.0
 			lmSum, lmCountSum, lemburSum := 0, 0, 0
 			for _, pr := range prepares {
 				lmSum += pr.Lm
 				lmCountSum += pr.LmCount
 				lemburSum += pr.OvertimeCount
-				if isSunday(pr.Date) {
-					continue
+				hariKerjaSum += pr.HariKerja
+				switch pr.HariKerja {
+				case 0.5:
+					deductDay += 0.5
+				case -1:
+					deductDay += 1
 				}
-				if holidays[pr.Date] {
-					continue
-				}
-				if pr.Status == "absent" {
-					continue
-				}
-				hariKerja++
 			}
+			deductDay = round2(deductDay)
+			hariKerja := maxInt(0, int(math.Round(hariKerjaSum)))
 
+			segKey := ""
+			if seg.Key != nil {
+				segKey = *seg.Key
+			}
 			segmentMonth := ""
 			if seg.Key != nil {
 				segmentMonth = segStart[:7]
@@ -354,33 +363,36 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 			}
 			batch, cached := salaryCache[target.ID]
 			metaBatch, metaCached := metaCache[target.ID]
-			if !cached || !metaCached {
-				batch, err = SalaryValuesBatch(h.deps.DB, memberIDs, target.ID)
-				if err != nil {
-					return nil, err
-				}
+			if !metaCached {
 				metaBatch, err = payrollread.NewReadService(h.deps.DB).ComponentMeta(memberIDs, target.ID)
 				if err != nil {
 					return nil, err
 				}
-				salaryCache[target.ID] = batch
 				metaCache[target.ID] = metaBatch
 			}
-			amounts := payrollread.PayrollAmounts(batch[empID], metaBatch[empID])
+			values, fromSnapshot := snapshotValues(m.Snapshot, segKey, m.Insentif)
+			if !fromSnapshot {
+				if !cached {
+					batch, err = SalaryValuesBatch(h.deps.DB, memberIDs, target.ID)
+					if err != nil {
+						return nil, err
+					}
+					salaryCache[target.ID] = batch
+				}
+				values = batch[empID]
+			}
+			amounts := payrollread.PayrollAmounts(values, metaBatch[empID])
 			gajiPokok := amounts.GajiPokok
 			premi := amounts.Premi
 			tjMasaKerja := amounts.TJMasaKerja
 			tunjangan := amounts.Tunjangan
+			insentif := insentifForValues(values, m.Insentif)
 
-			gaji := round2((gajiPokok / float64(FixedWorkingDay(h.deps.DB))) * float64(hariKerja))
-			premiHadir := round2((premi / float64(FixedWorkingDay(h.deps.DB))) * float64(hariKerja))
+			gaji := round2((gajiPokok / float64(fixedWorkDay)) * float64(hariKerja))
+			premiHadir := round2((premi / float64(fixedWorkDay)) * float64(hariKerja))
+			potKehadiran := round2(gajiPokok - gaji)
 
-			lm, lmCount, lemburCount := lmSum, lmCountSum, lemburSum
-			if containsString(groupCodes, "ALL IN") {
-				lm, lmCount, lemburCount = 0, 0, 0
-			} else if containsString(groupCodes, "DRIVER") {
-				lemburCount = 0
-			}
+			lm, lmCount, lemburCount := lmDisplay.apply(groupCodes, lmSum, lmCountSum, lemburSum)
 			// Upah lembur diambil dari hasil Hitung Uang Makan & Lembur
 			// (employee_overtime), bukan dihitung ulang di Payroll.
 			upahLembur := overtimePay[empID]
@@ -397,21 +409,13 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 				bpjsTk, bpjsKs, bpjsPen = b.EmployeeJHT, b.EmployeeKesehatan, b.EmployeeJP
 			}
 
-			m := manualByEmp[empID]
-			segKey := ""
-			if seg.Key != nil {
-				segKey = *seg.Key
-			}
 			pphRow, hasPph := pphRows[empID]
 			pphValue := 0.0
 			if hasPph {
 				pphValue = pphRow.PPhDeducted
 			}
 			revisi, pph, potonganLain := manualPayrollColumns(p.IsSplit, segKey, pphValue, amounts.PotonganLain, m.Revisi, m.PotBank)
-			gajiKotor := round2(gaji + tunjangan + upahLembur + premiHadir + revisi + tjMasaKerja)
-			if hasPph && !isPart1 && pphMethodFor(pphSvc, pphRow, pphConfig, pphMethodCache) == "gross_up" && !pphRow.IsDTP {
-				gajiKotor = round2(gajiKotor + pphRow.PPhAmount)
-			}
+			gajiKotor := round2(gaji + tunjangan + upahLembur + premiHadir + insentif + revisi + tjMasaKerja)
 			cashbon := kasbon[empID]
 			beforeRounding := gajiKotor - (bpjsTk + bpjsKs + bpjsPen + pph + cashbon + potonganLain)
 			rounded := ceil100(beforeRounding)
@@ -420,13 +424,13 @@ func (h *handler) computeOnTheFly(p *PeriodData, segment *string, workBaseID int
 			rows = append(rows, payRow{
 				EmpID: empID, Segment: seg.Key, SEG: segIdx,
 				GajiPokok: gajiPokok, Premi: premi,
-				Insentif: insentifForValues(batch[empID], m.Insentif),
+				Insentif: insentif,
 				TJMasaKerja: tjMasaKerja, Tunjangan: tunjangan,
 				HariKerja: hariKerja, Lm: lm, LmCount: lmCount, LemburCount: lemburCount,
 				Gaji: gaji, UpahLembur: upahLembur, Revisi: revisi, PremiHadir: premiHadir,
-				GajiKotor: gajiKotor, BpjsTk: bpjsTk, BpjsKs: bpjsKs, BpjsPen: bpjsPen,
+				DeductDay: deductDay, GajiKotor: gajiKotor, BpjsTk: bpjsTk, BpjsKs: bpjsKs, BpjsPen: bpjsPen,
 				Pph: pph, Cashbon: cashbon, Pblt: pblt, GajiBersih: rounded,
-				PotonganLain: potonganLain, Components: batch[empID],
+				PotKehadiran: potKehadiran, PotonganLain: potonganLain, Components: values,
 			})
 		}
 	}
@@ -507,6 +511,8 @@ func (h *handler) mapOnTheFlyRow(row payRow, info *EmployeeInfo, groupCode strin
 		"upah_lembur":         row.UpahLembur,
 		"revisi":              row.Revisi,
 		"premi_hadir":         row.PremiHadir,
+		"deduct_day":          row.DeductDay,
+		"pot_kehadiran":       row.PotKehadiran,
 		"pblt":                row.Pblt,
 		"total":               row.GajiKotor,
 		"bpjs_tk":             row.BpjsTk,
@@ -650,6 +656,7 @@ type payRecordRow struct {
 	Gaji           float64 `gorm:"column:gaji"`
 	UpahLembur     float64 `gorm:"column:upah_lembur"`
 	PremiHadir     float64 `gorm:"column:premi_hadir"`
+	DeductDay      float64 `gorm:"column:deduct_day"`
 	Revisi         float64 `gorm:"column:revisi"`
 	GajiKotor      float64 `gorm:"column:gaji_kotor"`
 	BpjsTk         float64 `gorm:"column:bpjs_tk"`
@@ -674,7 +681,7 @@ func (h *handler) gajiOnRecord(w http.ResponseWriter, p *PeriodData, segment *st
 			Select(`pr.id, pr.employee_id, COALESCE(pr.segment,'') AS segment,
 				pr.gaji_pokok, pr.premi, pr.insentif, pr.tj_masa_kerja, pr.tunjangan, pr.hari_kerja,
 				pr.lm, pr.lm_count, pr.lembur_count, pr.gaji, pr.upah_lembur, pr.premi_hadir,
-				pr.revisi, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen, pr.pph,
+				pr.deduct_day, pr.revisi, pr.gaji_kotor, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen, pr.pph,
 				pr.cashbon, pr.pot_kehadiran, pr.potongan_lain, pr.pblt, pr.gaji_bersih,
 				COALESCE(pr.notes,'') AS notes, pr.status`).
 			Joins("JOIN employees e ON e.id = pr.employee_id").
@@ -745,6 +752,8 @@ func (h *handler) mapOnRecordRow(rec payRecordRow, info *EmployeeInfo, groupCode
 		"upah_lembur":         rec.UpahLembur,
 		"revisi":              rec.Revisi,
 		"premi_hadir":         rec.PremiHadir,
+		"deduct_day":          rec.DeductDay,
+		"pot_kehadiran":       rec.PotKehadiran,
 		"pblt":                rec.Pblt,
 		"total":               rec.GajiKotor,
 		"bpjs_tk":             rec.BpjsTk,
@@ -1052,12 +1061,12 @@ func (h *handler) gajiSimpan(w http.ResponseWriter, r *http.Request) {
 			values := map[string]any{
 				"status": "draft", "gaji_pokok": row.GajiPokok, "premi": row.Premi,
 				"insentif": row.Insentif, "tj_masa_kerja": row.TJMasaKerja,
-				"tunjangan": row.Tunjangan, "deduct_day": 0,
+				"tunjangan": row.Tunjangan, "deduct_day": row.DeductDay,
 				"hari_kerja": row.HariKerja, "lm": row.Lm, "lm_count": row.LmCount,
 				"lembur_count": row.LemburCount, "gaji": row.Gaji, "upah_lembur": row.UpahLembur,
 				"premi_hadir": row.PremiHadir, "revisi": row.Revisi, "gaji_kotor": row.GajiKotor,
 				"bpjs_tk": row.BpjsTk, "bpjs_ks": row.BpjsKs, "bpjs_pen": row.BpjsPen,
-				"pph": row.Pph, "cashbon": row.Cashbon, "pot_kehadiran": 0, "potongan_lain": row.PotonganLain,
+				"pph": row.Pph, "cashbon": row.Cashbon, "pot_kehadiran": row.PotKehadiran, "potongan_lain": row.PotonganLain,
 				"pblt": row.Pblt, "gaji_bersih": row.GajiBersih,
 				"config_snapshot": h.snapshotJSON(p, row.Components, map[string]any{
 					"gaji_kotor": row.GajiKotor, "pph": row.Pph, "potongan_lain": row.PotonganLain, "gaji_bersih": row.GajiBersih,
@@ -1076,11 +1085,11 @@ func (h *handler) gajiSimpan(w http.ResponseWriter, r *http.Request) {
 					UUID: uuid(), PayPeriodID: p.ID, EmployeeID: row.EmpID, Segment: row.Segment,
 					Status: "draft", GajiPokok: row.GajiPokok, Premi: row.Premi, Insentif: row.Insentif,
 					TJMasaKerja: row.TJMasaKerja, Tunjangan: row.Tunjangan, HariKerja: row.HariKerja,
-					Lm: row.Lm, LmCount: row.LmCount,
+					DeductDay: row.DeductDay, Lm: row.Lm, LmCount: row.LmCount,
 					LemburCount: row.LemburCount, Gaji: row.Gaji, UpahLembur: row.UpahLembur,
 					PremiHadir: row.PremiHadir, Revisi: row.Revisi, GajiKotor: row.GajiKotor,
 					BpjsTk: row.BpjsTk, BpjsKs: row.BpjsKs, BpjsPen: row.BpjsPen, Pph: row.Pph,
-					Cashbon: row.Cashbon, PotonganLain: row.PotonganLain, Pblt: row.Pblt, GajiBersih: row.GajiBersih,
+					Cashbon: row.Cashbon, PotKehadiran: row.PotKehadiran, PotonganLain: row.PotonganLain, Pblt: row.Pblt, GajiBersih: row.GajiBersih,
 					ConfigSnapshot: h.snapshotJSON(p, row.Components, map[string]any{"gaji_kotor": row.GajiKotor, "pph": row.Pph, "potongan_lain": row.PotonganLain, "gaji_bersih": row.GajiBersih}, pphSnapshot(pphRows, row.EmpID)),
 					CreatedBy:      uid, UpdatedBy: uid, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 				}
@@ -1217,31 +1226,12 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pphMethodCache := map[int64]string{}
-	missingPPh := make([]string, 0)
-	for _, rec := range records {
-		if _, ok := pphRows[rec.EmployeeID]; !ok {
-			name := strconv.FormatInt(rec.EmployeeID, 10)
-			if info := infos[rec.EmployeeID]; info != nil && info.Name != "" {
-				name = info.Name
-			}
-			missingPPh = append(missingPPh, name)
-		}
-	}
-	if len(missingPPh) > 0 {
-		if len(missingPPh) > 20 {
-			missingPPh = missingPPh[:20]
-		}
-		httpx.JSON(w, http.StatusUnprocessableEntity, httpx.H{
-			"message": "Generate PPh periode ini dulu sebelum finalisasi payroll.",
-			"errors":  httpx.H{"pph": []string{"Belum ada hasil PPh untuk: " + strings.Join(missingPPh, ", ")}},
-		})
-		return
-	}
 	manualByEmp, err := memberManualByPeriod(h.deps.DB, p.ID, empIDs)
 	if err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data manual karyawan: "+err.Error())
 		return
 	}
+	lmDisplay := loadLmDisplayRule(h.deps.DB)
 	salaryCache := map[int64]map[int64]map[string]float64{}
 	metaCache := map[int64]map[int64]map[string]payrollread.ComponentMeta{}
 
@@ -1274,43 +1264,21 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			hasPrepare := map[string]bool{}
-			absen := 0
 			lmSum, lmCountSum, lemburSum := 0, 0, 0
+			deductDay := 0.0
 			for _, pr := range prepares {
-				hasPrepare[pr.Date] = true
-				if pr.Status == "absent" {
-					absen++
-				}
 				lmSum += pr.Lm
 				lmCountSum += pr.LmCount
 				lemburSum += pr.OvertimeCount
-			}
-
-			// Missing roster: working days (P/S/ML) without an att_prepare row.
-			missing := 0
-			rosterMap := h.rosterMap(rec.EmployeeID, segStart, segEnd)
-			cursor, cOk := parseDate(segStart)
-			last, lOk := parseDate(segEnd)
-			if cOk && lOk {
-				for !cursor.After(last) {
-					d := formatDate(cursor)
-					code := rosterMap[d]
-					if !hasPrepare[d] && (code == "P" || code == "S" || code == "ML") {
-						missing++
-					}
-					cursor = cursor.AddDate(0, 0, 1)
+				switch pr.HariKerja {
+				case 0.5:
+					deductDay += 0.5
+				case -1:
+					deductDay += 1
 				}
 			}
-			absen += missing
-
-			// Unpaid approved leave inside the segment.
-			unpaid, err := h.unpaidLeaveDays(rec.EmployeeID, segStart, segEnd)
-			if err != nil {
-				return err
-			}
-			deductDay := unpaid + absen
-			hariKerja := maxInt(0, hkSegment-deductDay)
+			deductDay = round2(deductDay)
+			hariKerja := maxInt(0, int(math.Round(float64(hkSegment)-deductDay)))
 
 			segmentMonth := sprintfYM(p.Year, p.Month)
 			if rec.Segment != "" {
@@ -1322,19 +1290,26 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 			}
 			batch, cached := salaryCache[target.ID]
 			metaBatch, metaCached := metaCache[target.ID]
-			if !cached || !metaCached {
-				batch, err = SalaryValuesBatch(h.deps.DB, empIDs, target.ID)
-				if err != nil {
-					return err
-				}
+			if !metaCached {
 				metaBatch, err = payrollread.NewReadService(h.deps.DB).ComponentMeta(empIDs, target.ID)
 				if err != nil {
 					return err
 				}
-				salaryCache[target.ID] = batch
 				metaCache[target.ID] = metaBatch
 			}
-			amounts := payrollread.PayrollAmounts(batch[rec.EmployeeID], metaBatch[rec.EmployeeID])
+			m := manualByEmp[rec.EmployeeID]
+			values, fromSnapshot := snapshotValues(m.Snapshot, rec.Segment, m.Insentif)
+			if !fromSnapshot {
+				if !cached {
+					batch, err = SalaryValuesBatch(h.deps.DB, empIDs, target.ID)
+					if err != nil {
+						return err
+					}
+					salaryCache[target.ID] = batch
+				}
+				values = batch[rec.EmployeeID]
+			}
+			amounts := payrollread.PayrollAmounts(values, metaBatch[rec.EmployeeID])
 			gajiPokok := amounts.GajiPokok
 			premi := amounts.Premi
 			tjMasaKerja := amounts.TJMasaKerja
@@ -1345,12 +1320,7 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 			if g := groups[rec.EmployeeID]; g != "" {
 				groupCodes = append(groupCodes, g)
 			}
-			lm, lmCount, lemburCount := lmSum, lmCountSum, lemburSum
-			if containsString(groupCodes, "ALL IN") {
-				lm, lmCount, lemburCount = 0, 0, 0
-			} else if containsString(groupCodes, "DRIVER") {
-				lemburCount = 0
-			}
+			lm, lmCount, lemburCount := lmDisplay.apply(groupCodes, lmSum, lmCountSum, lemburSum)
 			// Upah lembur diambil dari hasil Hitung Uang Makan & Lembur
 			// (employee_overtime), bukan dihitung ulang di Payroll.
 			upahLembur := overtimePay[rec.EmployeeID]
@@ -1360,29 +1330,37 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 				upahLembur = 0
 			}
 			premiHadir := round2((premi / float64(fixedDays)) * float64(hariKerja))
+			potKehadiran := round2(gajiPokok - gaji)
 
 			bpjsTk, bpjsKs, bpjsPen := 0.0, 0.0, 0.0
 			if !isPart1 {
 				b := bpjsRows[rec.EmployeeID]
 				bpjsTk, bpjsKs, bpjsPen = b.EmployeeJHT, b.EmployeeKesehatan, b.EmployeeJP
 			}
-			m := manualByEmp[rec.EmployeeID]
-			pphRow := pphRows[rec.EmployeeID]
-			pphValue := pphRow.PPhDeducted
-			revisi, pph, potonganLain := manualPayrollColumns(p.IsSplit, rec.Segment, pphValue, amounts.PotonganLain, m.Revisi, m.PotBank)
-			gajiKotor := round2(gaji + tunjangan + upahLembur + premiHadir + revisi + tjMasaKerja)
-			if !isPart1 && pphMethodFor(pphSvc, pphRow, pphConfig, pphMethodCache) == "gross_up" && !pphRow.IsDTP {
-				gajiKotor = round2(gajiKotor + pphRow.PPhAmount)
+			insentif := insentifForValues(values, m.Insentif)
+			pphRow, hasPph := pphRows[rec.EmployeeID]
+			pphValue := 0.0
+			if hasPph {
+				pphValue = pphRow.PPhDeducted
 			}
+			revisi, pph, potonganLain := manualPayrollColumns(p.IsSplit, rec.Segment, pphValue, amounts.PotonganLain, m.Revisi, m.PotBank)
+			gajiKotor := round2(gaji + tunjangan + upahLembur + premiHadir + insentif + revisi + tjMasaKerja)
 			cashbon := kasbon[rec.EmployeeID]
-			potKehadiran := round2(float64(deductDay) * (gajiPokok / float64(fixedDays)))
 			beforeRounding := gajiKotor - (bpjsTk + bpjsKs + bpjsPen + pph + cashbon + potonganLain)
 			rounded := ceil100(beforeRounding)
 			pblt := round2(rounded - beforeRounding)
+			var pphMeta map[string]any
+			if hasPph {
+				pphMeta = map[string]any{
+					"id": pphRow.ID, "config_id": pphRow.PPhConfigID, "amount": pphRow.PPhAmount,
+					"deducted": pphRow.PPhDeducted, "is_dtp": pphRow.IsDTP,
+					"method": pphMethodFor(pphSvc, pphRow, pphConfig, pphMethodCache),
+				}
+			}
 
 			if err := tx.Table("pay_records").Where("id = ?", rec.ID).Updates(map[string]any{
 				"gaji_pokok": gajiPokok, "premi": premi,
-				"insentif": insentifForValues(batch[rec.EmployeeID], m.Insentif),
+				"insentif": insentif,
 				"tj_masa_kerja": tjMasaKerja,
 				"tunjangan":     tunjangan, "hari_kerja": hariKerja, "deduct_day": deductDay,
 				"lm": lm, "lm_count": lmCount, "lembur_count": lemburCount, "gaji": gaji,
@@ -1391,14 +1369,10 @@ func (h *handler) gajiFinalisasi(w http.ResponseWriter, r *http.Request) {
 				"pph": pph, "cashbon": cashbon, "pot_kehadiran": potKehadiran,
 				"potongan_lain": potonganLain, "pblt": pblt,
 				"gaji_bersih": rounded, "status": "generated",
-				"config_snapshot": h.snapshotJSON(p, batch[rec.EmployeeID], map[string]any{
+				"config_snapshot": h.snapshotJSON(p, values, map[string]any{
 					"gaji_kotor": gajiKotor, "bpjs_tk": bpjsTk, "bpjs_ks": bpjsKs, "bpjs_pen": bpjsPen,
 					"pph": pph, "cashbon": cashbon, "potongan_lain": potonganLain, "gaji_bersih": rounded,
-				}, map[string]any{
-					"id": pphRow.ID, "config_id": pphRow.PPhConfigID, "amount": pphRow.PPhAmount,
-					"deducted": pphRow.PPhDeducted, "is_dtp": pphRow.IsDTP,
-					"method": pphMethodFor(pphSvc, pphRow, pphConfig, pphMethodCache),
-				}),
+				}, pphMeta),
 				"updated_at": time.Now(),
 				"updated_by": h.userID(r),
 			}).Error; err != nil {
@@ -1613,11 +1587,11 @@ func (h *handler) gajiSyncMissing(w http.ResponseWriter, r *http.Request) {
 				UUID: uuid(), PayPeriodID: p.ID, EmployeeID: row.EmpID, Segment: row.Segment,
 				Status: "draft", GajiPokok: row.GajiPokok, Premi: row.Premi, Insentif: row.Insentif,
 				TJMasaKerja: row.TJMasaKerja, Tunjangan: row.Tunjangan, HariKerja: row.HariKerja,
-				Lm: row.Lm, LmCount: row.LmCount,
+				DeductDay: row.DeductDay, Lm: row.Lm, LmCount: row.LmCount,
 				LemburCount: row.LemburCount, Gaji: row.Gaji, UpahLembur: row.UpahLembur,
 				PremiHadir: row.PremiHadir, Revisi: row.Revisi, GajiKotor: row.GajiKotor,
 				BpjsTk: row.BpjsTk, BpjsKs: row.BpjsKs, BpjsPen: row.BpjsPen, Pph: row.Pph,
-				Cashbon: row.Cashbon, PotonganLain: row.PotonganLain, Pblt: row.Pblt, GajiBersih: row.GajiBersih,
+				Cashbon: row.Cashbon, PotKehadiran: row.PotKehadiran, PotonganLain: row.PotonganLain, Pblt: row.Pblt, GajiBersih: row.GajiBersih,
 				ConfigSnapshot: h.snapshotJSON(p, row.Components, map[string]any{"gaji_kotor": row.GajiKotor, "pph": row.Pph, "potongan_lain": row.PotonganLain, "gaji_bersih": row.GajiBersih}, pphSnapshot(pphRows, row.EmpID)),
 				CreatedBy:      uid, UpdatedBy: uid, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 			}
@@ -1653,6 +1627,7 @@ func (h *handler) gajiUpahLembur(w http.ResponseWriter, r *http.Request) {
 		LemburCount  int     `gorm:"column:lembur_count"`
 		Gaji         float64 `gorm:"column:gaji"`
 		PremiHadir   float64 `gorm:"column:premi_hadir"`
+		Insentif     float64 `gorm:"column:insentif"`
 		Revisi       float64 `gorm:"column:revisi"`
 		BpjsTk       float64 `gorm:"column:bpjs_tk"`
 		BpjsKs       float64 `gorm:"column:bpjs_ks"`
@@ -1663,7 +1638,7 @@ func (h *handler) gajiUpahLembur(w http.ResponseWriter, r *http.Request) {
 	}
 	err := h.deps.DB.Table("pay_records").
 		Select(`id, employee_id, pay_period_id, status, gaji_pokok, tj_masa_kerja, tunjangan, lm, lm_count,
-			lembur_count, gaji, premi_hadir, revisi, bpjs_tk, bpjs_ks, bpjs_pen, cashbon, potongan_lain, pph`).
+			lembur_count, gaji, premi_hadir, insentif, revisi, bpjs_tk, bpjs_ks, bpjs_pen, cashbon, potongan_lain, pph`).
 		Where("id = ? AND deleted_at IS NULL", id).Take(&rec).Error
 	if err != nil {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
@@ -1694,12 +1669,12 @@ func (h *handler) gajiUpahLembur(w http.ResponseWriter, r *http.Request) {
 	}
 
 	gc := h.employeeGroupCode(rec.EmployeeID)
-	if gc == "ALL IN" {
-		rec.LemburCount = 0
-		rec.LmCount = 0
-	} else if gc == "DRIVER" {
-		rec.LemburCount = 0
+	groupCodes := []string{}
+	if gc != "" {
+		groupCodes = append(groupCodes, gc)
 	}
+	rec.Lm, rec.LmCount, rec.LemburCount = loadLmDisplayRule(h.deps.DB).apply(
+		groupCodes, rec.Lm, rec.LmCount, rec.LemburCount)
 	overtimePay, err := overtimePayByEmployee(h.deps.DB, rec.PayPeriodID, []int64{rec.EmployeeID})
 	if err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat data uang lembur.")
@@ -1718,7 +1693,7 @@ func (h *handler) gajiUpahLembur(w http.ResponseWriter, r *http.Request) {
 		rec.LemburCount = 0
 		upahLembur = 0
 	}
-	gajiKotor := round2(rec.Gaji + rec.Tunjangan + upahLembur + rec.PremiHadir + rec.Revisi + rec.TJMasaKerja)
+	gajiKotor := round2(rec.Gaji + rec.Tunjangan + upahLembur + rec.PremiHadir + rec.Insentif + rec.Revisi + rec.TJMasaKerja)
 	beforeRounding := gajiKotor - rec.BpjsTk - rec.BpjsKs - rec.BpjsPen - rec.Cashbon - rec.PotonganLain - rec.Pph
 	rounded := ceil100(beforeRounding)
 	pblt := round2(rounded - beforeRounding)
