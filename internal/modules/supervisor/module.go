@@ -114,6 +114,18 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(view("print supervisor overtime")).Get("/api/v1/supervisor/attendance/lembur-staf/print", h.printAttendance)
 		r.With(view("view supervisor overtime")).Get("/api/v1/supervisor/attendance/lembur-staf/{employee_id}", h.lemburStafDetail)
 		r.With(view("print supervisor overtime")).Get("/api/v1/supervisor/attendance/lembur-staf/{employee_id}/print", h.printAttendance)
+
+		// Payroll & dashboard
+		r.With(view("view supervisor payroll breakdown")).Get("/api/v1/supervisor/payroll/breakdown", h.listPayrollBreakdown)
+		r.With(write("calculate supervisor payroll breakdown")).Post("/api/v1/supervisor/payroll/breakdown/calculate", h.payrollCalculate)
+		r.With(write("import supervisor payroll breakdown")).Post("/api/v1/supervisor/payroll/breakdown/import", h.payrollImport)
+		r.With(write("manage supervisor payroll breakdown"), auth.RequireRole("superadmin")).Put("/api/v1/supervisor/payroll/breakdown/{id}/revisi", h.payrollUpdateRevisi)
+		r.With(view("export supervisor payroll breakdown")).Get("/api/v1/supervisor/payroll/breakdown/export", h.payrollExport)
+		r.With(view("print supervisor payroll breakdown")).Get("/api/v1/supervisor/payroll/breakdown/print", h.payrollPrint)
+		r.With(view("view supervisor payslips")).Get("/api/v1/supervisor/payroll/payslips", h.payrollPayslips)
+		r.With(view("view supervisor thr")).Get("/api/v1/supervisor/payroll/thr", h.payrollThrReadOnly)
+		r.With(view("view supervisor dashboard")).Get("/api/v1/supervisor/dashboard", h.dashboardIndex)
+		r.With(view("view supervisor dashboard")).Get("/api/v1/supervisor/dashboard/statistik", h.dashboardStatistik)
 	})
 }
 

@@ -31,6 +31,8 @@ type payrollInput struct {
 
 type payrollRow struct {
 	Gaji          float64
+	Tunjangan     float64
+	TjMasaKerja   float64
 	UpahLembur    float64
 	PremiHadir    float64
 	GajiKotor     float64
