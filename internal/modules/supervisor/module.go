@@ -126,6 +126,23 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(view("view supervisor thr")).Get("/api/v1/supervisor/payroll/thr", h.payrollThrReadOnly)
 		r.With(view("view supervisor dashboard")).Get("/api/v1/supervisor/dashboard", h.dashboardIndex)
 		r.With(view("view supervisor dashboard")).Get("/api/v1/supervisor/dashboard/statistik", h.dashboardStatistik)
+
+		// Shared read-only: master, config, BPJS/PPh karyawan, kompensasi
+		r.With(view("view supervisor departments")).Get("/api/v1/supervisor/master/departments", h.masterDepartments)
+		r.With(view("view supervisor departments")).Get("/api/v1/supervisor/master/departments/options", h.masterDepartments)
+		r.With(view("view supervisor positions")).Get("/api/v1/supervisor/master/positions", h.masterPositions)
+		r.With(view("view supervisor positions")).Get("/api/v1/supervisor/master/positions/options", h.masterPositions)
+		r.With(view("manage supervisor bpjs configs")).Get("/api/v1/supervisor/master/bpjs-configs", h.masterBpjsConfigs)
+		r.With(view("manage supervisor pph configs")).Get("/api/v1/supervisor/master/pph-configs", h.masterPphConfigs)
+		r.With(view("manage supervisor thr configs")).Get("/api/v1/supervisor/master/thr-configs", h.masterThrConfigs)
+		r.With(view("manage supervisor scan detection")).Get("/api/v1/supervisor/master/scan-detection", h.masterScanDetection)
+		r.With(view("manage supervisor leave settings")).Get("/api/v1/supervisor/master/leave-settings/types", h.leaveTypes)
+		r.With(view("manage supervisor leave settings")).Get("/api/v1/supervisor/master/leave-settings/policies", h.leavePolicies)
+		r.With(view("manage supervisor leave settings")).Get("/api/v1/supervisor/master/leave-settings/periods", h.leavePeriods)
+		r.With(view("view supervisor bpjs")).Get("/api/v1/supervisor/employee-data/bpjs-karyawan/keanggotaan", h.employeeBpjsMemberships)
+		r.With(view("view supervisor bpjs")).Get("/api/v1/supervisor/employee-data/bpjs-karyawan/keanggotaan/{id}", h.employeeBpjsMembershipShow)
+		r.With(view("view supervisor pph")).Get("/api/v1/supervisor/employee-data/pph/employees", h.employeePphList)
+		r.With(view("view supervisor compensations")).Get("/api/v1/supervisor/employee-data/kompensasi", h.employeeCompensations)
 	})
 }
 
