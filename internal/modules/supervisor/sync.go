@@ -777,6 +777,20 @@ func (h *handler) pullLeave(tx *gorm.DB, scope pullScope, period payPeriod, memb
 	return nil
 }
 
+func (h *handler) updateDataPeriods(w http.ResponseWriter, _ *http.Request) {
+	var periods []payPeriod
+	if err := h.deps.DB.Table("pay_periods").
+		Select("id, name, period_year, period_month, DATE_FORMAT(start_date,'%Y-%m-%d') AS start_date, DATE_FORMAT(end_date,'%Y-%m-%d') AS end_date, is_split").
+		Where("deleted_at IS NULL").Order("start_date DESC").Scan(&periods).Error; err != nil {
+		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat periode: "+err.Error())
+		return
+	}
+	if periods == nil {
+		periods = []payPeriod{}
+	}
+	httpx.JSON(w, http.StatusOK, httpx.H{"data": periods})
+}
+
 func (h *handler) updateData(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		WorkBaseID  int64 `json:"work_base_id"`

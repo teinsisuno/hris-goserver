@@ -1,7 +1,29 @@
 const BASE_URL = import.meta.env.VITE_API_URL || ''
 
 export async function api(path, options = {}) {
-    const url = `${BASE_URL}${path}`
+    let reqPath = path
+    let reqOptions = { ...options }
+    if (reqPath.startsWith('/api/v1/supervisor/')) {
+        let wbId = null
+        try { wbId = localStorage.getItem('hris:supervisor:work_base_id') } catch {}
+        if (wbId) {
+            if (reqOptions.body instanceof FormData) {
+                if (!reqOptions.body.has('work_base_id')) reqOptions.body.append('work_base_id', wbId)
+            } else if (typeof reqOptions.body === 'string' && reqOptions.body.trim().startsWith('{')) {
+                try {
+                    const parsed = JSON.parse(reqOptions.body)
+                    if (parsed && typeof parsed === 'object' && parsed.work_base_id === undefined) {
+                        parsed.work_base_id = Number(wbId)
+                        reqOptions.body = JSON.stringify(parsed)
+                    }
+                } catch {}
+            } else {
+                reqPath += (reqPath.includes('?') ? '&' : '?') + 'work_base_id=' + encodeURIComponent(wbId)
+            }
+        }
+    }
+    const url = `${BASE_URL}${reqPath}`
+    options = reqOptions
 
     const defaultHeaders = {
         'Accept': 'application/json',

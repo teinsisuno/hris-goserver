@@ -111,7 +111,6 @@ const SupervisorLeaveCancellations = () => import('../Pages/Supervisor/Leave/Can
 const SupervisorLeaveBalances = () => import('../Pages/Supervisor/Leave/Balances.vue')
 const SupervisorLeaveRecap = () => import('../Pages/Supervisor/Leave/Recap.vue')
 const SupervisorEmployee = () => import('../Pages/Supervisor/Employee/Index.vue')
-const SupervisorReports = () => import('../Pages/Supervisor/Reports/Index.vue')
 const SupervisorThr = () => import('../Pages/Supervisor/Payroll/Thr.vue')
 const SupervisorScheduleWorkPatterns = () => import('../Pages/Supervisor/Schedule/WorkPatterns/Index.vue')
 const SupervisorScheduleWorkPatternsDetails = () => import('../Pages/Supervisor/Schedule/WorkPatterns/Details.vue')
@@ -313,8 +312,6 @@ const routes = [
       { path: 'employee-data/pph-karyawan', name: 'supervisor.employee.pph', component: () => import('../Pages/Supervisor/Employee/Pph/Employees.vue'), meta: { title: 'PPh Karyawan' } },
 
       { path: 'employee-data/karyawan-group', name: 'supervisor.employee.karyawan-group', component: () => import('../Pages/Supervisor/Employee/KaryawanGroup/Index.vue'), meta: { title: 'Karyawan Group' } },
-
-      { path: 'reports', name: 'supervisor.reports', component: SupervisorReports, meta: { title: 'Laporan' } },
 
       { path: 'schedule/work-patterns', name: 'supervisor.schedule.work-patterns', component: SupervisorScheduleWorkPatterns, meta: { title: 'Pola Kerja' } },
       { path: 'schedule/work-patterns/:id/details', name: 'supervisor.schedule.work-patterns.details', component: SupervisorScheduleWorkPatternsDetails, meta: { title: 'Detail Pola Kerja' } },
