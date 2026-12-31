@@ -45,6 +45,16 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(write("manage supervisor contracts")).Delete("/api/v1/supervisor/employee-data/karyawan/{id}/contracts/{cid}", h.deleteContract)
 		r.With(write("pay supervisor contracts")).Patch("/api/v1/supervisor/employee-data/karyawan/{id}/contracts/{cid}/mark-paid", h.markContract)
 		r.With(write("pay supervisor contracts")).Patch("/api/v1/supervisor/employee-data/karyawan/{id}/contracts/{cid}/mark-unpaid", h.markContract)
+
+		// Karyawan Group (group tersimpan di spv_employee)
+		r.With(view("view supervisor employees")).Get("/api/v1/supervisor/employee-data/karyawan-group", h.listEmployeeGroups)
+		r.With(view("view supervisor employees")).Get("/api/v1/supervisor/employee-data/karyawan-group/options", h.employeeGroupOptions)
+		r.With(view("view supervisor employees")).Get("/api/v1/supervisor/employee-data/karyawan-group/template", h.employeeGroupTemplate)
+		r.With(write("manage supervisor employee grouping")).Post("/api/v1/supervisor/employee-data/karyawan-group", h.saveEmployeeGroup)
+		r.With(write("manage supervisor employee grouping")).Post("/api/v1/supervisor/employee-data/karyawan-group/bulk-update", h.bulkUpdateEmployeeGroups)
+		r.With(write("manage supervisor employee grouping")).Post("/api/v1/supervisor/employee-data/karyawan-group/preview-import", h.employeeGroupImport)
+		r.With(write("manage supervisor employee grouping")).Post("/api/v1/supervisor/employee-data/karyawan-group/import", h.employeeGroupImport)
+		r.With(write("manage supervisor employee grouping")).Delete("/api/v1/supervisor/employee-data/karyawan-group/{employee_id}", h.deleteEmployeeGroup)
 	})
 }
 
