@@ -77,6 +77,17 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.With(write("manage roster autolog")).Post("/api/v1/supervisor/attendance/roster/holiday", h.updateRosterHoliday)
 		r.With(write("manage roster autolog")).Post("/api/v1/supervisor/attendance/roster/update-schedule", h.updateRoster)
 		r.With(write("manage roster autolog")).Post("/api/v1/supervisor/attendance/roster/update", h.updateRoster)
+
+		// Cuti: snapshot spv_leave_request (tanpa alur approve/generate)
+		r.With(view("view leave")).Get("/api/v1/supervisor/leave/requests", h.listLeaveRequests)
+		r.With(view("view leave")).Get("/api/v1/supervisor/leave/requests/recap", h.leaveRecap)
+		r.With(view("view leave")).Get("/api/v1/supervisor/leave/export/requests", h.exportLeaveRequests)
+		r.With(view("view leave")).Get("/api/v1/supervisor/leave/periods", h.leavePeriods)
+		r.With(view("view leave")).Get("/api/v1/supervisor/leave/types", h.leaveTypes)
+		r.With(view("view leave")).Get("/api/v1/supervisor/leave/policies", h.leavePolicies)
+		r.With(write("manage supervisor data")).Post("/api/v1/supervisor/leave/requests", h.createLeaveRequest)
+		r.With(write("manage supervisor data")).Put("/api/v1/supervisor/leave/requests/{id}", h.updateLeaveRequest)
+		r.With(write("manage supervisor data")).Delete("/api/v1/supervisor/leave/requests/{id}", h.deleteLeaveRequest)
 	})
 }
 
