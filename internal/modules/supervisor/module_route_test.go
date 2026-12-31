@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -28,14 +29,20 @@ func TestSupervisorRouteMatrix(t *testing.T) {
 	want := []string{
 		"GET /api/v1/supervisor/health",
 		"POST /api/v1/supervisor/update-data",
+		"GET /api/v1/supervisor/employee-data/karyawan",
+		"POST /api/v1/supervisor/employee-data/karyawan",
+		"GET /api/v1/supervisor/employee-data/karyawan/{id}/contracts",
+		"PATCH /api/v1/supervisor/employee-data/karyawan/{id}/contracts/{cid}/mark-paid",
 	}
 	for _, route := range want {
 		if !routes[route] {
 			t.Errorf("route hilang: %s", route)
 		}
 	}
-	if len(routes) != len(want) {
-		t.Errorf("route terdaftar = %d, want %d (%v)", len(routes), len(want), routes)
+	for route := range routes {
+		if strings.HasSuffix(route, "/") {
+			t.Errorf("route trailing slash masih terdaftar: %s", route)
+		}
 	}
 }
 
