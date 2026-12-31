@@ -23,6 +23,7 @@ func Mount(r chi.Router, d *core.Deps) {
 		r.Use(auth.RequireManagementReadOnly)
 
 		r.With(view("view supervisor dashboard")).Get("/api/v1/supervisor/health", h.health)
+		r.With(write("manage supervisor data")).Post("/api/v1/supervisor/update-data", h.updateData)
 	})
 }
 

@@ -25,7 +25,10 @@ func TestSupervisorRouteMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := []string{"GET /api/v1/supervisor/health"}
+	want := []string{
+		"GET /api/v1/supervisor/health",
+		"POST /api/v1/supervisor/update-data",
+	}
 	for _, route := range want {
 		if !routes[route] {
 			t.Errorf("route hilang: %s", route)
