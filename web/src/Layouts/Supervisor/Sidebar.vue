@@ -82,12 +82,6 @@ const supervisorMenus = computed(() => [
       { title: 'Perhitungan THR', icon: 'bx bx-gift', route: '/supervisor/payroll/thr', permission: 'view supervisor thr' },
     ],
   },
-  {
-    title: 'Laporan',
-    icon: 'bx bxs-report',
-    route: '/supervisor/reports',
-    permission: 'view supervisor reports',
-  },
 ])
 
 const menuItems = computed(() => {

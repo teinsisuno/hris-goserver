@@ -17,6 +17,7 @@ import (
 	"hris/internal/config"
 	"hris/internal/core"
 	"hris/internal/db"
+	"hris/internal/modules/supervisor"
 	"hris/internal/provision"
 	"hris/internal/router"
 	"hris/internal/updater"
@@ -86,6 +87,10 @@ func main() {
 	upd.Start(updCtx)
 
 	deps := &core.Deps{DB: gdb, Cfg: cfg, Auth: auth.NewManager(gdb), Updater: upd}
+
+	schedCtx, cancelSched := context.WithCancel(context.Background())
+	defer cancelSched()
+	go supervisor.NewScheduler(deps).Start(schedCtx)
 
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,

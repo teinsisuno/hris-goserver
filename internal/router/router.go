@@ -35,6 +35,7 @@ import (
 	"hris/internal/modules/schedule"
 	"hris/internal/modules/settings"
 	"hris/internal/modules/settingsdata"
+	"hris/internal/modules/supervisor"
 	"hris/internal/modules/system"
 )
 
@@ -76,6 +77,7 @@ func New(d *core.Deps) http.Handler {
 	kasbon.Mount(r, d)
 	commissioning.Mount(r, d)
 	misc.Mount(r, d)
+	supervisor.Mount(r, d)
 	system.Mount(r, d)
 
 	r.NotFound(spa(d.Cfg.WebDir))

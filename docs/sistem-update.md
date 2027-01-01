@@ -203,3 +203,10 @@ Versi di zip (dalam `hris.exe` via ldflags) harus sama dengan versi rilis di upd
 - [ ] Jika mengubah frontend: `cd web && npm run build` lulus.
 - [ ] Jika mengubah perilaku update/installer: perbarui dokumen ini + `docs/perubahan-sistem-update.md`.
 - [ ] Rilis memakai `scripts/build-release.ps1` dengan versi semver baru; unggah zip ke update-server.
+
+## Migrasi Engine Supervisor
+
+Rilis yang memuat engine Supervisor memerlukan migrasi SQL manual
+`scripts/2027-01-01-engine-supervisor.sql` (membuat tabel `spv_*` dan menghapus
+`supervisor_att_snapshot`). Jalankan sebelum menjalankan `hris.exe` versi baru; sebutkan
+nama file ini di catatan rilis update-server agar UI menampilkan peringatan migrasi manual.

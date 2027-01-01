@@ -130,7 +130,7 @@ const submit = async () => {
                                                 ref="fileInput"
                                                 name="file-upload"
                                                 type="file"
-                                                accept=".bin,.dat"
+                                                accept=".bin,.dat,.xls,.xlsx"
                                                 class="sr-only"
                                                 @change="handleFileChange"
                                             />
@@ -138,7 +138,7 @@ const submit = async () => {
                                         <p class="pl-1">atau tarik dan letakkan disini</p>
                                     </div>
                                     <p class="text-xs text-(--text-muted)">
-                                        Format .bin atau .dat (Maksimal 20MB)
+                                        Format .bin/.dat (perhitungan Core) atau .xls/.xlsx (scanlog mentah untuk demo) — maks 20MB
                                     </p>
                                 </div>
 

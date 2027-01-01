@@ -6,6 +6,8 @@ import { usePageSettingStore } from '../../Stores/pageSetting'
 import Dropdown from '../../Components/Dropdown.vue'
 import NotificationBell from '../../Components/NotificationBell.vue'
 import UpdateButton from '../../Components/UpdateButton.vue'
+import WorkBaseSelect from './WorkBaseSelect.vue'
+import UpdateDataButton from './UpdateDataButton.vue'
 
 const props = defineProps({
   title: String,
@@ -56,6 +58,8 @@ async function handleLogout(all = false) {
     </div>
 
     <div class="flex items-center gap-2 shrink-0">
+      <WorkBaseSelect />
+      <UpdateDataButton />
       <!-- Pemilih aplikasi di kanan (dokumen 00 §5) -->
       <div v-if="canSwitchApplication && canAccessAdmin" class="md:flex hidden rounded-md bg-(--bg-elevated) p-0.5">
         <button
