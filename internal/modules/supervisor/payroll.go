@@ -3,6 +3,7 @@ package supervisor
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"math"
 	"net/http"
 	"strings"
@@ -285,7 +286,7 @@ func (h *handler) payrollPrint(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, "<table border=1 cellspacing=0 cellpadding=4><tr><th>NIP</th><th>Nama</th><th>Gaji Kotor</th><th>Gaji Bersih</th></tr>")
 	for _, row := range rows {
 		fmt.Fprintf(w, "<tr><td>%s</td><td>%s</td><td>%.0f</td><td>%.0f</td></tr>",
-			derefStr(row.EmployeeCode), derefStr(row.EmployeeName), row.GajiKotor, row.GajiBersih)
+			html.EscapeString(derefStr(row.EmployeeCode)), html.EscapeString(derefStr(row.EmployeeName)), row.GajiKotor, row.GajiBersih)
 	}
 	fmt.Fprint(w, "</table>")
 }

@@ -79,10 +79,17 @@ func (h *handler) listWpShift(w http.ResponseWriter, r *http.Request, recordType
 	httpx.JSON(w, http.StatusOK, httpx.H{"data": rows})
 }
 
+func wpShiftRecordTypeForPath(path string) string {
+	if strings.Contains(path, "/shifts") {
+		return "shift"
+	}
+	return "work_pattern"
+}
+
 func (h *handler) getWpShift(w http.ResponseWriter, r *http.Request) {
 	var row wpShiftRow
 	err := h.deps.DB.Table("spv_wp_shift").Where("id = ? AND deleted_at IS NULL", chi.URLParam(r, "id")).Take(&row).Error
-	if err != nil || !scopeAllows(r, nil, row.WorkBaseID) {
+	if err != nil || !scopeAllows(r, nil, row.WorkBaseID) || row.RecordType != wpShiftRecordTypeForPath(r.URL.Path) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
@@ -137,7 +144,7 @@ func (h *handler) saveWpShift(w http.ResponseWriter, r *http.Request, recordType
 func (h *handler) updateWpShift(w http.ResponseWriter, r *http.Request) {
 	var row wpShiftRow
 	err := h.deps.DB.Table("spv_wp_shift").Where("id = ? AND deleted_at IS NULL", chi.URLParam(r, "id")).Take(&row).Error
-	if err != nil {
+	if err != nil || row.RecordType != wpShiftRecordTypeForPath(r.URL.Path) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
@@ -187,7 +194,7 @@ func (h *handler) updateWpShift(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) deleteWpShift(w http.ResponseWriter, r *http.Request) {
 	var row wpShiftRow
-	if err := h.deps.DB.Table("spv_wp_shift").Where("id = ? AND deleted_at IS NULL", chi.URLParam(r, "id")).Take(&row).Error; err != nil {
+	if err := h.deps.DB.Table("spv_wp_shift").Where("id = ? AND deleted_at IS NULL", chi.URLParam(r, "id")).Take(&row).Error; err != nil || row.RecordType != wpShiftRecordTypeForPath(r.URL.Path) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}

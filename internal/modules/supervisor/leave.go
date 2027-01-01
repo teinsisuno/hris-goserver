@@ -300,6 +300,13 @@ func (h *handler) leaveRecap(w http.ResponseWriter, r *http.Request) {
 	if f.LeavePeriodID > 0 {
 		q = q.Where("leave_period_id = ?", f.LeavePeriodID)
 	}
+	if f.Status != "" {
+		q = q.Where("status = ?", f.Status)
+	}
+	if f.Search != "" {
+		like := "%" + f.Search + "%"
+		q = q.Where("(name LIKE ? OR employee_code LIKE ?)", like, like)
+	}
 	var raw []struct {
 		EmployeeID    int64    `gorm:"column:employee_id"`
 		LeaveTypeCode string   `gorm:"column:leave_type_code"`

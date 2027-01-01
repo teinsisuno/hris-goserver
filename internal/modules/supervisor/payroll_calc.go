@@ -276,10 +276,27 @@ func (h *handler) calculatePayrollScope(tx *gorm.DB, workBaseID, payPeriodID int
 			WorkStart: workStart, AttendDates: attendDates, RosterCodes: rosterCodes,
 			Holidays: holidays, UnpaidDays: unpaid.Total,
 		})
+		var bpjsRow struct {
+			JHT       float64 `gorm:"column:employee_jht"`
+			Kesehatan float64 `gorm:"column:employee_kesehatan"`
+			JP        float64 `gorm:"column:employee_jp"`
+		}
+		_ = tx.Raw(`SELECT COALESCE(employee_jht,0) AS employee_jht,
+				COALESCE(employee_kesehatan,0) AS employee_kesehatan,
+				COALESCE(employee_jp,0) AS employee_jp
+			FROM employee_bpjs WHERE employee_id = ? AND deleted_at IS NULL
+			ORDER BY (pay_period_id = ?) DESC, id DESC LIMIT 1`, m.EmployeeID, payPeriodID).Scan(&bpjsRow).Error
+		var pphRow struct {
+			PPh float64 `gorm:"column:pph_amount"`
+		}
+		_ = tx.Raw(`SELECT COALESCE(pph_amount,0) AS pph_amount FROM employee_pph
+			WHERE employee_id = ? AND pay_period_id = ? AND deleted_at IS NULL
+			ORDER BY id DESC LIMIT 1`, m.EmployeeID, payPeriodID).Scan(&pphRow).Error
 		row := calculatePayroll(payrollInput{
 			FixedDays: float64(fixedDays),
 			GajiPokok: m.GajiPokok, Premi: m.Premi, TjMasaKerja: m.TjMasaKerja, Tunjangan: m.Tunjangan,
 			HariKerja: hariKerja, LemburCount: agg.LemburCount, LMCount: agg.LMCount, Groups: groups,
+			BpjsTk: bpjsRow.JHT, BpjsKs: bpjsRow.Kesehatan, BpjsPen: bpjsRow.JP, PPh: pphRow.PPh,
 		})
 		existing := struct {
 			ID           int64

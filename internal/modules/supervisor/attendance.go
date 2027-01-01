@@ -3,6 +3,7 @@ package supervisor
 import (
 	"encoding/json"
 	"fmt"
+	"html"
 	"net/http"
 	"strings"
 
@@ -154,7 +155,8 @@ func (h *handler) attendanceDetail(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusUnprocessableEntity, "employee_id tidak valid.")
 		return
 	}
-	rows, err := h.queryAttendanceRows(wb.ID, 0, r.URL.Query().Get("start_date"), r.URL.Query().Get("end_date"))
+	periodID, _ := parseID(r.URL.Query().Get("pay_period_id"))
+	rows, err := h.queryAttendanceRows(wb.ID, periodID, r.URL.Query().Get("start_date"), r.URL.Query().Get("end_date"))
 	if err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal memuat detail absensi.")
 		return
@@ -339,7 +341,7 @@ func (h *handler) printAttendance(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, "<table border=1 cellspacing=0 cellpadding=4><tr><th>NIP</th><th>Nama</th><th>Hadir</th><th>Cuti</th><th>Izin</th><th>Sakit</th><th>Absen</th><th>Lembur</th></tr>")
 	for _, s := range summary {
 		fmt.Fprintf(w, "<tr><td>%s</td><td>%s</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td><td>%d</td></tr>",
-			s.EmployeeCode, s.Name, s.Hadir, s.Cuti, s.Izin, s.Sakit, s.Absen, s.Lembur)
+			html.EscapeString(s.EmployeeCode), html.EscapeString(s.Name), s.Hadir, s.Cuti, s.Izin, s.Sakit, s.Absen, s.Lembur)
 	}
 	fmt.Fprint(w, "</table>")
 }
