@@ -112,13 +112,14 @@ func (h *handler) showContract(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *handler) createContract(w http.ResponseWriter, r *http.Request) {
-	emp, ok := h.employeeForContract(w, r)
-	if !ok {
-		return
-	}
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Data yang dikirim tidak valid.")
+		return
+	}
+	emp, ok := h.loadEmployeeByID(chi.URLParam(r, "id"))
+	if !ok || !scopeAllows(r, body, emp.WorkBaseID) {
+		httpx.Err(w, http.StatusNotFound, "Karyawan tidak ditemukan.")
 		return
 	}
 	u := newUUID()
@@ -142,7 +143,7 @@ func (h *handler) createContract(w http.ResponseWriter, r *http.Request) {
 	}
 	var id int64
 	_ = h.deps.DB.Raw(`SELECT id FROM spv_employee_contract WHERE uuid = ?`, u).Scan(&id).Error
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: emp.WorkBaseID, PayPeriodID: &emp.PayPeriodID, Actor: actor,
 		Action: "CREATE", Table: "spv_employee_contract", RecordID: id, RecordUUID: u,
 		Source: "manual", NewValues: body,
@@ -165,6 +166,10 @@ func (h *handler) updateContract(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Data yang dikirim tidak valid.")
+		return
+	}
+	if !scopeAllows(r, body, emp.WorkBaseID) {
+		httpx.Err(w, http.StatusNotFound, "Kontrak tidak ditemukan.")
 		return
 	}
 	allowed := map[string]bool{
@@ -195,7 +200,7 @@ func (h *handler) updateContract(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal memperbarui kontrak: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: emp.WorkBaseID, PayPeriodID: &emp.PayPeriodID, Actor: actor,
 		Action: "UPDATE", Table: "spv_employee_contract", RecordID: oldRow.ID, RecordUUID: oldRow.UUID,
 		Source: "manual", NewValues: body,
@@ -220,7 +225,7 @@ func (h *handler) deleteContract(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menghapus kontrak: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: emp.WorkBaseID, PayPeriodID: &emp.PayPeriodID, Actor: actorFrom(r),
 		Action: "DELETE", Table: "spv_employee_contract", RecordID: oldRow.ID, RecordUUID: oldRow.UUID,
 		Source: "manual",
@@ -256,7 +261,7 @@ func (h *handler) markContract(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal memperbarui status kontrak: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: emp.WorkBaseID, PayPeriodID: &emp.PayPeriodID, Actor: actor,
 		Action: "UPDATE", Table: "spv_employee_contract", RecordID: oldRow.ID, RecordUUID: oldRow.UUID,
 		Source: "manual", OldValues: map[string]any{"contract_status": oldRow.ContractStatus},
@@ -359,7 +364,7 @@ func (h *handler) importContracts(w http.ResponseWriter, r *http.Request) {
 		}
 		imported++
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: wb.ID, Actor: actor, Action: "IMPORT", Table: "spv_employee_contract",
 		BatchID: batch, Source: "excel", NewValues: map[string]any{"imported": imported, "skipped": skipped},
 	})

@@ -82,7 +82,7 @@ func (h *handler) listWpShift(w http.ResponseWriter, r *http.Request, recordType
 func (h *handler) getWpShift(w http.ResponseWriter, r *http.Request) {
 	var row wpShiftRow
 	err := h.deps.DB.Table("spv_wp_shift").Where("id = ? AND deleted_at IS NULL", chi.URLParam(r, "id")).Take(&row).Error
-	if err != nil {
+	if err != nil || !scopeAllows(r, nil, row.WorkBaseID) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
@@ -127,7 +127,7 @@ func (h *handler) saveWpShift(w http.ResponseWriter, r *http.Request, recordType
 	}
 	var id int64
 	_ = h.deps.DB.Raw(`SELECT id FROM spv_wp_shift WHERE uuid = ?`, u).Scan(&id).Error
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: wb.ID, Actor: actor, Action: "CREATE", Table: "spv_wp_shift",
 		RecordID: id, RecordUUID: u, Source: "manual", NewValues: body,
 	})
@@ -144,6 +144,10 @@ func (h *handler) updateWpShift(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Data yang dikirim tidak valid.")
+		return
+	}
+	if !scopeAllows(r, body, row.WorkBaseID) {
+		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
 	allowed := map[string]bool{
@@ -174,7 +178,7 @@ func (h *handler) updateWpShift(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal memperbarui: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: row.WorkBaseID, Actor: actor, Action: "UPDATE", Table: "spv_wp_shift",
 		RecordID: row.ID, RecordUUID: row.UUID, Source: "manual", NewValues: body,
 	})
@@ -187,11 +191,15 @@ func (h *handler) deleteWpShift(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
 		return
 	}
+	if !scopeAllows(r, nil, row.WorkBaseID) {
+		httpx.Err(w, http.StatusNotFound, "Data tidak ditemukan.")
+		return
+	}
 	if err := h.deps.DB.Exec(`UPDATE spv_wp_shift SET deleted_at = NOW(), updated_at = NOW() WHERE id = ?`, row.ID).Error; err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menghapus: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: row.WorkBaseID, Actor: actorFrom(r), Action: "DELETE", Table: "spv_wp_shift",
 		RecordID: row.ID, RecordUUID: row.UUID, Source: "manual",
 	})
@@ -300,6 +308,10 @@ func (h *handler) updateRoster(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Roster tidak ditemukan.")
 		return
 	}
+	if !scopeAllows(r, body, target.WorkBaseID) {
+		httpx.Err(w, http.StatusNotFound, "Roster tidak ditemukan.")
+		return
+	}
 	sets := []string{}
 	args := []any{}
 	for k, v := range updates {
@@ -317,7 +329,7 @@ func (h *handler) updateRoster(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal memperbarui roster: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: target.WorkBaseID, PayPeriodID: &target.PayPeriodID, Actor: actor,
 		Action: "UPDATE", Table: "spv_schedule_roster", RecordID: target.ID, RecordUUID: target.UUID,
 		Source: "manual", NewValues: updates,
@@ -347,7 +359,7 @@ func (h *handler) updateRosterHoliday(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal memperbarui hari libur: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: body.WorkBaseID, Actor: actor, Action: "UPDATE", Table: "spv_schedule_roster",
 		Source: "manual", NewValues: map[string]any{"date": body.Date, "is_holiday": body.IsHoliday},
 	})
@@ -417,7 +429,7 @@ func (h *handler) generateRoster(w http.ResponseWriter, r *http.Request) {
 				start, end, remappedInt, actorID, existing.ID).Error; err != nil {
 				continue
 			}
-			_ = h.writeAudit(nil, auditEntry{
+			_ = h.writeAudit(nil, auditEntry{Request: r,
 				WorkBaseID: body.WorkBaseID, PayPeriodID: &body.PayPeriodID, Actor: actor,
 				Action: "UPDATE", Table: "spv_schedule_roster", RecordID: existing.ID,
 				Source: "manual", NewValues: map[string]any{"employee_id": empID, "date": date, "shift_code": shiftCode},
@@ -440,7 +452,7 @@ func (h *handler) generateRoster(w http.ResponseWriter, r *http.Request) {
 		}
 		var id int64
 		_ = h.deps.DB.Raw(`SELECT id FROM spv_schedule_roster WHERE uuid = ?`, u).Scan(&id).Error
-		_ = h.writeAudit(nil, auditEntry{
+		_ = h.writeAudit(nil, auditEntry{Request: r,
 			WorkBaseID: body.WorkBaseID, PayPeriodID: &body.PayPeriodID, Actor: actor,
 			Action: "CREATE", Table: "spv_schedule_roster", RecordID: id, RecordUUID: u,
 			Source: "manual", NewValues: map[string]any{"employee_id": empID, "date": date, "shift_code": shiftCode},

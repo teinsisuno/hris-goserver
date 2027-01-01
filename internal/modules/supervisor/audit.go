@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"reflect"
 
 	"gorm.io/gorm"
@@ -12,6 +13,7 @@ import (
 )
 
 type auditEntry struct {
+	Request     *http.Request
 	WorkBaseID  int64
 	PayPeriodID *int64
 	Actor       *auth.User

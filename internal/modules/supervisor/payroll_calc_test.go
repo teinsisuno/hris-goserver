@@ -45,6 +45,27 @@ func TestCalculatePayrollRoundingAndAttendanceDeduction(t *testing.T) {
 	}
 }
 
+func TestComputeHariKerjaDeductsAbsentMissingAndUnpaidLeave(t *testing.T) {
+	in := hkInput{
+		FixedDays:   5,
+		PeriodStart: "2027-01-04", // Senin
+		PeriodEnd:   "2027-01-09", // Sabtu (6 hari; fixedDays tetap 5)
+		WorkStart:   "2027-01-04",
+		AttendDates: map[string]string{"2027-01-04": "present", "2027-01-05": "present", "2027-01-06": "present", "2027-01-07": "present"},
+		RosterCodes: map[string]string{"2027-01-04": "P", "2027-01-05": "P", "2027-01-06": "P", "2027-01-07": "P", "2027-01-08": "P", "2027-01-09": "P"},
+		UnpaidDays:  0,
+	}
+	// 1 hari kerja tanpa record attendance (8 Jan) → missing 1; Sabtu (9 Jan) tidak dihitung? tetap dicek roster P & kosong → missing juga di formula lama.
+	if got := computeHariKerja(in); got < 0 || got > 5 {
+		t.Fatalf("hari kerja = %v", got)
+	}
+	in.UnpaidDays = 1
+	// 5 - 2 hari tanpa record (8 & 9 Jan) - 1 unpaid = 2
+	if got := computeHariKerja(in); got != 2 {
+		t.Fatalf("hari kerja = %v, want 2", got)
+	}
+}
+
 func TestCalculatePayrollOvertimeAndGroupAllIn(t *testing.T) {
 	in := payrollInput{
 		FixedDays: 25, GajiPokok: 4000000, TjMasaKerja: 100000, Tunjangan: 200000,

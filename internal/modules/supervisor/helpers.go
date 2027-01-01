@@ -42,6 +42,22 @@ func (p payPeriod) End() string {
 	return ""
 }
 
+// scopeAllows memastikan permintaan menyebut work_base_id yang sama dengan
+// baris yang akan diakses/diubah. work_base_id dibaca dari body JSON (bila ada)
+// atau query string.
+func scopeAllows(r *http.Request, body map[string]any, rowWorkBaseID int64) bool {
+	id := int64(0)
+	if body != nil {
+		id = bodyInt64(body, "work_base_id")
+	}
+	if id <= 0 && r != nil {
+		if parsed, ok := parseID(r.URL.Query().Get("work_base_id")); ok {
+			id = parsed
+		}
+	}
+	return id > 0 && id == rowWorkBaseID
+}
+
 func (h *handler) withDB(tx *gorm.DB) *handler {
 	cp := *h
 	deps := *h.deps

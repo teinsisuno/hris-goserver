@@ -198,7 +198,7 @@ func (h *handler) createLeaveRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	var id int64
 	_ = h.deps.DB.Raw(`SELECT id FROM spv_leave_request WHERE uuid = ?`, u).Scan(&id).Error
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: wb.ID, Actor: actor, Action: "CREATE", Table: "spv_leave_request",
 		RecordID: id, RecordUUID: u, Source: "manual", NewValues: body,
 	})
@@ -215,6 +215,10 @@ func (h *handler) updateLeaveRequest(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Data yang dikirim tidak valid.")
+		return
+	}
+	if !scopeAllows(r, body, row.WorkBaseID) {
+		httpx.Err(w, http.StatusNotFound, "Pengajuan cuti tidak ditemukan.")
 		return
 	}
 	allowed := map[string]bool{
@@ -254,7 +258,7 @@ func (h *handler) updateLeaveRequest(w http.ResponseWriter, r *http.Request) {
 	if periodID > 0 {
 		pp = &periodID
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: row.WorkBaseID, PayPeriodID: pp, Actor: actor, Action: "UPDATE",
 		Table: "spv_leave_request", RecordID: row.ID, RecordUUID: row.UUID,
 		Source: "manual", NewValues: body,
@@ -269,11 +273,15 @@ func (h *handler) deleteLeaveRequest(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Pengajuan cuti tidak ditemukan.")
 		return
 	}
+	if !scopeAllows(r, nil, row.WorkBaseID) {
+		httpx.Err(w, http.StatusNotFound, "Pengajuan cuti tidak ditemukan.")
+		return
+	}
 	if err := h.deps.DB.Exec(`UPDATE spv_leave_request SET deleted_at = NOW(), updated_at = NOW() WHERE id = ?`, row.ID).Error; err != nil {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menghapus cuti: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: row.WorkBaseID, Actor: actorFrom(r), Action: "DELETE",
 		Table: "spv_leave_request", RecordID: row.ID, RecordUUID: row.UUID, Source: "manual",
 	})

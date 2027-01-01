@@ -203,7 +203,7 @@ func (h *handler) payrollImport(w http.ResponseWriter, r *http.Request) {
 			updated++
 		}
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: wb.ID, PayPeriodID: &period.ID, Actor: actorFrom(r), Action: "IMPORT",
 		Table: "spv_payroll_snapshoot", Source: "excel", NewValues: map[string]any{"updated": updated},
 	})
@@ -218,10 +218,15 @@ func (h *handler) payrollUpdateRevisi(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Revisi float64 `json:"revisi"`
+		Revisi     float64 `json:"revisi"`
+		WorkBaseID int64   `json:"work_base_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Data yang dikirim tidak valid.")
+		return
+	}
+	if !scopeAllows(r, map[string]any{"work_base_id": body.WorkBaseID}, row.WorkBaseID) {
+		httpx.Err(w, http.StatusNotFound, "Data payroll tidak ditemukan.")
 		return
 	}
 	pr := payrollRow{
@@ -236,7 +241,7 @@ func (h *handler) payrollUpdateRevisi(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal memperbarui revisi: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: row.WorkBaseID, PayPeriodID: &row.PayPeriodID, Actor: actorFrom(r), Action: "UPDATE",
 		Table: "spv_payroll_snapshoot", RecordID: row.ID, RecordUUID: row.UUID, Source: "manual",
 		OldValues: map[string]any{"revisi": row.Revisi, "gaji_bersih": row.GajiBersih},

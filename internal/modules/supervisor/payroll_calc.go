@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 
@@ -114,6 +115,57 @@ func calculatePayroll(in payrollInput) payrollRow {
 	return row
 }
 
+type hkInput struct {
+	FixedDays   float64
+	PeriodStart string
+	PeriodEnd   string
+	WorkStart   string
+	AttendDates map[string]string // date -> status
+	RosterCodes map[string]string // date -> external_code roster
+	Holidays    map[string]bool
+	UnpaidDays  float64
+}
+
+// computeHariKerja mendekati rumus HK Core/legacy: fixedDays dikurangi hari
+// absen, hari kerja tanpa record attendance (roster P/S/ML), dan cuti unpaid.
+func computeHariKerja(in hkInput) float64 {
+	start, err1 := time.Parse("2006-01-02", in.PeriodStart)
+	end, err2 := time.Parse("2006-01-02", in.PeriodEnd)
+	if err1 != nil || err2 != nil || end.Before(start) {
+		return in.FixedDays
+	}
+	workStart, err := time.Parse("2006-01-02", in.WorkStart)
+	if err != nil || workStart.Before(start) {
+		workStart = start
+	}
+	missing := 0.0
+	for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
+		ds := d.Format("2006-01-02")
+		if d.Before(workStart) {
+			if d.Weekday() != time.Sunday && !in.Holidays[ds] {
+				missing++
+			}
+			continue
+		}
+		status, hasAtt := in.AttendDates[ds]
+		if !hasAtt {
+			code := strings.ToUpper(strings.TrimSpace(in.RosterCodes[ds]))
+			if code == "P" || code == "S" || code == "ML" {
+				missing++
+			}
+			continue
+		}
+		if status == "absent" {
+			missing++
+		}
+	}
+	hk := in.FixedDays - missing - in.UnpaidDays
+	if hk < 0 {
+		hk = 0
+	}
+	return hk
+}
+
 type payrollResult struct {
 	Count   int `json:"count"`
 	Skipped int `json:"skipped"`
@@ -156,6 +208,15 @@ func (h *handler) calculatePayrollScope(tx *gorm.DB, workBaseID, payPeriodID int
 	}
 	fixedDays := payrollread.FixedWorkingDay(tx)
 	batchID := newUUID()
+	holidays := map[string]bool{}
+	var holidayRows []struct {
+		Date string `gorm:"column:date"`
+	}
+	_ = tx.Raw(`SELECT DATE_FORMAT(date,'%Y-%m-%d') AS date FROM sch_holidays
+		WHERE deleted_at IS NULL AND date BETWEEN ? AND ?`, period.Start(), period.End()).Scan(&holidayRows).Error
+	for _, hr := range holidayRows {
+		holidays[hr.Date] = true
+	}
 	for _, m := range members {
 		var agg struct {
 			Present     int     `gorm:"column:present"`
@@ -174,10 +235,47 @@ func (h *handler) calculatePayrollScope(tx *gorm.DB, workBaseID, payPeriodID int
 			WHERE work_base_id = ? AND pay_period_id = ? AND employee_id = ? AND deleted_at IS NULL`,
 			workBaseID, payPeriodID, m.EmployeeID).Scan(&agg).Error
 		groups := strings.Split(derefStr(m.GroupCode), ",")
-		hariKerja := float64(agg.Present)
-		if hariKerja > float64(fixedDays) {
-			hariKerja = float64(fixedDays)
+		attendDates := map[string]string{}
+		var attRows []struct {
+			Date   string `gorm:"column:date"`
+			Status string `gorm:"column:status"`
 		}
+		_ = tx.Raw(`SELECT DATE_FORMAT(date,'%Y-%m-%d') AS date, status FROM spv_att_snapshoot
+			WHERE work_base_id = ? AND pay_period_id = ? AND employee_id = ? AND deleted_at IS NULL`,
+			workBaseID, payPeriodID, m.EmployeeID).Scan(&attRows).Error
+		for _, ar := range attRows {
+			attendDates[ar.Date] = ar.Status
+		}
+		rosterCodes := map[string]string{}
+		var rosterRows []struct {
+			Date string `gorm:"column:date"`
+			Code string `gorm:"column:external_code"`
+		}
+		_ = tx.Raw(`SELECT DATE_FORMAT(date,'%Y-%m-%d') AS date, COALESCE(external_code,'') AS external_code
+			FROM spv_schedule_roster WHERE work_base_id = ? AND pay_period_id = ? AND employee_id = ? AND deleted_at IS NULL`,
+			workBaseID, payPeriodID, m.EmployeeID).Scan(&rosterRows).Error
+		for _, rr := range rosterRows {
+			rosterCodes[rr.Date] = rr.Code
+		}
+		var unpaid struct {
+			Total float64 `gorm:"column:total"`
+		}
+		_ = tx.Raw(`SELECT COALESCE(SUM(lr.days_requested),0) AS total
+			FROM spv_leave_request lr
+			JOIN leave_types lt ON lt.code = lr.leave_type_code AND lt.deleted_at IS NULL
+			WHERE lr.work_base_id = ? AND lr.employee_id = ? AND lr.deleted_at IS NULL
+			  AND lr.status = 'approved' AND COALESCE(lt.is_paid,0) = 0
+			  AND lr.start_date <= ? AND lr.end_date >= ?`,
+			workBaseID, m.EmployeeID, period.End(), period.Start()).Scan(&unpaid).Error
+		workStart := period.Start()
+		if jd := derefStr(m.JoinDate); jd != "" && jd > workStart {
+			workStart = jd
+		}
+		hariKerja := computeHariKerja(hkInput{
+			FixedDays: float64(fixedDays), PeriodStart: period.Start(), PeriodEnd: period.End(),
+			WorkStart: workStart, AttendDates: attendDates, RosterCodes: rosterCodes,
+			Holidays: holidays, UnpaidDays: unpaid.Total,
+		})
 		row := calculatePayroll(payrollInput{
 			FixedDays: float64(fixedDays),
 			GajiPokok: m.GajiPokok, Premi: m.Premi, TjMasaKerja: m.TjMasaKerja, Tunjangan: m.Tunjangan,

@@ -157,12 +157,7 @@ func (h *handler) employeeStats(w http.ResponseWriter, r *http.Request) {
 }
 
 func employeeScopeMatches(r *http.Request, rowWorkBaseID int64) bool {
-	raw := r.URL.Query().Get("work_base_id")
-	if raw == "" {
-		return true
-	}
-	wbID, ok := parseID(raw)
-	return !ok || wbID == rowWorkBaseID
+	return scopeAllows(r, nil, rowWorkBaseID)
 }
 
 func (h *handler) loadEmployeeByID(id string) (*employeeRow, bool) {
@@ -237,7 +232,7 @@ func (h *handler) createEmployee(w http.ResponseWriter, r *http.Request) {
 	}
 	var id int64
 	_ = h.deps.DB.Raw(`SELECT id FROM spv_employee WHERE uuid = ?`, u).Scan(&id).Error
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: wb.ID, PayPeriodID: &period.ID, Actor: actor,
 		Action: "CREATE", Table: "spv_employee", RecordID: id, RecordUUID: u,
 		Source: "manual", NewValues: fields,
@@ -256,7 +251,7 @@ func (h *handler) updateEmployee(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusUnprocessableEntity, "Data yang dikirim tidak valid.")
 		return
 	}
-	if wbID := bodyInt64(body, "work_base_id"); wbID > 0 && wbID != row.WorkBaseID {
+	if !scopeAllows(r, body, row.WorkBaseID) {
 		httpx.Err(w, http.StatusNotFound, "Karyawan tidak ditemukan.")
 		return
 	}
@@ -291,7 +286,7 @@ func (h *handler) updateEmployee(w http.ResponseWriter, r *http.Request) {
 		newMap[k] = v
 	}
 	oldDiff, newDiff := diffMap(oldMap, newMap)
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: row.WorkBaseID, PayPeriodID: &row.PayPeriodID, Actor: actor,
 		Action: "UPDATE", Table: "spv_employee", RecordID: row.ID, RecordUUID: row.UUID,
 		Source: "manual", OldValues: oldDiff, NewValues: newDiff,
@@ -301,7 +296,7 @@ func (h *handler) updateEmployee(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) deleteEmployee(w http.ResponseWriter, r *http.Request) {
 	row, ok := h.loadEmployeeByID(chi.URLParam(r, "id"))
-	if !ok {
+	if !ok || !employeeScopeMatches(r, row.WorkBaseID) {
 		httpx.Err(w, http.StatusNotFound, "Karyawan tidak ditemukan.")
 		return
 	}
@@ -309,7 +304,7 @@ func (h *handler) deleteEmployee(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menghapus karyawan: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: row.WorkBaseID, PayPeriodID: &row.PayPeriodID, Actor: actorFrom(r),
 		Action: "DELETE", Table: "spv_employee", RecordID: row.ID, RecordUUID: row.UUID,
 		Source: "manual", OldValues: employeeMap(*row),
@@ -325,6 +320,10 @@ func (h *handler) deactivateEmployee(w http.ResponseWriter, r *http.Request) {
 	}
 	var body map[string]any
 	_ = json.NewDecoder(r.Body).Decode(&body)
+	if !scopeAllows(r, body, row.WorkBaseID) {
+		httpx.Err(w, http.StatusNotFound, "Karyawan tidak ditemukan.")
+		return
+	}
 	status := "inactive"
 	if raw := strings.TrimSpace(fmt.Sprint(valueOrZero(body["employment_status"]))); raw != "" && raw != "<nil>" {
 		status = raw
@@ -339,7 +338,7 @@ func (h *handler) deactivateEmployee(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menonaktifkan karyawan: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: row.WorkBaseID, PayPeriodID: &row.PayPeriodID, Actor: actor,
 		Action: "UPDATE", Table: "spv_employee", RecordID: row.ID, RecordUUID: row.UUID,
 		Source:    "manual",
@@ -373,7 +372,7 @@ func (h *handler) exportEmployees(w http.ResponseWriter, r *http.Request) {
 
 func (h *handler) employeeSalaryComponents(w http.ResponseWriter, r *http.Request) {
 	row, ok := h.loadEmployeeByID(chi.URLParam(r, "id"))
-	if !ok {
+	if !ok || !employeeScopeMatches(r, row.WorkBaseID) {
 		httpx.Err(w, http.StatusNotFound, "Karyawan tidak ditemukan.")
 		return
 	}
@@ -387,7 +386,7 @@ func (h *handler) employeeSalaryComponents(w http.ResponseWriter, r *http.Reques
 
 func (h *handler) employeeFamilies(w http.ResponseWriter, r *http.Request) {
 	row, ok := h.loadEmployeeByID(chi.URLParam(r, "id"))
-	if !ok {
+	if !ok || !employeeScopeMatches(r, row.WorkBaseID) {
 		httpx.Err(w, http.StatusNotFound, "Karyawan tidak ditemukan.")
 		return
 	}

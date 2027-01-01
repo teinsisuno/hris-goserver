@@ -199,7 +199,7 @@ func (h *handler) snapshootAbsensiWrite(w http.ResponseWriter, r *http.Request) 
 	}
 	rows, _ := h.queryAttendanceRows(wb.ID, body.PayPeriodID, start, end)
 	summary := summarizeAttendance(rows)
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: wb.ID, Actor: actorFrom(r), Action: "CALCULATE", Table: "spv_att_snapshoot",
 		Source: "manual", NewValues: map[string]any{"employees": len(summary)},
 	})
@@ -279,7 +279,7 @@ func (h *handler) adjustAttendance(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menyesuaikan attendance: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: wb.ID, PayPeriodID: &existing.PayPeriodID, Actor: actor,
 		Action: "UPDATE", Table: "spv_att_snapshoot", RecordID: existing.ID, RecordUUID: existing.UUID,
 		Source: "manual", NewValues: body,

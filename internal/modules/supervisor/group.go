@@ -189,7 +189,7 @@ func (h *handler) updateEmployeeGroup(w http.ResponseWriter, r *http.Request, em
 		return err
 	}
 	pp := target.PayPeriodID
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: workBaseID, PayPeriodID: &pp, Actor: actor,
 		Action: "UPDATE", Table: "spv_employee", RecordID: target.ID, Source: source,
 		OldValues: map[string]any{"group_code": target.OldGroupCode},
@@ -266,6 +266,10 @@ func (h *handler) deleteEmployeeGroup(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusNotFound, "Karyawan tidak ditemukan.")
 		return
 	}
+	if !scopeAllows(r, nil, target.WorkBaseID) {
+		httpx.Err(w, http.StatusNotFound, "Karyawan tidak ditemukan.")
+		return
+	}
 	actor := actorFrom(r)
 	var actorID any
 	if actor != nil {
@@ -277,7 +281,7 @@ func (h *handler) deleteEmployeeGroup(w http.ResponseWriter, r *http.Request) {
 		httpx.Err(w, http.StatusInternalServerError, "Gagal menghapus group: "+err.Error())
 		return
 	}
-	_ = h.writeAudit(nil, auditEntry{
+	_ = h.writeAudit(nil, auditEntry{Request: r,
 		WorkBaseID: target.WorkBaseID, PayPeriodID: &target.PayPeriodID, Actor: actor,
 		Action: "UPDATE", Table: "spv_employee", RecordID: target.ID, Source: "manual",
 		OldValues: map[string]any{"group_code": target.OldGroupCode},
