@@ -284,6 +284,9 @@ func (h *handler) extraSectionKey(f *filters, segment string, sections []section
 	}
 	key := effectiveExtraSection(sections, stored)
 	if key == "" {
+		key = h.allInSectionKey(sections)
+	}
+	if key == "" {
 		return "", false
 	}
 	if f.Period.IsSplit {

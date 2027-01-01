@@ -22,7 +22,7 @@ const extraEmployeeResumeLabel = "UMUM 2"
 
 type resumePayRow struct {
 	EmployeeID     int64
-	GajiPokok      float64
+	Gaji           float64 // pay_records.gaji (gaji pokok prorata hari kerja)
 	TMasaKerja     float64
 	Revisi         float64
 	Tunjangan      float64
@@ -176,7 +176,7 @@ func (h *handler) loadResumePayRows(f *filters, segment string) map[int64]resume
 	}
 	var rows []struct {
 		EmployeeID     int64   `gorm:"column:employee_id"`
-		GajiPokok      float64 `gorm:"column:gaji_pokok"`
+		Gaji           float64 `gorm:"column:gaji"`
 		TMasaKerja     float64 `gorm:"column:tj_masa_kerja"`
 		Revisi         float64 `gorm:"column:revisi"`
 		Tunjangan      float64 `gorm:"column:tunjangan"`
@@ -192,7 +192,7 @@ func (h *handler) loadResumePayRows(f *filters, segment string) map[int64]resume
 		Pph            float64 `gorm:"column:pph"`
 		GajiBersih     float64 `gorm:"column:gaji_bersih"`
 	}
-	q := `SELECT pr.employee_id, pr.gaji_pokok, pr.tj_masa_kerja, pr.revisi, pr.tunjangan,
+	q := `SELECT pr.employee_id, pr.gaji, pr.tj_masa_kerja, pr.revisi, pr.tunjangan,
 			pr.premi_hadir, pr.pblt, pr.upah_lembur, pr.bpjs_tk, pr.bpjs_ks, pr.bpjs_pen,
 			pr.potongan_lain, pr.cashbon, pr.pph, pr.gaji_bersih,
 			COALESCE(pr.insentif, 0) AS manual_insentif
@@ -208,7 +208,7 @@ func (h *handler) loadResumePayRows(f *filters, segment string) map[int64]resume
 	}
 	for _, r := range rows {
 		out[r.EmployeeID] = resumePayRow{
-			EmployeeID: r.EmployeeID, GajiPokok: r.GajiPokok, TMasaKerja: r.TMasaKerja,
+			EmployeeID: r.EmployeeID, Gaji: r.Gaji, TMasaKerja: r.TMasaKerja,
 			Revisi: r.Revisi, Tunjangan: r.Tunjangan, PremiHadir: r.PremiHadir,
 			ManualInsentif: r.ManualInsentif, Pblt: r.Pblt, Lembur: r.Lembur,
 			BpjsTk: r.BpjsTk, BpjsKs: r.BpjsKs, BpjsPen: r.BpjsPen, PotBank: r.PotBank,
@@ -237,29 +237,56 @@ func compGroupsFromQuery(r *http.Request) []string {
 	return out
 }
 
+// allInSectionKey returns the section holding the ALL IN group: either the
+// literal legacy code "ALL IN" or a group master whose code/name denotes ALL IN
+// (e.g. M_ALL_IN / "GROUP ALL IN").
+func (h *handler) allInSectionKey(sections []section) string {
+	masters := h.groupMasters()
+	isAllIn := func(code string) bool {
+		norm := strings.ReplaceAll(strings.ToUpper(strings.TrimSpace(code)), "_", "")
+		if strings.Contains(norm, "ALLIN") {
+			return true
+		}
+		if m, ok := masters[code]; ok {
+			return strings.Contains(strings.ToUpper(m.Name), "ALL IN")
+		}
+		return false
+	}
+	for _, sec := range sections {
+		for _, code := range sec.Groups {
+			if isAllIn(code) {
+				return sec.Key
+			}
+		}
+	}
+	return ""
+}
+
 // resumeExtraSectionKey returns the section where extra employees are merged
-// on Resume Gaji: the section holding ALL IN, primary work base only, and on
-// split periods only the segment matching that section.
-func (h *handler) resumeExtraSectionKey(f *filters, segment string, sections []section) (string, bool) {
+// on Resume Gaji: the configured extra section, otherwise the section holding
+// ALL IN; primary work base only, and on split periods only the segment
+// matching that section.
+func (h *handler) resumeExtraSectionKey(f *filters, segment string, sections []section, stored savedConfig) (string, bool) {
 	if primary := h.primaryWorkBaseID(); primary > 0 && f.WorkBaseID != primary {
 		return "", false
 	}
-	for _, sec := range sections {
-		if !containsString(sec.Groups, "ALL IN") {
-			continue
-		}
-		if f.Period.IsSplit {
-			seg := segment
-			if seg == "" {
-				seg = "A"
-			}
-			if sec.Key != seg {
-				continue
-			}
-		}
-		return sec.Key, true
+	key := effectiveExtraSection(sections, stored)
+	if key == "" {
+		key = h.allInSectionKey(sections)
 	}
-	return "", false
+	if key == "" {
+		return "", false
+	}
+	if f.Period.IsSplit {
+		seg := segment
+		if seg == "" {
+			seg = "A"
+		}
+		if key != seg {
+			return "", false
+		}
+	}
+	return key, true
 }
 
 func (h *handler) buildResumeGaji(f *filters, segment string, compGroupSelection []string) resumeResult {
@@ -301,14 +328,14 @@ func (h *handler) buildResumeGaji(f *filters, segment string, compGroupSelection
 		} else if emp.Gender == "P" {
 			b.row.P++
 		}
-		b.row.GajiPokok += pay.GajiPokok
+		b.row.GajiPokok += pay.Gaji
 		b.row.TJMK += pay.TMasaKerja
 		b.row.Revisi += pay.Revisi
 		b.row.Tunjangan += pay.Tunjangan
 		b.row.PremiHadir += pay.PremiHadir
 		b.row.Insentive += pay.ManualInsentif
 		b.row.Pblt += pay.Pblt
-		base := pay.GajiPokok + pay.TMasaKerja + pay.Revisi + pay.Tunjangan + pay.PremiHadir + pay.ManualInsentif
+		base := pay.Gaji + pay.TMasaKerja + pay.Revisi + pay.Tunjangan + pay.PremiHadir + pay.ManualInsentif
 		b.row.Total += base
 		b.row.Lembur += pay.Lembur
 		b.row.TotalPlus += base + pay.Lembur
@@ -322,7 +349,7 @@ func (h *handler) buildResumeGaji(f *filters, segment string, compGroupSelection
 	}
 
 	// Karyawan extra digabung ke kelompok posisi/pekerjaan yang dipilih HR.
-	if extraKey, ok := h.resumeExtraSectionKey(f, segment, sections); ok {
+	if extraKey, ok := h.resumeExtraSectionKey(f, segment, sections, stored); ok {
 		if extras := h.loadExtraEmployees(f); len(extras) > 0 {
 			label := effectiveExtraPosition(stored)
 			secBucket := bySection[extraKey]
